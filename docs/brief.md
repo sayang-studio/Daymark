@@ -1,0 +1,35 @@
+# Daymark brief
+
+The decisions behind Daymark, one line each. What Daymark must do is in the
+[product specification](spec.md); how the pieces fit together is in
+[`architecture.md`](architecture.md); what gets built when is in [`roadmap.md`](roadmap.md); the
+look is in [`design.md`](design.md). Change this file in the same pull request as any change that
+makes it untrue; the `record-decision` skill says how.
+
+## Principles
+
+- **The presentation is the product.** A deck should feel like a cinematic collection of things to
+  look forward to, never like a countdown widget.
+- **Self-hosted first.** A fresh `docker compose up` gives a working installation with no outside
+  service.
+- **Configured, not forked.** Users, registration, image sources, storage and hosts come from
+  configuration; nobody edits source to deploy.
+- **Owners never lose access.** Visibility, passwords and disabling a deck affect visitors only.
+- **Small and plain.** Few dependencies, one container, one database file.
+
+## Decisions
+
+One line each, oldest first: the decision, why, and the date.
+
+- The name is **Daymark**: a daymark is the marker sailors steer by in daylight. _Why:_ Each event is a mark worth steering towards. (2026-12-04)
+- `legacy/index.html` is a visual reference only; the application is written anew. _Why:_ The spec asks for a maintainable application, not an extension of the static page. (2026-12-04)
+- Stack: TypeScript strict and zod everywhere; a pnpm monorepo with Vitest; Hono for the server; React with Vite for the management app; the presentation as a framework-free TypeScript package. _Why:_ One language, the toolchain of the owner's other projects, and a presentation small enough to embed later. (2026-12-04)
+- Data lives in SQLite through Drizzle ORM. _Why:_ One file to back up, no database server to run, and the same SQL dialect as Cloudflare D1. (2026-12-04)
+- Authentication uses Better Auth with email and password; single-owner mode and open or closed registration are settings. _Why:_ It has a Drizzle adapter, admin roles and a sign-up switch, so the deployment models are configuration, not code. (2026-12-04)
+- Images live in S3-compatible storage (MinIO in Compose); the database stores only object keys. _Why:_ The spec asks for S3 storage, and keeping files out of the database keeps backups and the core logic simple. (2026-12-04)
+- Docker is the first deployment target; Cloudflare Workers (D1, R2) is a later, optional second target behind thin adapters, never Cloudflare Containers. _Why:_ Self-hosting comes first; Hono, Drizzle and the S3 API already run on both, so only the entry file, database driver and image resizing differ. (2026-12-04)
+- One container on one origin serves the landing page, the management app (`/app`), public decks (`/d/<slug>`) and the API (`/api`); the base URL is configuration. _Why:_ One origin means simple cookies, no CORS and one thing to deploy. (2026-12-04)
+- An event's moment is stored as a local date and time plus an IANA time zone, never as a fixed offset. _Why:_ “Midnight in Copenhagen” must stay midnight across daylight saving changes and when the owner edits it. (2026-12-04)
+- Public decks are rendered on the server and then enhanced by the presentation package. _Why:_ They must open without a session, fast, with link previews. (2026-12-04)
+- The look follows the [design canvas](design.md): Cormorant Garamond and Jost; a dark, photographic presentation with gold as its one accent; a light, warm management app with one rose accent. _Why:_ The owner approved it on 2026-12-04; it keeps `legacy/index.html`'s feel. (2026-12-04)
+- Work is planned in milestone files and recorded in this brief, with skills for agents. _Why:_ Daymark is built mainly by agents; the same system works in the owner's other projects. (2026-12-04)

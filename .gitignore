@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+coverage/
+
+# Local secrets and environment
+.env
+.env.*
+!.env.example
+
+# Local data: the SQLite database and object storage of a dev instance
+/data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Photos for the legacy page stay out of the repo
+legacy/photos/
+
+# Claude Code local settings and agent worktrees
+.claude/settings.local.json
+.claude/worktrees/
+
+# OS and editor
+.DS_Store
+*.log
+
+# Playwright output
+test-results/
+playwright-report/

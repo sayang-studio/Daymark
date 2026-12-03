@@ -1,0 +1,50 @@
+# Design
+
+The approved look lives on a design canvas:
+[Daymark — UI/UX design](https://claude.ai/artifact/7fYNWbre6xi6MPxJe7n5QN) (approved 2026-12-04).
+It has two pages:
+
+- **Presentation**: the deck on desktop (interactive), on a phone, its arrival state and the
+  password gate.
+- **Management**: landing page, sign in (with single-owner and closed-registration variants),
+  dashboard, deck editor and share and access.
+
+Not designed yet: the admin settings screen and the image library picker. Design them on the same
+canvas before building them.
+
+## Tokens
+
+Two surfaces with distinct treatments that share the type.
+
+**Type.** Cormorant Garamond (400, 500, italic 500) for headlines, deck names and numerals; Jost
+(300, 400, 500) for everything else. Labels in the presentation are Jost in uppercase with wide
+tracking (0.22–0.38em).
+
+**Presentation** (dark, photographic):
+
+| Token      | Value     | Use                                   |
+| ---------- | --------- | ------------------------------------- |
+| `ink`      | `#2e1f24` | ground behind photos, scrim tint      |
+| `cream`    | `#fbf3ef` | text                                  |
+| `blush`    | `#f6d9d8` | eyebrows and labels                   |
+| `gold`     | `#d8a657` | the one accent: dots, route arc, rule |
+| `goldSoft` | `#f0c896` | arrival text                          |
+
+A gradient scrim (`ink` at 45% → 5% → 30% → 86%, top to bottom) keeps text readable on any
+photo. Photos drift with a 16-second Ken Burns zoom and cross-fade over 1.8 s; both stop under
+`prefers-reduced-motion`.
+
+**Management** (light, warm, practical):
+
+| Token     | Value     | Use                               |
+| --------- | --------- | --------------------------------- |
+| `paper`   | `#f7f1ec` | page ground                       |
+| `surface` | `#fffcf9` | panels and cards                  |
+| `line`    | `#e6d9d2` | borders                           |
+| `ink`     | `#2e1f24` | text                              |
+| `muted`   | `#5c4a51` | secondary text                    |
+| `rose`    | `#9e4f68` | primary actions, focus, selection |
+| `brass`   | `#c48a35` | decorative numerals and the mark  |
+
+Radii: 10–12 px for fields and buttons, 18 px for cards and panels, pill for public-facing
+buttons. Hit targets are at least 44 px.

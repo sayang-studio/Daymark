@@ -1,0 +1,43 @@
+import js from '@eslint/js';
+import { defineConfig, globalIgnores } from 'eslint/config';
+import globals from 'globals';
+import tseslint from 'typescript-eslint';
+
+export default defineConfig([
+  globalIgnores(['**/dist/', '**/node_modules/', '**/coverage/', 'legacy/', '.claude/worktrees/']),
+  js.configs.recommended,
+  tseslint.configs.strict,
+  {
+    languageOptions: {
+      globals: { ...globals.browser, ...globals.node },
+    },
+  },
+  {
+    // Core logic runs on the server and in the browser alike: no I/O, no DOM, no clock of its own.
+    files: ['packages/core/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['node:*', '**/apps/**', '@daymark/db', '@daymark/storage'],
+              message: 'packages/core has no I/O; keep this in the server or the app.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-globals': [
+        'error',
+        ...['window', 'document', 'localStorage', 'fetch'].map((name) => ({
+          name,
+          message: 'packages/core runs everywhere; pass what it needs in.',
+        })),
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'Date', property: 'now', message: 'Take `now` as an argument instead.' },
+      ],
+    },
+  },
+]);

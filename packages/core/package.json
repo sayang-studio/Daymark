@@ -1,0 +1,19 @@
+{
+  "name": "@daymark/core",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Domain model and logic shared by the server, the management app and the presentation.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "vitest run && TZ=Europe/Copenhagen vitest run && TZ=Asia/Kuala_Lumpur vitest run"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.1"
+  }
+}

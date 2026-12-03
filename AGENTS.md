@@ -1,0 +1,144 @@
+# Daymark: agent guidelines
+
+Applies to every agent and contributor working in this repository. Nested `AGENTS.md` files add
+rules for their own folder.
+
+## What this is
+
+Daymark is a self-hosted platform for beautiful countdowns. Owners gather the things they look
+forward to (trips, birthdays, weddings, reunions) into **decks**; each **event** in a deck is a
+full-screen moment with its own photographs, words and a live countdown, presented as a vertical,
+cinematic slideshow and shared by link or QR code. It replaces the static page in `legacy/`,
+which is a visual reference only.
+
+Read before making choices:
+
+- [`docs/spec.md`](docs/spec.md): what Daymark must do, the owner's product specification.
+- [`docs/brief.md`](docs/brief.md): every decision at a glance, with the reason.
+- [`docs/architecture.md`](docs/architecture.md): how the pieces fit, the boundaries, the data
+  model.
+- [`docs/design.md`](docs/design.md): the approved design canvas and its tokens. UI work follows
+  the canvas; a screen that isn't on it gets designed there first.
+
+Milestones are in [`docs/milestones/`](docs/milestones/), one file per milestone: status, summary
+and pull requests in front matter, then the plan or a short record, then its open checks tagged
+`(agent)` or `(you)`. The table in [`docs/roadmap.md`](docs/roadmap.md) is generated from those
+files: when you start or finish a milestone, change its front matter and run `pnpm roadmap`; never
+edit the table by hand. `pnpm checks` lists every open check. Follow-ups (work left out, a known
+limit, a decision for the owner) go into the milestone's `## Later`, tagged the same way, in a
+pull request before the session ends: never only in chat.
+
+## Skills
+
+Project skills in [`.claude/skills/`](.claude/skills/):
+
+- `milestone`: starting, building and finishing a milestone, and writing its open checks.
+- `roadmap-status`: where the project stands and what to do next.
+- `record-decision`: putting a decision into `docs/brief.md` and fixing what it contradicts.
+- `docs-audit`: finding docs that drifted from the code or from each other.
+
+Project agents in [`.claude/agents/`](.claude/agents/): `reviewer` reviews a branch's diff
+before its pull request (on a smaller model; it changes nothing).
+
+## Hard rules
+
+- **Owners never lose access.** Visibility, passwords, disabling and hiding a deck apply to
+  visitors only; the owner always reaches and edits their deck through the management app.
+- **Owners see only their own decks.** Every query for decks, events and images is scoped to the
+  signed-in user unless that user is an admin acting through an admin screen.
+- **Time is local plus a zone.** Store an event's moment as `localDateTime` and an IANA `timeZone`,
+  never a fixed offset or a bare `Date`. Countdown math lives in `packages/core` and takes `now`
+  as an argument.
+- **No outside service required.** A fresh `docker compose up` must work offline. External
+  services (image providers, mail) are optional integrations behind configuration.
+- **No hard-coded hosts.** The public origin comes from `DAYMARK_BASE_URL`; storage endpoints and
+  buckets from configuration.
+- **Secrets stay out of the repo.** `.env*` (except `.env.example`) is ignored; deck passwords are
+  stored hashed, never in plain text and never in logs.
+- **Sample data is fictional.** Tests, seeds, fixtures and screenshots use made-up names, dates and
+  photos; `legacy/` is the only exception and is never copied from.
+- **Never break stored data.** Every schema change is a Drizzle migration; export files carry a
+  version and older versions keep importing.
+- **English everywhere:** UI copy, docs, commits and pull requests.
+
+## Repository map
+
+```
+apps/server            Hono: API, auth, public decks, landing page, serves the admin build (M2)
+apps/admin             management app, React and Vite (M5)
+packages/core          domain types, zod schemas, countdown math, the export format
+packages/db            Drizzle schema and migrations, SQLite (M2)
+packages/storage       image sources: uploads (S3 API), library, external URLs (M6)
+packages/presentation  the deck renderer, framework-free TypeScript (M4)
+docker/                Dockerfile, compose.yml with MinIO, backup notes (M8)
+legacy/                the old static page, a visual reference only → legacy/AGENTS.md
+scripts/               repository helpers (Node, type stripping): the roadmap table, open checks
+docs/                  spec, brief, architecture, design, roadmap (generated), milestones/
+```
+
+A folder marked with a milestone doesn't exist yet. When you add one, update this map, the table
+in `docs/architecture.md` and `README.md`.
+
+## Commands
+
+Node 24 (`.nvmrc`) and pnpm via Corepack (`corepack enable`). Run from the root:
+
+| Task       | Command                               |
+| ---------- | ------------------------------------- |
+| Install    | `pnpm install`                        |
+| Type-check | `pnpm check`                          |
+| Test       | `pnpm test`                           |
+| Lint       | `pnpm lint`                           |
+| Format     | `pnpm format`                         |
+| Build      | `pnpm build`                          |
+| Roadmap    | `pnpm roadmap` (`--check` in CI)      |
+| Checks     | `pnpm checks` (`--agent`, `--you`)    |
+| Legacy     | open `legacy/index.html` in a browser |
+
+Before opening a pull request run `pnpm format:check`, `pnpm roadmap --check`, `pnpm lint`,
+`pnpm check`, `pnpm test` and `pnpm build`, and say in the pull request that they passed. CI runs
+the same, but nothing for docs alone. Verify locally, push a branch once it's ready, and gather
+small changes into one pull request rather than many.
+
+**Supply chain.** `pnpm-workspace.yaml` only lets in package versions published at least 7 days
+ago (`minimumReleaseAge`), rejects versions with weaker provenance than earlier ones
+(`trustPolicy: no-downgrade`) and keeps transitive dependencies on the registry
+(`blockExoticSubdeps`). When `pnpm add` stops on a version that is too new, pick an older one or
+wait. For an urgent security fix, add the exact `name@version` to `minimumReleaseAgeExclude` with
+a comment saying why. Never weaken these settings to make an install pass. pnpm only runs
+dependency build scripts listed under `allowBuilds`.
+
+## Stack decisions
+
+Don't swap these without recording the decision in `docs/brief.md` in the same pull request.
+
+- **Server:** Hono on Node, in one Docker container; a Cloudflare Workers entry is a later,
+  optional target (M10), so keep Node-only APIs behind small adapters.
+- **Data:** SQLite through Drizzle ORM; zod for validation and configuration.
+- **Auth:** Better Auth, email and password; single-owner and registration are settings.
+- **Images:** S3-compatible storage (MinIO in Compose); `sharp` for resizing on Node.
+- **Management app:** React and Vite.
+- **Presentation:** framework-free TypeScript in `packages/presentation`, rendered on the server
+  and enhanced in the browser.
+- **Monorepo:** pnpm workspaces, TypeScript strict, Vitest, ESLint, Prettier.
+
+## Code conventions
+
+- TypeScript strict, no `any`. Named exports. Shared compiler options live in
+  `tsconfig.base.json`.
+- Comment the why, only where a reader would otherwise be surprised. One or two lines.
+- Keep dependencies few; prefer the platform (`Intl`, `crypto`, `fetch`).
+- Colours, type, radii and spacing come from the design tokens in `docs/design.md`, defined once
+  per app, never as hex values in a component.
+- Accessible by default: real buttons and links, labels on inputs, `aria-label` on icon buttons,
+  4.5:1 contrast, 44 px hit targets, and every animation stops under `prefers-reduced-motion`.
+- Commits: imperative subject line, one logical change per commit.
+
+## CI
+
+- Pin every third-party action to a full commit SHA with the version in a comment.
+- Default `permissions: contents: read`; widen per job only when needed.
+- Never use `pull_request_target` together with a checkout of pull request code; check out with
+  `persist-credentials: false`.
+- Jobs that hold secrets (releases, deploys) restore no caches, run in a GitHub environment and
+  get their own narrowly scoped token.

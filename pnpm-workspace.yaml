@@ -1,0 +1,17 @@
+packages:
+  - apps/*
+  - packages/*
+allowBuilds:
+  esbuild: false
+  simple-git-hooks: false
+
+# Supply-chain policy (see AGENTS.md). Versions must be published for 7 days before they install;
+# an explicit value makes the check strict. Let an urgent fix through with
+# minimumReleaseAgeExclude and a comment saying why.
+minimumReleaseAge: 10080
+# Fail when a new version is published with weaker provenance than earlier ones.
+trustPolicy: no-downgrade
+# Transitive dependencies must come from the registry, not git or tarball URLs.
+blockExoticSubdeps: true
+# Drops exclusions the lockfile no longer resolves, e.g. after Dependabot bumps a package.
+minimumReleaseAgeExcludePrune: true
