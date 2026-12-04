@@ -135,3 +135,52 @@ alone), the one `/data` volume is the whole backup.
 
 To move single decks between installations, export them from the dashboard (a deck's menu →
 Export) and import the file on the other one (Import, beside New deck).
+
+## Cloudflare Workers
+
+Daymark also runs on Cloudflare, as an optional second target: no server of your own, at the cost
+of a Cloudflare account. The Worker serves the built files from its assets, keeps the database in
+the SQLite of one Durable Object, the photographs in an R2 bucket, and resizes uploads with the
+Cloudflare Images binding. [`apps/server/wrangler.jsonc`](../apps/server/wrangler.jsonc) names
+them; check that your Cloudflare plan includes Durable Objects, R2 and Images.
+
+Once, from a checkout:
+
+```bash
+pnpm install && pnpm build
+cd apps/server
+npx wrangler login
+npx wrangler r2 bucket create daymark-media
+npx wrangler secret put DAYMARK_SECRET
+```
+
+`DAYMARK_SECRET` is 32 characters or more (`openssl rand -base64 48`); without it, Daymark makes
+one and keeps it in the Durable Object. Then deploy, with the address the Worker will answer on:
+
+```bash
+npx wrangler deploy --var DAYMARK_BASE_URL:https://daymark.<your-subdomain>.workers.dev
+```
+
+Open that address and create the first account. `DAYMARK_MODE` and the first owner
+(`DAYMARK_OWNER_EMAIL`, with `DAYMARK_OWNER_PASSWORD` as a secret) work as in Docker; the
+`DAYMARK_DATA_DIR`, storage and proxy variables don't apply, since the bindings take their place
+and Cloudflare gives the visitor's address.
+
+To deploy from GitHub instead, create a `cloudflare` environment in the repository settings with
+the secret `CLOUDFLARE_API_TOKEN` (a token allowed to edit Workers, R2 and Durable Objects) and the
+variables `CLOUDFLARE_ACCOUNT_ID` and `DAYMARK_BASE_URL`, then run the **Deploy to Cloudflare**
+workflow.
+
+**Upgrade** by building and deploying a newer version; the Durable Object applies database
+migrations on its first request. **Back up** by exporting your decks from the dashboard: the
+database lives inside Cloudflare (its Durable Objects documentation describes point-in-time
+recovery).
+
+To try the Worker on your machine, offline, with a local Durable Object, R2 and Images:
+
+```bash
+pnpm build
+pnpm --filter @daymark/server dev:worker
+```
+
+It answers at <http://localhost:8787>.

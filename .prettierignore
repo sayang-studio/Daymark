@@ -1,5 +1,8 @@
 pnpm-lock.yaml
 dist/
 coverage/
+.wrangler/
 legacy/
 .claude/worktrees/
+# Generated from packages/db/drizzle by its bundle-migrations script
+packages/db/src/bundled-migrations.ts

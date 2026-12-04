@@ -32,7 +32,7 @@ import {
   type User,
 } from '@daymark/db';
 import { presentDeck, type Deck } from '@daymark/core';
-import { MAX_UPLOAD_BYTES, type ObjectStore } from '@daymark/storage';
+import { MAX_UPLOAD_BYTES, type ImagePreparer, type ObjectStore } from '@daymark/storage';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
@@ -91,6 +91,8 @@ export type AppOptions = {
   secret?: string;
   /** Where images are kept; without one, uploads answer 503 and `/media` 404. */
   store?: ObjectStore | null;
+  /** Resizes uploads: sharp on Node, Cloudflare Images on Workers. Without it uploads answer 503. */
+  prepareImage?: ImagePreparer | null;
 };
 
 type Env = { Variables: { user: User } };
@@ -139,6 +141,7 @@ export function createApp({
   assets = DEFAULT_ASSETS,
   now = () => Date.now(),
   store = null,
+  prepareImage = null,
   secret = randomBytes(32).toString('base64url'),
 }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
@@ -475,7 +478,7 @@ export function createApp({
     return c.json(updateSettings(db, patch));
   });
 
-  const images = imageSaver(store);
+  const images = imageSaver(store, prepareImage);
   api.route('/', imageApi(db, store, images.save));
   api.route('/', transferApi(db, store, images.bulk));
   app.route('/api', api);

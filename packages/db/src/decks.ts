@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import type {
   Deck,
   DeckAccess,
@@ -35,7 +33,7 @@ export class ConflictError extends Error {
   }
 }
 
-const newId = () => randomUUID();
+const newId = () => crypto.randomUUID();
 
 // Every query below takes the owner's id and never returns or touches another owner's rows: a
 // deck someone else owns looks exactly like one that doesn't exist.
@@ -238,11 +236,12 @@ export function updateDeck(
 }
 
 export function deleteDeck(db: Db, ownerId: string, deckId: string): boolean {
-  const result = db
+  const removed = db
     .delete(decks)
     .where(and(eq(decks.id, deckId), eq(decks.ownerId, ownerId)))
-    .run();
-  return result.changes > 0;
+    .returning({ id: decks.id })
+    .all();
+  return removed.length > 0;
 }
 
 /** A copy with new ids, placed last, named “… (copy)”, without the short link. */
@@ -471,12 +470,13 @@ export function updateEvent(
 export function deleteEvent(db: Db, ownerId: string, deckId: string, eventId: string): boolean {
   return db.transaction((tx) => {
     if (!ownedDeck(tx, ownerId, deckId)) return false;
-    const result = tx
+    const removed = tx
       .delete(events)
       .where(and(eq(events.id, eventId), eq(events.deckId, deckId)))
-      .run();
-    if (result.changes > 0) touch(tx, deckId);
-    return result.changes > 0;
+      .returning({ id: events.id })
+      .all();
+    if (removed.length > 0) touch(tx, deckId);
+    return removed.length > 0;
   });
 }
 

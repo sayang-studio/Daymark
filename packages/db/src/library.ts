@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import type { LibraryImage, LibraryPatch } from '@daymark/core';
 import { asc, eq, max } from 'drizzle-orm';
 
@@ -58,7 +56,7 @@ export function addLibraryImage(
   const row = db
     .insert(libraryImages)
     .values({
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       key: input.key,
       collection: input.collection,
       position: (last?.n ?? -1) + 1,

@@ -64,11 +64,13 @@ before its pull request (on a smaller model; it changes nothing).
 ## Repository map
 
 ```
-apps/server            Hono on Node: configuration, the JSON API, auth, public decks; later landing
+apps/server            Hono: configuration, the JSON API, auth, public decks, the landing page;
+                       main.ts runs it on Node, worker.ts on Cloudflare Workers
 apps/admin             management app, React and Vite, served at /app → its AGENTS.md
 packages/core          domain types, zod schemas (also the API's input), countdown math, export
 packages/db            Drizzle schema, migrations (drizzle/) and owner-scoped queries on SQLite
-packages/storage       image storage (a folder or S3-compatible) and resizing with sharp
+                       (better-sqlite3 through /sqlite, a Durable Object through /durable)
+packages/storage       image storage (a folder, S3-compatible or R2) and resizing (sharp in /sharp)
 packages/presentation  the deck renderer, framework-free TypeScript → its AGENTS.md
 docker/                Dockerfile, compose.yml with RustFS, .env.example, the image smoke test
 legacy/                the old static page, a visual reference only → legacy/AGENTS.md
@@ -113,8 +115,9 @@ dependency build scripts listed under `allowBuilds`.
 
 Don't swap these without recording the decision in `docs/brief.md` in the same pull request.
 
-- **Server:** Hono on Node, in one Docker container; a Cloudflare Workers entry is a later,
-  optional target (M10), so keep Node-only APIs behind small adapters.
+- **Server:** Hono on Node, in one Docker container; Cloudflare Workers is an optional second
+  target (`apps/server/src/worker.ts`), so keep Node-only code (better-sqlite3, sharp, the file
+  system) behind the adapters: `@daymark/db/sqlite`, `@daymark/storage/sharp`, `main.ts`.
 - **Data:** SQLite through Drizzle ORM; zod for validation and configuration.
 - **Auth:** Better Auth, email and password; single-owner and registration are settings.
 - **Images:** S3-compatible storage (RustFS in Compose) or a data folder; `sharp` for resizing on

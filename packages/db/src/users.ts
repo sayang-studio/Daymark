@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 import {
   DEFAULT_SETTINGS,
   InstanceSettingsSchema,
@@ -18,7 +16,7 @@ export function createUser(db: Db, input: { email: string; name: string; role: U
   const row = db
     .insert(users)
     .values({
-      id: randomUUID(),
+      id: crypto.randomUUID(),
       email: input.email.trim().toLowerCase(),
       name: input.name,
       role: input.role,

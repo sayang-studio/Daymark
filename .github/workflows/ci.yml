@@ -39,6 +39,10 @@ jobs:
       - run: pnpm db:check
       - run: pnpm test
       - run: pnpm build
+      # The Cloudflare Worker still bundles (no account needed for a dry run).
+      - run: pnpm --filter @daymark/server exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
+        env:
+          WRANGLER_SEND_METRICS: 'false'
 
   image:
     name: Docker image and Compose smoke test
