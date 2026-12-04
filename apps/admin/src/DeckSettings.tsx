@@ -1,19 +1,9 @@
-// Deck settings: name, words, who can open it and its short link, visibility.
-import { DeckPatchSchema, type Deck, type DeckAccess } from '@daymark/core';
+// Deck settings: its name and words, and deleting it. Sharing lives in the share dialog.
+import { DeckPatchSchema, type Deck } from '@daymark/core';
 import { useState, type FormEvent } from 'react';
 
 import { ApiError, api } from './api';
-import { Dialog, Switch } from './ui';
-
-const ACCESS: { value: DeckAccess; label: string; help: string }[] = [
-  { value: 'private', label: 'Only me', help: 'Nobody else can open it.' },
-  { value: 'link', label: 'Anyone with the link', help: 'Whoever has the address can open it.' },
-  {
-    value: 'password',
-    label: 'Link and password',
-    help: 'Visitors also need a password. Coming with sharing.',
-  },
-];
+import { Dialog } from './ui';
 
 export function DeckSettings({
   deck,
@@ -28,10 +18,6 @@ export function DeckSettings({
 }) {
   const [name, setName] = useState(deck.name);
   const [description, setDescription] = useState(deck.description ?? '');
-  const [access, setAccess] = useState<DeckAccess>(deck.access);
-  const [slug, setSlug] = useState(deck.slug ?? '');
-  const [enabled, setEnabled] = useState(deck.enabled);
-  const [shown, setShown] = useState(deck.showOnDashboard);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -41,10 +27,6 @@ export function DeckSettings({
     const patch = {
       name: name.trim(),
       description: description.trim() || null,
-      access,
-      slug: slug.trim() || null,
-      enabled,
-      showOnDashboard: shown,
     };
     const parsed = DeckPatchSchema.safeParse(patch);
     if (!parsed.success) {
@@ -55,11 +37,7 @@ export function DeckSettings({
     try {
       onSaved(await api.updateDeck(deck.id, parsed.data));
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'slug-taken') {
-        setErrors({ slug: 'Another deck uses this short link.' });
-      } else {
-        setErrors({ form: err instanceof Error ? err.message : 'Couldn’t save.' });
-      }
+      setErrors({ form: err instanceof ApiError ? err.message : 'Couldn’t save.' });
       setBusy(false);
     }
   };
@@ -102,59 +80,6 @@ export function DeckSettings({
             maxLength={500}
             onChange={(e) => setDescription(e.target.value)}
           />
-        </div>
-        <fieldset className="radios">
-          <legend>Who can open it</legend>
-          {ACCESS.map((a) => (
-            <label className="radio" key={a.value}>
-              <input
-                type="radio"
-                name="access"
-                value={a.value}
-                checked={access === a.value}
-                disabled={a.value === 'password' && deck.access !== 'password'}
-                onChange={() => setAccess(a.value)}
-              />
-              <span>
-                {a.label}
-                <small>{a.help}</small>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-        <div className="field-group">
-          <label className="lbl" htmlFor="deck-slug">
-            Short link <span className="hint">(optional)</span>
-          </label>
-          <div className="prefixed">
-            <span aria-hidden="true">{location.host}/d/</span>
-            <input
-              className="field"
-              id="deck-slug"
-              value={slug}
-              placeholder="winter"
-              maxLength={48}
-              onChange={(e) => setSlug(e.target.value.toLowerCase())}
-              {...field('slug')}
-            />
-          </div>
-          {error('slug')}
-        </div>
-        <div className="toggle-row">
-          <div>
-            <span className="lbl">Enabled</span>
-            <span className="hint">Switched off, visitors can’t open it; you still can.</span>
-          </div>
-          <Switch on={enabled} label="Enabled" onChange={setEnabled} />
-        </div>
-        <div className="toggle-row">
-          <div>
-            <span className="lbl">Show on my dashboard</span>
-            <span className="hint">
-              Only tidies your dashboard; who can open it stays the same.
-            </span>
-          </div>
-          <Switch on={shown} label="Show on my dashboard" onChange={setShown} />
         </div>
         {error('form')}
         <div className="dialog-actions" style={{ justifyContent: 'space-between' }}>

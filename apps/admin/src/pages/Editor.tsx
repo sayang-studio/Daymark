@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { defaultLocal, deckPath, joinLocal, momentStatus, placeOf, splitLocal } from '../deck-info';
 import { DeckSettings } from '../DeckSettings';
+import { ShareDialog } from '../ShareDialog';
 import { LibraryPicker } from '../LibraryPicker';
 import { mediaUrl } from '../media';
 import { PhotoDialog } from '../PhotoDialog';
@@ -573,12 +574,13 @@ function MomentForm({
   );
 }
 
-export function Editor({ deckId }: { deckId: string }) {
+export function Editor({ deckId, origin }: { deckId: string; origin: string }) {
   const [deck, setDeck] = useState<Deck | null>(null);
   const [settings, setSettings] = useState<InstanceSettings | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editingSettings, setEditingSettings] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const now = useMemo(() => Date.now(), [deck]);
 
   useEffect(() => {
@@ -782,7 +784,7 @@ export function Editor({ deckId }: { deckId: string }) {
               <Icon name="play" />
               Preview deck
             </a>
-            <button className="btn btn-primary" onClick={() => setEditingSettings(true)}>
+            <button className="btn btn-primary" onClick={() => setSharing(true)}>
               Share
             </button>
           </div>
@@ -887,6 +889,14 @@ export function Editor({ deckId }: { deckId: string }) {
 
         <Preview deck={deck} settings={settings} selectedId={selectedId} />
       </div>
+      {sharing && (
+        <ShareDialog
+          deck={deck}
+          origin={origin}
+          onClose={() => setSharing(false)}
+          onSaved={(d) => setDeck((current) => ({ ...d, events: current?.events ?? d.events }))}
+        />
+      )}
       {editingSettings && (
         <DeckSettings
           deck={deck}

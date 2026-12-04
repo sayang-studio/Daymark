@@ -105,6 +105,8 @@ export const DeckSchema = z
     /** Only tidies the owner's dashboard; never changes who can open the deck. */
     showOnDashboard: z.boolean(),
     access: DeckAccessSchema,
+    /** Whether a visitor's password is set; the password itself never leaves the server. */
+    hasPassword: z.boolean().optional(),
     order: DeckOrderSchema,
     theme: ThemeOverrideSchema,
     /** In the owner's manual order; chronological decks sort when presented. */

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import type { Deck, DeckEvent } from '@daymark/core';
-import { openDatabase, type Db, type User } from '@daymark/db';
+import { findDeckByRef, openDatabase, type Db, type User } from '@daymark/db';
 import { folderStore } from '@daymark/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -253,6 +253,7 @@ describe('accounts', () => {
     expect((await call(null, 'GET', '/api/instance')).body).toEqual({
       mode: 'multi-user',
       signUp: 'closed',
+      baseUrl: 'http://localhost:3000',
     });
     close();
     start('multi-user');
@@ -387,6 +388,7 @@ describe('single-owner mode', () => {
     expect((await call(null, 'GET', '/api/instance')).body).toEqual({
       mode: 'single-owner',
       signUp: 'closed',
+      baseUrl: 'http://localhost:3000',
     });
     const res = await post('/api/auth/sign-in/email', {
       email: owner.email,
@@ -483,9 +485,95 @@ describe('public deck pages', () => {
     const res = await page(ana, deck.id);
     expect(res.status).toBe(200);
     expect(res.html).toContain('Only you can see this deck: it is disabled.');
-    const pw = await deckWith({ access: 'password' });
-    expect((await page(ana, pw.id)).html).toContain('until password sharing arrives');
-    expect((await page(null, pw.id)).status).toBe(404);
+    const pw = await deckWith({ access: 'password', password: 'snowfall' });
+    expect((await page(ana, pw.id)).html).toContain('Visitors need the password; you don’t.');
+    expect((await page(ana, pw.id)).html).toContain('class="dm-moment');
+  });
+
+  async function unlock(ref: string, password: string, headers: Record<string, string> = {}) {
+    return app.request(`/d/${ref}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        origin: BASE.origin,
+        ...headers,
+      },
+      body: new URLSearchParams({ password }).toString(),
+    });
+  }
+
+  it('asks visitors for the password, then remembers it until it changes', async () => {
+    const deck = await deckWith({ access: 'password', password: 'snowfall', slug: 'snow' });
+    const gate = await page(null, 'snow');
+    expect(gate.status).toBe(200);
+    expect(gate.html).toContain('Enter the password');
+    expect(gate.html).toContain('Winter &lt;3');
+    expect(gate.html).not.toContain('class="dm-moment');
+    expect(gate.html).not.toContain('snow.jpg');
+
+    const wrong = await unlock('snow', 'sunshine');
+    expect(wrong.status).toBe(401);
+    expect(await wrong.text()).toContain('That isn’t the password');
+
+    const right = await unlock('snow', 'snowfall');
+    expect(right.status).toBe(303);
+    const cookie = right.headers.getSetCookie()[0] ?? '';
+    expect(cookie).toMatch(/^daymark\.unlock\.[0-9a-f-]+=/);
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('Path=/d/');
+    const opened = await app.request('/d/snow', {
+      headers: { cookie: cookie.split(';')[0] ?? '' },
+    });
+    expect(await opened.text()).toContain('class="dm-moment');
+
+    // A new password locks the old cookie out.
+    await call(ana, 'PATCH', `/api/decks/${deck.id}`, { password: 'new snowfall' });
+    const again = await app.request('/d/snow', { headers: { cookie: cookie.split(';')[0] ?? '' } });
+    expect(await again.text()).toContain('Enter the password');
+  });
+
+  it('never stores the password, and needs one before access by password', async () => {
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Spring' })).body as Deck;
+    expect((await call(ana, 'PATCH', `/api/decks/${deck.id}`, { access: 'password' })).status).toBe(
+      400,
+    );
+    const set = await call(ana, 'PATCH', `/api/decks/${deck.id}`, {
+      access: 'password',
+      password: 'blossoms',
+    });
+    expect(set.body).toMatchObject({ access: 'password', hasPassword: true });
+    expect(JSON.stringify(set.body)).not.toContain('blossoms');
+    const stored = findDeckByRef(db, deck.id)?.passwordHash;
+    expect(stored).toMatch(/^scrypt\$/);
+    expect(stored).not.toContain('blossoms');
+    expect((await call(ana, 'PATCH', `/api/decks/${deck.id}`, { password: null })).status).toBe(
+      400,
+    );
+  });
+
+  it('stops guessing after ten wrong passwords', async () => {
+    await deckWith({ access: 'password', password: 'snowfall', slug: 'guess' });
+    for (let i = 0; i < 10; i++)
+      expect((await unlock('guess', `wrong ${String(i)}`)).status).toBe(401);
+    expect((await unlock('guess', 'snowfall')).status).toBe(429);
+  });
+
+  it('counts guesses by the address the proxy added, and before checking them', async () => {
+    await deckWith({ access: 'password', password: 'snowfall', slug: 'proxy' });
+    // A visitor making up the first X-Forwarded-For entry each time still hits the limit.
+    const tries = Array.from({ length: 12 }, (_, i) =>
+      unlock('proxy', 'wrong', { 'x-forwarded-for': `10.0.0.${String(i)}, 203.0.113.7` }),
+    );
+    const statuses = (await Promise.all(tries)).map((r) => r.status);
+    expect(statuses.filter((s) => s === 401)).toHaveLength(10);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(2);
+  });
+
+  it('refuses a password form from another site', async () => {
+    await deckWith({ access: 'password', password: 'snowfall', slug: 'other' });
+    expect((await unlock('other', 'snowfall', { origin: 'https://evil.example' })).status).toBe(
+      403,
+    );
   });
 });
 

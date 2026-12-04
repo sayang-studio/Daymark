@@ -29,10 +29,11 @@ const adminHtml = join(publicDir, 'app', 'index.html');
 const adminIndex = existsSync(adminHtml) ? readFileSync(adminHtml, 'utf8') : undefined;
 const { db, close } = openDatabase({ path: config.databasePath, migrationsFolder });
 
+const secret = loadSecret(config.dataDir, config.secret);
 const auth = createAuth({
   db,
   baseUrl: config.baseUrl,
-  secret: loadSecret(config.dataDir, config.secret),
+  secret,
   mode: config.mode,
 });
 if (await ensureOwner(auth, db, config.owner)) {
@@ -48,6 +49,7 @@ const app = createApp({
   ...(config.trustProxy ? {} : { clientIp: (c) => getConnInfo(c).remote.address }),
   assets,
   store,
+  secret,
   ...(adminIndex ? { adminIndex } : {}),
   staticFiles: serveStatic({
     root: publicDir,

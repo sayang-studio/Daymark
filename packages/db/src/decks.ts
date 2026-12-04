@@ -72,6 +72,7 @@ function toDeck(row: DeckRow, eventRows: EventRow[], imageRows: ImageRow[]): Dec
     enabled: row.enabled,
     showOnDashboard: row.showOnDashboard,
     access: row.access,
+    hasPassword: row.passwordHash !== null,
     order: row.order,
     theme: row.theme,
     events: eventRows.map((e) =>
@@ -161,14 +162,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  * The deck behind a public address, `/d/<ref>`: a deck id or a short link. Not scoped to an owner:
  * the caller decides who may see it (the owner always; visitors as its access allows).
  */
-export function findDeckByRef(db: Db, ref: string): { deck: Deck; ownerId: string } | null {
+export function findDeckByRef(
+  db: Db,
+  ref: string,
+): { deck: Deck; ownerId: string; passwordHash: string | null } | null {
   const row = db
     .select()
     .from(decks)
     .where(UUID.test(ref) ? eq(decks.id, ref) : eq(decks.slug, ref))
     .get();
   const deck = row ? loadDecks(db, [row])[0] : undefined;
-  return row && deck ? { deck, ownerId: row.ownerId } : null;
+  return row && deck ? { deck, ownerId: row.ownerId, passwordHash: row.passwordHash } : null;
 }
 
 /** A new deck goes last; it starts private, enabled, chronological and with the default look. */
@@ -203,7 +207,15 @@ export function createDeck(db: Db, ownerId: string, input: DeckCreate): Deck {
   });
 }
 
-export function updateDeck(db: Db, ownerId: string, deckId: string, patch: DeckPatch): Deck | null {
+/** A deck change as stored: the password arrives already hashed, never in plain text. */
+export type DeckUpdate = Omit<DeckPatch, 'password'> & { passwordHash?: string | null };
+
+export function updateDeck(
+  db: Db,
+  ownerId: string,
+  deckId: string,
+  patch: DeckUpdate,
+): Deck | null {
   try {
     return db.transaction((tx) => {
       if (!ownedDeck(tx, ownerId, deckId)) return null;

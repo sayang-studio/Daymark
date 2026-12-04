@@ -14,7 +14,12 @@ import type {
 } from '@daymark/core';
 
 export type Me = { id: string; email: string; name: string; role: UserRole };
-export type Instance = { mode: 'multi-user' | 'single-owner'; signUp: 'setup' | 'open' | 'closed' };
+export type Instance = {
+  mode: 'multi-user' | 'single-owner';
+  signUp: 'setup' | 'open' | 'closed';
+  /** The public origin (`DAYMARK_BASE_URL`) that links and QR codes use. */
+  baseUrl: string;
+};
 export type Issue = { path: string; message: string };
 
 export class ApiError extends Error {

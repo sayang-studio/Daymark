@@ -20,6 +20,12 @@ import {
 
 const text = (max: number) => z.string().trim().max(max);
 
+/** Kept exactly as typed (no trimming): a deck password visitors must enter. */
+export const DeckPasswordSchema = z
+  .string()
+  .min(6, 'Use at least 6 characters')
+  .max(128, 'Use at most 128 characters');
+
 export const DeckCreateSchema = z.object({
   name: text(80).min(1, 'Name the deck'),
   description: text(500).optional(),
@@ -33,6 +39,8 @@ export const DeckPatchSchema = z
     enabled: z.boolean(),
     showOnDashboard: z.boolean(),
     access: DeckAccessSchema,
+    /** The visitors' password, sent only to set or change it; `null` removes it. */
+    password: DeckPasswordSchema.nullable(),
     order: DeckOrderSchema,
     theme: ThemeOverrideSchema,
   })

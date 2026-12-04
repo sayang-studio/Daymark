@@ -13,7 +13,7 @@ export const TOKENS = {
 } as const;
 
 /** The same tokens as custom properties on `:root`, for those pages' own styles. */
-export const TOKENS_CSS = `:root{--dm-ink:46 31 36;--dm-cream:${TOKENS.cream};--dm-blush:${TOKENS.blush};--dm-gold:${TOKENS.gold};--dm-gold-soft:${TOKENS.goldSoft};--dm-serif:'Cormorant Garamond',Georgia,serif;--dm-sans:'Jost',system-ui,sans-serif}`;
+export const TOKENS_CSS = `:root{--dm-ink:46 31 36;--dm-cream:${TOKENS.cream};--dm-blush:${TOKENS.blush};--dm-gold:${TOKENS.gold};--dm-gold-soft:${TOKENS.goldSoft};--dm-rose:${TOKENS.rose};--dm-plum:${TOKENS.plum};--dm-serif:'Cormorant Garamond',Georgia,serif;--dm-sans:'Jost',system-ui,sans-serif}`;
 
 export const DECK_CSS = `
 .dm-deck {

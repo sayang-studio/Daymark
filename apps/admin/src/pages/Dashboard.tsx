@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, type Me } from '../api';
 import { daysUntil, deckChips, deckMeta, deckPath, inDays, nextMoment } from '../deck-info';
 import { DeckSettings } from '../DeckSettings';
+import { ShareDialog } from '../ShareDialog';
 import { useReorder } from '../reorder';
 import { Link, navigate, usePath } from '../router';
 import { mediaUrl } from '../media';
@@ -88,7 +89,9 @@ function DeckMenu({
   onAction,
 }: {
   deck: Deck;
-  onAction: (action: 'duplicate' | 'toggle-shown' | 'toggle-enabled' | 'settings') => void;
+  onAction: (
+    action: 'duplicate' | 'toggle-shown' | 'toggle-enabled' | 'settings' | 'share',
+  ) => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -131,6 +134,7 @@ function DeckMenu({
       </button>
       {open && (
         <div className="menu-list">
+          {item('Share and QR code', 'share')}
           {item('Deck settings', 'settings')}
           {item('Duplicate', 'duplicate')}
           {item(deck.showOnDashboard ? 'Hide from dashboard' : 'Show on dashboard', 'toggle-shown')}
@@ -233,7 +237,7 @@ function DeckCard({
             <Icon name="play" size={16} />
             Present
           </a>
-          <button className="navlink" onClick={() => onAction('settings')}>
+          <button className="navlink" onClick={() => onAction('share')}>
             <Icon name="link" size={16} />
             Share
           </button>
@@ -297,13 +301,23 @@ function NewDeck({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
+export function Dashboard({
+  me,
+  origin,
+  onSignOut,
+}: {
+  me: Me;
+  /** The public origin that links and QR codes use. */
+  origin: string;
+  onSignOut: () => void;
+}) {
   const [decks, setDecks] = useState<Deck[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [arranging, setArranging] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [creating, setCreating] = useState(false);
   const [settingsFor, setSettingsFor] = useState<Deck | null>(null);
+  const [sharing, setSharing] = useState<Deck | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -333,6 +347,7 @@ export function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => void }) 
   ) => {
     try {
       if (action === 'settings') setSettingsFor(deck);
+      else if (action === 'share') setSharing(deck);
       else if (action === 'duplicate') {
         const copy = await api.duplicateDeck(deck.id);
         setDecks((ds) => (ds ? [...ds, copy] : ds));
@@ -437,6 +452,14 @@ export function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => void }) 
         )}
       </main>
       {creating && <NewDeck onClose={() => setCreating(false)} />}
+      {sharing && (
+        <ShareDialog
+          deck={sharing}
+          origin={origin}
+          onClose={() => setSharing(null)}
+          onSaved={replace}
+        />
+      )}
       {settingsFor && (
         <DeckSettings
           deck={settingsFor}

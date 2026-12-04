@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import {
   DeckCreateSchema,
   DeckPatchSchema,
@@ -25,12 +27,14 @@ import {
   updateDeck,
   updateEvent,
   updateSettings,
+  type DeckUpdate,
   type Db,
   type User,
 } from '@daymark/db';
-import { presentDeck } from '@daymark/core';
+import { presentDeck, type Deck } from '@daymark/core';
 import { MAX_UPLOAD_BYTES, type ObjectStore } from '@daymark/storage';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { getCookie, setCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
@@ -44,9 +48,25 @@ import {
   signUpState,
   type Auth,
 } from './auth';
+import {
+  UNLOCK_SECONDS,
+  attemptLimiter,
+  hashPassword,
+  unlockCookieName,
+  unlockToken,
+  validUnlock,
+  verifyPassword,
+} from './access';
 import type { Mode } from './config';
 import { checkImageSources, imageApi, mediaRoute } from './media';
-import { DEFAULT_ASSETS, PAGE_CSP, deckPage, missingPage, type PageAssets } from './pages';
+import {
+  DEFAULT_ASSETS,
+  PAGE_CSP,
+  deckPage,
+  gatePage,
+  missingPage,
+  type PageAssets,
+} from './pages';
 
 export type AppOptions = {
   db: Db;
@@ -65,6 +85,8 @@ export type AppOptions = {
   assets?: PageAssets;
   /** The clock for rendered countdowns; tests pass their own. */
   now?: () => number;
+  /** Signs the cookies that remember a visitor entered a deck's password. */
+  secret?: string;
   /** Where images are kept; without one, uploads answer 503 and `/media` 404. */
   store?: ObjectStore | null;
 };
@@ -115,8 +137,16 @@ export function createApp({
   assets = DEFAULT_ASSETS,
   now = () => Date.now(),
   store = null,
+  secret = randomBytes(32).toString('base64url'),
 }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
+
+  /**
+   * Who is asking, for rate limits: the connection's address, or behind a trusted proxy the
+   * address that proxy added last to `X-Forwarded-For` (earlier entries are the client's own say).
+   */
+  const visitorIp = (c: Context): string =>
+    clientIp?.(c) ?? c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim() ?? 'unknown';
 
   app.use('*', secureHeaders());
   // JSON bodies stay small; only image uploads may be large.
@@ -169,26 +199,51 @@ export function createApp({
   // Until the landing page (M9), the front door is the management app.
   app.get('/', (c) => c.redirect('/app', 302));
 
-  // A public deck. The owner always sees it; visitors only while it is enabled and shared by link.
-  // Password-protected decks wait for M7's gate. Anything else looks exactly like a missing deck.
-  app.get('/d/:ref', async (c) => {
+  // A public deck. The owner always sees it. Visitors see it while it is enabled and shared by
+  // link, or by link and password once they have entered it; anything else looks exactly like a
+  // missing deck.
+  const pageHeaders = (c: Context) => {
     c.header('Cache-Control', 'private, no-cache');
     c.header('X-Robots-Tag', 'noindex, nofollow');
     c.header('Content-Security-Policy', PAGE_CSP);
-    const found = findDeckByRef(db, c.req.param('ref'));
-    const user = found ? await sessionUser(auth, c.req.raw) : null;
-    const isOwner = !!found && user?.id === found.ownerId;
-    const { deck } = found ?? {};
-    if (!deck || (!isOwner && (!deck.enabled || deck.access !== 'link'))) {
-      return c.html(missingPage(assets), 404);
+  };
+  const visitorView = async (c: Context) => {
+    const found = findDeckByRef(db, c.req.param('ref') ?? '');
+    if (!found) return { found: null, isOwner: false };
+    const user = await sessionUser(auth, c.req.raw);
+    return { found, isOwner: user?.id === found.ownerId };
+  };
+  const unlocked = (c: Context, deckId: string, passwordHash: string) =>
+    validUnlock(secret, deckId, passwordHash, getCookie(c, unlockCookieName(deckId)));
+  const gate = (c: Context, found: { deck: Deck }, error: string | null, status: 200 | 401 | 429) =>
+    c.html(
+      gatePage({
+        name: found.deck.name,
+        moments: found.deck.events.filter((e) => e.visible).length,
+        action: c.req.path,
+        error,
+        assets,
+      }),
+      status,
+    );
+
+  app.get('/d/:ref', async (c) => {
+    pageHeaders(c);
+    const { found, isOwner } = await visitorView(c);
+    const deck = found?.deck;
+    const shared =
+      deck?.enabled &&
+      (deck.access === 'link' || (deck.access === 'password' && !!found?.passwordHash));
+    if (!found || !deck || (!isOwner && !shared)) return c.html(missingPage(assets), 404);
+    if (!isOwner && deck.access === 'password' && found.passwordHash) {
+      if (!unlocked(c, deck.id, found.passwordHash)) return gate(c, found, null, 200);
     }
     let notice: string | null = null;
     if (isOwner && !deck.enabled) notice = 'Only you can see this deck: it is disabled.';
     else if (isOwner && deck.access === 'private')
       notice = 'Only you can see this deck: it is private.';
-    else if (isOwner && deck.access === 'password') {
-      notice = 'Only you can see this deck until password sharing arrives.';
-    }
+    else if (isOwner && deck.access === 'password')
+      notice = 'Visitors need the password; you don’t.';
     const t = now();
     const page = deckPage({
       deck: presentDeck(deck, getSettings(db), t),
@@ -200,6 +255,48 @@ export function createApp({
     return c.html(page);
   });
 
+  // The gate's form. Wrong passwords are counted per visitor and deck; the right one sets a
+  // cookie for this deck alone, valid until the password changes.
+  const attempts = attemptLimiter();
+  // Each check costs scrypt's memory and time; only a few run at once.
+  let verifying = 0;
+  const MAX_VERIFYING = 8;
+  app.post('/d/:ref', async (c) => {
+    pageHeaders(c);
+    const origin = c.req.header('origin');
+    if ((origin && origin !== baseUrl.origin) || c.req.header('sec-fetch-site') === 'cross-site') {
+      return c.text('Cross-site request refused', 403);
+    }
+    const { found } = await visitorView(c);
+    const deck = found?.deck;
+    if (!found || !deck?.enabled || deck.access !== 'password' || !found.passwordHash) {
+      return c.html(missingPage(assets), 404);
+    }
+    const who = `${visitorIp(c)}|${deck.id}`;
+    // Counted before checking, so parallel guesses can't slip past the limit.
+    if (attempts.blocked(who) || verifying >= MAX_VERIFYING) {
+      return gate(c, found, 'Too many tries. Wait a quarter of an hour and try again.', 429);
+    }
+    attempts.fail(who);
+    const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
+    const password = typeof form.password === 'string' ? form.password.slice(0, 128) : '';
+    verifying++;
+    const right =
+      !!password && (await verifyPassword(password, found.passwordHash).finally(() => verifying--));
+    if (!right) {
+      return gate(c, found, 'That isn’t the password. Check it with whoever shared the deck.', 401);
+    }
+    attempts.clear(who);
+    setCookie(c, unlockCookieName(deck.id), unlockToken(secret, deck.id, found.passwordHash), {
+      path: '/d/',
+      httpOnly: true,
+      sameSite: 'Lax',
+      secure: baseUrl.protocol === 'https:',
+      maxAge: UNLOCK_SECONDS,
+    });
+    return c.redirect(c.req.path, 303);
+  });
+
   app.get('/media/*', mediaRoute(store));
 
   app.get('/api/health', (c) => {
@@ -208,12 +305,14 @@ export function createApp({
   });
 
   /** What the sign-in screen needs to know: the mode, and who may sign up. */
-  app.get('/api/instance', (c) => c.json({ mode, signUp: signUpState(db, mode) }));
+  app.get('/api/instance', (c) =>
+    c.json({ mode, signUp: signUpState(db, mode), baseUrl: baseUrl.origin }),
+  );
 
   const oneAtATime = serially();
   const forward = (c: Context, request: Request = c.req.raw) => {
-    const ip = clientIp?.(c);
-    if (!ip) return auth.handler(request);
+    const ip = visitorIp(c);
+    if (ip === 'unknown') return auth.handler(request);
     // Better Auth reads X-Forwarded-For; without a proxy, a caller could otherwise pick its own.
     const headers = new Headers(request.headers);
     headers.set('x-forwarded-for', ip);
@@ -289,8 +388,19 @@ export function createApp({
     return c.json(deck);
   });
   api.patch('/decks/:deck', async (c) => {
-    const patch = await body(c, DeckPatchSchema);
-    const deck = updateDeck(db, c.get('user').id, c.req.param('deck'), patch);
+    const { password, ...patch } = await body(c, DeckPatchSchema);
+    const user = c.get('user').id;
+    const current = getDeck(db, user, c.req.param('deck'));
+    if (!current) throw notFound();
+    const willHavePassword = password === undefined ? !!current.hasPassword : password !== null;
+    if ((patch.access ?? current.access) === 'password' && !willHavePassword) {
+      throw new HTTPException(400, { message: 'Set a password for visitors first' });
+    }
+    const update: DeckUpdate = { ...patch };
+    if (password !== undefined) {
+      update.passwordHash = password === null ? null : await hashPassword(password);
+    }
+    const deck = updateDeck(db, user, current.id, update);
     if (!deck) throw notFound();
     return c.json(deck);
   });

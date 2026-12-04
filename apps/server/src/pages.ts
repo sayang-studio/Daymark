@@ -41,7 +41,20 @@ html,body{margin:0;height:100%;background:rgb(var(--dm-ink))}body{overflow:hidde
 .dm-missing{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:32px;text-align:center;color:var(--dm-cream);font-family:var(--dm-sans)}
 .dm-missing h1{margin:0;font:italic 500 40px/1.1 var(--dm-serif)}
 .dm-missing p{margin:0;color:color-mix(in srgb,var(--dm-cream) 80%,transparent)}
-.dm-missing a{color:var(--dm-blush)}`;
+.dm-missing a{color:var(--dm-blush)}
+.dm-gate{min-height:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:32px 20px;background:linear-gradient(180deg,rgb(var(--dm-ink)) 0%,var(--dm-plum) 38%,var(--dm-rose) 70%,rgb(var(--dm-ink)) 100%);color:var(--dm-cream);font-family:var(--dm-sans);overflow:auto}
+.dm-gate-card{width:100%;max-width:380px;display:flex;flex-direction:column;gap:18px;text-align:center}
+.dm-gate-eyebrow{margin:0;font-size:12px;letter-spacing:.28em;text-transform:uppercase;color:var(--dm-blush)}
+.dm-gate h1{margin:0;font:italic 500 44px/1.05 var(--dm-serif)}
+.dm-gate p{margin:0;line-height:1.55;color:color-mix(in srgb,var(--dm-cream) 85%,transparent)}
+.dm-gate form{display:flex;flex-direction:column;gap:12px;margin-top:8px;text-align:left}
+.dm-gate label{font-size:13px;letter-spacing:.06em}
+.dm-gate input{width:100%;box-sizing:border-box;height:52px;border-radius:14px;border:1px solid color-mix(in srgb,var(--dm-cream) 30%,transparent);background:color-mix(in srgb,var(--dm-cream) 8%,transparent);color:var(--dm-cream);font:400 16px var(--dm-sans);padding:0 18px;letter-spacing:.2em}
+.dm-gate input:focus{outline:2px solid var(--dm-gold);outline-offset:2px}
+.dm-gate button{height:52px;border:0;border-radius:14px;background:var(--dm-cream);color:rgb(var(--dm-ink));font:500 13px var(--dm-sans);letter-spacing:.22em;text-transform:uppercase;cursor:pointer}
+.dm-gate button:focus-visible{outline:2px solid var(--dm-gold);outline-offset:2px}
+.dm-gate .dm-gate-error{color:var(--dm-cream);background:rgb(var(--dm-ink) / .55);border-radius:10px;padding:10px 14px;font-size:14px}
+.dm-gate a{color:var(--dm-blush)}`;
 
 function document(
   head: { title: string; description: string; url?: string; image?: string | null },
@@ -108,6 +121,44 @@ export function missingPage(assets: PageAssets = DEFAULT_ASSETS): string {
   return document(
     { title: 'Not here · Daymark', description: 'This deck isn’t here.' },
     `<main class="dm-missing"><h1>This deck isn’t here</h1><p>The link may be wrong, or the deck is no longer shared.</p><p><a href="/app">Sign in</a> if it’s yours.</p></main>`,
+    assets,
+    false,
+  );
+}
+
+export type GatePageOptions = {
+  name: string;
+  moments: number;
+  /** Where the form posts: the deck's own address. */
+  action: string;
+  error?: string | null;
+  assets?: PageAssets;
+};
+
+/** What a visitor sees before a password-protected deck: its name, and a password field. */
+export function gatePage({
+  name,
+  moments,
+  action,
+  error = null,
+  assets = DEFAULT_ASSETS,
+}: GatePageOptions) {
+  const count = moments === 1 ? '1 moment' : `${String(moments)} moments`;
+  const body = `<main class="dm-gate"><div class="dm-gate-card">
+<p class="dm-gate-eyebrow">A private deck · ${esc(count)}</p>
+<h1>${esc(name)}</h1>
+<p>Someone shared this deck with you. Enter the password they gave you to open it.</p>
+<form method="post" action="${esc(action)}">
+${error ? `<p class="dm-gate-error" role="alert" id="gate-error">${esc(error)}</p>` : ''}
+<label for="password">Password</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required maxlength="128" autofocus${error ? ' aria-invalid="true" aria-describedby="gate-error"' : ''}>
+<button type="submit">Open deck</button>
+</form>
+<p>Is this your deck? <a href="/app">Sign in</a></p>
+</div></main>`;
+  return document(
+    { title: `${name} · Daymark`, description: 'A deck shared with a password.' },
+    body,
     assets,
     false,
   );
