@@ -34,6 +34,26 @@ function formatter(timeZone: string): Intl.DateTimeFormat {
   return f;
 }
 
+/** Whether the runtime knows an IANA time zone by this name. */
+export function isTimeZone(timeZone: string): boolean {
+  try {
+    formatter(timeZone);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a string is a local date and time that exists on the calendar. */
+export function isLocalDateTime(local: string): boolean {
+  try {
+    zonedToInstant(local, 'UTC');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The zone's offset from UTC at an instant, in milliseconds. */
 function offsetAt(instant: number, timeZone: string): number {
   const parts: Record<string, number> = {};

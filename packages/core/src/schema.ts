@@ -1,0 +1,162 @@
+import { z } from 'zod';
+
+import { isLocalDateTime, isTimeZone } from './time';
+
+/** An opaque identifier, made by the server. */
+export const IdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'Not a valid id');
+
+export const LocalDateTimeSchema = z
+  .string()
+  .refine(isLocalDateTime, 'Use a real date and time, YYYY-MM-DDTHH:mm');
+
+export const TimeZoneSchema = z.string().refine(isTimeZone, 'Not a known time zone');
+
+const HexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #d8a657');
+
+/** A key in object storage: no leading slash, no `..`, nothing a path could escape with. */
+export const StorageKeySchema = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9/_.-]{0,199}$/, 'Not a valid storage key')
+  .refine(
+    (key) => key.split('/').every((part) => part !== '' && part !== '.' && part !== '..'),
+    'Not a valid storage key',
+  );
+
+/** Only https, so a deck never mixes insecure content into its page. */
+export const ImageUrlSchema = z.url({ protocol: /^https$/, error: 'Use an https:// address' });
+
+/** A short link: lower-case letters, digits and single hyphens inside, at most 48 characters. */
+export const SlugSchema = z
+  .string()
+  .regex(/^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/, 'Use lower-case letters, digits and hyphens')
+  .refine((slug) => !slug.includes('--'), 'Use single hyphens');
+
+const text = (max: number) => z.string().trim().max(max);
+
+/**
+ * How a deck or an event looks. Every field is optional: an event's choices win over its deck's,
+ * which win over the instance's defaults, which win over `DEFAULT_THEME`.
+ */
+export const ThemeOverrideSchema = z.object({
+  layout: z.enum(['cinematic']).optional(),
+  accent: HexColorSchema.optional(),
+  text: HexColorSchema.optional(),
+  label: HexColorSchema.optional(),
+  headline: z.enum(['serif-italic', 'serif', 'sans']).optional(),
+  /** How dark the gradient behind the text gets at the bottom, 0 to 1. */
+  scrim: z.number().min(0).max(1).optional(),
+  slideSeconds: z.number().int().min(3).max(60).optional(),
+  kenBurns: z.boolean().optional(),
+});
+
+export const ImageSourceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('upload'), key: StorageKeySchema }),
+  z.object({ kind: z.literal('library'), key: StorageKeySchema }),
+  z.object({ kind: z.literal('url'), url: ImageUrlSchema }),
+]);
+
+export const ImageSchema = z.object({
+  id: IdSchema,
+  source: ImageSourceSchema,
+  /** The point to keep in view when the image is cropped, each from 0 to 1; centred by default. */
+  focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
+  alt: text(200).optional(),
+});
+
+const PlaceSchema = text(40).min(1, 'Name a place');
+
+export const RouteSchema = z.object({
+  from: PlaceSchema,
+  via: PlaceSchema.optional(),
+  to: PlaceSchema,
+});
+
+export const EventSchema = z.object({
+  id: IdSchema,
+  /** The wall-clock moment in `timeZone`; never stored as UTC or with an offset. */
+  localDateTime: LocalDateTimeSchema,
+  timeZone: TimeZoneSchema,
+  eyebrow: text(80).optional(),
+  headline: text(140).min(1, 'Write a headline'),
+  arrivalText: text(140).optional(),
+  route: RouteSchema.optional(),
+  visible: z.boolean(),
+  images: z.array(ImageSchema).max(20),
+  theme: ThemeOverrideSchema.optional(),
+});
+
+export const DeckAccessSchema = z.enum(['private', 'link', 'password']);
+export const DeckOrderSchema = z.enum(['chronological', 'manual']);
+
+export const DeckSchema = z
+  .object({
+    id: IdSchema,
+    name: text(80).min(1, 'Name the deck'),
+    description: text(500).optional(),
+    /** The short link's name, or null for the id-based link only. */
+    slug: SlugSchema.nullable(),
+    /** Off: visitors see that the deck isn't available; the owner still edits and previews it. */
+    enabled: z.boolean(),
+    /** Only tidies the owner's dashboard; never changes who can open the deck. */
+    showOnDashboard: z.boolean(),
+    access: DeckAccessSchema,
+    order: DeckOrderSchema,
+    theme: ThemeOverrideSchema,
+    /** In the owner's manual order; chronological decks sort when presented. */
+    events: z.array(EventSchema).max(100),
+  })
+  .superRefine((deck, ctx) => {
+    const ids = new Set<string>();
+    deck.events.forEach((event, i) => {
+      const found = [event.id, ...event.images.map((image) => image.id)];
+      found.forEach((id) => {
+        if (ids.has(id)) {
+          ctx.addIssue({ code: 'custom', message: `Duplicate id ${id}`, path: ['events', i] });
+        }
+        ids.add(id);
+      });
+    });
+  });
+
+export const UserRoleSchema = z.enum(['admin', 'user']);
+
+/** What admins change at runtime; how the instance is deployed stays in the environment. */
+export const InstanceSettingsSchema = z.object({
+  registration: z.enum(['open', 'closed']),
+  imageSources: z.object({ uploads: z.boolean(), library: z.boolean(), urls: z.boolean() }),
+  defaultTheme: ThemeOverrideSchema,
+  landingPage: z.boolean(),
+});
+
+export type Id = z.infer<typeof IdSchema>;
+export type ThemeOverride = z.infer<typeof ThemeOverrideSchema>;
+export type Theme = Required<ThemeOverride>;
+export type ImageSource = z.infer<typeof ImageSourceSchema>;
+export type Image = z.infer<typeof ImageSchema>;
+export type Route = z.infer<typeof RouteSchema>;
+export type DeckEvent = z.infer<typeof EventSchema>;
+export type DeckAccess = z.infer<typeof DeckAccessSchema>;
+export type DeckOrder = z.infer<typeof DeckOrderSchema>;
+export type Deck = z.infer<typeof DeckSchema>;
+export type UserRole = z.infer<typeof UserRoleSchema>;
+export type InstanceSettings = z.infer<typeof InstanceSettingsSchema>;
+
+/** The look from the design canvas (`docs/design.md`). */
+export const DEFAULT_THEME: Theme = {
+  layout: 'cinematic',
+  accent: '#d8a657',
+  text: '#fbf3ef',
+  label: '#f6d9d8',
+  headline: 'serif-italic',
+  scrim: 0.86,
+  slideSeconds: 6,
+  kenBurns: true,
+};
+
+/** A fresh instance: closed registration, every image source on, the landing page shown. */
+export const DEFAULT_SETTINGS: InstanceSettings = {
+  registration: 'closed',
+  imageSources: { uploads: true, library: true, urls: true },
+  defaultTheme: {},
+  landingPage: true,
+};

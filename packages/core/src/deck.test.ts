@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+
+import { displayOrder, presentDeck, resolveTheme } from './deck';
+import { sampleDeck, sampleEvent } from './fixtures';
+import { DEFAULT_SETTINGS, DEFAULT_THEME } from './schema';
+
+const now = Date.parse('2026-12-04T12:00:00Z');
+const ids = (events: { id: string }[]) => events.map((e) => e.id);
+
+describe('displayOrder', () => {
+  it('sorts a chronological deck by moment, across time zones', () => {
+    const deck = sampleDeck({
+      events: [
+        sampleEvent({
+          id: 'cph',
+          localDateTime: '2027-01-01T00:00',
+          timeZone: 'Europe/Copenhagen',
+        }),
+        // Midnight in Singapore comes seven hours before midnight in Copenhagen.
+        sampleEvent({ id: 'sin', localDateTime: '2027-01-01T00:00', timeZone: 'Asia/Singapore' }),
+      ],
+    });
+    expect(ids(displayOrder(deck))).toEqual(['sin', 'cph']);
+  });
+
+  it('keeps the owner order for a manual deck and for ties', () => {
+    const deck = sampleDeck();
+    expect(ids(displayOrder({ ...deck, order: 'manual' }))).toEqual([
+      'ev-lisbon',
+      'ev-newyear',
+      'ev-flat',
+    ]);
+    const tie = [sampleEvent({ id: 'b' }), sampleEvent({ id: 'a' })];
+    expect(ids(displayOrder({ order: 'chronological', events: tie }))).toEqual(['b', 'a']);
+  });
+
+  it('leaves hidden events out', () => {
+    const deck = sampleDeck();
+    const hidden = deck.events.map((e) => (e.id === 'ev-flat' ? { ...e, visible: false } : e));
+    expect(ids(displayOrder({ ...deck, events: hidden }))).toEqual(['ev-newyear', 'ev-lisbon']);
+  });
+});
+
+describe('resolveTheme', () => {
+  it('lets later layers win and unset fields fall through', () => {
+    const theme = resolveTheme({ accent: '#111111', scrim: 0.5 }, undefined, { accent: '#222222' });
+    expect(theme).toEqual({ ...DEFAULT_THEME, accent: '#222222', scrim: 0.5 });
+  });
+
+  it('is the default theme with no layers', () => {
+    expect(resolveTheme()).toEqual(DEFAULT_THEME);
+  });
+});
+
+describe('presentDeck', () => {
+  it('opens on the next event and fills in what was left empty', () => {
+    const presented = presentDeck(sampleDeck(), DEFAULT_SETTINGS, now);
+    expect(ids(presented.events)).toEqual(['ev-flat', 'ev-newyear', 'ev-lisbon']);
+    expect(presented.opening).toBe(1);
+    const lisbon = presented.events[2];
+    expect(lisbon?.instant).toBe(Date.parse('2027-02-14T08:40:00Z'));
+    expect(lisbon?.images[0]?.focus).toEqual({ x: 0.5, y: 0.5 });
+    expect(lisbon?.images[1]?.alt).toBe('Dusk');
+    expect(presented.events[0]?.route).toBeNull();
+    expect(presented.description).toBe('');
+  });
+
+  it('opens on the most recent event once all have passed', () => {
+    const later = Date.parse('2027-06-01T00:00:00Z');
+    expect(presentDeck(sampleDeck(), DEFAULT_SETTINGS, later).opening).toBe(2);
+  });
+
+  it('is empty with opening -1 for a deck without visible events', () => {
+    const presented = presentDeck(sampleDeck({ events: [] }), DEFAULT_SETTINGS, now);
+    expect(presented).toMatchObject({ events: [], opening: -1 });
+  });
+
+  it('leaves out images from sources the admin switched off', () => {
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      imageSources: { uploads: true, library: true, urls: false },
+    };
+    const lisbon = presentDeck(sampleDeck(), settings, now).events[2];
+    expect(lisbon?.images.map((i) => i.source.kind)).toEqual(['library']);
+  });
+
+  it('layers the instance, deck and event themes', () => {
+    const base = sampleDeck({ theme: { accent: '#333333', kenBurns: false } });
+    const settings = { ...DEFAULT_SETTINGS, defaultTheme: { accent: '#111111', slideSeconds: 10 } };
+    const deck = {
+      ...base,
+      events: base.events.map((e) =>
+        e.id === 'ev-lisbon' ? { ...e, theme: { accent: '#444444' } } : e,
+      ),
+    };
+    const presented = presentDeck(deck, settings, now);
+    const lisbon = presented.events.find((e) => e.id === 'ev-lisbon');
+    expect(lisbon?.theme).toMatchObject({ accent: '#444444', kenBurns: false, slideSeconds: 10 });
+    expect(presented.events[0]?.theme.accent).toBe('#333333');
+  });
+
+  it('never carries access details to visitors', () => {
+    const presented = presentDeck(sampleDeck({ access: 'password' }), DEFAULT_SETTINGS, now);
+    expect(Object.keys(presented).sort()).toEqual(['description', 'events', 'name', 'opening']);
+  });
+});

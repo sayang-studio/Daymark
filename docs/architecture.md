@@ -24,16 +24,16 @@ milestone is in [`roadmap.md`](roadmap.md).
 
 ## Packages and apps
 
-| Folder                  | What it holds                                                                                                                                  | Runs in           |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| `packages/core`         | Domain types and zod schemas (decks, events, routes, settings, the export format), time-zone-aware countdown math, which event a deck opens on | everywhere        |
-| `packages/db`           | _(planned, M2)_ Drizzle schema, migrations, queries; SQLite on Node, D1 later                                                                  | server            |
-| `packages/storage`      | _(planned, M6)_ image sources behind one interface: uploads (S3 API), the admin's library, external URLs; resizing                             | server            |
-| `packages/presentation` | _(planned, M4)_ the deck renderer: full-screen sections, scroll snapping, Ken Burns slideshow, countdown, route arc, arrival state, navigation | browser (and SSR) |
-| `apps/server`           | _(planned, M2)_ Hono app: API, auth, public deck pages, landing page, serving the admin build; configuration from the environment              | Node (Docker)     |
-| `apps/admin`            | _(planned, M5)_ the management app: React and Vite; dashboard, deck editor, share and access, settings                                         | browser           |
-| `docker/`               | _(planned, M8)_ Dockerfile, `compose.yml` (Daymark + MinIO), backup and upgrade notes                                                          | —                 |
-| `legacy/`               | the old static page, a visual reference only                                                                                                   | —                 |
+| Folder                  | What it holds                                                                                                                                                  | Runs in           |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `packages/core`         | Domain types and zod schemas (decks, events, images, themes, settings), display order, the visitor snapshot, the export format, time-zone-aware countdown math | everywhere        |
+| `packages/db`           | _(planned, M2)_ Drizzle schema, migrations, queries; SQLite on Node, D1 later                                                                                  | server            |
+| `packages/storage`      | _(planned, M6)_ image sources behind one interface: uploads (S3 API), the admin's library, external URLs; resizing                                             | server            |
+| `packages/presentation` | _(planned, M4)_ the deck renderer: full-screen sections, scroll snapping, Ken Burns slideshow, countdown, route arc, arrival state, navigation                 | browser (and SSR) |
+| `apps/server`           | _(planned, M2)_ Hono app: API, auth, public deck pages, landing page, serving the admin build; configuration from the environment                              | Node (Docker)     |
+| `apps/admin`            | _(planned, M5)_ the management app: React and Vite; dashboard, deck editor, share and access, settings                                                         | browser           |
+| `docker/`               | _(planned, M8)_ Dockerfile, `compose.yml` (Daymark + MinIO), backup and upgrade notes                                                                          | —                 |
+| `legacy/`               | the old static page, a visual reference only                                                                                                                   | —                 |
 
 ## Boundaries
 
@@ -47,16 +47,33 @@ milestone is in [`roadmap.md`](roadmap.md).
 - Storage keys, not URLs, are stored; the server turns a key into a URL for the configured
   storage.
 
-## Data model (first cut, settled in M1)
+## Data model
 
-- **User**: id, name, email, role (`owner` | `admin` | `user`).
-- **Deck**: id, owner, name, description, slug (short link, optional), position, enabled,
-  `showOnDashboard`, access (`private` | `link` | `password`), password hash, theme settings.
-- **Event**: id, deck, position, `localDateTime` (`YYYY-MM-DDTHH:mm`), `timeZone` (IANA), eyebrow,
-  headline, arrival text, optional route (`from`, `via?`, `to`), visible, presentation settings.
-- **Image**: id, event, position, source (`upload` | `library` | `url`), key or URL, focal point.
-- **Settings**: the instance's configuration that can change at runtime (registration, image
-  sources, defaults); deployment configuration stays in the environment.
+The schemas live in `packages/core/src/schema.ts` (M1); `packages/db` stores the same shapes
+(M2). A deck holds its events in the owner's order, and each event its images in order.
+
+- **User**: id, name, email, role (`admin` | `user`). Single-owner mode is an admin with
+  registration closed.
+- **Deck**: id, owner, name, description, `slug` (short link or `null`), `enabled`,
+  `showOnDashboard`, `access` (`private` | `link` | `password`), `order` (`chronological` |
+  `manual`), theme choices, events. The password hash lives only in the database, never in the
+  shared schema.
+- **Event**: id, `localDateTime` (`YYYY-MM-DDTHH:mm[:ss]`), `timeZone` (IANA), eyebrow, headline,
+  arrival text, optional route (`from`, `via?`, `to`), `visible`, theme choices, images.
+- **Image**: id, source (`upload` or `library` with a storage key, or `url` with an https
+  address), focus point (0–1 each way, centred by default), alt text.
+- **Instance settings**: registration (`open` | `closed`), which image sources are on, default
+  theme choices, whether `/` shows the landing page. Deployment configuration stays in the
+  environment.
+
+**Themes** layer field by field: an event's choices over its deck's, over the instance's defaults,
+over `DEFAULT_THEME` (the design canvas's look). **Presenting** a deck (`presentDeck`) leaves out
+hidden events, sorts chronological decks by their instants, picks the opening event, resolves
+themes and drops images from sources an admin switched off; it carries nothing about access.
+
+**Export** (`packages/core/src/export.ts`): a `deck.json` document with `format: "daymark.deck"`
+and a `version`, beside an `images/` folder for uploaded and library images; external images stay
+URLs. Ids and passwords are never exported. Every older version keeps importing.
 
 ## Configuration
 

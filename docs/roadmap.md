@@ -17,8 +17,8 @@ agent can run, `--you` for the ones that need the owner).
 <!-- prettier-ignore -->
 | Milestone | Status | Open checks | In short |
 | --- | --- | --: | --- |
-| [M0 Repository and agent setup](milestones/m0.md) | Done | 2 | pnpm monorepo, TypeScript strict, ESLint, Prettier, Vitest, CI, agent guides, skills, docs; countdown math in packages/core |
-| [M1 Core model](milestones/m1.md) | Planned |  | Types and zod schemas for users, decks, events, routes, images and settings; the export format |
+| [M0 Repository and agent setup](milestones/m0.md) | Done | 1 | pnpm monorepo, TypeScript strict, ESLint, Prettier, Vitest, CI, agent guides, skills, docs; countdown math in packages/core |
+| [M1 Core model](milestones/m1.md) | Done |  | Types and zod schemas for users, decks, events, routes, images and settings; the export format |
 | [M2 Server and database](milestones/m2.md) | Planned |  | apps/server on Hono and Node, packages/db with Drizzle and SQLite, migrations, configuration from the environment, deck and event API |
 | [M3 Authentication and users](milestones/m3.md) | Planned |  | Better Auth with email and password, single-owner mode, open or closed registration, admin role |
 | [M4 Presentation engine](milestones/m4.md) | Planned |  | packages/presentation and public deck pages at /d/<slug>: full-screen sections, slideshow, live countdown, route arc, arrival state, navigation |
