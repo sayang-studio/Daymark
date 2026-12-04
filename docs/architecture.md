@@ -27,10 +27,10 @@ milestone is in [`roadmap.md`](roadmap.md).
 | Folder                  | What it holds                                                                                                                                                  | Runs in           |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | `packages/core`         | Domain types and zod schemas (decks, events, images, themes, settings), display order, the visitor snapshot, the export format, time-zone-aware countdown math | everywhere        |
-| `packages/db`           | _(planned, M2)_ Drizzle schema, migrations, queries; SQLite on Node, D1 later                                                                                  | server            |
+| `packages/db`           | Drizzle schema, migrations in `drizzle/`, owner-scoped queries; SQLite through `better-sqlite3`, D1 later                                                      | server            |
 | `packages/storage`      | _(planned, M6)_ image sources behind one interface: uploads (S3 API), the admin's library, external URLs; resizing                                             | server            |
 | `packages/presentation` | _(planned, M4)_ the deck renderer: full-screen sections, scroll snapping, Ken Burns slideshow, countdown, route arc, arrival state, navigation                 | browser (and SSR) |
-| `apps/server`           | _(planned, M2)_ Hono app: API, auth, public deck pages, landing page, serving the admin build; configuration from the environment                              | Node (Docker)     |
+| `apps/server`           | Hono app on Node: configuration from the environment, the JSON API (M2); auth (M3), public deck pages (M4), the admin build (M5)                               | Node (Docker)     |
 | `apps/admin`            | _(planned, M5)_ the management app: React and Vite; dashboard, deck editor, share and access, settings                                                         | browser           |
 | `docker/`               | _(planned, M8)_ Dockerfile, `compose.yml` (Daymark + MinIO), backup and upgrade notes                                                                          | —                 |
 | `legacy/`               | the old static page, a visual reference only                                                                                                                   | —                 |

@@ -1,0 +1,80 @@
+import { z } from 'zod';
+
+import {
+  DeckAccessSchema,
+  DeckOrderSchema,
+  IdSchema,
+  ImageSourceSchema,
+  InstanceSettingsSchema,
+  LocalDateTimeSchema,
+  RouteSchema,
+  SlugSchema,
+  ThemeOverrideSchema,
+  TimeZoneSchema,
+} from './schema';
+
+/**
+ * What the API accepts, shared by the server and the management app. Patches name only the
+ * fields that change; `null` clears an optional field. Ids are always made by the server.
+ */
+
+const text = (max: number) => z.string().trim().max(max);
+
+export const DeckCreateSchema = z.object({
+  name: text(80).min(1, 'Name the deck'),
+  description: text(500).optional(),
+});
+
+export const DeckPatchSchema = z
+  .object({
+    name: text(80).min(1, 'Name the deck'),
+    description: text(500).nullable(),
+    slug: SlugSchema.nullable(),
+    enabled: z.boolean(),
+    showOnDashboard: z.boolean(),
+    access: DeckAccessSchema,
+    order: DeckOrderSchema,
+    theme: ThemeOverrideSchema,
+  })
+  .partial()
+  .strict();
+
+export const ImageInputSchema = z.object({
+  source: ImageSourceSchema,
+  focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
+  alt: text(200).optional(),
+});
+
+const eventFields = {
+  localDateTime: LocalDateTimeSchema,
+  timeZone: TimeZoneSchema,
+  eyebrow: text(80).nullable(),
+  headline: text(140).min(1, 'Write a headline'),
+  arrivalText: text(140).nullable(),
+  route: RouteSchema.nullable(),
+  visible: z.boolean(),
+  theme: ThemeOverrideSchema.nullable(),
+  /** The event's whole image list, in order; images keep no ids across edits yet (M6). */
+  images: z.array(ImageInputSchema).max(20),
+};
+
+export const EventCreateSchema = z
+  .object(eventFields)
+  .partial()
+  .required({ localDateTime: true, timeZone: true, headline: true })
+  .strict();
+
+export const EventPatchSchema = z.object(eventFields).partial().strict();
+
+/** A new order: every id of the collection exactly once. */
+export const ReorderSchema = z.object({ ids: z.array(IdSchema).max(500) }).strict();
+
+export const SettingsPatchSchema = InstanceSettingsSchema.partial().strict();
+
+export type DeckCreate = z.infer<typeof DeckCreateSchema>;
+export type DeckPatch = z.infer<typeof DeckPatchSchema>;
+export type ImageInput = z.infer<typeof ImageInputSchema>;
+export type EventCreate = z.infer<typeof EventCreateSchema>;
+export type EventPatch = z.infer<typeof EventPatchSchema>;
+export type Reorder = z.infer<typeof ReorderSchema>;
+export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;

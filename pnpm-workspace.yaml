@@ -2,6 +2,9 @@ packages:
   - apps/*
   - packages/*
 allowBuilds:
+  # Downloads (or builds) the SQLite native module for this platform; packages/db needs it.
+  better-sqlite3: true
+  # drizzle-kit's esbuild runs from its platform package; its install script only re-checks it.
   esbuild: false
   simple-git-hooks: false
 

@@ -31,11 +31,12 @@ commands are listed in [`AGENTS.md`](AGENTS.md#commands).
 ## Layout
 
 ```
+apps/server     the server: Hono on Node, the JSON API
 packages/core   domain types, schemas and countdown math
+packages/db     database schema, migrations and queries (SQLite)
 legacy/         the original static page, a visual reference
 docs/           specification, brief, architecture, design, roadmap
 scripts/        repository helpers
 ```
 
-The server, management app, presentation, database and storage packages arrive with their
-milestones.
+The management app, presentation and storage packages arrive with their milestones.

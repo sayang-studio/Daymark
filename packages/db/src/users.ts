@@ -1,0 +1,53 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  DEFAULT_SETTINGS,
+  InstanceSettingsSchema,
+  type InstanceSettings,
+  type SettingsPatch,
+  type UserRole,
+} from '@daymark/core';
+import { eq } from 'drizzle-orm';
+
+import type { Db } from './client';
+import { settings, users } from './schema';
+
+export type User = { id: string; email: string; name: string; role: UserRole };
+
+export function createUser(db: Db, input: { email: string; name: string; role: UserRole }): User {
+  const row = db
+    .insert(users)
+    .values({
+      id: randomUUID(),
+      email: input.email.trim().toLowerCase(),
+      name: input.name,
+      role: input.role,
+    })
+    .returning()
+    .get();
+  return { id: row.id, email: row.email, name: row.name, role: row.role };
+}
+
+export function getUser(db: Db, id: string): User | null {
+  const row = db.select().from(users).where(eq(users.id, id)).get();
+  return row ? { id: row.id, email: row.email, name: row.name, role: row.role } : null;
+}
+
+const KEY = 'instance';
+
+/** The instance's settings; fields a stored row lacks (from an older version) take defaults. */
+export function getSettings(db: Db): InstanceSettings {
+  const row = db.select().from(settings).where(eq(settings.key, KEY)).get();
+  const merged = { ...DEFAULT_SETTINGS, ...(row?.value ?? {}) };
+  const parsed = InstanceSettingsSchema.safeParse(merged);
+  return parsed.success ? parsed.data : DEFAULT_SETTINGS;
+}
+
+export function updateSettings(db: Db, patch: SettingsPatch): InstanceSettings {
+  const next = InstanceSettingsSchema.parse({ ...getSettings(db), ...patch });
+  db.insert(settings)
+    .values({ key: KEY, value: next })
+    .onConflictDoUpdate({ target: settings.key, set: { value: next } })
+    .run();
+  return next;
+}

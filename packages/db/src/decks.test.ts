@@ -1,0 +1,220 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { DeckSchema, DEFAULT_SETTINGS, type EventCreate } from '@daymark/core';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { openDatabase, type Db } from './client';
+import {
+  ConflictError,
+  MAX_EVENTS,
+  createDeck,
+  createEvent,
+  deleteDeck,
+  deleteEvent,
+  duplicateDeck,
+  duplicateEvent,
+  getDeck,
+  listDecks,
+  reorderDecks,
+  reorderEvents,
+  updateDeck,
+  updateEvent,
+} from './decks';
+import { createUser, getSettings, updateSettings, type User } from './users';
+
+let db: Db;
+let close: () => void;
+let ana: User;
+let ben: User;
+
+const newYear: EventCreate = {
+  localDateTime: '2027-01-01T00:00',
+  timeZone: 'Europe/Copenhagen',
+  headline: 'Counting down to midnight, together',
+  eyebrow: 'Aalborg · New Year’s Eve',
+  images: [{ source: { kind: 'upload', key: 'u/ana/snow.jpg' }, focus: { x: 0.3, y: 0.6 } }],
+};
+
+beforeEach(() => {
+  ({ db, close } = openDatabase({ path: ':memory:' }));
+  ana = createUser(db, { email: 'ana@example.com', name: 'Ana', role: 'user' });
+  ben = createUser(db, { email: 'ben@example.com', name: 'Ben', role: 'user' });
+});
+afterEach(() => close());
+
+describe('decks', () => {
+  it('creates private, enabled, chronological decks in order, valid by the core schema', () => {
+    const first = createDeck(db, ana.id, { name: 'Winter' });
+    const second = createDeck(db, ana.id, { name: 'Birthdays', description: 'Every one of them' });
+    expect(first).toMatchObject({ access: 'private', enabled: true, order: 'chronological' });
+    expect(DeckSchema.safeParse(second).success).toBe(true);
+    expect(listDecks(db, ana.id).map((d) => d.name)).toEqual(['Winter', 'Birthdays']);
+  });
+
+  it('never shows or changes another owner’s deck', () => {
+    const deck = createDeck(db, ana.id, { name: 'Winter' });
+    createEvent(db, ana.id, deck.id, newYear);
+    expect(listDecks(db, ben.id)).toEqual([]);
+    expect(getDeck(db, ben.id, deck.id)).toBeNull();
+    expect(updateDeck(db, ben.id, deck.id, { name: 'Mine' })).toBeNull();
+    expect(duplicateDeck(db, ben.id, deck.id)).toBeNull();
+    expect(createEvent(db, ben.id, deck.id, newYear)).toBeNull();
+    expect(reorderDecks(db, ben.id, [deck.id])).toBe(false);
+    expect(deleteDeck(db, ben.id, deck.id)).toBe(false);
+    const eventId = getDeck(db, ana.id, deck.id)?.events[0]?.id ?? '';
+    expect(updateEvent(db, ben.id, deck.id, eventId, { headline: 'x' })).toBeNull();
+    expect(deleteEvent(db, ben.id, deck.id, eventId)).toBe(false);
+    expect(duplicateEvent(db, ben.id, deck.id, eventId)).toBeNull();
+    expect(reorderEvents(db, ben.id, deck.id, [eventId])).toBe(false);
+    expect(getDeck(db, ana.id, deck.id)).toMatchObject({
+      name: 'Winter',
+      events: [{ id: eventId }],
+    });
+  });
+
+  it('updates settings and clears an optional field with null', () => {
+    const deck = createDeck(db, ana.id, { name: 'Winter', description: 'Cold' });
+    const updated = updateDeck(db, ana.id, deck.id, {
+      slug: 'winter',
+      access: 'link',
+      order: 'manual',
+      description: null,
+      theme: { accent: '#111111' },
+    });
+    expect(updated).toMatchObject({ slug: 'winter', access: 'link', order: 'manual' });
+    expect(updated).not.toHaveProperty('description');
+    expect(updated?.theme).toEqual({ accent: '#111111' });
+  });
+
+  it('refuses a short link another deck uses, even another owner’s', () => {
+    const mine = createDeck(db, ana.id, { name: 'Winter' });
+    const theirs = createDeck(db, ben.id, { name: 'Also winter' });
+    updateDeck(db, ana.id, mine.id, { slug: 'winter' });
+    expect(() => updateDeck(db, ben.id, theirs.id, { slug: 'winter' })).toThrow(ConflictError);
+    expect(getDeck(db, ben.id, theirs.id)?.slug).toBeNull();
+  });
+
+  it('duplicates with new ids, last, without the short link', () => {
+    const deck = createDeck(db, ana.id, { name: 'Winter' });
+    updateDeck(db, ana.id, deck.id, { slug: 'winter', access: 'link' });
+    createEvent(db, ana.id, deck.id, newYear);
+    const copy = duplicateDeck(db, ana.id, deck.id);
+    const original = getDeck(db, ana.id, deck.id);
+    expect(copy).toMatchObject({ name: 'Winter (copy)', slug: null, access: 'link' });
+    expect(copy?.events[0]?.headline).toBe(newYear.headline);
+    expect(copy?.events[0]?.id).not.toBe(original?.events[0]?.id);
+    expect(copy?.events[0]?.images[0]?.id).not.toBe(original?.events[0]?.images[0]?.id);
+    expect(copy?.events[0]?.images[0]?.focus).toEqual({ x: 0.3, y: 0.6 });
+    expect(listDecks(db, ana.id).map((d) => d.id)).toEqual([deck.id, copy?.id]);
+  });
+
+  it('reorders only with exactly the owner’s decks', () => {
+    const a = createDeck(db, ana.id, { name: 'A' });
+    const b = createDeck(db, ana.id, { name: 'B' });
+    expect(reorderDecks(db, ana.id, [b.id])).toBe(false);
+    expect(reorderDecks(db, ana.id, [b.id, b.id])).toBe(false);
+    expect(reorderDecks(db, ana.id, [b.id, a.id])).toBe(true);
+    expect(listDecks(db, ana.id).map((d) => d.name)).toEqual(['B', 'A']);
+  });
+
+  it('deletes a deck with its events and images', () => {
+    const deck = createDeck(db, ana.id, { name: 'Winter' });
+    createEvent(db, ana.id, deck.id, newYear);
+    expect(deleteDeck(db, ana.id, deck.id)).toBe(true);
+    expect(getDeck(db, ana.id, deck.id)).toBeNull();
+    expect(listDecks(db, ana.id)).toEqual([]);
+  });
+});
+
+describe('events', () => {
+  it('adds events last, visible by default, keeping images in order', () => {
+    const deck = createDeck(db, ana.id, { name: 'Winter' });
+    const first = createEvent(db, ana.id, deck.id, newYear);
+    const second = createEvent(db, ana.id, deck.id, {
+      ...newYear,
+      headline: 'Lisbon',
+      route: { from: 'AAL', via: 'AMS', to: 'LIS' },
+      images: [
+        { source: { kind: 'url', url: 'https://images.example.com/a.jpg' } },
+        { source: { kind: 'library', key: 'library/b.jpg' }, alt: 'B' },
+      ],
+    });
+    expect(first?.visible).toBe(true);
+    expect(second?.images.map((i) => i.source.kind)).toEqual(['url', 'library']);
+    expect(getDeck(db, ana.id, deck.id)?.events.map((e) => e.headline)).toEqual([
+      newYear.headline,
+      'Lisbon',
+    ]);
+  });
+
+  it('patches fields, clears with null and replaces the image list', () => {
+    const deck = createDeck(db, ana.id, { name: 'Winter' });
+    const event = createEvent(db, ana.id, deck.id, { ...newYear, arrivalText: 'Happy new year' });
+    const updated = updateEvent(db, ana.id, deck.id, event?.id ?? '', {
+      arrivalText: null,
+      timeZone: 'Asia/Singapore',
+      images: [],
+    });
+    expect(updated).toMatchObject({ timeZone: 'Asia/Singapore', images: [] });
+    expect(updated).not.toHaveProperty('arrivalText');
+    expect(updated?.eyebrow).toBe(newYear.eyebrow);
+  });
+
+  it('only touches events of the deck named', () => {
+    const winter = createDeck(db, ana.id, { name: 'Winter' });
+    const summer = createDeck(db, ana.id, { name: 'Summer' });
+    const event = createEvent(db, ana.id, winter.id, newYear);
+    expect(updateEvent(db, ana.id, summer.id, event?.id ?? '', { headline: 'x' })).toBeNull();
+    expect(deleteEvent(db, ana.id, summer.id, event?.id ?? '')).toBe(false);
+  });
+
+  it('duplicates right after the original and reorders exactly', () => {
+    const deck = createDeck(db, ana.id, { name: 'Winter' });
+    const a = createEvent(db, ana.id, deck.id, { ...newYear, headline: 'A' });
+    const b = createEvent(db, ana.id, deck.id, { ...newYear, headline: 'B' });
+    const copy = duplicateEvent(db, ana.id, deck.id, a?.id ?? '');
+    const headlines = () => getDeck(db, ana.id, deck.id)?.events.map((e) => e.headline);
+    expect(headlines()).toEqual(['A', 'A', 'B']);
+    expect(reorderEvents(db, ana.id, deck.id, [b?.id ?? '', a?.id ?? ''])).toBe(false);
+    expect(reorderEvents(db, ana.id, deck.id, [b?.id ?? '', copy?.id ?? '', a?.id ?? ''])).toBe(
+      true,
+    );
+    expect(getDeck(db, ana.id, deck.id)?.events.map((e) => e.id)).toEqual([b?.id, copy?.id, a?.id]);
+  });
+
+  it(`stops at ${MAX_EVENTS} events`, () => {
+    const deck = createDeck(db, ana.id, { name: 'Many' });
+    for (let i = 0; i < MAX_EVENTS; i++)
+      createEvent(db, ana.id, deck.id, { ...newYear, images: [] });
+    expect(() => createEvent(db, ana.id, deck.id, newYear)).toThrow(ConflictError);
+  });
+});
+
+describe('settings', () => {
+  it('starts from the defaults and keeps changes', () => {
+    expect(getSettings(db)).toEqual(DEFAULT_SETTINGS);
+    updateSettings(db, { registration: 'open' });
+    expect(getSettings(db)).toEqual({ ...DEFAULT_SETTINGS, registration: 'open' });
+  });
+});
+
+describe('openDatabase', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'daymark-db-'));
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('creates the file and its folder, and reopening keeps the data', () => {
+    const path = join(dir, 'nested', 'daymark.db');
+    const first = openDatabase({ path });
+    const user = createUser(first.db, { email: 'cy@example.com', name: 'Cy', role: 'admin' });
+    createDeck(first.db, user.id, { name: 'Kept' });
+    first.close();
+    const again = openDatabase({ path });
+    expect(listDecks(again.db, user.id).map((d) => d.name)).toEqual(['Kept']);
+    again.close();
+  });
+});

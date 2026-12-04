@@ -64,10 +64,10 @@ before its pull request (on a smaller model; it changes nothing).
 ## Repository map
 
 ```
-apps/server            Hono: API, auth, public decks, landing page, serves the admin build (M2)
+apps/server            Hono on Node: configuration, the JSON API; later auth, public decks, landing
 apps/admin             management app, React and Vite (M5)
-packages/core          domain types, zod schemas, countdown math, the export format
-packages/db            Drizzle schema and migrations, SQLite (M2)
+packages/core          domain types, zod schemas (also the API's input), countdown math, export
+packages/db            Drizzle schema, migrations (drizzle/) and owner-scoped queries on SQLite
 packages/storage       image sources: uploads (S3 API), library, external URLs (M6)
 packages/presentation  the deck renderer, framework-free TypeScript (M4)
 docker/                Dockerfile, compose.yml with MinIO, backup notes (M8)
