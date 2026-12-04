@@ -9,6 +9,10 @@ export type MountOptions = {
   now?: () => number;
   /** Keep the active moment in `location.hash` (`#3`) so a link opens on it. Default true. */
   useHash?: boolean;
+  /** Answer the arrow, page, Home and End keys. Off for a preview inside another page. */
+  keyboard?: boolean;
+  /** Open on this moment instead of the hash or the server's choice. */
+  start?: number;
 };
 
 const NEXT_KEYS = new Set(['ArrowDown', 'PageDown', ' ', 'j']);
@@ -18,6 +22,7 @@ const PREV_KEYS = new Set(['ArrowUp', 'PageUp', 'k']);
 export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => void {
   const now = options.now ?? (() => Date.now());
   const useHash = options.useHash ?? true;
+  const keyboard = options.keyboard ?? true;
   const track = root.querySelector<HTMLElement>('[data-track]');
   const moments = [...root.querySelectorAll<HTMLElement>('.dm-moment')];
   if (!track || moments.length === 0) return () => undefined;
@@ -168,6 +173,7 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   }
 
   on(document, 'keydown', (event) => {
+    if (!keyboard) return;
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     if (sheet?.open) return;
     const target = event.target as HTMLElement | null;
@@ -205,7 +211,10 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     window.addEventListener('hashchange', onHash);
     cleanups.push(() => window.removeEventListener('hashchange', onHash));
   }
-  const start = hashIndex() ?? clamp(Number(root.dataset.opening) || 0);
+  const start =
+    options.start === undefined
+      ? (hashIndex() ?? clamp(Number(root.dataset.opening) || 0))
+      : clamp(options.start);
   go(start, false);
   setActive(start);
   tick();

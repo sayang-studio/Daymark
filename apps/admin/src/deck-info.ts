@@ -1,0 +1,91 @@
+// What the dashboard and editor say about a deck and its moments. Pure: `now` comes in.
+import { displayOrder, eventInstant, type Deck, type DeckEvent } from '@daymark/core';
+import { formatDay } from '@daymark/presentation';
+
+const DAY = 86_400_000;
+
+export type Chip = { label: string; tone: '' | 'public' | 'lock' | 'off' };
+
+/** The moment a deck counts down to next, or `null` when every moment has arrived. */
+export function nextMoment(deck: Deck, now: number): { event: DeckEvent; at: number } | null {
+  let best: { event: DeckEvent; at: number } | null = null;
+  for (const event of displayOrder(deck)) {
+    const at = eventInstant(event);
+    if (at > now && (!best || at < best.at)) best = { event, at };
+  }
+  return best;
+}
+
+/** Whole days until `at`, counting a part day as one, like the deck itself. */
+export function daysUntil(at: number, now: number): number {
+  return Math.max(0, Math.ceil((at - now) / DAY));
+}
+
+export function inDays(at: number, now: number): string {
+  const days = daysUntil(at, now);
+  return days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${String(days)} days`;
+}
+
+/** `4 moments · 1 arrived`, `3 moments · next 12 Jun`, `5 moments · all arrived`. */
+export function deckMeta(deck: Deck, now: number): string {
+  const shown = displayOrder(deck);
+  const count = `${String(shown.length)} ${shown.length === 1 ? 'moment' : 'moments'}`;
+  if (shown.length === 0) return 'No moments yet';
+  const arrived = shown.filter((e) => eventInstant(e) <= now).length;
+  if (arrived === shown.length) return `${count} · all arrived`;
+  if (arrived > 0) return `${count} · ${String(arrived)} arrived`;
+  const next = nextMoment(deck, now);
+  return next ? `${count} · next ${formatDay(next.at, next.event.timeZone)}` : count;
+}
+
+/** Who can open the deck, as the dashboard's chips say it. */
+export function deckChips(deck: Deck): Chip[] {
+  const chips: Chip[] = [];
+  if (!deck.enabled) chips.push({ label: 'Disabled', tone: 'off' });
+  if (deck.access === 'private') chips.push({ label: 'Private', tone: '' });
+  if (deck.access === 'link') chips.push({ label: 'Public link', tone: 'public' });
+  if (deck.access === 'password') {
+    chips.push({ label: 'Public link', tone: 'public' }, { label: 'Password', tone: 'lock' });
+  }
+  if (!deck.showOnDashboard) chips.push({ label: 'Hidden', tone: '' });
+  return chips;
+}
+
+/** The line under a moment in the editor's list. */
+export function momentStatus(event: DeckEvent, now: number): string {
+  const at = eventInstant(event);
+  if (!event.visible) return 'Hidden from the deck';
+  const day = formatDay(at, event.timeZone);
+  if (at <= now) {
+    const ago = Math.floor((now - at) / DAY);
+    return ago === 0 ? 'Arrived today' : `Arrived ${String(ago)} ${ago === 1 ? 'day' : 'days'} ago`;
+  }
+  const days = daysUntil(at, now);
+  return `${days === 1 ? 'Tomorrow' : `In ${String(days)} days`} · ${day}`;
+}
+
+/** The address a deck is presented at. */
+export function deckPath(deck: Pick<Deck, 'id' | 'slug'>): string {
+  return `/d/${deck.slug ?? deck.id}`;
+}
+
+/** Splits `YYYY-MM-DDTHH:mm` for the date and time inputs, and joins them again. */
+export function splitLocal(local: string): { date: string; time: string } {
+  return { date: local.slice(0, 10), time: local.slice(11, 16) };
+}
+
+export function joinLocal(date: string, time: string): string {
+  return `${date}T${time || '00:00'}`;
+}
+
+/** A sensible default for a new moment: noon, thirty days on, in the browser's own calendar. */
+export function defaultLocal(now: number): string {
+  const d = new Date(now + 30 * DAY);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${String(d.getFullYear())}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T12:00`;
+}
+
+/** A short name for a zone: `Copenhagen`, `Kuala Lumpur`. */
+export function placeOf(timeZone: string): string {
+  return (timeZone.split('/').pop() ?? timeZone).replace(/_/g, ' ');
+}

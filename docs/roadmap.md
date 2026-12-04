@@ -22,7 +22,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M2 Server and database](milestones/m2.md) | Done |  | apps/server on Hono and Node, packages/db with Drizzle and SQLite, migrations, configuration from the environment, deck and event API |
 | [M3 Authentication and users](milestones/m3.md) | Done | 1 | Better Auth with email and password, single-owner mode, open or closed registration, admin role |
 | [M4 Presentation engine](milestones/m4.md) | Done | 2 | packages/presentation and public deck pages at /d/<slug>: full-screen sections, slideshow, live countdown, route arc, arrival state, navigation |
-| [M5 Management app](milestones/m5.md) | Planned |  | apps/admin in React and Vite: dashboard, deck editor with drag-and-drop, live preview, deck settings |
+| [M5 Management app](milestones/m5.md) | Done | 6 | apps/admin in React and Vite: dashboard, deck editor with drag-and-drop, live preview, deck settings |
 | [M6 Images and storage](milestones/m6.md) | Planned |  | packages/storage with uploads to S3-compatible storage, an admin library and external URLs; resizing, ordering, focal points |
 | [M7 Sharing and access](milestones/m7.md) | Planned |  | Private, link and password access, short links, QR codes, dashboard visibility and disabling a deck |
 | [M8 Self-hosting](milestones/m8.md) | Planned |  | Docker image, compose.yml with MinIO, persistent volumes, configuration reference, install, upgrade and backup docs |

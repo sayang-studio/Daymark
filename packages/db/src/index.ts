@@ -18,5 +18,13 @@ export {
   updateEvent,
 } from './decks';
 export type { User } from './users';
-export { countAdmins, countUsers, createUser, getSettings, getUser, updateSettings } from './users';
+export {
+  countAdmins,
+  countUsers,
+  createUser,
+  getSettings,
+  getUser,
+  soleUserEmail,
+  updateSettings,
+} from './users';
 export { authSchema } from './schema';

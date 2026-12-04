@@ -38,6 +38,12 @@ export function countAdmins(db: Db): number {
   return db.select({ n: count() }).from(users).where(eq(users.role, 'admin')).get()?.n ?? 0;
 }
 
+/** The email of the only account, or `null` unless there is exactly one; for single-owner sign-in. */
+export function soleUserEmail(db: Db): string | null {
+  const rows = db.select({ email: users.email }).from(users).limit(2).all();
+  return rows.length === 1 ? (rows[0]?.email ?? null) : null;
+}
+
 export function getUser(db: Db, id: string): User | null {
   const row = db.select().from(users).where(eq(users.id, id)).get();
   return row ? { id: row.id, email: row.email, name: row.name, role: row.role } : null;

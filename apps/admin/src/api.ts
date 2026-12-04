@@ -1,0 +1,94 @@
+// Every call to the server goes through here: JSON in and out, errors as ApiError.
+import type {
+  Deck,
+  DeckCreate,
+  DeckEvent,
+  DeckPatch,
+  EventCreate,
+  EventPatch,
+  InstanceSettings,
+  UserRole,
+} from '@daymark/core';
+
+export type Me = { id: string; email: string; name: string; role: UserRole };
+export type Instance = { mode: 'multi-user' | 'single-owner'; signUp: 'setup' | 'open' | 'closed' };
+export type Issue = { path: string; message: string };
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly code?: string,
+    readonly issues: Issue[] = [],
+  ) {
+    super(message);
+  }
+}
+
+type ErrorBody = { error?: string; message?: string; code?: string; issues?: Issue[] };
+
+/** Turns a failed response's body into a sentence a person can act on. */
+export function errorFrom(status: number, body: unknown): ApiError {
+  const b = (typeof body === 'object' && body !== null ? body : {}) as ErrorBody;
+  const fallback =
+    status === 401
+      ? 'Sign in first.'
+      : status === 404
+        ? 'That isn’t here any more.'
+        : status === 429
+          ? 'Too many tries. Wait a minute and try again.'
+          : 'Something went wrong. Try again.';
+  return new ApiError(status, b.error ?? b.message ?? fallback, b.code, b.issues ?? []);
+}
+
+export async function request<T>(method: string, path: string, json?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers: json === undefined ? {} : { 'content-type': 'application/json' },
+    ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+  });
+  const text = await res.text();
+  let body: unknown = null;
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = null;
+    }
+  }
+  if (!res.ok) throw errorFrom(res.status, body);
+  return body as T;
+}
+
+export const api = {
+  instance: () => request<Instance>('GET', '/api/instance'),
+  me: () => request<Me>('GET', '/api/me'),
+  signIn: (email: string, password: string, rememberMe: boolean) =>
+    request('POST', '/api/auth/sign-in/email', { email, password, rememberMe }),
+  signInOwner: (password: string, rememberMe: boolean) =>
+    request('POST', '/api/owner/sign-in', { password, rememberMe }),
+  signUp: (name: string, email: string, password: string) =>
+    request('POST', '/api/auth/sign-up/email', { name, email, password }),
+  signOut: () => request('POST', '/api/auth/sign-out', {}),
+
+  settings: () => request<InstanceSettings>('GET', '/api/settings'),
+  decks: () => request<Deck[]>('GET', '/api/decks'),
+  deck: (id: string) => request<Deck>('GET', `/api/decks/${id}`),
+  createDeck: (input: DeckCreate) => request<Deck>('POST', '/api/decks', input),
+  updateDeck: (id: string, patch: DeckPatch) => request<Deck>('PATCH', `/api/decks/${id}`, patch),
+  deleteDeck: (id: string) => request<null>('DELETE', `/api/decks/${id}`),
+  duplicateDeck: (id: string) => request<Deck>('POST', `/api/decks/${id}/duplicate`),
+  reorderDecks: (ids: string[]) => request<null>('PUT', '/api/decks/order', { ids }),
+
+  createEvent: (deck: string, input: EventCreate) =>
+    request<DeckEvent>('POST', `/api/decks/${deck}/events`, input),
+  updateEvent: (deck: string, id: string, patch: EventPatch) =>
+    request<DeckEvent>('PATCH', `/api/decks/${deck}/events/${id}`, patch),
+  deleteEvent: (deck: string, id: string) =>
+    request<null>('DELETE', `/api/decks/${deck}/events/${id}`),
+  duplicateEvent: (deck: string, id: string) =>
+    request<DeckEvent>('POST', `/api/decks/${deck}/events/${id}/duplicate`),
+  reorderEvents: (deck: string, ids: string[]) =>
+    request<null>('PUT', `/api/decks/${deck}/events/order`, { ids }),
+};

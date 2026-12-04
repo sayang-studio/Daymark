@@ -1,0 +1,788 @@
+import {
+  EventPatchSchema,
+  ImageUrlSchema,
+  RouteSchema,
+  eventInstant,
+  isLocalDateTime,
+  type Deck,
+  type DeckEvent,
+  type EventPatch,
+  type InstanceSettings,
+} from '@daymark/core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { api } from '../api';
+import { defaultLocal, deckPath, joinLocal, momentStatus, placeOf, splitLocal } from '../deck-info';
+import { DeckSettings } from '../DeckSettings';
+import { Preview } from '../Preview';
+import { useReorder } from '../reorder';
+import { Link, navigate } from '../router';
+import { Grip, Icon, Photo, Switch, announce } from '../ui';
+
+type Save = 'saved' | 'saving' | 'error';
+type Errors = Partial<Record<string, string>>;
+
+const ZONES = (() => {
+  try {
+    return Intl.supportedValuesOf('timeZone');
+  } catch {
+    return ['UTC'];
+  }
+})();
+const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** Applies a patch to an event the way the server will: `null` clears a field. */
+function applyPatch(event: DeckEvent, patch: EventPatch): DeckEvent {
+  const cleared = new Set(Object.keys(patch).filter((k) => patch[k as keyof EventPatch] === null));
+  const next: Record<string, unknown> = Object.fromEntries(
+    Object.entries({ ...event, ...patch }).filter(([key]) => !cleared.has(key)),
+  );
+  next.images = event.images;
+  if (patch.images) {
+    next.images = patch.images.map((image, i) => ({
+      id: event.images[i]?.id ?? `new-${String(i)}`,
+      ...image,
+    }));
+  }
+  return next as DeckEvent;
+}
+
+/** `events` in the order of `order` (ids, or a deck whose events are in order); others last. */
+function orderLike(events: DeckEvent[], order: string[] | Deck): DeckEvent[] {
+  const ids = Array.isArray(order) ? order : order.events.map((e) => e.id);
+  const rank = new Map(ids.map((id, i) => [id, i]));
+  return [...events].sort(
+    (a, b) => (rank.get(a.id) ?? ids.length) - (rank.get(b.id) ?? ids.length),
+  );
+}
+
+const imagesInput = (event: DeckEvent) =>
+  event.images.map(({ source, focus, alt }) => ({
+    source,
+    ...(focus ? { focus } : {}),
+    ...(alt ? { alt } : {}),
+  }));
+
+/**
+ * Saves edits a moment after the owner pauses. Requests run one at a time, in order; a patch
+ * stays queued until the server has it, so a failed save is retried rather than lost.
+ */
+function useAutosave(deckId: string, onSaved: (event: DeckEvent, imagesQueued: boolean) => void) {
+  const pending = useRef(new Map<string, EventPatch>());
+  const timer = useRef<number | undefined>(undefined);
+  const chain = useRef<Promise<void>>(Promise.resolve());
+  const failed = useRef(false);
+  const [status, setStatus] = useState<Save>('saved');
+
+  const send = useCallback(async () => {
+    while (pending.current.size > 0) {
+      const [id, patch] = pending.current.entries().next().value as [string, EventPatch];
+      pending.current.delete(id);
+      try {
+        const saved = await api.updateEvent(deckId, id, patch);
+        onSaved(saved, pending.current.get(id)?.images !== undefined);
+      } catch (err) {
+        // Put it back under anything typed since, which is newer.
+        pending.current.set(id, { ...patch, ...pending.current.get(id) });
+        failed.current = true;
+        setStatus('error');
+        throw err;
+      }
+    }
+    failed.current = false;
+    setStatus('saved');
+  }, [deckId, onSaved]);
+
+  /** Sends everything queued; resolves once it is saved, rejects if it couldn't be. */
+  const flush = useCallback(() => {
+    window.clearTimeout(timer.current);
+    const run = chain.current.catch(() => undefined).then(send);
+    chain.current = run;
+    return run;
+  }, [send]);
+
+  const queue = useCallback(
+    (id: string, patch: EventPatch) => {
+      pending.current.set(id, { ...pending.current.get(id), ...patch });
+      if (!failed.current) setStatus('saving');
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => void flush().catch(() => undefined), 700);
+    },
+    [flush],
+  );
+
+  // Save on leaving the editor; warn if the tab closes before everything is saved.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (pending.current.size > 0 || failed.current) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+      void flush().catch(() => undefined);
+    };
+  }, [flush]);
+
+  return { status, queue, flush };
+}
+
+function MomentForm({
+  event,
+  settings,
+  onChange,
+  onDuplicate,
+  onDelete,
+}: {
+  event: DeckEvent;
+  settings: InstanceSettings;
+  onChange: (patch: EventPatch) => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
+}) {
+  const [errors, setErrors] = useState<Errors>({});
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const { date, time } = splitLocal(event.localDateTime);
+  const [when, setWhen] = useState({ date, time });
+  const [route, setRoute] = useState({
+    on: !!event.route,
+    from: event.route?.from ?? '',
+    via: event.route?.via ?? '',
+    to: event.route?.to ?? '',
+  });
+  const [url, setUrl] = useState('');
+
+  /** Sends the fields that are valid; marks the rest. */
+  const change = (patch: EventPatch) => {
+    const parsed = EventPatchSchema.safeParse(patch);
+    const touched = new Set(Object.keys(patch));
+    const next: Errors = Object.fromEntries(
+      Object.entries(errors).filter(([key]) => !touched.has(key)),
+    );
+    if (parsed.success) onChange(parsed.data);
+    else for (const issue of parsed.error.issues) next[String(issue.path[0])] = issue.message;
+    setErrors(next);
+  };
+
+  const setLocal = (d: string, t: string) => {
+    setWhen({ date: d, time: t });
+    const local = joinLocal(d, t);
+    if (isLocalDateTime(local)) change({ localDateTime: local });
+    else setErrors({ ...errors, localDateTime: 'Pick a date and a time' });
+  };
+
+  const setRouteField = (next: typeof route) => {
+    setRoute(next);
+    if (!next.on) {
+      change({ route: null });
+      return;
+    }
+    const candidate = {
+      from: next.from.trim(),
+      to: next.to.trim(),
+      ...(next.via.trim() ? { via: next.via.trim() } : {}),
+    };
+    const parsed = RouteSchema.safeParse(candidate);
+    if (parsed.success) change({ route: parsed.data });
+    else setErrors({ ...errors, route: 'Fill in where it starts and ends, such as AAL and LIS' });
+  };
+
+  const addImage = () => {
+    const parsed = ImageUrlSchema.safeParse(url.trim());
+    if (!parsed.success) {
+      setErrors({ ...errors, imageUrl: 'Use an address that starts with https://' });
+      return;
+    }
+    setErrors({ ...errors, imageUrl: undefined });
+    setUrl('');
+    change({ images: [...imagesInput(event), { source: { kind: 'url', url: parsed.data } }] });
+  };
+  const images = imagesInput(event);
+  const imageIds = event.images.map((i) => i.id);
+  const reorderImages = useReorder(imageIds, (ids) => {
+    const byId = new Map(event.images.map((i, n) => [i.id, images[n]]));
+    change({ images: ids.flatMap((id) => byId.get(id) ?? []) });
+  });
+
+  const err = (key: string) =>
+    errors[key] ? (
+      <p className="field-error" id={`${key}-error`}>
+        {errors[key]}
+      </p>
+    ) : null;
+  const invalid = (key: string) =>
+    errors[key] ? { 'aria-invalid': true, 'aria-describedby': `${key}-error` } : {};
+  const kenBurns = event.theme?.kenBurns ?? true;
+  const urlsOn = settings.imageSources.urls;
+
+  return (
+    <section aria-label="Edit moment" className="form-col">
+      <div className="panel form-panel">
+        <div className="panel-head">
+          <h2>Moment details</h2>
+          <div className="actions" style={{ gap: 4 }}>
+            <button className="icon" aria-label="Duplicate moment" onClick={onDuplicate}>
+              <Icon name="copy" />
+            </button>
+            {confirmDelete ? (
+              <button className="btn btn-danger" onClick={onDelete}>
+                Delete for good
+              </button>
+            ) : (
+              <button
+                className="icon"
+                aria-label="Delete moment"
+                onClick={() => setConfirmDelete(true)}
+              >
+                <Icon name="trash" />
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="field-group">
+          <label className="lbl" htmlFor="eyebrow">
+            Eyebrow
+          </label>
+          <input
+            className="field"
+            id="eyebrow"
+            maxLength={80}
+            placeholder="Aalborg · New Year’s Eve"
+            defaultValue={event.eyebrow ?? ''}
+            onChange={(e) => change({ eyebrow: e.target.value.trim() ? e.target.value : null })}
+          />
+        </div>
+        <div className="field-group">
+          <label className="lbl" htmlFor="headline">
+            Headline
+          </label>
+          <input
+            className="field serif-field"
+            id="headline"
+            maxLength={140}
+            defaultValue={event.headline}
+            onChange={(e) => change({ headline: e.target.value })}
+            {...invalid('headline')}
+          />
+          {err('headline')}
+        </div>
+        <div className="cols">
+          <div className="field-group">
+            <label className="lbl" htmlFor="date">
+              Date
+            </label>
+            <input
+              className="field"
+              id="date"
+              type="date"
+              value={when.date}
+              onChange={(e) => setLocal(e.target.value, when.time)}
+              {...invalid('localDateTime')}
+            />
+          </div>
+          <div className="field-group">
+            <label className="lbl" htmlFor="time">
+              Time
+            </label>
+            <input
+              className="field"
+              id="time"
+              type="time"
+              value={when.time}
+              onChange={(e) => setLocal(when.date, e.target.value)}
+              {...invalid('localDateTime')}
+            />
+          </div>
+          <div className="field-group">
+            <label className="lbl" htmlFor="tz">
+              Time zone
+            </label>
+            <select
+              className="field"
+              id="tz"
+              value={event.timeZone}
+              onChange={(e) => change({ timeZone: e.target.value })}
+            >
+              {(ZONES.includes(event.timeZone) ? ZONES : [event.timeZone, ...ZONES]).map((z) => (
+                <option key={z} value={z}>
+                  {z.replace(/_/g, ' ')}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+        {err('localDateTime')}
+        <p className="hint" style={{ margin: '-6px 0 0' }}>
+          Counts down to {when.time || '00:00'} in {placeOf(event.timeZone)}, wherever the viewer
+          is.
+        </p>
+        <div className="field-group">
+          <label className="lbl" htmlFor="arrival">
+            When it arrives, show
+          </label>
+          <input
+            className="field serif-field"
+            id="arrival"
+            maxLength={140}
+            placeholder="It’s here"
+            defaultValue={event.arrivalText ?? ''}
+            onChange={(e) => change({ arrivalText: e.target.value.trim() ? e.target.value : null })}
+          />
+        </div>
+      </div>
+
+      <div className="panel form-panel">
+        <div className="panel-head">
+          <div>
+            <h2>Photographs</h2>
+            <span className="hint">
+              They cross-fade every few seconds{kenBurns ? ' with a slow drift' : ''}. Drag to
+              reorder.
+            </span>
+          </div>
+          <Switch
+            on={kenBurns}
+            label="Slow drift"
+            onChange={(on) => change({ theme: { ...event.theme, kenBurns: on } })}
+          />
+        </div>
+        {event.images.length > 0 ? (
+          <ul className="images" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+            {event.images.map((image, i) => (
+              <li key={image.id} className="img" {...reorderImages.itemProps(image.id)}>
+                {image.source.kind === 'url' ? (
+                  <Photo src={image.source.url} alt={image.alt ?? `Photograph ${String(i + 1)}`} />
+                ) : (
+                  <span className="hint">Upload</span>
+                )}
+                <button
+                  className="remove"
+                  aria-label={`Remove photograph ${String(i + 1)}`}
+                  onClick={() => change({ images: images.filter((_, n) => n !== i) })}
+                  onKeyDown={(e) => {
+                    if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                      e.preventDefault();
+                      reorderImages.move(image.id, e.key === 'ArrowLeft' ? -1 : 1);
+                    }
+                  }}
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="hint" style={{ margin: 0 }}>
+            No photographs yet: the moment shows a warm gradient.
+          </p>
+        )}
+        {urlsOn ? (
+          <div className="field-group">
+            <label className="lbl" htmlFor="image-url">
+              Add a photograph from a URL
+            </label>
+            <div className="url-row">
+              <input
+                className="field"
+                id="image-url"
+                type="url"
+                inputMode="url"
+                placeholder="https://"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addImage();
+                  }
+                }}
+                {...invalid('imageUrl')}
+              />
+              <button className="btn btn-quiet" onClick={addImage}>
+                <Icon name="plus" />
+                Add
+              </button>
+            </div>
+            {err('imageUrl')}
+            {err('images')}
+          </div>
+        ) : (
+          <p className="hint" style={{ margin: 0 }}>
+            Photographs from URLs are switched off on this server.
+          </p>
+        )}
+      </div>
+
+      <div className="panel form-panel">
+        <div className="panel-head">
+          <div>
+            <h2>Travel route</h2>
+            <span className="hint">Shows an animated flight arc under the countdown.</span>
+          </div>
+          <Switch
+            on={route.on}
+            label="Travel route"
+            onChange={(on) => setRouteField({ ...route, on })}
+          />
+        </div>
+        {route.on && (
+          <>
+            <div className="cols">
+              {(['from', 'via', 'to'] as const).map((key) => (
+                <div className="field-group" key={key}>
+                  <label className="lbl" htmlFor={`route-${key}`}>
+                    {key === 'from' ? 'From' : key === 'via' ? 'Via (optional)' : 'To'}
+                  </label>
+                  <input
+                    className="field"
+                    id={`route-${key}`}
+                    maxLength={24}
+                    placeholder={key === 'from' ? 'AAL' : key === 'via' ? 'AMS' : 'LIS'}
+                    value={route[key]}
+                    onChange={(e) => setRouteField({ ...route, [key]: e.target.value })}
+                    {...invalid('route')}
+                  />
+                </div>
+              ))}
+            </div>
+            {err('route')}
+          </>
+        )}
+      </div>
+
+      <div className="panel form-panel" style={{ padding: '20px 24px' }}>
+        <div className="toggle-row">
+          <div>
+            <h2 style={{ fontSize: 16 }}>Show in deck</h2>
+            <span className="hint">Hidden moments stay saved but are skipped when presenting.</span>
+          </div>
+          <Switch
+            on={event.visible}
+            label="Show in deck"
+            onChange={(on) => change({ visible: on })}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function Editor({ deckId }: { deckId: string }) {
+  const [deck, setDeck] = useState<Deck | null>(null);
+  const [settings, setSettings] = useState<InstanceSettings | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [editingSettings, setEditingSettings] = useState(false);
+  const now = useMemo(() => Date.now(), [deck]);
+
+  useEffect(() => {
+    Promise.all([api.deck(deckId), api.settings()]).then(
+      ([d, s]) => {
+        setDeck(d);
+        setSettings(s);
+        setSelectedId(d.events[0]?.id ?? null);
+      },
+      (err: unknown) => setError(err instanceof Error ? err.message : 'Couldn’t load the deck.'),
+    );
+  }, [deckId]);
+
+  // The server's answer only replaces images, which gain ids; text the owner keeps typing stays,
+  // and so do images changed again since the request went out.
+  const onSaved = useCallback((saved: DeckEvent, imagesQueued: boolean) => {
+    if (imagesQueued) return;
+    setDeck((d) =>
+      d
+        ? {
+            ...d,
+            events: d.events.map((e) => (e.id === saved.id ? { ...e, images: saved.images } : e)),
+          }
+        : d,
+    );
+  }, []);
+  const save = useAutosave(deckId, onSaved);
+  const orderChain = useRef<Promise<void>>(Promise.resolve());
+
+  const editEvent = (id: string, patch: EventPatch) => {
+    setDeck((d) =>
+      d ? { ...d, events: d.events.map((e) => (e.id === id ? applyPatch(e, patch) : e)) } : d,
+    );
+    save.queue(id, patch);
+  };
+
+  const listed = useMemo(() => {
+    if (!deck) return [];
+    if (deck.order === 'manual') return deck.events;
+    return deck.events
+      .map((e, i) => ({ e, i, at: eventInstant(e) }))
+      .sort((a, b) => a.at - b.at || a.i - b.i)
+      .map(({ e }) => e);
+  }, [deck]);
+  const listedIds = useMemo(() => listed.map((e) => e.id), [listed]);
+
+  const reorder = useReorder(listedIds, (ids, moved) => {
+    setDeck((d) => {
+      if (!d) return d;
+      const byId = new Map(d.events.map((e) => [e.id, e]));
+      return { ...d, events: ids.flatMap((id) => byId.get(id) ?? []) };
+    });
+    const headline = deck?.events.find((e) => e.id === moved)?.headline ?? 'Moment';
+    announce(
+      `${headline} moved to place ${String(ids.indexOf(moved) + 1)} of ${String(ids.length)}`,
+    );
+    // One order request at a time, so the last move wins; on failure, show what the server has.
+    orderChain.current = orderChain.current.then(() =>
+      api.reorderEvents(deckId, ids).then(
+        () => undefined,
+        () => {
+          setError('Couldn’t save the new order.');
+          return api.deck(deckId).then(
+            (fresh) => setDeck((d) => (d ? { ...d, events: orderLike(d.events, fresh) } : d)),
+            () => undefined,
+          );
+        },
+      ),
+    );
+  });
+
+  if (error && !deck) {
+    return (
+      <main className="page">
+        <p className="notice error" role="alert">
+          {error} <Link to="/">Back to your decks</Link>
+        </p>
+      </main>
+    );
+  }
+  if (!deck || !settings) return <p className="loading">Loading the deck…</p>;
+
+  const selected = deck.events.find((e) => e.id === selectedId) ?? null;
+  const manual = deck.order === 'manual';
+
+  const setOrder = async (keepDateOrder: boolean) => {
+    try {
+      await save.flush();
+      await orderChain.current;
+      if (!keepDateOrder) await api.reorderEvents(deckId, listedIds);
+      const next = await api.updateDeck(deckId, {
+        order: keepDateOrder ? 'chronological' : 'manual',
+      });
+      setDeck((d) =>
+        d ? { ...next, events: keepDateOrder ? d.events : orderLike(d.events, listedIds) } : d,
+      );
+    } catch {
+      setError('Couldn’t change the order.');
+    }
+  };
+
+  const addMoment = async () => {
+    try {
+      await save.flush();
+      const created = await api.createEvent(deckId, {
+        localDateTime: defaultLocal(Date.now()),
+        timeZone: HERE,
+        headline: 'Something to look forward to',
+      });
+      setDeck((d) => (d ? { ...d, events: [...d.events, created] } : d));
+      setSelectedId(created.id);
+      announce('Moment added');
+      window.setTimeout(() => document.getElementById('headline')?.focus(), 50);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Couldn’t add a moment.');
+    }
+  };
+
+  const duplicate = async (id: string) => {
+    try {
+      await save.flush();
+      const copy = await api.duplicateEvent(deckId, id);
+      setDeck((d) => {
+        if (!d) return d;
+        const events = [...d.events];
+        events.splice(events.findIndex((e) => e.id === id) + 1, 0, copy);
+        return { ...d, events };
+      });
+      setSelectedId(copy.id);
+      announce('Moment duplicated');
+    } catch {
+      setError('Couldn’t duplicate the moment.');
+    }
+  };
+
+  const remove = async (id: string) => {
+    try {
+      await save.flush();
+      await api.deleteEvent(deckId, id);
+      const events = deck.events.filter((e) => e.id !== id);
+      setDeck((d) => (d ? { ...d, events: d.events.filter((e) => e.id !== id) } : d));
+      setSelectedId(events[0]?.id ?? null);
+      announce('Moment deleted');
+    } catch {
+      setError('Couldn’t delete the moment.');
+    }
+  };
+
+  return (
+    <>
+      <header className="topbar">
+        <div className="editor-bar">
+          <div className="editor-title">
+            <Link className="icon" to="/" aria-label="Back to decks">
+              <Icon name="back" size={20} />
+            </Link>
+            <div className="field-group" style={{ gap: 2, minWidth: 0 }}>
+              <span className="crumb">
+                <Link to="/">Decks</Link> / Editing
+              </span>
+              <span className="name">{deck.name}</span>
+            </div>
+            <span
+              className={`save${save.status === 'saving' ? ' busy' : save.status === 'error' ? ' bad' : ''}`}
+              role="status"
+            >
+              {save.status === 'saved' && <Icon name="check" size={14} />}
+              {save.status === 'saved'
+                ? 'All changes saved'
+                : save.status === 'saving'
+                  ? 'Saving…'
+                  : 'Couldn’t save. Check your connection.'}
+            </span>
+            {save.status === 'error' && (
+              <button
+                className="btn btn-quiet"
+                onClick={() => void save.flush().catch(() => undefined)}
+              >
+                Try again
+              </button>
+            )}
+          </div>
+          <div className="actions">
+            <button className="btn btn-quiet" onClick={() => setEditingSettings(true)}>
+              <Icon name="gear" />
+              Deck settings
+            </button>
+            <a className="btn btn-quiet" href={deckPath(deck)} target="_blank" rel="noopener">
+              <Icon name="play" />
+              Preview deck
+            </a>
+            <button className="btn btn-primary" onClick={() => setEditingSettings(true)}>
+              Share
+            </button>
+          </div>
+        </div>
+      </header>
+      {error && (
+        <p className="notice error" role="alert" style={{ margin: '16px 28px 0' }}>
+          {error}
+        </p>
+      )}
+      <div className="editor">
+        <section aria-label="Moments" className="panel moments">
+          <div className="moments-head">
+            <h2>
+              Moments <span className="hint">· {deck.events.length}</span>
+            </h2>
+            <span className="hint">{manual ? 'Drag to reorder' : 'In date order'}</span>
+          </div>
+          {deck.events.length > 0 && (
+            <ol>
+              {listed.map((event) => {
+                const thumb = event.images[0]?.source;
+                return (
+                  <li key={event.id} {...reorder.itemProps(event.id, manual)}>
+                    <button
+                      className={`mrow${event.visible ? '' : ' hidden-moment'}`}
+                      aria-current={event.id === selectedId}
+                      aria-keyshortcuts={manual ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+                      onClick={() => {
+                        void save.flush().catch(() => undefined);
+                        setSelectedId(event.id);
+                      }}
+                      onKeyDown={(e) => {
+                        if (manual && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                          e.preventDefault();
+                          reorder.move(event.id, e.key === 'ArrowUp' ? -1 : 1);
+                        }
+                      }}
+                    >
+                      {manual && (
+                        <span className="grip">
+                          <Grip />
+                        </span>
+                      )}
+                      {thumb?.kind === 'url' ? (
+                        <Photo className="thumb" src={thumb.url} alt="" />
+                      ) : (
+                        <span className="thumb" style={{ background: 'var(--scene-dusk)' }} />
+                      )}
+                      <span className="text">
+                        <span>{event.headline}</span>
+                        <span>{momentStatus(event, now)}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          <button
+            className="btn btn-quiet"
+            style={{ margin: '6px 4px 0', borderStyle: 'dashed' }}
+            onClick={() => void addMoment()}
+          >
+            <Icon name="plus" />
+            Add a moment
+          </button>
+          <label className="check" style={{ padding: '10px 8px 0' }}>
+            <input
+              type="checkbox"
+              checked={!manual}
+              onChange={(e) => void setOrder(e.target.checked)}
+            />
+            Keep in date order
+          </label>
+        </section>
+
+        {selected ? (
+          <MomentForm
+            key={selected.id}
+            event={selected}
+            settings={settings}
+            onChange={(patch) => editEvent(selected.id, patch)}
+            onDuplicate={() => void duplicate(selected.id)}
+            onDelete={() => void remove(selected.id)}
+          />
+        ) : (
+          <section className="form-col">
+            <div className="panel empty-state">
+              <h2>Nothing to count down to yet</h2>
+              <p className="muted" style={{ margin: 0 }}>
+                Add the first moment: a trip, a birthday, a reunion.
+              </p>
+              <button className="btn btn-primary" onClick={() => void addMoment()}>
+                <Icon name="plus" />
+                Add a moment
+              </button>
+            </div>
+          </section>
+        )}
+
+        <Preview deck={deck} settings={settings} selectedId={selectedId} />
+      </div>
+      {editingSettings && (
+        <DeckSettings
+          deck={deck}
+          onClose={() => setEditingSettings(false)}
+          onSaved={(d) => {
+            setDeck((current) => ({ ...d, events: current?.events ?? d.events }));
+            setEditingSettings(false);
+          }}
+          onDelete={() => {
+            api.deleteDeck(deckId).then(
+              () => navigate('/'),
+              () => setError('Couldn’t delete the deck.'),
+            );
+          }}
+        />
+      )}
+    </>
+  );
+}

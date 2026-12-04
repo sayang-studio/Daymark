@@ -19,6 +19,7 @@ import {
   getSettings,
   listDecks,
   ping,
+  soleUserEmail,
   reorderDecks,
   reorderEvents,
   updateDeck,
@@ -32,7 +33,7 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 import {
   ADMIN_ENDPOINTS,
@@ -57,12 +58,18 @@ export type AppOptions = {
   clientIp?: (c: Context) => string | undefined;
   /** Serves the built browser files (`/assets`, `/fonts`); left out in tests. */
   staticFiles?: MiddlewareHandler;
+  /** The management app's built `index.html`, served for every `/app` address. */
+  adminIndex?: string | null;
   assets?: PageAssets;
   /** The clock for rendered countdowns; tests pass their own. */
   now?: () => number;
 };
 
 type Env = { Variables: { user: User } };
+
+const OwnerSignInSchema = z
+  .object({ password: z.string().min(1).max(256), rememberMe: z.boolean().optional() })
+  .strict();
 
 const notFound = () => new HTTPException(404, { message: 'Not found' });
 
@@ -100,6 +107,7 @@ export function createApp({
   mode,
   clientIp,
   staticFiles,
+  adminIndex = null,
   assets = DEFAULT_ASSETS,
   now = () => Date.now(),
 }: AppOptions): Hono<Env> {
@@ -133,7 +141,21 @@ export function createApp({
   if (staticFiles) {
     app.use('/assets/*', staticFiles);
     app.use('/fonts/*', staticFiles);
+    app.use('/app/assets/*', staticFiles);
   }
+
+  // The management app: one page for every /app address; it signs in and routes on its own.
+  const adminPage = (c: Context) => {
+    // A file that isn't there (an old build's script) is missing, not the app.
+    if (/\.[A-Za-z0-9]+$/.test(c.req.path)) return c.notFound();
+    if (!adminIndex) return c.text('The management app is not built. Run `pnpm build`.', 503);
+    c.header('Cache-Control', 'no-cache');
+    return c.html(adminIndex);
+  };
+  app.get('/app', adminPage);
+  app.get('/app/*', adminPage);
+  // Until the landing page (M9), the front door is the management app.
+  app.get('/', (c) => c.redirect('/app', 302));
 
   // A public deck. The owner always sees it; visitors only while it is enabled and shared by link.
   // Password-protected decks wait for M7's gate. Anything else looks exactly like a missing deck.
@@ -175,14 +197,30 @@ export function createApp({
   app.get('/api/instance', (c) => c.json({ mode, signUp: signUpState(db, mode) }));
 
   const oneAtATime = serially();
-  const forward = (c: Context) => {
+  const forward = (c: Context, request: Request = c.req.raw) => {
     const ip = clientIp?.(c);
-    if (!ip) return auth.handler(c.req.raw);
+    if (!ip) return auth.handler(request);
     // Better Auth reads X-Forwarded-For; without a proxy, a caller could otherwise pick its own.
-    const headers = new Headers(c.req.raw.headers);
+    const headers = new Headers(request.headers);
     headers.set('x-forwarded-for', ip);
-    return auth.handler(new Request(c.req.raw, { headers }));
+    return auth.handler(new Request(request, { headers }));
   };
+
+  // Single-owner sign-in asks only for the password: there is one account, so its email is known.
+  app.post('/api/owner/sign-in', async (c) => {
+    const owner = mode === 'single-owner' ? soleUserEmail(db) : null;
+    if (!owner) return c.json({ error: 'Not found' }, 404);
+    const input = await body(c, OwnerSignInSchema);
+    const headers = new Headers(c.req.raw.headers);
+    headers.set('content-type', 'application/json');
+    headers.delete('content-length');
+    const request = new Request(new URL('/api/auth/sign-in/email', c.req.url), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ email: owner, ...input }),
+    });
+    return forward(c, request);
+  });
 
   // Sign-up is open to the very first account, then as the mode and the settings allow.
   app.post('/api/auth/sign-up/email', (c) =>
@@ -206,7 +244,7 @@ export function createApp({
     }
     return endpoint === 'create-user' ? oneAtATime(() => forward(c)) : forward(c);
   });
-  app.on(['GET', 'POST'], '/api/auth/*', forward);
+  app.on(['GET', 'POST'], '/api/auth/*', (c) => forward(c));
 
   const api = new Hono<Env>();
   api.use('*', async (c, next) => {

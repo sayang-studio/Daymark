@@ -1,0 +1,83 @@
+// The editor's live preview: the real presentation, rendered from the unsaved deck.
+import { presentDeck, type Deck, type ImageSource, type InstanceSettings } from '@daymark/core';
+import { DECK_CSS, renderDeck } from '@daymark/presentation';
+import { mountDeck } from '@daymark/presentation/browser';
+import { useEffect, useRef, useState } from 'react';
+
+const imageUrl = (source: ImageSource) =>
+  source.kind === 'url' ? source.url : `/media/${source.key}`;
+
+let styled = false;
+function addDeckStyles() {
+  if (styled) return;
+  styled = true;
+  const style = document.createElement('style');
+  style.textContent = DECK_CSS;
+  document.head.append(style);
+}
+
+export function Preview({
+  deck,
+  settings,
+  selectedId,
+}: {
+  deck: Deck;
+  settings: InstanceSettings;
+  selectedId: string | null;
+}) {
+  const [size, setSize] = useState<'phone' | 'desktop'>('phone');
+  const host = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    addDeckStyles();
+    const el = host.current;
+    if (!el) return;
+    // Re-rendering on every keystroke would restart the slideshow; wait for a pause.
+    let stop: () => void = () => undefined;
+    const timer = window.setTimeout(() => {
+      const now = Date.now();
+      const presented = presentDeck(deck, settings, now);
+      const index = presented.events.findIndex((e) => e.id === selectedId);
+      el.innerHTML = renderDeck(presented, { now, imageUrl, embedded: true, homeHref: null });
+      const root = el.firstElementChild;
+      if (root instanceof HTMLElement) {
+        stop = mountDeck(root, {
+          useHash: false,
+          keyboard: false,
+          ...(index >= 0 ? { start: index } : {}),
+        });
+      }
+    }, 250);
+    return () => {
+      window.clearTimeout(timer);
+      stop();
+    };
+  }, [deck, settings, selectedId, size]);
+
+  const hidden = selectedId !== null && !deck.events.find((e) => e.id === selectedId)?.visible;
+
+  return (
+    <aside className="preview" aria-label="Live preview">
+      <div className="preview-head">
+        <h2>Preview</h2>
+        <div className="seg" role="group" aria-label="Preview size" style={{ padding: 3 }}>
+          {(['phone', 'desktop'] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={size === s}
+              onClick={() => setSize(s)}
+              style={{ minHeight: 32 }}
+            >
+              {s === 'phone' ? 'Phone' : 'Desktop'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className={size}>
+        <div className="frame" ref={host} />
+      </div>
+      {hidden && <p className="hint">This moment is hidden, so the deck skips it.</p>}
+    </aside>
+  );
+}

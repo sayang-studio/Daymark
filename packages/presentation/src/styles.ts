@@ -39,6 +39,8 @@ export const DECK_CSS = `
   color: var(--dm-text);
   font-family: var(--dm-sans);
   -webkit-font-smoothing: antialiased;
+  /* Sizes follow the deck, not the window, so a preview in a phone frame gets the phone layout. */
+  container: dm-deck / size;
 }
 .dm-deck.dm-embedded { height: 100%; }
 .dm-deck *, .dm-deck *::before, .dm-deck *::after { box-sizing: border-box; }
@@ -109,21 +111,21 @@ export const DECK_CSS = `
   justify-content: flex-end;
   align-items: center;
   text-align: center;
-  padding: 0 clamp(28px, 8vw, 120px) calc(env(safe-area-inset-bottom, 0px) + clamp(56px, 10.6vh, 96px));
+  padding: 0 clamp(28px, 8cqw, 120px) calc(env(safe-area-inset-bottom, 0px) + clamp(56px, 10.6cqh, 96px));
 }
 .dm-eyebrow {
-  margin: 0 0 clamp(14px, 2vh, 18px);
-  font-size: clamp(11px, 0.9vw, 13px);
+  margin: 0 0 clamp(14px, 2cqh, 18px);
+  font-size: clamp(11px, 0.9cqw, 13px);
   letter-spacing: 0.36em;
   text-transform: uppercase;
   color: var(--dm-label);
 }
 .dm-headline {
-  margin: 0 0 clamp(26px, 4.4vh, 40px);
+  margin: 0 0 clamp(26px, 4.4cqh, 40px);
   max-width: 22ch;
   font-family: var(--dm-serif);
   font-weight: 500;
-  font-size: clamp(30px, 4.45vw, 64px);
+  font-size: clamp(30px, 4.45cqw, 64px);
   line-height: 1.1;
   text-wrap: balance;
   text-shadow: 0 2px 24px rgba(0, 0, 0, 0.35);
@@ -133,27 +135,27 @@ export const DECK_CSS = `
 
 .dm-count {
   display: flex;
-  gap: clamp(8px, 1.95vw, 28px);
+  gap: clamp(8px, 1.95cqw, 28px);
   align-items: flex-start;
-  margin-bottom: clamp(20px, 3.3vh, 30px);
+  margin-bottom: clamp(20px, 3.3cqh, 30px);
 }
 .dm-unit {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(6px, 1.1vh, 10px);
-  min-width: clamp(56px, 8.3vw, 120px);
+  gap: clamp(6px, 1.1cqh, 10px);
+  min-width: clamp(56px, 8.3cqw, 120px);
 }
 .dm-num {
   font-family: var(--dm-serif);
   font-weight: 500;
-  font-size: clamp(48px, 7.2vw, 104px);
+  font-size: clamp(48px, 7.2cqw, 104px);
   line-height: 0.92;
   font-variant-numeric: tabular-nums;
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.4);
 }
 .dm-lbl {
-  font-size: clamp(9px, 0.76vw, 11px);
+  font-size: clamp(9px, 0.76cqw, 11px);
   letter-spacing: 0.28em;
   text-transform: uppercase;
   color: var(--dm-label);
@@ -161,14 +163,14 @@ export const DECK_CSS = `
 .dm-short { display: none; }
 .dm-sep {
   font-family: var(--dm-serif);
-  font-size: clamp(36px, 4.45vw, 64px);
+  font-size: clamp(36px, 4.45cqw, 64px);
   line-height: 1.1;
   color: var(--dm-accent);
   opacity: 0.65;
 }
 .dm-when {
   margin: 0;
-  font-size: clamp(12px, 0.9vw, 13px);
+  font-size: clamp(12px, 0.9cqw, 13px);
   letter-spacing: 0.14em;
   color: rgb(251 243 239 / 0.85);
 }
@@ -183,13 +185,13 @@ export const DECK_CSS = `
   font-family: var(--dm-serif);
   font-style: italic;
   font-weight: 500;
-  font-size: clamp(48px, 5vw, 72px);
+  font-size: clamp(48px, 5cqw, 72px);
   line-height: 1;
   color: var(--dm-gold-soft);
 }
 .dm-since {
   margin: 0;
-  font-size: clamp(11px, 0.9vw, 13px);
+  font-size: clamp(11px, 0.9cqw, 13px);
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: rgb(251 243 239 / 0.82);
@@ -225,9 +227,9 @@ export const DECK_CSS = `
   100% { transform: translateY(-420px); opacity: 0; }
 }
 
-.dm-route { display: flex; align-items: center; gap: clamp(10px, 1.1vw, 16px); margin-top: clamp(20px, 3vh, 28px); }
-.dm-city { font-size: clamp(11px, 0.9vw, 13px); letter-spacing: 0.22em; }
-.dm-arc { position: relative; width: clamp(132px, 15.3vw, 220px); aspect-ratio: 220 / 36; }
+.dm-route { display: flex; align-items: center; gap: clamp(10px, 1.1cqw, 16px); margin-top: clamp(20px, 3cqh, 28px); }
+.dm-city { font-size: clamp(11px, 0.9cqw, 13px); letter-spacing: 0.22em; }
+.dm-arc { position: relative; width: clamp(132px, 15.3cqw, 220px); aspect-ratio: 220 / 36; }
 .dm-arc svg.dm-arc-line { width: 100%; height: 100%; overflow: visible; display: block; }
 .dm-via {
   position: absolute;
@@ -268,14 +270,14 @@ export const DECK_CSS = `
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  padding: calc(env(safe-area-inset-top, 0px) + clamp(20px, 4vh, 36px)) clamp(24px, 3.9vw, 56px) 0;
+  padding: calc(env(safe-area-inset-top, 0px) + clamp(20px, 4cqh, 36px)) clamp(24px, 3.9cqw, 56px) 0;
   pointer-events: none;
 }
 .dm-top > * { pointer-events: auto; }
 .dm-title { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .dm-name {
   margin: 0;
-  font-size: clamp(10px, 0.76vw, 11px);
+  font-size: clamp(10px, 0.76cqw, 11px);
   font-weight: 400;
   letter-spacing: 0.34em;
   text-transform: uppercase;
@@ -284,7 +286,7 @@ export const DECK_CSS = `
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dm-pos { font-size: clamp(12px, 0.9vw, 13px); color: rgb(251 243 239 / 0.78); font-variant-numeric: tabular-nums; }
+.dm-pos { font-size: clamp(12px, 0.9cqw, 13px); color: rgb(251 243 239 / 0.78); font-variant-numeric: tabular-nums; }
 .dm-ghost {
   display: flex;
   align-items: center;
@@ -319,7 +321,7 @@ export const DECK_CSS = `
 
 .dm-dots {
   position: absolute;
-  right: clamp(4px, 1.5vw, 22px);
+  right: clamp(4px, 1.5cqw, 22px);
   top: 50%;
   transform: translateY(-50%);
   z-index: 10;
@@ -351,10 +353,10 @@ export const DECK_CSS = `
 }
 .dm-dotbtn[aria-current='true'] .dm-dot { background: var(--dm-accent); transform: scale(1.6); }
 
-.dm-arrows { position: absolute; left: clamp(24px, 3.9vw, 56px); bottom: 40px; z-index: 10; display: flex; gap: 10px; }
+.dm-arrows { position: absolute; left: clamp(24px, 3.9cqw, 56px); bottom: 40px; z-index: 10; display: flex; gap: 10px; }
 .dm-made {
   position: absolute;
-  right: clamp(24px, 3.9vw, 56px);
+  right: clamp(24px, 3.9cqw, 56px);
   bottom: 52px;
   z-index: 10;
   font-size: 11px;
@@ -406,7 +408,7 @@ export const DECK_CSS = `
 .dm-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 32px; gap: 12px; }
 .dm-empty p { margin: 0; color: rgb(251 243 239 / 0.8); }
 
-@media (max-width: 640px) {
+@container dm-deck (max-width: 640px) {
   .dm-long { display: none; }
   .dm-short { display: inline; }
   .dm-arrows, .dm-made { display: none; }

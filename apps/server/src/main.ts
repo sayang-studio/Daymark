@@ -24,6 +24,8 @@ const assets = {
     ? (JSON.parse(readFileSync(manifest, 'utf8')) as { deckScript: string })
     : {}),
 };
+const adminHtml = join(publicDir, 'app', 'index.html');
+const adminIndex = existsSync(adminHtml) ? readFileSync(adminHtml, 'utf8') : undefined;
 const { db, close } = openDatabase({ path: config.databasePath, migrationsFolder });
 
 const auth = createAuth({
@@ -42,11 +44,13 @@ const app = createApp({
   mode: config.mode,
   ...(config.trustProxy ? {} : { clientIp: (c) => getConnInfo(c).remote.address }),
   assets,
+  ...(adminIndex ? { adminIndex } : {}),
   staticFiles: serveStatic({
     root: publicDir,
     onFound: (path, c) => {
-      // Hashed scripts never change; fonts rarely do.
-      const immutable = /-[A-Z0-9]{8}\.js$/.test(path) || path.endsWith('.woff2');
+      // Hashed scripts and the management app's Vite assets never change; fonts rarely do.
+      const immutable =
+        /-[A-Z0-9]{8}\.js$/.test(path) || /\/app\/assets\//.test(path) || path.endsWith('.woff2');
       c.header(
         'Cache-Control',
         immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300',

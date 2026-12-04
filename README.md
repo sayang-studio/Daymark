@@ -32,6 +32,7 @@ commands are listed in [`AGENTS.md`](AGENTS.md#commands).
 
 ```
 apps/server     the server: Hono on Node, the JSON API, sign-in, public decks
+apps/admin      the management app: dashboard and deck editor (React, Vite)
 packages/core   domain types, schemas and countdown math
 packages/db     database schema, migrations and queries (SQLite)
 packages/presentation  the deck itself: rendered on the server, enhanced in the browser

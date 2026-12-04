@@ -1,0 +1,452 @@
+import { displayOrder, type Deck } from '@daymark/core';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+
+import { api, type Me } from '../api';
+import { daysUntil, deckChips, deckMeta, deckPath, inDays, nextMoment } from '../deck-info';
+import { DeckSettings } from '../DeckSettings';
+import { useReorder } from '../reorder';
+import { Link, navigate } from '../router';
+import { Brand, Dialog, Dots, Icon, Photo, announce } from '../ui';
+
+const SCENES = ['--scene-snow', '--scene-blossom', '--scene-dusk', '--scene-sea'];
+
+export function TopBar({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (
+        e instanceof KeyboardEvent ? e.key === 'Escape' : !menu.current?.contains(e.target as Node)
+      ) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
+  const initials = me.name
+    .split(/\s+/)
+    .map((w) => w[0] ?? '')
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+  return (
+    <header className="topbar">
+      <div className="topbar-inner">
+        <div className="actions" style={{ gap: 24, alignItems: 'center' }}>
+          <Brand />
+          <nav aria-label="Main" className="actions" style={{ gap: 4 }}>
+            <Link className="navlink" to="/" aria-current="page">
+              Decks
+            </Link>
+          </nav>
+        </div>
+        <div className="menu" ref={menu}>
+          <button
+            className="avatar"
+            aria-label="Account menu"
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {initials || '·'}
+          </button>
+          {open && (
+            <div className="menu-list">
+              <div className="menu-head">
+                <span>{me.name}</span>
+                <span>{me.email}</span>
+              </div>
+              <button className="navlink" onClick={onSignOut}>
+                Sign out
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function DeckMenu({
+  deck,
+  onAction,
+}: {
+  deck: Deck;
+  onAction: (action: 'duplicate' | 'toggle-shown' | 'toggle-enabled' | 'settings') => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (
+        e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)
+      ) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [open]);
+  const item = (label: string, action: Parameters<typeof onAction>[0]) => (
+    <button
+      className="navlink"
+      onClick={() => {
+        setOpen(false);
+        onAction(action);
+      }}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div className="menu" ref={ref}>
+      <button
+        className="icon"
+        aria-label={`More actions for ${deck.name}`}
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
+        <Dots />
+      </button>
+      {open && (
+        <div className="menu-list">
+          {item('Deck settings', 'settings')}
+          {item('Duplicate', 'duplicate')}
+          {item(deck.showOnDashboard ? 'Hide from dashboard' : 'Show on dashboard', 'toggle-shown')}
+          {item(deck.enabled ? 'Disable' : 'Enable', 'toggle-enabled')}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DeckCard({
+  deck,
+  index,
+  now,
+  arranging,
+  dragProps,
+  onMove,
+  onAction,
+}: {
+  deck: Deck;
+  index: number;
+  now: number;
+  arranging: boolean;
+  dragProps: object;
+  onMove: (delta: number) => void;
+  onAction: Parameters<typeof DeckMenu>[0]['onAction'];
+}) {
+  const next = nextMoment(deck, now);
+  const shown = displayOrder(deck);
+  const last = shown.at(-1);
+  const cover = (next?.event ?? last)?.images.find((i) => i.source.kind === 'url')?.source;
+  const scene = SCENES[index % SCENES.length] ?? '--scene-dusk';
+  const allArrived = !next && shown.length > 0;
+  return (
+    <article className="card" {...dragProps}>
+      <Link to={`/decks/${deck.id}`} className="card-cover" tabIndex={-1} aria-hidden="true">
+        {cover?.kind === 'url' ? (
+          <Photo
+            src={cover.url}
+            alt=""
+            className={allArrived || !deck.enabled ? 'muted-scene' : ''}
+          />
+        ) : (
+          <div
+            className={`scene${allArrived || !deck.enabled ? ' muted-scene' : ''}`}
+            style={{ background: `var(${scene})` }}
+          />
+        )}
+        <div className="shade" />
+        <div className="over">
+          <span className="next">
+            {next?.event.headline ?? last?.headline ?? 'Add your first moment'}
+          </span>
+          <span className="days">
+            <span>{next ? String(daysUntil(next.at, now)) : '—'}</span>
+            <span>{next ? (daysUntil(next.at, now) === 1 ? 'day' : 'days') : 'arrived'}</span>
+          </span>
+        </div>
+      </Link>
+      <div className="card-body">
+        <div className="card-title">
+          <div className="field-group" style={{ gap: 4 }}>
+            <h2>
+              <Link to={`/decks/${deck.id}`}>{deck.name}</Link>
+            </h2>
+            <span className="muted" style={{ fontSize: 14 }}>
+              {deckMeta(deck, now)}
+            </span>
+          </div>
+          {arranging ? (
+            <div className="arrange">
+              <button
+                className="icon"
+                aria-label={`Move ${deck.name} earlier`}
+                onClick={() => onMove(-1)}
+              >
+                <Icon name="up" />
+              </button>
+              <button
+                className="icon"
+                aria-label={`Move ${deck.name} later`}
+                onClick={() => onMove(1)}
+              >
+                <Icon name="down" />
+              </button>
+            </div>
+          ) : (
+            <DeckMenu deck={deck} onAction={onAction} />
+          )}
+        </div>
+        <div className="chips">
+          {deckChips(deck).map((c) => (
+            <span key={c.label} className={`chip ${c.tone}`}>
+              {c.label}
+            </span>
+          ))}
+        </div>
+        <div className="card-foot">
+          <a className="navlink" href={deckPath(deck)} target="_blank" rel="noopener">
+            <Icon name="play" size={16} />
+            Present
+          </a>
+          <button className="navlink" onClick={() => onAction('settings')}>
+            <Icon name="link" size={16} />
+            Share
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function NewDeck({ onClose }: { onClose: () => void }) {
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) {
+      setError('Name the deck.');
+      return;
+    }
+    try {
+      const deck = await api.createDeck({ name: name.trim() });
+      navigate(`/decks/${deck.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Couldn’t create the deck.');
+    }
+  };
+  return (
+    <Dialog label="New deck" onClose={onClose}>
+      <form onSubmit={(e) => void submit(e)} noValidate>
+        <h2>A new deck</h2>
+        <div className="field-group">
+          <label className="lbl" htmlFor="new-name">
+            What is it for?
+          </label>
+          <input
+            className="field serif-field"
+            id="new-name"
+            placeholder="Winter, worth waiting for"
+            maxLength={80}
+            autoFocus
+            value={name}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? 'new-error' : undefined}
+            onChange={(e) => setName(e.target.value)}
+          />
+          {error && (
+            <p className="field-error" id="new-error">
+              {error}
+            </p>
+          )}
+        </div>
+        <div className="dialog-actions">
+          <button type="button" className="btn btn-quiet" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn btn-primary">
+            Create deck
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+export function Dashboard({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
+  const [decks, setDecks] = useState<Deck[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [arranging, setArranging] = useState(false);
+  const [showHidden, setShowHidden] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [settingsFor, setSettingsFor] = useState<Deck | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    api.decks().then(setDecks, (err: unknown) => {
+      setError(err instanceof Error ? err.message : 'Couldn’t load your decks.');
+    });
+    const t = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const ids = useMemo(() => (decks ?? []).map((d) => d.id), [decks]);
+  const reorder = useReorder(ids, (next, moved) => {
+    if (!decks) return;
+    const byId = new Map(decks.map((d) => [d.id, d]));
+    setDecks(next.flatMap((id) => byId.get(id) ?? []));
+    const name = byId.get(moved)?.name ?? 'Deck';
+    announce(`${name} moved to place ${String(next.indexOf(moved) + 1)} of ${String(next.length)}`);
+    api.reorderDecks(next).catch(() => setError('Couldn’t save the new order.'));
+  });
+
+  const replace = (deck: Deck) =>
+    setDecks((ds) => ds?.map((d) => (d.id === deck.id ? deck : d)) ?? ds);
+
+  const act = async (
+    deck: Deck,
+    action: Parameters<typeof DeckMenu>[0]['onAction'] extends (a: infer A) => void ? A : never,
+  ) => {
+    try {
+      if (action === 'settings') setSettingsFor(deck);
+      else if (action === 'duplicate') {
+        const copy = await api.duplicateDeck(deck.id);
+        setDecks((ds) => (ds ? [...ds, copy] : ds));
+        announce(`${copy.name} created`);
+      } else if (action === 'toggle-shown') {
+        replace(await api.updateDeck(deck.id, { showOnDashboard: !deck.showOnDashboard }));
+      } else {
+        replace(await api.updateDeck(deck.id, { enabled: !deck.enabled }));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Something went wrong.');
+    }
+  };
+
+  const visible = (decks ?? []).filter((d) => showHidden || d.showOnDashboard || arranging);
+  const hiddenCount = (decks ?? []).filter((d) => !d.showOnDashboard).length;
+  const upcoming = (decks ?? [])
+    .flatMap((d) => {
+      const n = nextMoment(d, now);
+      return n && d.showOnDashboard ? [n] : [];
+    })
+    .sort((a, b) => a.at - b.at)[0];
+
+  return (
+    <>
+      <TopBar me={me} onSignOut={onSignOut} />
+      <main className="page">
+        <div className="page-head">
+          <div className="field-group">
+            <h1>Your decks</h1>
+            {upcoming && (
+              <p className="muted" style={{ margin: 0, fontSize: 16 }}>
+                Next up:{' '}
+                <strong style={{ fontWeight: 500, color: 'var(--ink)' }}>
+                  {upcoming.event.headline}
+                </strong>{' '}
+                {inDays(upcoming.at, now)}
+              </p>
+            )}
+          </div>
+          <div className="actions">
+            {(decks?.length ?? 0) > 1 && (
+              <button
+                className="btn btn-quiet"
+                aria-pressed={arranging}
+                onClick={() => setArranging(!arranging)}
+              >
+                <Icon name={arranging ? 'check' : 'list'} />
+                {arranging ? 'Done' : 'Arrange'}
+              </button>
+            )}
+            <button className="btn btn-primary" onClick={() => setCreating(true)}>
+              <Icon name="plus" />
+              New deck
+            </button>
+          </div>
+        </div>
+        {error && (
+          <p className="notice error" role="alert">
+            {error}
+          </p>
+        )}
+        {arranging && (
+          <p className="hint" style={{ margin: 0 }}>
+            Drag the cards, or use the arrows on each, to set the order of your decks.
+          </p>
+        )}
+        {decks === null ? (
+          <p className="loading">Loading your decks…</p>
+        ) : (
+          <div className="grid">
+            {visible.map((deck, i) => (
+              <DeckCard
+                key={deck.id}
+                deck={deck}
+                index={i}
+                now={now}
+                arranging={arranging}
+                dragProps={reorder.itemProps(deck.id, arranging)}
+                onMove={(delta) => reorder.move(deck.id, delta)}
+                onAction={(a) => void act(deck, a)}
+              />
+            ))}
+            {!arranging && (
+              <button className="card-new" onClick={() => setCreating(true)}>
+                <span className="plus">
+                  <Icon name="plus" size={22} />
+                </span>
+                <strong>Start a new deck</strong>
+              </button>
+            )}
+          </div>
+        )}
+        {hiddenCount > 0 && !arranging && (
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+            {hiddenCount === 1 ? '1 deck is' : `${String(hiddenCount)} decks are`} hidden from this
+            view.{' '}
+            <button className="linkish" onClick={() => setShowHidden(!showHidden)}>
+              {showHidden ? 'Hide them again' : 'Show hidden decks'}
+            </button>
+          </p>
+        )}
+      </main>
+      {creating && <NewDeck onClose={() => setCreating(false)} />}
+      {settingsFor && (
+        <DeckSettings
+          deck={settingsFor}
+          onClose={() => setSettingsFor(null)}
+          onSaved={(d) => {
+            replace(d);
+            setSettingsFor(null);
+          }}
+          onDelete={() => {
+            const id = settingsFor.id;
+            api.deleteDeck(id).then(
+              () => {
+                setDecks((ds) => ds?.filter((d) => d.id !== id) ?? ds);
+                setSettingsFor(null);
+                announce('Deck deleted');
+              },
+              () => setError('Couldn’t delete the deck.'),
+            );
+          }}
+        />
+      )}
+    </>
+  );
+}

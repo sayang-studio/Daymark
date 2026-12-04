@@ -65,7 +65,7 @@ before its pull request (on a smaller model; it changes nothing).
 
 ```
 apps/server            Hono on Node: configuration, the JSON API, auth, public decks; later landing
-apps/admin             management app, React and Vite (M5)
+apps/admin             management app, React and Vite, served at /app → its AGENTS.md
 packages/core          domain types, zod schemas (also the API's input), countdown math, export
 packages/db            Drizzle schema, migrations (drizzle/) and owner-scoped queries on SQLite
 packages/storage       image sources: uploads (S3 API), library, external URLs (M6)

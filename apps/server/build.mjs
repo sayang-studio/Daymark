@@ -1,7 +1,8 @@
 // Builds the server into dist/: the bundled server (main.js) with the database migrations beside
-// it, and public/ with the browser files it serves: the deck script and the self-hosted fonts.
+// it, and public/ with the browser files it serves: the deck script, the self-hosted fonts and the
+// management app.
 // better-sqlite3 is a native module, so it stays a dependency installed next to the bundle.
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join } from 'node:path';
 
@@ -24,6 +25,10 @@ await build({
   logLevel: 'warning',
 });
 cpSync('../../packages/db/drizzle', 'dist/drizzle', { recursive: true });
+
+// The management app, built by Vite in its own package (a dev dependency, so pnpm builds it first).
+if (!existsSync('../admin/dist/index.html')) throw new Error('Build @daymark/admin first.');
+cpSync('../admin/dist', 'dist/public/app', { recursive: true });
 
 // The deck script, named by its content so browsers may keep it for good.
 const client = await build({

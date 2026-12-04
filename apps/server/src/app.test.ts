@@ -487,3 +487,38 @@ describe('public deck pages', () => {
     expect((await page(null, pw.id)).status).toBe(404);
   });
 });
+
+describe('the management app', () => {
+  it('serves its page for every /app address and sends / there', async () => {
+    close();
+    ({ db, close } = openDatabase({ path: ':memory:' }));
+    auth = createAuth({ db, baseUrl: BASE, secret: SECRET, mode: 'multi-user', rateLimit: false });
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', adminIndex: '<p>admin</p>' });
+    for (const path of ['/app', '/app/', '/app/decks/x']) {
+      const res = await app.request(path);
+      expect({ path, status: res.status, text: await res.text() }).toEqual({
+        path,
+        status: 200,
+        text: '<p>admin</p>',
+      });
+    }
+    expect((await app.request('/app/assets/index-old.js')).status).toBe(404);
+    const root = await app.request('/');
+    expect(root.status).toBe(302);
+    expect(root.headers.get('location')).toBe('/app');
+  });
+});
+
+describe('single-owner sign-in', () => {
+  it('needs only the password, and only in single-owner mode', async () => {
+    expect((await post('/api/owner/sign-in', { password: PASSWORD })).status).toBe(404);
+    close();
+    start('single-owner');
+    await ensureOwner(auth, db, { email: 'owner@example.com', password: PASSWORD, name: 'Owner' });
+    expect((await post('/api/owner/sign-in', { password: 'wrong password' })).status).toBe(401);
+    const res = await post('/api/owner/sign-in', { password: PASSWORD, rememberMe: false });
+    expect(res.status).toBe(200);
+    const cookie = sessionCookie(res);
+    expect((await app.request('/api/me', { headers: { cookie } })).status).toBe(200);
+  });
+});
