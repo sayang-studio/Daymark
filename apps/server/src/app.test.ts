@@ -1,35 +1,77 @@
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import type { Deck, DeckEvent } from '@daymark/core';
-import { createUser, openDatabase, type Db, type User } from '@daymark/db';
+import { openDatabase, type Db, type User } from '@daymark/db';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
+import { createAuth, ensureOwner, loadSecret, type Auth } from './auth';
+import type { Mode } from './config';
+
+const BASE = new URL('http://localhost:3000');
+const SECRET = 'a test secret that is long enough to sign sessions';
+const PASSWORD = 'correct horse battery';
+
+type Who = User & { cookie: string };
 
 let db: Db;
 let close: () => void;
-let ana: User;
-let ben: User;
-let admin: User;
+let auth: Auth;
 let app: ReturnType<typeof createApp>;
+let admin: Who;
+let ana: Who;
+let ben: Who;
 
-// Stands in for M3's sessions: the test names the user in a header.
-const users = new Map<string, User>();
-
-beforeEach(() => {
+function start(mode: Mode) {
   ({ db, close } = openDatabase({ path: ':memory:' }));
-  ana = createUser(db, { email: 'ana@example.com', name: 'Ana', role: 'user' });
-  ben = createUser(db, { email: 'ben@example.com', name: 'Ben', role: 'user' });
-  admin = createUser(db, { email: 'cy@example.com', name: 'Cy', role: 'admin' });
-  for (const u of [ana, ben, admin]) users.set(u.id, u);
-  app = createApp({
-    db,
-    authenticate: (req) => users.get(req.headers.get('x-test-user') ?? '') ?? null,
+  auth = createAuth({ db, baseUrl: BASE, secret: SECRET, mode, rateLimit: false });
+  app = createApp({ db, auth, baseUrl: BASE, mode });
+}
+
+function sessionCookie(res: Response): string {
+  const cookie = res.headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0] ?? '')
+    .find((c) => c.startsWith('daymark.session_token='));
+  if (!cookie) throw new Error(`No session cookie (status ${String(res.status)})`);
+  return cookie;
+}
+
+async function post(path: string, json: unknown, cookie?: string) {
+  return app.request(path, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin: BASE.origin,
+      ...(cookie ? { cookie } : {}),
+    },
+    body: JSON.stringify(json),
   });
+}
+
+async function signUp(email: string, name: string): Promise<Who> {
+  const res = await post('/api/auth/sign-up/email', { email, name, password: PASSWORD });
+  if (res.status !== 200) throw new Error(`Sign-up failed: ${String(res.status)}`);
+  const cookie = sessionCookie(res);
+  const me = (await (await app.request('/api/me', { headers: { cookie } })).json()) as User;
+  return { ...me, cookie };
+}
+
+beforeEach(async () => {
+  start('multi-user');
+  admin = await signUp('cy@example.com', 'Cy');
+  await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+  ana = await signUp('ana@example.com', 'Ana');
+  ben = await signUp('ben@example.com', 'Ben');
+  await call(admin, 'PATCH', '/api/settings', { registration: 'closed' });
 });
 afterEach(() => close());
 
-async function call(as: User | null, method: string, path: string, json?: unknown) {
-  const headers: Record<string, string> = {};
-  if (as) headers['x-test-user'] = as.id;
+async function call(as: Who | null, method: string, path: string, json?: unknown) {
+  const headers: Record<string, string> = { origin: BASE.origin };
+  if (as) headers.cookie = as.cookie;
   if (json !== undefined) headers['content-type'] = 'application/json';
   const res = await app.request(path, {
     method,
@@ -163,13 +205,13 @@ describe('the API', () => {
   it('only takes JSON bodies', async () => {
     const res = await app.request('/api/decks', {
       method: 'POST',
-      headers: { 'x-test-user': ana.id, 'content-type': 'application/x-www-form-urlencoded' },
+      headers: { cookie: ana.cookie, 'content-type': 'application/x-www-form-urlencoded' },
       body: 'name=Winter',
     });
     expect(res.status).toBe(415);
     const broken = await app.request('/api/decks', {
       method: 'POST',
-      headers: { 'x-test-user': ana.id, 'content-type': 'application/json' },
+      headers: { cookie: ana.cookie, 'content-type': 'application/json' },
       body: '{',
     });
     expect(broken.status).toBe(400);
@@ -197,5 +239,193 @@ describe('the API', () => {
     const res = await call(ana, 'GET', '/api/nothing-here');
     expect(res).toMatchObject({ status: 404, body: { error: 'Not found' } });
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+});
+
+describe('accounts', () => {
+  it('makes the first account the admin, later ones plain users', () => {
+    expect(admin.role).toBe('admin');
+    expect(ana.role).toBe('user');
+  });
+
+  it('tells the sign-in screen whether sign-up is for setup, open or closed', async () => {
+    expect((await call(null, 'GET', '/api/instance')).body).toEqual({
+      mode: 'multi-user',
+      signUp: 'closed',
+    });
+    close();
+    start('multi-user');
+    expect((await call(null, 'GET', '/api/instance')).body).toMatchObject({ signUp: 'setup' });
+  });
+
+  it('refuses sign-up while registration is closed', async () => {
+    const res = await post('/api/auth/sign-up/email', {
+      email: 'dee@example.com',
+      name: 'Dee',
+      password: PASSWORD,
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: 'registration-closed' });
+  });
+
+  it('signs in with the password, refuses a wrong one, and signs out', async () => {
+    const wrong = await post('/api/auth/sign-in/email', {
+      email: 'ana@example.com',
+      password: 'not the password',
+    });
+    expect(wrong.status).toBe(401);
+    const res = await post('/api/auth/sign-in/email', {
+      email: 'ANA@example.com',
+      password: PASSWORD,
+    });
+    expect(res.status).toBe(200);
+    const cookie = sessionCookie(res);
+    expect((await call({ ...ana, cookie }, 'GET', '/api/me')).body).toMatchObject({
+      email: 'ana@example.com',
+    });
+    await post('/api/auth/sign-out', {}, cookie);
+    expect((await call({ ...ana, cookie }, 'GET', '/api/me')).status).toBe(401);
+  });
+
+  it('refuses changes sent from another site', async () => {
+    const res = await app.request('/api/decks', {
+      method: 'POST',
+      headers: {
+        cookie: ana.cookie,
+        'content-type': 'application/json',
+        origin: 'https://evil.example.com',
+      },
+      body: JSON.stringify({ name: 'Mine' }),
+    });
+    expect(res.status).toBe(403);
+    expect((await call(ana, 'GET', '/api/decks')).body).toEqual([]);
+  });
+
+  it('lets admins, and only admins, manage users', async () => {
+    const list = await call(admin, 'GET', '/api/auth/admin/list-users');
+    expect(list.status).toBe(200);
+    expect((list.body as { total: number }).total).toBe(3);
+    expect((await call(ana, 'GET', '/api/auth/admin/list-users')).status).toBe(403);
+  });
+
+  it('never lets an admin impersonate an owner', async () => {
+    const res = await call(admin, 'POST', '/api/auth/admin/impersonate-user', { userId: ana.id });
+    expect(res.status).toBe(404);
+  });
+
+  it('keeps at least one admin', async () => {
+    for (const [endpoint, body] of [
+      ['set-role', { userId: admin.id, role: 'user' }],
+      ['ban-user', { userId: admin.id }],
+      ['remove-user', { userId: admin.id }],
+      ['update-user', { userId: admin.id, data: { role: 'user' } }],
+    ] as const) {
+      const res = await call(admin, 'POST', `/api/auth/admin/${endpoint}`, body);
+      expect({ endpoint, status: res.status }).toEqual({ endpoint, status: 409 });
+    }
+    expect((await call(admin, 'GET', '/api/me')).body).toMatchObject({ role: 'admin' });
+    const promoted = await call(admin, 'POST', '/api/auth/admin/set-role', {
+      userId: ana.id,
+      role: 'admin',
+    });
+    expect(promoted.status).toBe(200);
+    const demoted = await call(admin, 'POST', '/api/auth/admin/set-role', {
+      userId: admin.id,
+      role: 'user',
+    });
+    expect(demoted.status).toBe(200);
+  });
+
+  it('makes only one admin when the first sign-ups arrive together', async () => {
+    close();
+    start('multi-user');
+    const results = await Promise.all(
+      ['a', 'b', 'c'].map((n) =>
+        post('/api/auth/sign-up/email', {
+          email: `${n}@example.com`,
+          name: n,
+          password: PASSWORD,
+        }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([200, 403, 403]);
+  });
+});
+
+describe('sign-in rate limits', () => {
+  it('count the connection’s address, not one the caller sends', async () => {
+    close();
+    ({ db, close } = openDatabase({ path: ':memory:' }));
+    auth = createAuth({ db, baseUrl: BASE, secret: SECRET, mode: 'multi-user' });
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', clientIp: () => '192.0.2.1' });
+    await signUp('cy@example.com', 'Cy');
+    const tries = [];
+    for (let i = 0; i < 6; i++) {
+      const res = await app.request('/api/auth/sign-in/email', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          origin: BASE.origin,
+          'x-forwarded-for': `198.51.100.${String(i)}`,
+        },
+        body: JSON.stringify({ email: 'cy@example.com', password: 'wrong password' }),
+      });
+      tries.push(res.status);
+    }
+    expect(tries).toContain(429);
+  });
+});
+
+describe('single-owner mode', () => {
+  it('creates the owner from the environment once, and never allows sign-up', async () => {
+    close();
+    start('single-owner');
+    const owner = { email: 'owner@example.com', password: PASSWORD, name: 'Owner' };
+    expect(await ensureOwner(auth, db, owner)).toBe(true);
+    expect(await ensureOwner(auth, db, owner)).toBe(false);
+    expect((await call(null, 'GET', '/api/instance')).body).toEqual({
+      mode: 'single-owner',
+      signUp: 'closed',
+    });
+    const res = await post('/api/auth/sign-in/email', {
+      email: owner.email,
+      password: PASSWORD,
+    });
+    const cookie = sessionCookie(res);
+    expect((await app.request('/api/me', { headers: { cookie } })).status).toBe(200);
+    expect(
+      (
+        await post('/api/auth/sign-up/email', {
+          email: 'dee@example.com',
+          name: 'Dee',
+          password: PASSWORD,
+        })
+      ).status,
+    ).toBe(403);
+  });
+
+  it('lets the first account set itself up when no owner is configured', async () => {
+    close();
+    start('single-owner');
+    const owner = await signUp('owner@example.com', 'Owner');
+    expect(owner.role).toBe('admin');
+    expect((await call(null, 'GET', '/api/instance')).body).toMatchObject({ signUp: 'closed' });
+  });
+});
+
+describe('loadSecret', () => {
+  it('prefers the environment, otherwise makes one and keeps it private', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'daymark-secret-'));
+    try {
+      expect(loadSecret(dir, SECRET)).toBe(SECRET);
+      const made = loadSecret(dir, undefined);
+      expect(made.length).toBeGreaterThanOrEqual(32);
+      expect(loadSecret(dir, undefined)).toBe(made);
+      expect(statSync(join(dir, 'secret')).mode & 0o777).toBe(0o600);
+      writeFileSync(join(dir, 'secret'), '\n');
+      expect(() => loadSecret(dir, undefined)).toThrow(/no usable secret/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -27,4 +27,22 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ DAYMARK_BASE_URL: 'ftp://x' })).toThrow(/DAYMARK_BASE_URL/);
     expect(() => loadConfig({ DAYMARK_BASE_URL: 'https://x.example.com/app' })).toThrow(/origin/);
   });
+
+  it('reads the mode and the first owner, both or neither', () => {
+    const config = loadConfig({
+      DAYMARK_MODE: 'single-owner',
+      DAYMARK_OWNER_EMAIL: 'ana@example.com',
+      DAYMARK_OWNER_PASSWORD: 'a long enough password',
+    });
+    expect(config.mode).toBe('single-owner');
+    expect(config.owner).toEqual({
+      email: 'ana@example.com',
+      password: 'a long enough password',
+      name: 'Owner',
+    });
+    expect(loadConfig({}).owner).toBeUndefined();
+    expect(() => loadConfig({ DAYMARK_OWNER_EMAIL: 'ana@example.com' })).toThrow(/both/);
+    expect(() => loadConfig({ DAYMARK_MODE: 'solo' })).toThrow(/DAYMARK_MODE/);
+    expect(() => loadConfig({ DAYMARK_SECRET: 'short' })).toThrow(/DAYMARK_SECRET/);
+  });
 });

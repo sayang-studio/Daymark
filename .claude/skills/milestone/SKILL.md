@@ -94,7 +94,7 @@ Work that belongs to no milestone goes into the `## Later` of the milestone clos
 
 ## Finishing
 
-1. Run `pnpm format:check`, `pnpm roadmap --check`, `pnpm lint`, `pnpm check`, `pnpm test` and
+1. Run `pnpm format:check`, `pnpm roadmap --check`, `pnpm lint`, `pnpm check`, `pnpm db:check`, `pnpm test` and
    `pnpm build`.
 2. Review your own diff with a fresh pair of eyes (the `reviewer` agent, given the branch, not
    your summary). Fix critical and important findings; put minor ones into `## Later`.

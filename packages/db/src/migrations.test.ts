@@ -1,0 +1,66 @@
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import Database from 'better-sqlite3';
+import { sql } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { openDatabase } from './client';
+import { getDeck, listDecks } from './decks';
+import { getUser } from './users';
+
+const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
+
+type Journal = { entries: { idx: number; tag: string }[] };
+
+/** A copy of the migrations folder holding only the first `n` migrations. */
+function firstMigrations(dir: string, n: number): string {
+  const folder = join(dir, `migrations-${n}`);
+  cpSync(MIGRATIONS, folder, { recursive: true });
+  const path = join(folder, 'meta', '_journal.json');
+  const journal = JSON.parse(readFileSync(path, 'utf8')) as Journal;
+  journal.entries = journal.entries.slice(0, n);
+  writeFileSync(path, JSON.stringify(journal));
+  return folder;
+}
+
+let dir: string;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'daymark-migrations-'));
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+describe('migrations', () => {
+  it('0001_auth keeps the users and decks made under 0000_initial', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 1) }).close();
+
+    const raw = new Database(path);
+    raw
+      .prepare('insert into users (id, email, name, role, created_at) values (?, ?, ?, ?, ?)')
+      .run('u1', 'ana@example.com', 'Ana', 'admin', 1_700_000_000_000);
+    raw
+      .prepare(
+        `insert into decks (id, owner_id, position, name, enabled, show_on_dashboard, access,
+           order_mode, theme, created_at, updated_at)
+         values ('d1', 'u1', 0, 'Winter', 1, 1, 'private', 'chronological', '{}', 1, 1)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    expect(getUser(db, 'u1')).toEqual({
+      id: 'u1',
+      email: 'ana@example.com',
+      name: 'Ana',
+      role: 'admin',
+    });
+    expect(listDecks(db, 'u1').map((d) => d.name)).toEqual(['Winter']);
+    expect(getDeck(db, 'u1', 'd1')?.name).toBe('Winter');
+    const row = db.get(sql`select email_verified, updated_at from users where id = 'u1'`);
+    expect(row).toEqual({ email_verified: 0, updated_at: 1_700_000_000_000 });
+    close();
+  });
+});

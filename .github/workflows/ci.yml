@@ -35,5 +35,7 @@ jobs:
       - run: pnpm roadmap --check
       - run: pnpm lint
       - run: pnpm check
+      # A schema change without its migration would leave drizzle/ different here.
+      - run: pnpm db:check
       - run: pnpm test
       - run: pnpm build

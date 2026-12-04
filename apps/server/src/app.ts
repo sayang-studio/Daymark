@@ -32,10 +32,27 @@ import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
 import type { z } from 'zod';
 
-/** Who is asking; M3 answers this from the session. `null` is a visitor. */
-export type Authenticate = (request: Request) => User | null | Promise<User | null>;
+import {
+  ADMIN_ENDPOINTS,
+  lastAdminProblem,
+  serially,
+  sessionUser,
+  signUpState,
+  type Auth,
+} from './auth';
+import type { Mode } from './config';
 
-export type AppOptions = { db: Db; authenticate: Authenticate };
+export type AppOptions = {
+  db: Db;
+  auth: Auth;
+  baseUrl: URL;
+  mode: Mode;
+  /**
+   * The caller's address from the connection, for sign-in rate limits. Leave it out behind a
+   * trusted proxy, whose `X-Forwarded-For` then counts.
+   */
+  clientIp?: (c: Context) => string | undefined;
+};
 
 type Env = { Variables: { user: User } };
 
@@ -66,11 +83,24 @@ async function body<S extends z.ZodType>(c: Context, schema: S): Promise<z.infer
   return parsed.data;
 }
 
-export function createApp({ db, authenticate }: AppOptions): Hono<Env> {
+const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+export function createApp({ db, auth, baseUrl, mode, clientIp }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
 
   app.use('*', secureHeaders());
   app.use('/api/*', bodyLimit({ maxSize: 1024 * 1024 }));
+  // Sessions are cookies, so a change must come from Daymark's own pages, not another site.
+  app.use('/api/*', async (c, next) => {
+    if (UNSAFE.has(c.req.method)) {
+      const origin = c.req.header('origin');
+      const site = c.req.header('sec-fetch-site');
+      if ((origin && origin !== baseUrl.origin) || site === 'cross-site') {
+        return c.json({ error: 'Cross-site request refused' }, 403);
+      }
+    }
+    await next();
+  });
 
   app.onError((error, c) => {
     if (error instanceof HTTPException) {
@@ -88,13 +118,52 @@ export function createApp({ db, authenticate }: AppOptions): Hono<Env> {
     return c.json({ status: 'ok' });
   });
 
+  /** What the sign-in screen needs to know: the mode, and who may sign up. */
+  app.get('/api/instance', (c) => c.json({ mode, signUp: signUpState(db, mode) }));
+
+  const oneAtATime = serially();
+  const forward = (c: Context) => {
+    const ip = clientIp?.(c);
+    if (!ip) return auth.handler(c.req.raw);
+    // Better Auth reads X-Forwarded-For; without a proxy, a caller could otherwise pick its own.
+    const headers = new Headers(c.req.raw.headers);
+    headers.set('x-forwarded-for', ip);
+    return auth.handler(new Request(c.req.raw, { headers }));
+  };
+
+  // Sign-up is open to the very first account, then as the mode and the settings allow.
+  app.post('/api/auth/sign-up/email', (c) =>
+    oneAtATime(async () => {
+      if (signUpState(db, mode) === 'closed') {
+        return c.json({ error: 'Registration is closed', code: 'registration-closed' }, 403);
+      }
+      return forward(c);
+    }),
+  );
+  app.on(['GET', 'POST'], '/api/auth/admin/:endpoint', async (c) => {
+    const endpoint = c.req.param('endpoint');
+    if (!ADMIN_ENDPOINTS.has(endpoint)) return c.json({ error: 'Not found' }, 404);
+    if (c.req.method === 'POST') {
+      const body: unknown = await c.req.raw
+        .clone()
+        .json()
+        .catch(() => null);
+      const problem = lastAdminProblem(db, endpoint, body);
+      if (problem) return c.json({ error: problem, code: 'last-admin' }, 409);
+    }
+    return endpoint === 'create-user' ? oneAtATime(() => forward(c)) : forward(c);
+  });
+  app.on(['GET', 'POST'], '/api/auth/*', forward);
+
   const api = new Hono<Env>();
   api.use('*', async (c, next) => {
-    const user = await authenticate(c.req.raw);
+    const user = await sessionUser(auth, c.req.raw);
     if (!user) return c.json({ error: 'Sign in first' }, 401);
     c.set('user', user);
     await next();
   });
+
+  api.get('/me', (c) => c.json(c.get('user')));
 
   // Decks. Another owner's deck is answered exactly like a missing one: 404.
   api.get('/decks', (c) => c.json(listDecks(db, c.get('user').id)));

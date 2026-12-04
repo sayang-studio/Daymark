@@ -30,7 +30,7 @@ milestone is in [`roadmap.md`](roadmap.md).
 | `packages/db`           | Drizzle schema, migrations in `drizzle/`, owner-scoped queries; SQLite through `better-sqlite3`, D1 later                                                      | server            |
 | `packages/storage`      | _(planned, M6)_ image sources behind one interface: uploads (S3 API), the admin's library, external URLs; resizing                                             | server            |
 | `packages/presentation` | _(planned, M4)_ the deck renderer: full-screen sections, scroll snapping, Ken Burns slideshow, countdown, route arc, arrival state, navigation                 | browser (and SSR) |
-| `apps/server`           | Hono app on Node: configuration from the environment, the JSON API (M2); auth (M3), public deck pages (M4), the admin build (M5)                               | Node (Docker)     |
+| `apps/server`           | Hono app on Node: configuration from the environment, the JSON API (M2), auth with Better Auth (M3); public deck pages (M4), the admin build (M5)              | Node (Docker)     |
 | `apps/admin`            | _(planned, M5)_ the management app: React and Vite; dashboard, deck editor, share and access, settings                                                         | browser           |
 | `docker/`               | _(planned, M8)_ Dockerfile, `compose.yml` (Daymark + MinIO), backup and upgrade notes                                                                          | —                 |
 | `legacy/`               | the old static page, a visual reference only                                                                                                                   | —                 |
@@ -52,8 +52,9 @@ milestone is in [`roadmap.md`](roadmap.md).
 The schemas live in `packages/core/src/schema.ts` (M1); `packages/db` stores the same shapes
 (M2). A deck holds its events in the owner's order, and each event its images in order.
 
-- **User**: id, name, email, role (`admin` | `user`). Single-owner mode is an admin with
-  registration closed.
+- **User**: id, name, email, role (`admin` | `user`). Better Auth keeps its sessions, password
+  hashes (`accounts`) and verification tokens in tables of its own beside it. The first account
+  is the admin; single-owner mode never allows another.
 - **Deck**: id, owner, name, description, `slug` (short link or `null`), `enabled`,
   `showOnDashboard`, `access` (`private` | `link` | `password`), `order` (`chronological` |
   `manual`), theme choices, events. The password hash lives only in the database, never in the
@@ -79,7 +80,17 @@ URLs. Ids and passwords are never exported. Every older version keeps importing.
 
 Deployment configuration comes from environment variables, validated with zod at start-up in
 `apps/server`; runtime settings live in the database and are edited in the management app. Hosts
-are never hard-coded: `DAYMARK_BASE_URL` names the public origin.
+are never hard-coded: `DAYMARK_BASE_URL` names the public origin. The variables are in
+`apps/server/src/config.ts`: `DAYMARK_BASE_URL`, `DAYMARK_DATA_DIR`, `PORT`, `HOST`,
+`DAYMARK_MODE`, `DAYMARK_SECRET`, `DAYMARK_TRUST_PROXY` and the optional first owner
+(`DAYMARK_OWNER_EMAIL`, `DAYMARK_OWNER_PASSWORD`, `DAYMARK_OWNER_NAME`).
+
+## Authentication
+
+Better Auth answers `/api/auth/*` (sign-up, sign-in, sign-out, sessions, and the admin plugin's
+user management). Sessions are `daymark.*` cookies on the one origin, so the API refuses unsafe
+requests whose `Origin` is another site, and takes only JSON bodies. Every other `/api` route
+reads the session and passes the user's id to the queries.
 
 ## Deployment targets
 

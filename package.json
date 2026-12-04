@@ -19,6 +19,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "roadmap": "node scripts/roadmap.mts",
+    "db:check": "node scripts/db-check.mts",
     "checks": "node scripts/roadmap.mts checks",
     "roadmap:status": "node scripts/roadmap.mts status"
   },

@@ -7,7 +7,7 @@ import {
   type SettingsPatch,
   type UserRole,
 } from '@daymark/core';
-import { eq } from 'drizzle-orm';
+import { count, eq } from 'drizzle-orm';
 
 import type { Db } from './client';
 import { settings, users } from './schema';
@@ -26,6 +26,16 @@ export function createUser(db: Db, input: { email: string; name: string; role: U
     .returning()
     .get();
   return { id: row.id, email: row.email, name: row.name, role: row.role };
+}
+
+/** How many accounts exist; none means the instance still needs its first owner. */
+export function countUsers(db: Db): number {
+  return db.select({ n: count() }).from(users).get()?.n ?? 0;
+}
+
+/** How many admins exist; the last one may not be removed, banned or demoted. */
+export function countAdmins(db: Db): number {
+  return db.select({ n: count() }).from(users).where(eq(users.role, 'admin')).get()?.n ?? 0;
 }
 
 export function getUser(db: Db, id: string): User | null {

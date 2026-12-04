@@ -83,20 +83,21 @@ in `docs/architecture.md` and `README.md`.
 
 Node 24 (`.nvmrc`) and pnpm via Corepack (`corepack enable`). Run from the root:
 
-| Task       | Command                               |
-| ---------- | ------------------------------------- |
-| Install    | `pnpm install`                        |
-| Type-check | `pnpm check`                          |
-| Test       | `pnpm test`                           |
-| Lint       | `pnpm lint`                           |
-| Format     | `pnpm format`                         |
-| Build      | `pnpm build`                          |
-| Roadmap    | `pnpm roadmap` (`--check` in CI)      |
-| Checks     | `pnpm checks` (`--agent`, `--you`)    |
-| Legacy     | open `legacy/index.html` in a browser |
+| Task       | Command                                        |
+| ---------- | ---------------------------------------------- |
+| Install    | `pnpm install`                                 |
+| Type-check | `pnpm check`                                   |
+| Test       | `pnpm test`                                    |
+| Lint       | `pnpm lint`                                    |
+| Format     | `pnpm format`                                  |
+| Build      | `pnpm build`                                   |
+| Roadmap    | `pnpm roadmap` (`--check` in CI)               |
+| Migrations | `pnpm db:check` (fails on a missing migration) |
+| Checks     | `pnpm checks` (`--agent`, `--you`)             |
+| Legacy     | open `legacy/index.html` in a browser          |
 
 Before opening a pull request run `pnpm format:check`, `pnpm roadmap --check`, `pnpm lint`,
-`pnpm check`, `pnpm test` and `pnpm build`, and say in the pull request that they passed. CI runs
+`pnpm check`, `pnpm db:check`, `pnpm test` and `pnpm build`, and say in the pull request that they passed. CI runs
 the same, but nothing for docs alone. Verify locally, push a branch once it's ready, and gather
 small changes into one pull request rather than many.
 
