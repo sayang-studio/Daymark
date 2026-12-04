@@ -37,9 +37,8 @@ h1 em{color:var(--rose)}
 .screen-wide{inset:0 70px 40px 0;border-radius:20px;box-shadow:0 30px 80px rgba(46,31,36,.28)}
 .screen-phone{right:0;bottom:0;width:210px;height:420px;border-radius:32px;border:6px solid var(--frame);box-shadow:0 24px 60px rgba(46,31,36,.35)}
 .scene{position:absolute;inset:-4%;animation:kenburns 18s ease-in-out infinite alternate}
-.scene-snow{background:linear-gradient(180deg,#121a2c 0%,#25324f 38%,#58658a 62%,#9aa4c0 72%,#d9dde8 74%,#8c95ad 100%)}
-.scene-sea{background:linear-gradient(180deg,#14283a 0%,#2f5a70 34%,#b88f7f 54%,#f1cf9f 60%,#2b4a5c 61%,#10202c 100%)}
-.scene-blossom{background:linear-gradient(180deg,#3a2230 0%,#7a4a5c 30%,#c97b92 56%,#efc3c0 66%,#5a3343 67%,#2b1a22 100%);opacity:.55}
+.pic{background-color:var(--ink);background-position:center;background-size:cover}
+.scene-aurora{opacity:.55}
 @keyframes kenburns{0%{transform:scale(1)}100%{transform:scale(1.1) translate(-1.5%,-1%)}}
 .scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(46,31,36,.2),rgba(46,31,36,.05) 30%,rgba(46,31,36,.85))}
 .moment{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;color:var(--cream)}
@@ -50,7 +49,7 @@ h1 em{color:var(--rose)}
 .screen-phone .moment-title{font-size:20px;margin-bottom:12px}
 .units{display:flex;gap:22px}
 .unit{display:flex;flex-direction:column;align-items:center;gap:6px}
-.unit b{font:400 54px/1 var(--serif)}
+.unit b{font:400 54px/1 var(--serif);font-variant-numeric:lining-nums tabular-nums}
 .unit span{font-size:9px;letter-spacing:.26em;text-transform:uppercase;color:var(--blush)}
 .phone-count{font:400 36px/1 var(--serif)}
 .phone-route{font-size:10px;letter-spacing:.24em;margin-top:12px}
@@ -77,11 +76,34 @@ h3{margin:0;font-size:21px;font-weight:500}
 .closing{position:relative;overflow:hidden;background:var(--ink);color:var(--cream)}
 .closing .wrap{position:relative;padding-top:120px;padding-bottom:120px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:28px}
 .closing h2{font:italic 500 clamp(40px,5vw,64px)/1.05 var(--serif);text-wrap:balance}
+.moments{display:flex;flex-direction:column;gap:48px;padding-bottom:112px}
+.moments-head{display:flex;flex-wrap:wrap;gap:24px 64px;align-items:flex-end;justify-content:space-between}
+.moments-head>div{display:flex;flex-direction:column;gap:14px;max-width:640px}
+.moments-head h2{text-wrap:balance}
+.moments-head>p{margin:0;font-size:16px;line-height:1.65;color:var(--muted);max-width:380px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:24px;margin:0;padding:0;list-style:none}
+.card{position:relative;aspect-ratio:4/5;border-radius:18px;overflow:hidden;background:var(--ink);box-shadow:0 18px 44px rgba(46,31,36,.16)}
+.card-pic{position:absolute;inset:0;transition:transform 1.2s ease}
+.card:hover .card-pic{transform:scale(1.05)}
+.card-scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(46,31,36,0) 40%,rgba(46,31,36,.82))}
+.card-text{position:absolute;left:0;right:0;bottom:0;padding:24px 26px;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;color:var(--cream)}
+.card-text>span{display:flex;flex-direction:column;gap:6px}
+.card-kind,.card-unit{font-size:10px;letter-spacing:.3em;text-transform:uppercase;color:var(--blush)}
+.card-title{font:italic 500 26px/1.1 var(--serif)}
+.card-text>span.card-count{align-items:flex-end;gap:4px;flex-shrink:0}
+.card-count b{font:400 44px/1 var(--serif);font-variant-numeric:lining-nums tabular-nums}
+.card-unit{font-size:9px;letter-spacing:.26em}
+/* See more is a details element: no script, and the browser says whether it is open. */
+.more summary{display:flex;list-style:none;margin:0 auto;cursor:pointer;width:max-content}
+.more summary::-webkit-details-marker{display:none}
+.more summary:focus-visible{outline:2px solid var(--rose);outline-offset:3px}
+.more .less,.more[open] .see{display:none}.more[open] .less{display:inline}
+.more .cards{margin-top:48px}
 footer{display:flex;flex-wrap:wrap;gap:20px;justify-content:space-between;align-items:center;padding-top:36px;padding-bottom:36px;font-size:14px;color:var(--soft)}
 footer nav{display:flex;gap:24px;flex-wrap:wrap}
 /* On a phone there is room for one picture: the wide one, full width. */
 @media (max-width:560px){.wrap{padding-left:20px;padding-right:20px}.show{min-height:440px}.screen-wide{inset:0}.screen-wide .moment{padding:0 24px 32px}.screen-phone{display:none}.unit b{font-size:40px}.units{gap:16px}h2{font-size:40px}}
-@media (prefers-reduced-motion:reduce){.scene{animation:none}}`;
+@media (prefers-reduced-motion:reduce){.scene{animation:none}.card-pic{transition:none}.card:hover .card-pic{transform:none}}`;
 
 const MARK = `<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M14 5v18M5 14h18" style="stroke:var(--brass)" stroke-width="1.2"/><circle cx="14" cy="14" r="3" style="fill:var(--rose)"/></svg>`;
 
@@ -92,10 +114,15 @@ export type LandingOptions = {
   assets: PageAssets;
 };
 
-/** The countdown in the picture: to the coming New Year, so it is always running. */
-function newYearUnits(now: number): [string, string][] {
-  const year = new Date(now).getUTCFullYear() + 1;
-  const left = countdown(zonedToInstant(`${String(year)}-01-01T00:00`, 'UTC'), now);
+const PICTURES = '/assets/landing';
+const ZONE = 'Europe/Copenhagen';
+
+/** The countdown in the picture: to the coming Christmas Eve in Aalborg, so it is always running. */
+function christmasUnits(now: number): [string, string][] {
+  const eve = (year: number) => zonedToInstant(`${String(year)}-12-24T18:00`, ZONE);
+  const year = new Date(now).getUTCFullYear();
+  const target = eve(year) > now ? eve(year) : eve(year + 1);
+  const left = countdown(target, now);
   const two = (n: number) => String(n).padStart(2, '0');
   return [
     [String(left.days), 'Days'],
@@ -105,12 +132,47 @@ function newYearUnits(now: number): [string, string][] {
   ];
 }
 
+type Moment = { picture: string; kind: string; title: string; days: number };
+
+/** Examples of what people count down to, each on a picture from the image library. */
+const MOMENTS: Moment[] = [
+  { picture: 'plane-window', kind: 'Travel', title: 'A first trip together', days: 42 },
+  { picture: 'birthday-cake', kind: 'Birthday', title: 'Ida turns thirty', days: 18 },
+  { picture: 'wedding-rings', kind: 'Wedding', title: 'The two of us, at last', days: 112 },
+  { picture: 'japan-fuji', kind: 'Holiday', title: 'Cherry blossom season', days: 96 },
+  { picture: 'graduation-caps', kind: 'Milestone', title: 'Graduation day', days: 64 },
+  { picture: 'camping-stars', kind: 'Summer', title: 'A week under the stars', days: 201 },
+];
+const MORE_MOMENTS: Moment[] = [
+  { picture: 'lepak-baozi', kind: 'Family', title: 'Dim sum with grandma', days: 12 },
+  { picture: 'raya-ketupat', kind: 'Hari Raya', title: 'Balik kampung for Raya', days: 57 },
+  { picture: 'deepavali-rangoli', kind: 'Deepavali', title: 'Lamps at home', days: 143 },
+  { picture: 'cny-lanterns', kind: 'Lunar New Year', title: 'New Year in Penang', days: 74 },
+  { picture: 'denmark-harbour', kind: 'City break', title: 'A weekend in Copenhagen', days: 27 },
+  { picture: 'lepak-sleepy-cat', kind: 'New pet', title: 'Bringing Mochi home', days: 9 },
+  { picture: 'hot-air-balloons', kind: 'Anniversary', title: 'Up, up and away', days: 33 },
+  { picture: 'thailand-temple', kind: 'Journey', title: 'Temples at sunrise', days: 160 },
+  { picture: 'kopitiam-pagi', kind: 'Weekend', title: 'Kopi with old friends', days: 5 },
+];
+
+const pic = (name: string) => `background-image:url(${PICTURES}/${name}.webp)`;
+
+function cards(moments: Moment[]): string {
+  const items = moments
+    .map(
+      (m) =>
+        `<li class="card"><div class="card-pic pic" style="${pic(m.picture)}" role="img" aria-label="${esc(m.title)}"></div><div class="card-scrim"></div><div class="card-text"><span><span class="card-kind">${esc(m.kind)}</span><span class="card-title">${esc(m.title)}</span></span><span class="card-count"><b>${String(m.days)}</b><span class="card-unit">${m.days === 1 ? 'day' : 'days'}</span></span></div></li>`,
+    )
+    .join('');
+  return `<ul class="cards">${items}</ul>`;
+}
+
 export function landingPage({ signUp, now, assets }: LandingOptions): string {
   const canJoin = signUp !== 'closed';
   const cta = canJoin
     ? `<a class="btn btn-primary" href="/app">Create your first deck</a>`
     : `<a class="btn btn-primary" href="/app">Sign in</a>`;
-  const units = newYearUnits(now)
+  const units = christmasUnits(now)
     .map(([n, label]) => `<div class="unit"><b>${esc(n)}</b><span>${esc(label)}</span></div>`)
     .join('');
   return `<!doctype html>
@@ -146,11 +208,19 @@ ${canJoin ? `<a class="navlink" href="/app">Sign in</a><a class="btn btn-primary
 <div class="actions">${cta}<a class="btn btn-quiet" href="#how">How it works</a></div>
 </div>
 <div class="show" aria-hidden="true">
-<div class="screen screen-wide"><div class="scene scene-snow"></div><div class="scrim"></div>
-<div class="moment"><span class="moment-eyebrow">New Year’s Eve</span><span class="moment-title">Counting down to midnight, together</span><div class="units">${units}</div></div></div>
-<div class="screen screen-phone"><div class="scene scene-sea"></div><div class="scrim"></div>
+<div class="screen screen-wide"><div class="scene pic" style="${pic('christmas-cabin')}"></div><div class="scrim"></div>
+<div class="moment"><span class="moment-eyebrow">Aalborg · Christmas Eve</span><span class="moment-title">Home for the holidays</span><div class="units">${units}</div></div></div>
+<div class="screen screen-phone"><div class="scene pic" style="${pic('ocean-sunset')}"></div><div class="scrim"></div>
 <div class="moment"><span class="moment-title">A week of sun</span><span class="phone-count">72 · 10 · 47</span><span class="phone-route">AAL — LIS</span></div></div>
 </div>
+</section>
+<section class="wrap moments" aria-labelledby="moments-title">
+<div class="moments-head"><div><p class="eyebrow">For every kind of moment</p><h2 id="moments-title">Whatever you are waiting for, give it a picture.</h2></div>
+<p>Upload your own photographs, link to one, or pick from the image library: travel, holidays, milestones, places and more.</p></div>
+${cards(MOMENTS)}
+<details class="more"><summary class="btn btn-quiet"><span class="see">See more moments</span><span class="less">Show fewer</span></summary>
+${cards(MORE_MOMENTS)}
+</details>
 </section>
 <section id="how" class="band"><div class="wrap how">
 <div class="how-head"><p class="eyebrow">How it works</p><h2>Three steps, then the waiting gets better.</h2></div>
@@ -180,7 +250,7 @@ docker compose up -d
 <span class="c"># then open</span>
 <span class="u">http://localhost:3000</span></code></pre></div>
 </section>
-<section class="closing"><div class="scene scene-blossom" aria-hidden="true"></div><div class="wrap">
+<section class="closing"><div class="scene scene-aurora pic" style="${pic('aurora-lake')}" aria-hidden="true"></div><div class="wrap">
 <h2>Less a countdown app, more a collection of things to look forward to.</h2>
 <a class="btn btn-light" href="/app">${canJoin ? 'Create your first deck' : 'Sign in'}</a>
 </div></section>
