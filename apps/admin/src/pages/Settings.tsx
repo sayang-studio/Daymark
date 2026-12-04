@@ -1,4 +1,10 @@
-import { DEFAULT_THEME, type InstanceSettings, type SettingsPatch } from '@daymark/core';
+import {
+  COUNTDOWN_LAYOUTS,
+  DEFAULT_THEME,
+  type CountdownLayout,
+  type InstanceSettings,
+  type SettingsPatch,
+} from '@daymark/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { api, type Instance, type Me } from '../api';
@@ -226,6 +232,23 @@ export function Settings({
                     {HEADLINES.map(([value, label]) => (
                       <option key={value} value={value}>
                         {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field-group">
+                  <label className="lbl" htmlFor="countdown-layout">
+                    Countdown
+                  </label>
+                  <select
+                    className="field"
+                    id="countdown-layout"
+                    value={theme.countdown}
+                    onChange={(e) => look({ countdown: e.target.value as CountdownLayout })}
+                  >
+                    {COUNTDOWN_LAYOUTS.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
                       </option>
                     ))}
                   </select>

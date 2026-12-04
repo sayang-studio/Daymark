@@ -1,5 +1,5 @@
 // Deck settings: its name and words, and deleting it. Sharing lives in the share dialog.
-import { DeckPatchSchema, type Deck } from '@daymark/core';
+import { COUNTDOWN_LAYOUTS, DeckPatchSchema, type CountdownLayout, type Deck } from '@daymark/core';
 import { useState, type FormEvent } from 'react';
 
 import { ApiError, api } from './api';
@@ -7,26 +7,35 @@ import { Dialog } from './ui';
 
 export function DeckSettings({
   deck,
+  instanceLayout,
   onClose,
   onSaved,
   onDelete,
 }: {
   deck: Deck;
+  /** The countdown layout this Daymark gives decks that choose none, when known here. */
+  instanceLayout?: CountdownLayout;
   onClose: () => void;
   onSaved: (deck: Deck) => void;
   onDelete: () => void;
 }) {
   const [name, setName] = useState(deck.name);
   const [description, setDescription] = useState(deck.description ?? '');
+  const [layout, setLayout] = useState<CountdownLayout | 'inherit'>(
+    deck.theme.countdown ?? 'inherit',
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    const { countdown, ...theme } = deck.theme;
+    void countdown;
     const patch = {
       name: name.trim(),
       description: description.trim() || null,
+      theme: layout === 'inherit' ? theme : { ...theme, countdown: layout },
     };
     const parsed = DeckPatchSchema.safeParse(patch);
     if (!parsed.success) {
@@ -80,6 +89,28 @@ export function DeckSettings({
             maxLength={500}
             onChange={(e) => setDescription(e.target.value)}
           />
+        </div>
+        <div className="field-group">
+          <label className="lbl" htmlFor="deck-countdown">
+            Countdown <span className="hint">(for moments that don’t choose their own)</span>
+          </label>
+          <select
+            className="field"
+            id="deck-countdown"
+            value={layout}
+            onChange={(e) => setLayout(e.target.value as CountdownLayout | 'inherit')}
+          >
+            <option value="inherit">
+              {instanceLayout
+                ? `Default: ${COUNTDOWN_LAYOUTS.find((l) => l.id === instanceLayout)?.name ?? ''}`
+                : 'This Daymark’s default'}
+            </option>
+            {COUNTDOWN_LAYOUTS.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
         </div>
         {error('form')}
         <div className="dialog-actions" style={{ justifyContent: 'space-between' }}>

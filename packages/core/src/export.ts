@@ -17,9 +17,10 @@ import {
  * A deck as a file: `deck.json` holding this document, beside an `images/` folder with the files
  * it names. Ids are left out (the importing instance makes new ones) and so is any password.
  * Raise `EXPORT_VERSION` with every change to the shape, and keep reading every older version.
+ * Version 2 added the countdown layout to themes; a version 1 file reads as version 2 unchanged.
  */
 export const EXPORT_FORMAT = 'daymark.deck';
-export const EXPORT_VERSION = 1;
+export const EXPORT_VERSION = 2;
 
 /** A file in the export's `images/` folder; a plain name, so it can't point outside it. */
 const ExportFileSchema = z
@@ -67,7 +68,10 @@ export const DeckExportV1Schema = z.object({
   }),
 });
 
-export type DeckExport = z.infer<typeof DeckExportV1Schema>;
+/** Version 1 with `countdown` allowed in themes, which the shared theme schema now carries. */
+export const DeckExportV2Schema = DeckExportV1Schema.extend({ version: z.literal(2) });
+
+export type DeckExport = z.infer<typeof DeckExportV2Schema>;
 export type ExportImage = z.infer<typeof ExportImageSchema>;
 
 /**
@@ -113,7 +117,7 @@ export function exportDeck(
     },
   };
   // Fails loudly on a bad file name from `fileFor` rather than writing an export nobody can read.
-  return DeckExportV1Schema.parse(doc);
+  return DeckExportV2Schema.parse(doc);
 }
 
 export type ParsedExport = { ok: true; value: DeckExport } | { ok: false; error: string };
@@ -127,8 +131,11 @@ export function parseDeckExport(input: unknown): ParsedExport {
   if (head.data.version > EXPORT_VERSION) {
     return { ok: false, error: 'This deck was exported by a newer Daymark. Update to import it.' };
   }
-  // One case per version, each upgrading to the next, when there is more than one.
-  const parsed = DeckExportV1Schema.safeParse(input);
+  // Each older version upgrades to the next; version 1 only lacks layouts, so it reads as is.
+  const parsed =
+    head.data.version === 1
+      ? DeckExportV1Schema.transform((v1) => ({ ...v1, version: 2 as const })).safeParse(input)
+      : DeckExportV2Schema.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const where = issue?.path.join('.') ?? '';

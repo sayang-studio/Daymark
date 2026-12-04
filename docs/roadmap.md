@@ -28,5 +28,6 @@ agent can run, `--you` for the ones that need the owner).
 | [M8 Self-hosting](milestones/m8.md) | Done | 7 | Docker image, compose.yml with RustFS, persistent volumes, configuration reference, install, upgrade and backup docs |
 | [M9 Landing page and export](milestones/m9.md) | Done | 3 | The public landing page, deck export and import with images, admin settings screen |
 | [M10 Cloudflare target](milestones/m10.md) | Done | 5 | Optional second deployment on Cloudflare Workers with a Durable Object, R2 and Images |
+| [M11 Countdown layouts](milestones/m11.md) | In progress | 2 | Five ways to show the time left, chosen per moment with a deck and instance default |
 
 <!-- milestones:end -->

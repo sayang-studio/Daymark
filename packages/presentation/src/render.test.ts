@@ -1,8 +1,8 @@
 import { DEFAULT_THEME, type PresentedDeck, type PresentedEvent } from '@daymark/core';
 import { describe, expect, it } from 'vitest';
 
-import { arrivedAgo, formatDate, formatDay, formatWhen } from './format';
-import { countdownDigits, countdownLabel, esc, renderDeck } from './render';
+import { arrivedAgo, formatDate, formatDay, formatWhen, inWords } from './format';
+import { countdownDigits, countdownLabel, countdownView, esc, renderDeck } from './render';
 
 const at = (iso: string) => Date.parse(iso);
 const NOW = at('2026-12-04T12:00:00Z');
@@ -91,7 +91,7 @@ describe('renderDeck', () => {
     expect(html).toContain('data-opening="1"');
     expect(html).toContain('<span class="dm-pos" data-pos>02 / 03</span>');
     expect(html).toMatch(/id="moment-2"[^>]*data-state="counting"/);
-    expect(html).toMatch(/class="dm-moment dm-kb is-active" id="moment-2"/);
+    expect(html).toMatch(/class="dm-moment dm-cd-full dm-kb is-active" id="moment-2"/);
   });
 
   it('shows the arrival for a moment that has passed', () => {
@@ -117,7 +117,7 @@ describe('renderDeck', () => {
   it('draws the route with its stop, and applies the theme', () => {
     expect(html).toContain('aria-label="From AAL via AMS to LIS"');
     expect(html).toContain('<span class="dm-via">AMS</span>');
-    expect(html).toMatch(/class="dm-moment" id="moment-3"[^>]*--dm-accent:#112233/);
+    expect(html).toMatch(/class="dm-moment dm-cd-full" id="moment-3"[^>]*--dm-accent:#112233/);
     expect(html).toContain('dm-headline dm-h-sans');
   });
 
@@ -150,5 +150,100 @@ describe('image sizes', () => {
     });
     expect(sized).toMatch(/srcset="\/media\/[^"]+\?w=640 640w" sizes="100vw"/);
     expect(html).not.toContain('srcset');
+  });
+});
+
+describe('countdown layouts', () => {
+  const left = (d: number, h: number, m: number, sec: number) =>
+    NOW + (((d * 24 + h) * 60 + m) * 60 + sec) * 1000;
+
+  it('gives every layout its numbers from one view', () => {
+    expect(countdownView(left(42, 6, 12, 9), NOW)).toEqual({
+      d: '42',
+      h: '06',
+      m: '12',
+      s: '09',
+      dayWord: 'days',
+      big: '42',
+      bigUnit: 'days to go',
+      bigShort: 'days',
+      clock: '06 : 12 : 09',
+      words: 'In six weeks',
+    });
+  });
+
+  it('keeps the last day moving: hours, then minutes', () => {
+    expect(countdownView(left(1, 3, 0, 0), NOW)).toMatchObject({
+      big: '1',
+      bigUnit: 'day to go',
+      dayWord: 'day',
+    });
+    expect(countdownView(left(0, 18, 30, 0), NOW)).toMatchObject({
+      big: '18',
+      bigUnit: 'hours to go',
+    });
+    expect(countdownView(left(0, 1, 0, 0), NOW)).toMatchObject({ big: '1', bigShort: 'hour' });
+    expect(countdownView(left(0, 0, 41, 20), NOW)).toMatchObject({
+      big: '42',
+      bigUnit: 'minutes to go',
+    });
+    expect(countdownView(left(0, 0, 0, 20), NOW)).toMatchObject({
+      big: '1',
+      bigUnit: 'minute to go',
+    });
+  });
+
+  it('writes the time left in words, rounder further away', () => {
+    const s = (d: number, h = 0, m = 0) => ((d * 24 + h) * 60 + m) * 60;
+    expect(inWords(s(800))).toBe('In two years');
+    expect(inWords(s(400))).toBe('In a year');
+    expect(inWords(s(150))).toBe('In five months');
+    expect(inWords(s(42))).toBe('In six weeks');
+    expect(inWords(s(13))).toBe('In 13 days');
+    expect(inWords(s(9))).toBe('In nine days');
+    expect(inWords(s(1, 5))).toBe('In a day');
+    expect(inWords(s(0, 4, 30))).toBe('In four hours');
+    expect(inWords(s(0, 1))).toBe('In an hour');
+    expect(inWords(s(0, 0, 25))).toBe('In 25 minutes');
+    expect(inWords(30)).toBe('In a minute');
+    expect(inWords(0)).toBe('Now');
+  });
+
+  const one = (countdown: 'full' | 'days' | 'split' | 'words' | 'quiet') =>
+    renderDeck(
+      {
+        ...deck,
+        opening: 0,
+        events: [
+          event({
+            instant: left(42, 6, 12, 9),
+            route: { from: 'AAL', to: 'LIS' },
+            theme: { ...DEFAULT_THEME, countdown },
+          }),
+        ],
+      },
+      { now: NOW, imageUrl: () => null },
+    );
+
+  it('renders only the chosen layout, each a timer with the same label and the route', () => {
+    const label =
+      'aria-label="42 days, 6 hours, 12 minutes until Counting down to midnight, together"';
+    const cases = {
+      full: '<span class="dm-num" data-cd="s">09</span>',
+      days: '<span class="dm-big-num" data-cd="big">42</span><span class="dm-big-unit" data-cd="bigUnit">days to go</span>',
+      split: '<span class="" data-cd="clock">06 : 12 : 09</span>',
+      words: '<span class="" data-cd="words">In six weeks</span>',
+      quiet:
+        '<span class="dm-quiet-num" data-cd="big">42</span><span class="dm-quiet-unit" data-cd="bigShort">days</span>',
+    } as const;
+    for (const [layout, expected] of Object.entries(cases)) {
+      const out = one(layout as keyof typeof cases);
+      expect(out).toContain(`dm-moment dm-cd-${layout}`);
+      expect(out).toContain(expected);
+      expect(out.match(/role="timer"/g)).toHaveLength(1);
+      expect(out).toContain(label);
+      expect(out).toContain('aria-label="From AAL to LIS"');
+    }
+    expect(one('days')).not.toContain('data-cd="s"');
   });
 });

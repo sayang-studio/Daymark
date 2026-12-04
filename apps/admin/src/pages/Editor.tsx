@@ -1,10 +1,13 @@
 import {
+  COUNTDOWN_LAYOUTS,
   EventPatchSchema,
   ImageUrlSchema,
   RouteSchema,
   eventInstant,
+  resolveTheme,
   isLocalDateTime,
   type Deck,
+  type CountdownLayout,
   type DeckEvent,
   type EventPatch,
   type ImageInput,
@@ -26,6 +29,10 @@ import { Grip, Icon, Photo, Switch, announce } from '../ui';
 
 type Save = 'saved' | 'saving' | 'error';
 type Errors = Partial<Record<string, string>>;
+
+/** What the editor calls a countdown layout. */
+const layoutName = (id: CountdownLayout): string =>
+  COUNTDOWN_LAYOUTS.find((l) => l.id === id)?.name ?? id;
 
 const ZONES = (() => {
   try {
@@ -136,6 +143,7 @@ function useAutosave(deckId: string, onSaved: (event: DeckEvent, imagesQueued: b
 function MomentForm({
   event,
   settings,
+  inherited,
   onChange,
   onDuplicate,
   onDelete,
@@ -143,6 +151,8 @@ function MomentForm({
 }: {
   event: DeckEvent;
   settings: InstanceSettings;
+  /** The countdown layout the moment gets from its deck (or the instance) when it picks none. */
+  inherited: CountdownLayout;
   onChange: (patch: EventPatch) => void;
   /** Appends to the moment's images as they are when the call lands, after an upload too. */
   onAddImages: (images: ImageInput[]) => void;
@@ -557,6 +567,46 @@ function MomentForm({
         )}
       </div>
 
+      <div className="panel form-panel">
+        <fieldset className="radios">
+          <legend>
+            <h2 style={{ margin: 0 }}>Countdown</h2>
+            <span className="hint">How the time left shows on the photograph.</span>
+          </legend>
+          {[
+            {
+              id: 'inherit',
+              name: `The deck’s choice: ${layoutName(inherited)}`,
+              hint: 'Follows the deck if its choice changes.',
+            },
+            ...COUNTDOWN_LAYOUTS,
+          ].map((layout) => (
+            <label className="radio" key={layout.id}>
+              <input
+                type="radio"
+                name={`countdown-${event.id}`}
+                value={layout.id}
+                checked={(event.theme?.countdown ?? 'inherit') === layout.id}
+                onChange={() => {
+                  const { countdown, ...rest } = event.theme ?? {};
+                  void countdown;
+                  change({
+                    theme:
+                      layout.id === 'inherit'
+                        ? rest
+                        : { ...rest, countdown: layout.id as CountdownLayout },
+                  });
+                }}
+              />
+              <span>
+                {layout.name}
+                <small>{layout.hint}</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      </div>
+
       <div className="panel form-panel" style={{ padding: '20px 24px' }}>
         <div className="toggle-row">
           <div>
@@ -867,6 +917,7 @@ export function Editor({ deckId, origin }: { deckId: string; origin: string }) {
             key={selected.id}
             event={selected}
             settings={settings}
+            inherited={resolveTheme(settings.defaultTheme, deck.theme).countdown}
             onChange={(patch) => editEvent(selected.id, patch)}
             onDuplicate={() => void duplicate(selected.id)}
             onDelete={() => void remove(selected.id)}
@@ -900,6 +951,7 @@ export function Editor({ deckId, origin }: { deckId: string; origin: string }) {
       {editingSettings && (
         <DeckSettings
           deck={deck}
+          instanceLayout={resolveTheme(settings.defaultTheme).countdown}
           onClose={() => setEditingSettings(false)}
           onSaved={(d) => {
             setDeck((current) => ({ ...d, events: current?.events ?? d.events }));
