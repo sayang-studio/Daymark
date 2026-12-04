@@ -26,6 +26,8 @@ await build({
   logLevel: 'warning',
 });
 cpSync('../../packages/db/drizzle', 'dist/drizzle', { recursive: true });
+// The landing page's pictures, drawn with the library-images skill.
+cpSync('landing', 'dist/public/assets/landing', { recursive: true });
 
 // The management app, built by Vite in its own package (a dev dependency, so pnpm builds it first).
 if (!existsSync('../admin/dist/index.html')) throw new Error('Build @daymark/admin first.');

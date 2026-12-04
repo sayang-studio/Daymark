@@ -601,6 +601,12 @@ describe('the management app', () => {
     expect(page.status).toBe(200);
     const html = await page.text();
     expect(html).toContain('For the things worth <em>looking forward to</em>');
+    // The moments gallery: six pictures, nine more behind See more, all served from the build.
+    expect(html.match(/class="card"/g)).toHaveLength(15);
+    expect(html).toContain(
+      '<summary class="btn btn-quiet"><span class="see">See more moments</span>',
+    );
+    expect(html).toContain('/assets/landing/christmas-cabin.webp');
     // Registration is closed here, so the page invites signing in, not signing up.
     expect(html).not.toContain('Create your first deck');
     expect(page.headers.get('content-security-policy')).toContain("script-src 'self'");
