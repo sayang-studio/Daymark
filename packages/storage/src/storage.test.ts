@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
 import { ImageError, pickWidth, prepareImage, variantKey } from './images';
-import { folderStore, s3Store } from './store';
+import { StorageRefused, folderStore, s3Store } from './store';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -34,7 +34,7 @@ describe('s3Store', () => {
     const seen: Request[] = [];
     const store = s3Store(
       {
-        endpoint: 'http://minio:9000',
+        endpoint: 'http://storage:9000',
         bucket: 'daymark',
         region: 'us-east-1',
         accessKeyId: 'test-key',
@@ -46,10 +46,45 @@ describe('s3Store', () => {
       },
     );
     expect(await store.get('uploads/u1/a_b/640.webp')).toBeNull();
-    expect(seen[0]?.url).toBe('http://minio:9000/daymark/uploads/u1/a_b/640.webp');
+    expect(seen[0]?.url).toBe('http://storage:9000/daymark/uploads/u1/a_b/640.webp');
     expect(seen[0]?.headers.get('authorization')).toMatch(
       /^AWS4-HMAC-SHA256 Credential=test-key\//,
     );
+  });
+
+  it('creates its bucket when there is none', async () => {
+    const seen: string[] = [];
+    const store = s3Store(
+      {
+        endpoint: 'http://storage:9000',
+        bucket: 'daymark',
+        region: 'us-east-1',
+        accessKeyId: 'k',
+        secretAccessKey: 's',
+      },
+      (input) => {
+        const req = input as Request;
+        seen.push(`${req.method} ${req.url}`);
+        return Promise.resolve(new Response(null, { status: req.method === 'HEAD' ? 404 : 200 }));
+      },
+    );
+    await store.prepare();
+    expect(seen).toEqual(['HEAD http://storage:9000/daymark', 'PUT http://storage:9000/daymark']);
+  });
+
+  it('says when waiting won’t help: keys that may not see the bucket', async () => {
+    const options = {
+      endpoint: 'http://storage:9000',
+      bucket: 'daymark',
+      region: 'us-east-1',
+      accessKeyId: 'k',
+      secretAccessKey: 's',
+    };
+    const answer = (status: number) => () => Promise.resolve(new Response(null, { status }));
+    await expect(s3Store(options, answer(403)).prepare()).rejects.toBeInstanceOf(StorageRefused);
+    const busy = s3Store(options, answer(503)).prepare();
+    await expect(busy).rejects.toThrow(/503/);
+    await expect(busy).rejects.not.toBeInstanceOf(StorageRefused);
   });
 
   it('uses the bucket as a host name when asked', async () => {

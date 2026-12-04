@@ -1,0 +1,136 @@
+# Self-hosting
+
+Daymark runs as one container. The image holds the server, the management app and the deck
+renderer; it keeps its SQLite database and secret in `/data` and its images either there or in an
+S3-compatible bucket. The image is `ghcr.io/kristofferk/daymark`, published for `linux/amd64`
+and `linux/arm64` from every release tag.
+
+## Install with Docker Compose
+
+[`docker/compose.yml`](../docker/compose.yml) runs Daymark beside [RustFS](https://rustfs.com),
+an S3-compatible store for the images. Daymark creates its bucket on start, and RustFS is reachable
+only from Daymark, not from the host.
+
+```bash
+git clone https://github.com/KristofferK/Daymark.git
+cd Daymark/docker
+cp .env.example .env
+```
+
+Edit `.env`: at least `DAYMARK_BASE_URL` (the address visitors will use) and the two storage keys,
+which RustFS keeps from its first start. Then:
+
+```bash
+docker compose up -d
+```
+
+Open `DAYMARK_BASE_URL` (by default <http://localhost:3000>) and create the first account; it
+becomes the admin. Or set `DAYMARK_OWNER_EMAIL` and `DAYMARK_OWNER_PASSWORD` in `.env` to have
+it made on start. `docker compose up` with no `.env` at all also works, on the defaults, for a
+try on your own machine.
+
+`docker compose up --build` builds the image from your checkout instead of pulling it. Until the
+first release is published (and its package made public), that is the way to run it: a plain
+`up` that can't pull the image builds it.
+
+## Without Compose
+
+The image alone keeps images in `/data/media`, so one volume holds everything:
+
+```bash
+docker run -d --name daymark -p 3000:3000 -v daymark-data:/data \
+  -e DAYMARK_BASE_URL=https://daymark.example.com ghcr.io/kristofferk/daymark:latest
+```
+
+Outside Docker, `pnpm install && pnpm build` and `node apps/server/dist/main.js` run the same
+server on Node 24, with the data folder at `./data` unless `DAYMARK_DATA_DIR` says otherwise.
+
+## Behind a reverse proxy
+
+Daymark speaks plain HTTP on port 3000. Put a proxy that terminates TLS in front of it (Caddy,
+Traefik, nginx), set `DAYMARK_BASE_URL` to the `https://` address and `DAYMARK_TRUST_PROXY=true`,
+so the password gate counts attempts per visitor rather than per proxy. Only turn that on when
+the proxy is the only way in: Daymark then trusts the last `X-Forwarded-For` entry.
+
+```
+# Caddyfile
+daymark.example.com {
+	reverse_proxy localhost:3000
+}
+```
+
+## Configuration
+
+Everything comes from environment variables, checked at start: a mistake stops Daymark with the
+reason. An empty value counts as unset. In Compose, set them in `docker/.env`; the storage
+variables are set by `compose.yml` itself.
+
+| Variable                       | Default                 | What it does                                                                                                    |
+| ------------------------------ | ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `DAYMARK_BASE_URL`             | `http://localhost:3000` | The public origin, used in links, QR codes and cookies. An origin only, no path.                                |
+| `DAYMARK_DATA_DIR`             | `./data` (`/data`)      | Where the database (`daymark.db`), the generated secret and, with folder storage, the images live.              |
+| `PORT`                         | `3000`                  | The port Daymark listens on.                                                                                    |
+| `HOST`                         | `0.0.0.0`               | The address Daymark listens on.                                                                                 |
+| `DAYMARK_MODE`                 | `multi-user`            | `multi-user`: admins decide whether others may sign up. `single-owner`: one account, never a second.            |
+| `DAYMARK_SECRET`               | made on first start     | Signs sessions and unlock cookies; 32 characters or more. Unset, Daymark keeps one in `<data dir>/secret`.      |
+| `DAYMARK_TRUST_PROXY`          | `false`                 | Read the visitor's address from `X-Forwarded-For`; see above.                                                   |
+| `DAYMARK_OWNER_EMAIL`          | none                    | With `DAYMARK_OWNER_PASSWORD` (10 characters or more): the first account, made on start when there is none yet. |
+| `DAYMARK_OWNER_NAME`           | `Owner`                 | That account's name.                                                                                            |
+| `DAYMARK_STORAGE`              | `folder`                | `folder` keeps images in `<data dir>/media`; `s3` uses a bucket and needs the four variables below.             |
+| `DAYMARK_S3_ENDPOINT`          | none                    | The S3 service, such as `http://storage:9000` or `https://<account>.r2.cloudflarestorage.com`.                  |
+| `DAYMARK_S3_BUCKET`            | none                    | The bucket. Daymark creates it on start when the keys may.                                                      |
+| `DAYMARK_S3_ACCESS_KEY_ID`     | none                    | The access key.                                                                                                 |
+| `DAYMARK_S3_SECRET_ACCESS_KEY` | none                    | The secret key.                                                                                                 |
+| `DAYMARK_S3_REGION`            | `us-east-1`             | The region the requests are signed for; `auto` for R2.                                                          |
+| `DAYMARK_S3_VIRTUAL_HOSTED`    | `false`                 | `bucket.host` addresses instead of `host/bucket`; path-style services (RustFS, MinIO) want it off.              |
+
+`docker/.env.example` also has `DAYMARK_PORT` (the port on the host), `DAYMARK_VERSION` (the
+image tag) and `STORAGE_ACCESS_KEY` and `STORAGE_SECRET_KEY` (the keys of the storage container).
+
+Which image sources are on, registration and the landing page are settings in the management app,
+not variables.
+
+## Upgrade
+
+Back up first (below). Then, in `docker/`:
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+Daymark applies database migrations on start, and a newer Daymark always reads an older
+database. To stay on a release, set `DAYMARK_VERSION` to it (such as `1.2.0` or `1.2`) rather than
+`latest`. Going back to an older image after a migration is not supported: restore the backup
+taken before instead.
+
+## Back up and restore
+
+Everything lives in two volumes: `daymark_daymark-data` (the database, the secret) and
+`daymark_storage-data` (the images). Stop both so nothing changes while they are copied, copy
+both, start them again. In `docker/`:
+
+```bash
+docker compose stop
+docker compose run --rm --no-deps --user root -v "$PWD/backup:/backup" \
+  -v daymark_storage-data:/storage --entrypoint sh daymark \
+  -c 'tar czf /backup/daymark-data.tgz -C /data . && tar czf /backup/daymark-storage.tgz -C /storage .'
+docker compose start
+```
+
+To restore into a fresh installation, start it once with `docker compose up -d` so the volumes
+exist, then:
+
+```bash
+docker compose stop
+docker compose run --rm --no-deps --user root -v "$PWD/backup:/backup" \
+  -v daymark_storage-data:/storage --entrypoint sh daymark \
+  -c 'find /data /storage -mindepth 1 -delete && tar xzf /backup/daymark-data.tgz -C /data && tar xzf /backup/daymark-storage.tgz -C /storage'
+docker compose up -d
+```
+
+The restore empties both volumes first, so nothing of the fresh installation (such as a leftover
+`daymark.db-wal`) mixes with the backup; `tar` as root keeps each file's owner. Keep the same storage keys in `.env` as when the backup was taken. With folder storage (the image
+alone), the one `/data` volume is the whole backup.
+
+Exporting single decks, to move them between installations, comes with M9.

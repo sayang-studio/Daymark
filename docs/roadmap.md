@@ -25,7 +25,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M5 Management app](milestones/m5.md) | Done | 6 | apps/admin in React and Vite: dashboard, deck editor with drag-and-drop, live preview, deck settings |
 | [M6 Images and storage](milestones/m6.md) | Done | 5 | packages/storage with uploads to S3-compatible storage, an admin library and external URLs; resizing, ordering, focal points |
 | [M7 Sharing and access](milestones/m7.md) | Done | 4 | Private, link and password access, short links, QR codes, dashboard visibility and disabling a deck |
-| [M8 Self-hosting](milestones/m8.md) | Planned |  | Docker image, compose.yml with MinIO, persistent volumes, configuration reference, install, upgrade and backup docs |
+| [M8 Self-hosting](milestones/m8.md) | Done | 7 | Docker image, compose.yml with RustFS, persistent volumes, configuration reference, install, upgrade and backup docs |
 | [M9 Landing page and export](milestones/m9.md) | Planned |  | The public landing page, deck export and import with images, admin settings screen |
 | [M10 Cloudflare target](milestones/m10.md) | Planned |  | Optional second deployment on Cloudflare Workers with D1 and R2 |
 

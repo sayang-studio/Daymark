@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { openDatabase } from '@daymark/db';
-import { folderStore, s3Store } from '@daymark/storage';
+import { StorageRefused, folderStore, s3Store } from '@daymark/storage';
 import { serve } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
@@ -68,6 +68,23 @@ const app = createApp({
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
   console.log(`Daymark is listening on ${info.address}:${info.port} for ${config.baseUrl.origin}`);
 });
+
+// Object storage may still be starting (as in Compose): keep trying for a while in the
+// background, so the server listens and stops on a signal meanwhile.
+void (async () => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await store.prepare();
+      return;
+    } catch (error) {
+      if (error instanceof StorageRefused || attempt === 15) {
+        console.error(`Image storage: ${String(error)}. Uploads may fail; check its settings.`);
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  }
+})();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {

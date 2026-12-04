@@ -70,10 +70,10 @@ packages/core          domain types, zod schemas (also the API's input), countdo
 packages/db            Drizzle schema, migrations (drizzle/) and owner-scoped queries on SQLite
 packages/storage       image storage (a folder or S3-compatible) and resizing with sharp
 packages/presentation  the deck renderer, framework-free TypeScript → its AGENTS.md
-docker/                Dockerfile, compose.yml with MinIO, backup notes (M8)
+docker/                Dockerfile, compose.yml with RustFS, .env.example, the image smoke test
 legacy/                the old static page, a visual reference only → legacy/AGENTS.md
 scripts/               repository helpers (Node, type stripping): the roadmap table, open checks
-docs/                  spec, brief, architecture, design, roadmap (generated), milestones/
+docs/                  spec, brief, architecture, design, self-hosting, roadmap (generated), milestones/
 ```
 
 A folder marked with a milestone doesn't exist yet. When you add one, update this map, the table
@@ -117,7 +117,7 @@ Don't swap these without recording the decision in `docs/brief.md` in the same p
   optional target (M10), so keep Node-only APIs behind small adapters.
 - **Data:** SQLite through Drizzle ORM; zod for validation and configuration.
 - **Auth:** Better Auth, email and password; single-owner and registration are settings.
-- **Images:** S3-compatible storage (MinIO in Compose) or a data folder; `sharp` for resizing on
+- **Images:** S3-compatible storage (RustFS in Compose) or a data folder; `sharp` for resizing on
   Node.
 - **Management app:** React and Vite.
 - **Presentation:** framework-free TypeScript in `packages/presentation`, rendered on the server

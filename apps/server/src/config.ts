@@ -36,7 +36,7 @@ const EnvSchema = z.object({
   DAYMARK_S3_REGION: z.string().min(1).default('us-east-1'),
   DAYMARK_S3_ACCESS_KEY_ID: z.string().min(1).optional(),
   DAYMARK_S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
-  /** `bucket.host` addresses instead of `host/bucket`; MinIO wants it off. */
+  /** `bucket.host` addresses instead of `host/bucket`; path-style S3 services (RustFS, MinIO) want it off. */
   DAYMARK_S3_VIRTUAL_HOSTED: z.stringbool().default(false),
 });
 
@@ -67,7 +67,9 @@ export type Config = {
 
 /** Reads and checks the environment once, at start-up; a mistake stops the server with a reason. */
 export function loadConfig(env: Record<string, string | undefined>): Config {
-  const parsed = EnvSchema.safeParse(env);
+  // An empty value counts as unset, as Compose passes `${NAME:-}` for a name nobody set.
+  const set = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ''));
+  const parsed = EnvSchema.safeParse(set);
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`);
     throw new Error(`Daymark can't start, the configuration has problems:\n${lines.join('\n')}`);

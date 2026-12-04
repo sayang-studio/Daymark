@@ -31,12 +31,17 @@ describe('loadConfig', () => {
     expect(
       loadConfig({
         DAYMARK_STORAGE: 's3',
-        DAYMARK_S3_ENDPOINT: 'http://minio:9000',
+        DAYMARK_S3_ENDPOINT: 'http://storage:9000',
         DAYMARK_S3_BUCKET: 'daymark',
         DAYMARK_S3_ACCESS_KEY_ID: 'test-key',
         DAYMARK_S3_SECRET_ACCESS_KEY: 'test-secret',
       }).storage,
     ).toMatchObject({ kind: 's3', bucket: 'daymark', region: 'us-east-1', virtualHosted: false });
+  });
+
+  it('treats an empty value as unset, as Compose passes one', () => {
+    const config = loadConfig({ DAYMARK_SECRET: '', DAYMARK_OWNER_EMAIL: '', PORT: '' });
+    expect(config).toMatchObject({ secret: undefined, owner: undefined, port: 3000 });
   });
 
   it('stops with a reason on a bad value', () => {

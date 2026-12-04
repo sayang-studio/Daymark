@@ -4,6 +4,9 @@ import { dirname, resolve, sep } from 'node:path';
 import { StorageKeySchema } from '@daymark/core';
 import { AwsClient } from 'aws4fetch';
 
+/** Storage answered in a way waiting won't change, such as keys it refuses. */
+export class StorageRefused extends Error {}
+
 export type StoredObject = { body: Uint8Array<ArrayBuffer>; contentType: string };
 
 /** Where image files live. Keys are checked with `StorageKeySchema`, so none leaves its store. */
@@ -12,6 +15,8 @@ export type ObjectStore = {
   /** The object, or `null` when there is none. */
   get(key: string): Promise<StoredObject | null>;
   delete(keys: readonly string[]): Promise<void>;
+  /** Makes sure there is somewhere to write: the folder or the bucket. */
+  prepare(): Promise<void>;
 };
 
 const TYPES: Record<string, string> = {
@@ -53,21 +58,24 @@ export function folderStore(root: string): ObjectStore {
     async delete(keys) {
       await Promise.all(keys.map((key) => rm(path(key), { force: true })));
     },
+    async prepare() {
+      await mkdir(base, { recursive: true });
+    },
   };
 }
 
 export type S3Options = {
-  /** The service's address, such as `http://minio:9000` or `https://<account>.r2.cloudflarestorage.com`. */
+  /** The service's address, such as `http://storage:9000` or `https://<account>.r2.cloudflarestorage.com`. */
   endpoint: string;
   bucket: string;
   region: string;
   accessKeyId: string;
   secretAccessKey: string;
-  /** `bucket.host/key` instead of `host/bucket/key`. Off by default, as MinIO expects. */
+  /** `bucket.host/key` instead of `host/bucket/key`. Off by default, as RustFS and MinIO expect. */
   virtualHosted?: boolean;
 };
 
-/** An S3-compatible bucket (MinIO, R2, S3), spoken to with signed `fetch` requests. */
+/** An S3-compatible bucket (RustFS, MinIO, R2, S3), spoken to with signed `fetch` requests. */
 export function s3Store(options: S3Options, fetcher: typeof fetch = fetch): ObjectStore {
   const client = new AwsClient({
     accessKeyId: options.accessKeyId,
@@ -91,6 +99,7 @@ export function s3Store(options: S3Options, fetcher: typeof fetch = fetch): Obje
     const request = await client.sign(url(key), init);
     return fetcher(request);
   };
+  const bucketUrl = () => url('x').replace(/\/x$/, '');
   return {
     async put(key, body, contentType) {
       const res = await send(key, {
@@ -114,6 +123,21 @@ export function s3Store(options: S3Options, fetcher: typeof fetch = fetch): Obje
         const res = await send(key, { method: 'DELETE' });
         if (!res.ok && res.status !== 404)
           throw new Error(`Storage answered ${String(res.status)}`);
+      }
+    },
+    // A fresh MinIO or RustFS has no bucket; create it rather than asking for a setup step.
+    async prepare() {
+      const head = await fetcher(await client.sign(bucketUrl(), { method: 'HEAD' }));
+      if (head.ok) return;
+      // Keys scoped to objects may not look at the bucket; uploads will show whether they work.
+      if (head.status === 401 || head.status === 403) {
+        throw new StorageRefused(`Storage won’t show the bucket (${String(head.status)})`);
+      }
+      if (head.status !== 404) throw new Error(`Storage answered ${String(head.status)}`);
+      const made = await fetcher(await client.sign(bucketUrl(), { method: 'PUT' }));
+      // 409: someone made it in between, which is just as good.
+      if (!made.ok && made.status !== 409) {
+        throw new StorageRefused(`Storage refused to create the bucket (${String(made.status)})`);
       }
     },
   };

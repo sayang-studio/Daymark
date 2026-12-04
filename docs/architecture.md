@@ -19,7 +19,7 @@ milestone is in [`roadmap.md`](roadmap.md).
    └──────┬────────────────────┬────────────────────────────────┘
           │                    │
    packages/db            packages/storage
-   SQLite (Drizzle)       S3-compatible (MinIO, R2, S3)
+   SQLite (Drizzle)       S3-compatible (RustFS, R2, S3)
 ```
 
 ## Packages and apps
@@ -32,7 +32,7 @@ milestone is in [`roadmap.md`](roadmap.md).
 | `packages/presentation` | the deck renderer (`renderDeck` on the server, `mountDeck` in the browser): full-screen sections, scroll snapping, Ken Burns slideshow, countdown, route arc, arrival state, navigation                                 | browser (and SSR) |
 | `apps/server`           | Hono app on Node: configuration from the environment, the JSON API (M2), auth with Better Auth (M3), public deck pages at `/d/<id or short link>` with the deck script and self-hosted fonts (M4); the admin build (M5) | Node (Docker)     |
 | `apps/admin`            | the management app (M5): React and Vite; sign-in, dashboard, deck editor with a live preview; share and access (M7), settings (M9)                                                                                      | browser           |
-| `docker/`               | _(planned, M8)_ Dockerfile, `compose.yml` (Daymark + MinIO), backup and upgrade notes                                                                                                                                   | —                 |
+| `docker/`               | the Dockerfile, `compose.yml` (Daymark + RustFS), `.env.example` and the smoke test CI runs against the image (M8); install, upgrade and backup are in [`self-hosting.md`](self-hosting.md)                             | —                 |
 | `legacy/`               | the old static page, a visual reference only                                                                                                                                                                            | —                 |
 
 ## Boundaries
@@ -87,7 +87,8 @@ are never hard-coded: `DAYMARK_BASE_URL` names the public origin. The variables 
 (`DAYMARK_OWNER_EMAIL`, `DAYMARK_OWNER_PASSWORD`, `DAYMARK_OWNER_NAME`) and image storage:
 `DAYMARK_STORAGE` (`folder`, the default, keeps images in `<data dir>/media`; `s3` uses a bucket)
 with `DAYMARK_S3_ENDPOINT`, `DAYMARK_S3_BUCKET`, `DAYMARK_S3_REGION`, `DAYMARK_S3_ACCESS_KEY_ID`,
-`DAYMARK_S3_SECRET_ACCESS_KEY` and `DAYMARK_S3_VIRTUAL_HOSTED`.
+`DAYMARK_S3_SECRET_ACCESS_KEY` and `DAYMARK_S3_VIRTUAL_HOSTED`. Each is described in
+[`self-hosting.md`](self-hosting.md#configuration); an empty value counts as unset.
 
 ## Authentication
 
@@ -98,8 +99,9 @@ reads the session and passes the user's id to the queries.
 
 ## Deployment targets
 
-- **Docker** (first): one image, `compose.yml` with MinIO, volumes for the SQLite file and object
-  storage.
+- **Docker** (first): one image, `ghcr.io/kristofferk/daymark`, published from version tags;
+  `docker/compose.yml` with RustFS, volumes for the data folder and the images. See
+  [`self-hosting.md`](self-hosting.md).
 - **Cloudflare Workers** (later, optional): a second entry file, the D1 driver for Drizzle and R2
   through the same S3 API; images resized in the browser or by Cloudflare Images instead of
   `sharp`.

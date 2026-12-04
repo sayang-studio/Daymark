@@ -1,0 +1,15 @@
+# Keep the build context to what the image is built from.
+**/node_modules
+**/dist
+**/coverage
+.git
+.github
+.claude
+data
+legacy
+docs
+*.log
+**/.env
+**/.env.*
+!**/.env.example
+Instruction.md

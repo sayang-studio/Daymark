@@ -1,8 +1,8 @@
 // Builds the server into dist/: the bundled server (main.js) with the database migrations beside
 // it, and public/ with the browser files it serves: the deck script, the self-hosted fonts and the
 // management app.
-// better-sqlite3 and sharp are native modules, so they stay dependencies installed next to the
-// bundle.
+// better-sqlite3 and sharp are native modules, so they are the only dependencies installed next to
+// the bundle; everything else is bundled and listed as a dev dependency.
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join } from 'node:path';
