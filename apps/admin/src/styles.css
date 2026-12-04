@@ -82,6 +82,8 @@ body {
 }
 body {
   -webkit-font-smoothing: antialiased;
+  /* Cormorant's default figures are old-style and dip below the line: use capital-height ones. */
+  font-variant-numeric: lining-nums;
 }
 a {
   color: var(--rose);

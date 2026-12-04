@@ -39,6 +39,8 @@ export const DECK_CSS = `
   color: var(--dm-text);
   font-family: var(--dm-sans);
   -webkit-font-smoothing: antialiased;
+  /* Cormorant's default figures are old-style and dip below the line: use capital-height ones. */
+  font-variant-numeric: lining-nums;
   /* Sizes follow the deck, not the window, so a preview in a phone frame gets the phone layout. */
   container: dm-deck / size;
 }
@@ -151,7 +153,7 @@ export const DECK_CSS = `
   font-weight: 500;
   font-size: clamp(48px, 7.2cqw, 104px);
   line-height: 0.92;
-  font-variant-numeric: tabular-nums;
+  font-variant-numeric: lining-nums tabular-nums;
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.4);
 }
 .dm-lbl {
@@ -286,7 +288,7 @@ export const DECK_CSS = `
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dm-pos { font-size: clamp(12px, 0.9cqw, 13px); color: rgb(251 243 239 / 0.78); font-variant-numeric: tabular-nums; }
+.dm-pos { font-size: clamp(12px, 0.9cqw, 13px); color: rgb(251 243 239 / 0.78); font-variant-numeric: lining-nums tabular-nums; }
 .dm-ghost {
   display: flex;
   align-items: center;
@@ -400,7 +402,7 @@ export const DECK_CSS = `
 }
 .dm-row:hover { background: rgb(251 243 239 / 0.08); }
 .dm-row[aria-current='true'] { background: rgb(216 166 87 / 0.14); }
-.dm-badge { width: 52px; font-family: var(--dm-serif); font-size: 30px; line-height: 1; color: var(--dm-gold); font-variant-numeric: tabular-nums; flex: none; }
+.dm-badge { width: 52px; font-family: var(--dm-serif); font-size: 30px; line-height: 1; color: var(--dm-gold); font-variant-numeric: lining-nums tabular-nums; flex: none; }
 .dm-row-text { display: flex; flex-direction: column; gap: 4px; }
 .dm-row-title { font-size: 16px; }
 .dm-row-sub { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #e6c6c5; }
