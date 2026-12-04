@@ -36,6 +36,7 @@ Project skills in [`.claude/skills/`](.claude/skills/):
 - `roadmap-status`: where the project stands and what to do next.
 - `record-decision`: putting a decision into `docs/brief.md` and fixing what it contradicts.
 - `docs-audit`: finding docs that drifted from the code or from each other.
+- `library-images`: suggesting, drawing and uploading pictures for the image library.
 
 Project agents in [`.claude/agents/`](.claude/agents/): `reviewer` reviews a branch's diff
 before its pull request (on a smaller model; it changes nothing).

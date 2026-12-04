@@ -35,3 +35,6 @@ legacy/photos/
 # Playwright output
 test-results/
 playwright-report/
+
+# Rendered library images (.claude/skills/library-images)
+.claude/skills/library-images/out/
