@@ -6,12 +6,14 @@
   "license": "UNLICENSED",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./sqlite": "./src/client.ts",
+    "./durable": "./src/durable.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "generate": "drizzle-kit generate"
+    "generate": "drizzle-kit generate && node scripts/bundle-migrations.mts"
   },
   "dependencies": {
     "@daymark/core": "workspace:*",

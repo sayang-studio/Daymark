@@ -7,6 +7,7 @@ import Database from 'better-sqlite3';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { MIGRATIONS as BUNDLED } from './bundled-migrations';
 import { openDatabase } from './client';
 import { getDeck, listDecks } from './decks';
 import { listLibrary } from './library';
@@ -85,5 +86,21 @@ describe('migrations', () => {
     expect(getDeck(db, 'u1', 'd1')?.name).toBe('Winter');
     expect(listLibrary(db)).toEqual([]);
     close();
+  });
+});
+
+describe('bundled migrations', () => {
+  it('match the files in drizzle/, so the Durable Object migrates like Node does', () => {
+    const folder = join(import.meta.dirname, '..', 'drizzle');
+    const journal = JSON.parse(readFileSync(join(folder, 'meta', '_journal.json'), 'utf8')) as {
+      entries: { idx: number; tag: string }[];
+    };
+    expect(BUNDLED.journal.entries.map((e) => e.tag)).toEqual(journal.entries.map((e) => e.tag));
+    for (const entry of journal.entries) {
+      const key = `m${String(entry.idx).padStart(4, '0')}` as keyof typeof BUNDLED.migrations;
+      expect(BUNDLED.migrations[key], entry.tag).toBe(
+        readFileSync(join(folder, `${entry.tag}.sql`), 'utf8'),
+      );
+    }
   });
 });

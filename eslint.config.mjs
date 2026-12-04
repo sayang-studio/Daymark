@@ -4,7 +4,14 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig([
-  globalIgnores(['**/dist/', '**/node_modules/', '**/coverage/', 'legacy/', '.claude/worktrees/']),
+  globalIgnores([
+    '**/dist/',
+    '**/node_modules/',
+    '**/coverage/',
+    '**/.wrangler/',
+    'legacy/',
+    '.claude/worktrees/',
+  ]),
   js.configs.recommended,
   tseslint.configs.strict,
   {

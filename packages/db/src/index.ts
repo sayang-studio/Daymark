@@ -1,5 +1,7 @@
-export type { Db, OpenOptions } from './client';
-export { openDatabase, ping } from './client';
+// Runs anywhere: Node opens the database through `@daymark/db/sqlite`, Workers through
+// `@daymark/db/durable`, so neither bundle pulls in the other's driver.
+export type { Db } from './db';
+export { ping } from './db';
 export {
   ConflictError,
   type DeckImport,

@@ -3,8 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { unzip, zip, type Deck, type DeckEvent } from '@daymark/core';
-import { findDeckByRef, openDatabase, type Db, type User } from '@daymark/db';
+import { findDeckByRef, type Db, type User } from '@daymark/db';
+import { openDatabase } from '@daymark/db/sqlite';
 import { folderStore } from '@daymark/storage';
+import { prepareImage } from '@daymark/storage/sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
@@ -636,7 +638,14 @@ describe('images', () => {
 
   beforeEach(() => {
     mediaDir = mkdtempSync(join(tmpdir(), 'daymark-media-'));
-    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', store: folderStore(mediaDir) });
+    app = createApp({
+      db,
+      auth,
+      baseUrl: BASE,
+      mode: 'multi-user',
+      store: folderStore(mediaDir),
+      prepareImage,
+    });
   });
   afterEach(() => rmSync(mediaDir, { recursive: true, force: true }));
 

@@ -1,0 +1,18 @@
+// Daymark on Cloudflare Workers. Build first (`pnpm build`), then `pnpm --filter @daymark/server
+// deploy:worker`. Set DAYMARK_BASE_URL (and DAYMARK_SECRET as a secret) for your own address;
+// docs/self-hosting.md#cloudflare-workers has the steps.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "daymark",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "dist/public", "binding": "ASSETS" },
+  "durable_objects": { "bindings": [{ "name": "DAYMARK", "class_name": "Daymark" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Daymark"] }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "daymark-media" }],
+  "images": { "binding": "IMAGES" },
+  "observability": { "enabled": true },
+  // Variables set in the Cloudflare dashboard (DAYMARK_MODE, the first owner) survive a deploy.
+  "keep_vars": true,
+}

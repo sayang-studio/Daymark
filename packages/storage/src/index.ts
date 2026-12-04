@@ -11,8 +11,9 @@ export {
   MAX_UPLOAD_BYTES,
   WIDTHS,
   pickWidth,
-  prepareImage,
   variantKey,
+  type ImagePreparer,
   type PreparedImage,
   type Width,
 } from './images';
+export { r2Store, type R2BucketLike } from './r2';

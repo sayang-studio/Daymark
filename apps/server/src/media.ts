@@ -24,8 +24,8 @@ import {
   MAX_UPLOAD_BYTES,
   WIDTHS,
   pickWidth,
-  prepareImage,
   variantKey,
+  type ImagePreparer,
   type ObjectStore,
 } from '@daymark/storage';
 import { Hono, type Context } from 'hono';
@@ -81,7 +81,10 @@ export type ImageSaver = (folder: string, bytes: Uint8Array) => Promise<StoredIm
  * at a time keeps memory flat on a small server, and a short queue keeps a burst of uploads from
  * holding many files in memory at once. `bulk` callers (an import) wait in line instead.
  */
-export function imageSaver(store: ObjectStore | null): {
+export function imageSaver(
+  store: ObjectStore | null,
+  prepareImage: ImagePreparer | null,
+): {
   save: ImageSaver;
   bulk: ImageSaver;
 } {
@@ -91,6 +94,9 @@ export function imageSaver(store: ObjectStore | null): {
 
   const run = async (folder: string, bytes: Uint8Array, queued: boolean) => {
     if (!store) throw new HTTPException(503, { message: 'Image storage is not configured' });
+    if (!prepareImage) {
+      throw new HTTPException(503, { message: 'This server can’t resize images' });
+    }
     if (queued && waiting >= MAX_WAITING) {
       throw new HTTPException(429, { message: 'Daymark is busy with other images. Try again.' });
     }

@@ -7,6 +7,8 @@ allowBuilds:
   # drizzle-kit's esbuild runs from its platform package; its install script only re-checks it.
   esbuild: false
   simple-git-hooks: false
+  # The workerd binary comes from its platform package; the install script only re-checks it.
+  workerd: false
 
 # Supply-chain policy (see AGENTS.md). Versions must be published for 7 days before they install;
 # an explicit value makes the check strict. Let an urgent fix through with

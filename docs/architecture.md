@@ -24,16 +24,16 @@ milestone is in [`roadmap.md`](roadmap.md).
 
 ## Packages and apps
 
-| Folder                  | What it holds                                                                                                                                                                                                                                                             | Runs in           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
-| `packages/core`         | Domain types and zod schemas (decks, events, images, themes, settings), display order, the visitor snapshot, the export format, time-zone-aware countdown math                                                                                                            | everywhere        |
-| `packages/db`           | Drizzle schema, migrations in `drizzle/`, owner-scoped queries; SQLite through `better-sqlite3`, D1 later                                                                                                                                                                 | server            |
-| `packages/storage`      | object stores (a folder, or S3-compatible over signed `fetch`) and resizing uploads with `sharp` (M6)                                                                                                                                                                     | server            |
-| `packages/presentation` | the deck renderer (`renderDeck` on the server, `mountDeck` in the browser): full-screen sections, scroll snapping, Ken Burns slideshow, countdown, route arc, arrival state, navigation                                                                                   | browser (and SSR) |
-| `apps/server`           | Hono app on Node: configuration from the environment, the JSON API (M2), auth with Better Auth (M3), public deck pages at `/d/<id or short link>` with the deck script and self-hosted fonts (M4); the admin build (M5); the landing page and deck export and import (M9) | Node (Docker)     |
-| `apps/admin`            | the management app (M5): React and Vite; sign-in, dashboard, deck editor with a live preview; share and access (M7); instance settings, export and import (M9)                                                                                                            | browser           |
-| `docker/`               | the Dockerfile, `compose.yml` (Daymark + RustFS), `.env.example` and the smoke test CI runs against the image (M8); install, upgrade and backup are in [`self-hosting.md`](self-hosting.md)                                                                               | —                 |
-| `legacy/`               | the old static page, a visual reference only                                                                                                                                                                                                                              | —                 |
+| Folder                  | What it holds                                                                                                                                                                                                                                                             | Runs in                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `packages/core`         | Domain types and zod schemas (decks, events, images, themes, settings), display order, the visitor snapshot, the export format, time-zone-aware countdown math                                                                                                            | everywhere             |
+| `packages/db`           | Drizzle schema, migrations in `drizzle/`, owner-scoped queries; SQLite through `better-sqlite3` (`/sqlite`) or a Durable Object (`/durable`)                                                                                                                              | server                 |
+| `packages/storage`      | object stores (a folder, S3-compatible over signed `fetch`, or an R2 binding) and resizing uploads with `sharp` (`/sharp`, M6)                                                                                                                                            | server                 |
+| `packages/presentation` | the deck renderer (`renderDeck` on the server, `mountDeck` in the browser): full-screen sections, scroll snapping, Ken Burns slideshow, countdown, route arc, arrival state, navigation                                                                                   | browser (and SSR)      |
+| `apps/server`           | Hono app on Node: configuration from the environment, the JSON API (M2), auth with Better Auth (M3), public deck pages at `/d/<id or short link>` with the deck script and self-hosted fonts (M4); the admin build (M5); the landing page and deck export and import (M9) | Node (Docker), Workers |
+| `apps/admin`            | the management app (M5): React and Vite; sign-in, dashboard, deck editor with a live preview; share and access (M7); instance settings, export and import (M9)                                                                                                            | browser                |
+| `docker/`               | the Dockerfile, `compose.yml` (Daymark + RustFS), `.env.example` and the smoke test CI runs against the image (M8); install, upgrade and backup are in [`self-hosting.md`](self-hosting.md)                                                                               | —                      |
+| `legacy/`               | the old static page, a visual reference only                                                                                                                                                                                                                              | —                      |
 
 ## Boundaries
 
@@ -105,6 +105,9 @@ reads the session and passes the user's id to the queries.
 - **Docker** (first): one image, `ghcr.io/kristofferk/daymark`, published from version tags;
   `docker/compose.yml` with RustFS, volumes for the data folder and the images. See
   [`self-hosting.md`](self-hosting.md).
-- **Cloudflare Workers** (later, optional): a second entry file, the D1 driver for Drizzle and R2
-  through the same S3 API; images resized in the browser or by Cloudflare Images instead of
-  `sharp`.
+- **Cloudflare Workers** (optional): `apps/server/src/worker.ts` with `wrangler.jsonc`. Static
+  files come from the assets binding; every other request goes to one Durable Object, which opens
+  its own SQLite through `@daymark/db/durable` (migrations bundled into
+  `packages/db/src/bundled-migrations.ts`) and runs the same Hono app. Photographs are in R2
+  (`r2Store`) and resized by the Images binding (`cf-images.ts`). See
+  [`self-hosting.md`](self-hosting.md#cloudflare-workers).

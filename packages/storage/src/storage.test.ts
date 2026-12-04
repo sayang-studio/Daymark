@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
-import { ImageError, pickWidth, prepareImage, variantKey } from './images';
+import { ImageError, pickWidth, variantKey } from './images';
+import { r2Store } from './r2';
+import { prepareImage } from './sharp';
 import { StorageRefused, folderStore, s3Store } from './store';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -135,5 +137,44 @@ describe('prepareImage', () => {
   it('names and picks sizes', () => {
     expect(variantKey('uploads/u/x', 1280)).toBe('uploads/u/x/1280.webp');
     expect([pickWidth(100), pickWidth(641), pickWidth(5000)]).toEqual([640, 1280, 2048]);
+  });
+});
+
+describe('r2Store', () => {
+  it('keeps the content type and deletes in batches', async () => {
+    const objects = new Map<string, { body: Uint8Array; type: string }>();
+    const calls: number[] = [];
+    const store = r2Store({
+      put: (key, value, options) => {
+        objects.set(key, { body: value, type: options?.httpMetadata?.contentType ?? '' });
+        return Promise.resolve(null);
+      },
+      get: (key) => {
+        const o = objects.get(key);
+        return Promise.resolve(
+          o
+            ? {
+                arrayBuffer: () => Promise.resolve(o.body.slice().buffer),
+                httpMetadata: { contentType: o.type },
+              }
+            : null,
+        );
+      },
+      delete: (keys) => {
+        const list = Array.isArray(keys) ? keys : [keys];
+        calls.push(list.length);
+        list.forEach((k) => objects.delete(k));
+        return Promise.resolve();
+      },
+    });
+    await store.put('uploads/a/1/640.webp', bytes('img'), 'image/webp');
+    expect(await store.get('uploads/a/1/640.webp')).toEqual({
+      body: bytes('img'),
+      contentType: 'image/webp',
+    });
+    expect(await store.get('uploads/a/2/640.webp')).toBeNull();
+    await store.delete(Array.from({ length: 1001 }, (_, i) => `uploads/a/${String(i)}`));
+    expect(calls).toEqual([1000, 1]);
+    await expect(store.put('../x', bytes('x'), 'image/webp')).rejects.toThrow();
   });
 });

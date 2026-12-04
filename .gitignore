@@ -9,6 +9,10 @@ coverage/
 .env
 .env.*
 !.env.example
+.dev.vars*
+
+# Wrangler's local state and build output
+.wrangler/
 
 # Local data: the SQLite database and object storage of a dev instance
 /data/
