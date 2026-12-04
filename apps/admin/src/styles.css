@@ -1201,3 +1201,146 @@ textarea.field {
 .linkish:hover {
   color: var(--rose-deep);
 }
+
+/* Photographs: the dialogs for a photograph's details and for the library */
+.dialog-wide {
+  width: min(760px, calc(100vw - 32px));
+}
+.dialog-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.focus-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+.focus-pick {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--ink);
+  cursor: crosshair;
+}
+.focus-pick img {
+  display: block;
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+}
+.focus-dot {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+  border: 2px solid var(--cream);
+  box-shadow: 0 0 0 2px var(--rose);
+  pointer-events: none;
+}
+.crop {
+  display: block;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--ink);
+}
+.crop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.crop-phone {
+  width: 90px;
+  height: 160px;
+}
+.crop-wide {
+  width: 160px;
+  height: 90px;
+}
+.library-scroll {
+  max-height: min(60vh, 520px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.library-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+.library-item {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--ink);
+  cursor: pointer;
+}
+.library-item img,
+.library-item .scene {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.library-item[aria-pressed='true'] {
+  border-color: var(--rose);
+}
+.library-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--rose);
+  color: var(--cream);
+}
+.img .open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.image-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.library-admin {
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+}
+.library-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+.library-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.library-add .field-group {
+  flex: 1 1 260px;
+}

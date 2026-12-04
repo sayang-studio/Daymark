@@ -78,3 +78,35 @@ export type EventCreate = z.infer<typeof EventCreateSchema>;
 export type EventPatch = z.infer<typeof EventPatchSchema>;
 export type Reorder = z.infer<typeof ReorderSchema>;
 export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;
+
+/** A collection in the image library, such as “Winter” or “Travel”. */
+export const CollectionSchema = text(60).min(1, 'Name the collection');
+
+export const LibraryPatchSchema = z
+  .object({
+    collection: CollectionSchema,
+    alt: text(200).nullable(),
+    focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).nullable(),
+  })
+  .partial()
+  .strict();
+
+/** An image in the library, as the API returns it. */
+export type LibraryImage = {
+  id: string;
+  key: string;
+  collection: string;
+  alt?: string;
+  focus?: { x: number; y: number };
+  width: number;
+  height: number;
+};
+
+/** What an upload answers: the source to put in an event's image list. */
+export type UploadedImage = {
+  source: { kind: 'upload'; key: string };
+  width: number;
+  height: number;
+};
+
+export type LibraryPatch = z.infer<typeof LibraryPatchSchema>;

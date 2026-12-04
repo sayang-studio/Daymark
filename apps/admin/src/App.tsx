@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, api, type Instance, type Me } from './api';
 import { Dashboard } from './pages/Dashboard';
 import { Editor } from './pages/Editor';
+import { Library } from './pages/Library';
 import { SignIn } from './pages/SignIn';
 import { navigate, usePath } from './router';
 
@@ -64,6 +65,8 @@ export function App() {
       <div id="live" className="live" aria-live="polite" />
       {editing?.[1] ? (
         <Editor deckId={editing[1]} key={editing[1]} />
+      ) : path === '/library' && state.me.role === 'admin' ? (
+        <Library me={state.me} onSignOut={() => void signOut()} />
       ) : (
         <Dashboard me={state.me} onSignOut={() => void signOut()} />
       )}

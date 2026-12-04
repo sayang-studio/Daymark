@@ -8,6 +8,8 @@ export type RenderOptions = {
   now: number;
   /** Where an image is served from, or `null` to leave it out. */
   imageUrl: (source: ImageSource) => string | null;
+  /** The sizes an image comes in, as a `srcset`; the browser picks one for the screen. */
+  imageSrcset?: (source: ImageSource) => string | null;
   /** Fills its container instead of the viewport, as in the editor's preview. */
   embedded?: boolean;
   /** Where “Made with Daymark” points; left out when `null`. */
@@ -60,10 +62,15 @@ export function countdownLabel(target: number, now: number, headline: string): s
   return `${n(c.days, 'day')}, ${n(c.hours, 'hour')}, ${n(c.minutes, 'minute')} until ${headline}`;
 }
 
-function slides(event: PresentedEvent, eager: boolean, imageUrl: RenderOptions['imageUrl']) {
+function slides(
+  event: PresentedEvent,
+  eager: boolean,
+  imageUrl: RenderOptions['imageUrl'],
+  imageSrcset: RenderOptions['imageSrcset'],
+) {
   const images = event.images.flatMap((image) => {
     const url = imageUrl(image.source);
-    return url ? [{ ...image, url }] : [];
+    return url ? [{ ...image, url, srcset: imageSrcset?.(image.source) ?? null }] : [];
   });
   if (images.length === 0) return '<div class="dm-fallback"></div>';
   return images
@@ -71,7 +78,7 @@ function slides(event: PresentedEvent, eager: boolean, imageUrl: RenderOptions['
       const fx = `${String(Math.round(image.focus.x * 1000) / 10)}%`;
       const fy = `${String(Math.round(image.focus.y * 1000) / 10)}%`;
       const loading = eager && i === 0 ? 'eager' : 'lazy';
-      return `<div class="dm-slide${i === 0 ? ' is-active' : ''}"><img src="${esc(image.url)}" alt="${esc(image.alt)}" loading="${loading}" decoding="async" style="--fx:${fx};--fy:${fy}"></div>`;
+      return `<div class="dm-slide${i === 0 ? ' is-active' : ''}"><img src="${esc(image.url)}"${image.srcset ? ` srcset="${esc(image.srcset)}" sizes="100vw"` : ''} alt="${esc(image.alt)}" loading="${loading}" decoding="async" style="--fx:${fx};--fy:${fy}"></div>`;
     })
     .join('');
 }
@@ -93,9 +100,16 @@ function moment(
   {
     now,
     imageUrl,
+    imageSrcset,
     eager,
     active,
-  }: { now: number; imageUrl: RenderOptions['imageUrl']; eager: boolean; active: boolean },
+  }: {
+    now: number;
+    imageUrl: RenderOptions['imageUrl'];
+    imageSrcset: RenderOptions['imageSrcset'];
+    eager: boolean;
+    active: boolean;
+  },
 ): string {
   const arrived = countdown(event.instant, now).arrived;
   const digits = countdownDigits(event.instant, now);
@@ -118,7 +132,7 @@ function moment(
     )
     .join('');
   return `<section class="dm-moment${t.kenBurns ? ' dm-kb' : ''}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}" data-state="${arrived ? 'arrived' : 'counting'}" data-slide-seconds="${String(t.slideSeconds)}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
-<div class="dm-stage">${slides(event, eager, imageUrl)}</div>
+<div class="dm-stage">${slides(event, eager, imageUrl, imageSrcset)}</div>
 <div class="dm-scrim"></div>
 <div class="dm-sparks" aria-hidden="true">${sparks}</div>
 <div class="dm-content">
@@ -144,7 +158,7 @@ ${route(event)}
  * moment as a scrollable section, its countdown frozen at `now`.
  */
 export function renderDeck(deck: PresentedDeck, options: RenderOptions): string {
-  const { now, imageUrl, embedded = false, homeHref = '/' } = options;
+  const { now, imageUrl, imageSrcset, embedded = false, homeHref = '/' } = options;
   const total = deck.events.length;
   const opening = Math.max(0, deck.opening);
   const first = deck.events[opening];
@@ -163,6 +177,7 @@ ${total > 1 ? `<button type="button" class="dm-ghost" data-all aria-haspopup="di
       moment(event, i, total, {
         now,
         imageUrl,
+        imageSrcset,
         eager: Math.abs(i - opening) <= 1,
         active: i === opening,
       }),

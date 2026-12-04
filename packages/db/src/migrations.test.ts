@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openDatabase } from './client';
 import { getDeck, listDecks } from './decks';
+import { listLibrary } from './library';
 import { getUser } from './users';
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
@@ -61,6 +62,28 @@ describe('migrations', () => {
     expect(getDeck(db, 'u1', 'd1')?.name).toBe('Winter');
     const row = db.get(sql`select email_verified, updated_at from users where id = 'u1'`);
     expect(row).toEqual({ email_verified: 0, updated_at: 1_700_000_000_000 });
+    close();
+  });
+
+  it('0002_library adds the library and keeps the decks made under 0001_auth', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 2) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare('insert into users (id, email, name, role, created_at) values (?, ?, ?, ?, ?)')
+      .run('u1', 'ana@example.com', 'Ana', 'owner', 1);
+    raw
+      .prepare(
+        `insert into decks (id, owner_id, position, name, enabled, show_on_dashboard, access,
+           order_mode, theme, created_at, updated_at)
+         values ('d1', 'u1', 0, 'Winter', 1, 1, 'private', 'chronological', '{}', 1, 1)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    expect(getDeck(db, 'u1', 'd1')?.name).toBe('Winter');
+    expect(listLibrary(db)).toEqual([]);
     close();
   });
 });

@@ -28,3 +28,11 @@ export {
   updateSettings,
 } from './users';
 export { authSchema } from './schema';
+export {
+  addLibraryImage,
+  deleteLibraryImage,
+  getLibraryImage,
+  libraryHasKey,
+  listLibrary,
+  updateLibraryImage,
+} from './library';

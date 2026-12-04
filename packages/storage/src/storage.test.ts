@@ -1,0 +1,104 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import sharp from 'sharp';
+import { describe, expect, it } from 'vitest';
+
+import { ImageError, pickWidth, prepareImage, variantKey } from './images';
+import { folderStore, s3Store } from './store';
+
+const bytes = (text: string) => new TextEncoder().encode(text);
+
+describe('folderStore', () => {
+  it('keeps, returns and deletes objects', async () => {
+    const store = folderStore(mkdtempSync(join(tmpdir(), 'daymark-store-')));
+    await store.put('uploads/u1/a/640.webp', bytes('hi'), 'image/webp');
+    const got = await store.get('uploads/u1/a/640.webp');
+    expect(got?.contentType).toBe('image/webp');
+    expect(new TextDecoder().decode(got?.body)).toBe('hi');
+    await store.delete(['uploads/u1/a/640.webp']);
+    expect(await store.get('uploads/u1/a/640.webp')).toBeNull();
+  });
+
+  it('refuses keys that would leave its folder', async () => {
+    const store = folderStore(mkdtempSync(join(tmpdir(), 'daymark-store-')));
+    for (const key of ['../x', '/etc/passwd', 'a/../../x']) {
+      await expect(store.get(key)).rejects.toThrow();
+    }
+  });
+});
+
+describe('s3Store', () => {
+  it('signs path-style requests to the bucket', async () => {
+    const seen: Request[] = [];
+    const store = s3Store(
+      {
+        endpoint: 'http://minio:9000',
+        bucket: 'daymark',
+        region: 'us-east-1',
+        accessKeyId: 'test-key',
+        secretAccessKey: 'test-secret',
+      },
+      (input) => {
+        seen.push(input as Request);
+        return Promise.resolve(new Response(null, { status: 404 }));
+      },
+    );
+    expect(await store.get('uploads/u1/a_b/640.webp')).toBeNull();
+    expect(seen[0]?.url).toBe('http://minio:9000/daymark/uploads/u1/a_b/640.webp');
+    expect(seen[0]?.headers.get('authorization')).toMatch(
+      /^AWS4-HMAC-SHA256 Credential=test-key\//,
+    );
+  });
+
+  it('uses the bucket as a host name when asked', async () => {
+    const seen: string[] = [];
+    const store = s3Store(
+      {
+        endpoint: 'https://s3.example.com',
+        bucket: 'pics',
+        region: 'auto',
+        accessKeyId: 'k',
+        secretAccessKey: 's',
+        virtualHosted: true,
+      },
+      (input) => {
+        seen.push((input as Request).url);
+        return Promise.resolve(new Response('x', { status: 200 }));
+      },
+    );
+    await store.put('library/a/640.webp', bytes('x'), 'image/webp');
+    expect(seen).toEqual(['https://pics.s3.example.com/library/a/640.webp']);
+  });
+});
+
+describe('prepareImage', () => {
+  it('stores upright WebP sizes without metadata, never enlarged', async () => {
+    // 1600 × 900, tagged as rotated a quarter turn: upright it is 900 × 1600.
+    const input = await sharp({
+      create: { width: 1600, height: 900, channels: 3, background: '#a06070' },
+    })
+      .jpeg()
+      .withMetadata({ orientation: 6, exif: { IFD0: { Copyright: 'Test' } } })
+      .toBuffer();
+    const prepared = await prepareImage(new Uint8Array(input));
+    expect([prepared.width, prepared.height]).toEqual([900, 1600]);
+    const sizes = await Promise.all(prepared.variants.map((v) => sharp(v.body).metadata()));
+    expect(sizes.map((m) => [m.format, m.width])).toEqual([
+      ['webp', 640],
+      ['webp', 900],
+      ['webp', 900],
+    ]);
+    expect(sizes.every((m) => m.exif === undefined && (m.orientation ?? 1) === 1)).toBe(true);
+  });
+
+  it('refuses a file that is not an image', async () => {
+    await expect(prepareImage(bytes('not an image'))).rejects.toBeInstanceOf(ImageError);
+  });
+
+  it('names and picks sizes', () => {
+    expect(variantKey('uploads/u/x', 1280)).toBe('uploads/u/x/1280.webp');
+    expect([pickWidth(100), pickWidth(641), pickWidth(5000)]).toEqual([640, 1280, 2048]);
+  });
+});

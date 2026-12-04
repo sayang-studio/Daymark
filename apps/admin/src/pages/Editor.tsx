@@ -7,6 +7,7 @@ import {
   type Deck,
   type DeckEvent,
   type EventPatch,
+  type ImageInput,
   type InstanceSettings,
 } from '@daymark/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -14,6 +15,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
 import { defaultLocal, deckPath, joinLocal, momentStatus, placeOf, splitLocal } from '../deck-info';
 import { DeckSettings } from '../DeckSettings';
+import { LibraryPicker } from '../LibraryPicker';
+import { mediaUrl } from '../media';
+import { PhotoDialog } from '../PhotoDialog';
 import { Preview } from '../Preview';
 import { useReorder } from '../reorder';
 import { Link, navigate } from '../router';
@@ -55,6 +59,8 @@ function orderLike(events: DeckEvent[], order: string[] | Deck): DeckEvent[] {
     (a, b) => (rank.get(a.id) ?? ids.length) - (rank.get(b.id) ?? ids.length),
   );
 }
+
+const MAX_IMAGES = 20;
 
 const imagesInput = (event: DeckEvent) =>
   event.images.map(({ source, focus, alt }) => ({
@@ -132,10 +138,13 @@ function MomentForm({
   onChange,
   onDuplicate,
   onDelete,
+  onAddImages,
 }: {
   event: DeckEvent;
   settings: InstanceSettings;
   onChange: (patch: EventPatch) => void;
+  /** Appends to the moment's images as they are when the call lands, after an upload too. */
+  onAddImages: (images: ImageInput[]) => void;
   onDuplicate: () => void;
   onDelete: () => void;
 }) {
@@ -194,9 +203,38 @@ function MomentForm({
     }
     setErrors({ ...errors, imageUrl: undefined });
     setUrl('');
-    change({ images: [...imagesInput(event), { source: { kind: 'url', url: parsed.data } }] });
+    onAddImages([{ source: { kind: 'url', url: parsed.data } }]);
   };
   const images = imagesInput(event);
+  const [editingImage, setEditingImage] = useState<number | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [uploading, setUploading] = useState(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const upload = async (files: File[]) => {
+    setErrors({ ...errors, imageUrl: undefined });
+    setUploading((n) => n + files.length);
+    const added: ImageInput[] = [];
+    for (const file of files) {
+      try {
+        const { source } = await api.uploadImage(file);
+        added.push({ source });
+      } catch (err) {
+        setErrors((e) => ({
+          ...e,
+          imageUrl: `${file.name}: ${err instanceof Error ? err.message : 'couldn’t upload'}`,
+        }));
+      } finally {
+        setUploading((n) => n - 1);
+      }
+    }
+    if (added.length > 0) {
+      onAddImages(added);
+      announce(
+        added.length === 1 ? 'Photograph added' : `${String(added.length)} photographs added`,
+      );
+    }
+  };
   const imageIds = event.images.map((i) => i.id);
   const reorderImages = useReorder(imageIds, (ids) => {
     const byId = new Map(event.images.map((i, n) => [i.id, images[n]]));
@@ -213,6 +251,9 @@ function MomentForm({
     errors[key] ? { 'aria-invalid': true, 'aria-describedby': `${key}-error` } : {};
   const kenBurns = event.theme?.kenBurns ?? true;
   const urlsOn = settings.imageSources.urls;
+  const uploadsOn = settings.imageSources.uploads;
+  const libraryOn = settings.imageSources.library;
+  const editing = editingImage === null ? undefined : images[editingImage];
 
   return (
     <section aria-label="Edit moment" className="form-col">
@@ -349,11 +390,14 @@ function MomentForm({
           <ul className="images" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
             {event.images.map((image, i) => (
               <li key={image.id} className="img" {...reorderImages.itemProps(image.id)}>
-                {image.source.kind === 'url' ? (
-                  <Photo src={image.source.url} alt={image.alt ?? `Photograph ${String(i + 1)}`} />
-                ) : (
-                  <span className="hint">Upload</span>
-                )}
+                <button
+                  type="button"
+                  className="open"
+                  aria-label={`Photograph ${String(i + 1)}${image.alt ? `: ${image.alt}` : ''}. Edit details`}
+                  onClick={() => setEditingImage(i)}
+                >
+                  <Photo src={mediaUrl(image.source, 640)} alt="" />
+                </button>
                 <button
                   className="remove"
                   aria-label={`Remove photograph ${String(i + 1)}`}
@@ -375,6 +419,41 @@ function MomentForm({
             No photographs yet: the moment shows a warm gradient.
           </p>
         )}
+        {(uploadsOn || libraryOn) && (
+          <div className="image-sources">
+            {uploadsOn && (
+              <>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    const files = [...(e.target.files ?? [])];
+                    e.target.value = '';
+                    if (files.length > 0) void upload(files);
+                  }}
+                />
+                <button
+                  className="btn btn-quiet"
+                  disabled={uploading > 0}
+                  onClick={() => fileInput.current?.click()}
+                >
+                  <Icon name="plus" />
+                  {uploading > 0 ? `Uploading ${String(uploading)}…` : 'Upload photographs'}
+                </button>
+              </>
+            )}
+            {libraryOn && (
+              <button className="btn btn-quiet" onClick={() => setPicking(true)}>
+                <Icon name="list" />
+                Choose from the library
+              </button>
+            )}
+          </div>
+        )}
+        {!urlsOn && err('imageUrl')}
         {urlsOn ? (
           <div className="field-group">
             <label className="lbl" htmlFor="image-url">
@@ -406,9 +485,37 @@ function MomentForm({
             {err('images')}
           </div>
         ) : (
-          <p className="hint" style={{ margin: 0 }}>
-            Photographs from URLs are switched off on this server.
-          </p>
+          !uploadsOn &&
+          !libraryOn && (
+            <p className="hint" style={{ margin: 0 }}>
+              Adding photographs is switched off on this server.
+            </p>
+          )
+        )}
+        {editing && (
+          <PhotoDialog
+            image={editing}
+            onClose={() => setEditingImage(null)}
+            onSave={(next) => {
+              change({ images: images.map((img, n) => (n === editingImage ? next : img)) });
+              setEditingImage(null);
+            }}
+          />
+        )}
+        {picking && (
+          <LibraryPicker
+            onClose={() => setPicking(false)}
+            onPick={(picked) => {
+              setPicking(false);
+              onAddImages(
+                picked.map((p) => ({
+                  source: { kind: 'library', key: p.key },
+                  ...(p.focus ? { focus: p.focus } : {}),
+                  ...(p.alt ? { alt: p.alt } : {}),
+                })),
+              );
+            }}
+          />
         )}
       </div>
 
@@ -506,6 +613,18 @@ export function Editor({ deckId }: { deckId: string }) {
       d ? { ...d, events: d.events.map((e) => (e.id === id ? applyPatch(e, patch) : e)) } : d,
     );
     save.queue(id, patch);
+  };
+
+  // Uploads finish after other edits; they append to the moment as it is by then.
+  const latest = useRef(deck);
+  latest.current = deck;
+  const addImages = (id: string, added: ImageInput[]) => {
+    const event = latest.current?.events.find((e) => e.id === id);
+    if (!event) return;
+    const next = [...imagesInput(event), ...added];
+    if (next.length > MAX_IMAGES)
+      setError(`A moment holds at most ${String(MAX_IMAGES)} photographs.`);
+    editEvent(id, { images: next.slice(0, MAX_IMAGES) });
   };
 
   const listed = useMemo(() => {
@@ -708,8 +827,8 @@ export function Editor({ deckId }: { deckId: string }) {
                           <Grip />
                         </span>
                       )}
-                      {thumb?.kind === 'url' ? (
-                        <Photo className="thumb" src={thumb.url} alt="" />
+                      {thumb ? (
+                        <Photo className="thumb" src={mediaUrl(thumb, 640)} alt="" />
                       ) : (
                         <span className="thumb" style={{ background: 'var(--scene-dusk)' }} />
                       )}
@@ -749,6 +868,7 @@ export function Editor({ deckId }: { deckId: string }) {
             onChange={(patch) => editEvent(selected.id, patch)}
             onDuplicate={() => void duplicate(selected.id)}
             onDelete={() => void remove(selected.id)}
+            onAddImages={(added) => addImages(selected.id, added)}
           />
         ) : (
           <section className="form-col">

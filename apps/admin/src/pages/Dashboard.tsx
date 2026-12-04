@@ -5,7 +5,8 @@ import { api, type Me } from '../api';
 import { daysUntil, deckChips, deckMeta, deckPath, inDays, nextMoment } from '../deck-info';
 import { DeckSettings } from '../DeckSettings';
 import { useReorder } from '../reorder';
-import { Link, navigate } from '../router';
+import { Link, navigate, usePath } from '../router';
+import { mediaUrl } from '../media';
 import { Brand, Dialog, Dots, Icon, Photo, announce } from '../ui';
 
 const SCENES = ['--scene-snow', '--scene-blossom', '--scene-dusk', '--scene-sea'];
@@ -13,6 +14,7 @@ const SCENES = ['--scene-snow', '--scene-blossom', '--scene-dusk', '--scene-sea'
 export function TopBar({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
+  const path = usePath();
   useEffect(() => {
     if (!open) return;
     const close = (e: Event) => {
@@ -41,9 +43,18 @@ export function TopBar({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
         <div className="actions" style={{ gap: 24, alignItems: 'center' }}>
           <Brand />
           <nav aria-label="Main" className="actions" style={{ gap: 4 }}>
-            <Link className="navlink" to="/" aria-current="page">
+            <Link className="navlink" to="/" aria-current={path === '/' ? 'page' : undefined}>
               Decks
             </Link>
+            {me.role === 'admin' && (
+              <Link
+                className="navlink"
+                to="/library"
+                aria-current={path === '/library' ? 'page' : undefined}
+              >
+                Library
+              </Link>
+            )}
           </nav>
         </div>
         <div className="menu" ref={menu}>
@@ -150,15 +161,15 @@ function DeckCard({
   const next = nextMoment(deck, now);
   const shown = displayOrder(deck);
   const last = shown.at(-1);
-  const cover = (next?.event ?? last)?.images.find((i) => i.source.kind === 'url')?.source;
+  const cover = (next?.event ?? last)?.images[0]?.source;
   const scene = SCENES[index % SCENES.length] ?? '--scene-dusk';
   const allArrived = !next && shown.length > 0;
   return (
     <article className="card" {...dragProps}>
       <Link to={`/decks/${deck.id}`} className="card-cover" tabIndex={-1} aria-hidden="true">
-        {cover?.kind === 'url' ? (
+        {cover ? (
           <Photo
-            src={cover.url}
+            src={mediaUrl(cover, 1280)}
             alt=""
             className={allArrived || !deck.enabled ? 'muted-scene' : ''}
           />

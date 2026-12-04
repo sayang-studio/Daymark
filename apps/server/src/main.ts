@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { openDatabase } from '@daymark/db';
+import { folderStore, s3Store } from '@daymark/storage';
 import { serve } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
@@ -37,6 +38,8 @@ const auth = createAuth({
 if (await ensureOwner(auth, db, config.owner)) {
   console.log(`Created the owner account for ${config.owner?.email ?? ''}.`);
 }
+const store =
+  config.storage.kind === 's3' ? s3Store(config.storage) : folderStore(config.storage.dir);
 const app = createApp({
   db,
   auth,
@@ -44,6 +47,7 @@ const app = createApp({
   mode: config.mode,
   ...(config.trustProxy ? {} : { clientIp: (c) => getConnInfo(c).remote.address }),
   assets,
+  store,
   ...(adminIndex ? { adminIndex } : {}),
   staticFiles: serveStatic({
     root: publicDir,

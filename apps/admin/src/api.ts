@@ -7,6 +7,9 @@ import type {
   EventCreate,
   EventPatch,
   InstanceSettings,
+  LibraryImage,
+  LibraryPatch,
+  UploadedImage,
   UserRole,
 } from '@daymark/core';
 
@@ -41,12 +44,18 @@ export function errorFrom(status: number, body: unknown): ApiError {
   return new ApiError(status, b.error ?? b.message ?? fallback, b.code, b.issues ?? []);
 }
 
-export async function request<T>(method: string, path: string, json?: unknown): Promise<T> {
+export async function request<T>(
+  method: string,
+  path: string,
+  json?: unknown,
+  form?: FormData,
+): Promise<T> {
   const res = await fetch(path, {
     method,
     credentials: 'same-origin',
     headers: json === undefined ? {} : { 'content-type': 'application/json' },
     ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+    ...(form ? { body: form } : {}),
   });
   const text = await res.text();
   let body: unknown = null;
@@ -91,4 +100,20 @@ export const api = {
     request<DeckEvent>('POST', `/api/decks/${deck}/events/${id}/duplicate`),
   reorderEvents: (deck: string, ids: string[]) =>
     request<null>('PUT', `/api/decks/${deck}/events/order`, { ids }),
+
+  uploadImage: (file: File) =>
+    request<UploadedImage>('POST', '/api/images', undefined, formWith(file)),
+  library: () => request<LibraryImage[]>('GET', '/api/library'),
+  addToLibrary: (file: File, collection: string, alt: string) =>
+    request<LibraryImage>('POST', '/api/library', undefined, formWith(file, { collection, alt })),
+  updateLibraryImage: (id: string, patch: LibraryPatch) =>
+    request<LibraryImage>('PATCH', `/api/library/${id}`, patch),
+  deleteLibraryImage: (id: string) => request<null>('DELETE', `/api/library/${id}`),
 };
+
+function formWith(file: File, fields: Record<string, string> = {}): FormData {
+  const form = new FormData();
+  form.set('file', file);
+  for (const [name, value] of Object.entries(fields)) form.set(name, value);
+  return form;
+}

@@ -29,6 +29,7 @@ import {
   type User,
 } from '@daymark/db';
 import { presentDeck } from '@daymark/core';
+import { MAX_UPLOAD_BYTES, type ObjectStore } from '@daymark/storage';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
@@ -44,6 +45,7 @@ import {
   type Auth,
 } from './auth';
 import type { Mode } from './config';
+import { checkImageSources, imageApi, mediaRoute } from './media';
 import { DEFAULT_ASSETS, PAGE_CSP, deckPage, missingPage, type PageAssets } from './pages';
 
 export type AppOptions = {
@@ -63,6 +65,8 @@ export type AppOptions = {
   assets?: PageAssets;
   /** The clock for rendered countdowns; tests pass their own. */
   now?: () => number;
+  /** Where images are kept; without one, uploads answer 503 and `/media` 404. */
+  store?: ObjectStore | null;
 };
 
 type Env = { Variables: { user: User } };
@@ -110,11 +114,19 @@ export function createApp({
   adminIndex = null,
   assets = DEFAULT_ASSETS,
   now = () => Date.now(),
+  store = null,
 }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
 
   app.use('*', secureHeaders());
-  app.use('/api/*', bodyLimit({ maxSize: 1024 * 1024 }));
+  // JSON bodies stay small; only image uploads may be large.
+  const smallBody = bodyLimit({ maxSize: 1024 * 1024 });
+  const uploadBody = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 64 * 1024 });
+  app.use('/api/*', (c, next) =>
+    c.req.method === 'POST' && /^\/api\/(images|library)$/.test(c.req.path)
+      ? uploadBody(c, next)
+      : smallBody(c, next),
+  );
   // Sessions are cookies, so a change must come from Daymark's own pages, not another site.
   app.use('/api/*', async (c, next) => {
     if (UNSAFE.has(c.req.method)) {
@@ -187,6 +199,8 @@ export function createApp({
     });
     return c.html(page);
   });
+
+  app.get('/media/*', mediaRoute(store));
 
   app.get('/api/health', (c) => {
     ping(db);
@@ -293,6 +307,7 @@ export function createApp({
   // Events, always through their deck.
   api.post('/decks/:deck/events', async (c) => {
     const input = await body(c, EventCreateSchema);
+    checkImageSources(db, c.get('user'), input.images);
     const event = createEvent(db, c.get('user').id, c.req.param('deck'), input);
     if (!event) throw notFound();
     return c.json(event, 201);
@@ -309,6 +324,7 @@ export function createApp({
   });
   api.patch('/decks/:deck/events/:event', async (c) => {
     const patch = await body(c, EventPatchSchema);
+    checkImageSources(db, c.get('user'), patch.images);
     const event = updateEvent(
       db,
       c.get('user').id,
@@ -340,6 +356,7 @@ export function createApp({
     return c.json(updateSettings(db, patch));
   });
 
+  api.route('/', imageApi(db, store));
   app.route('/api', api);
   return app;
 }

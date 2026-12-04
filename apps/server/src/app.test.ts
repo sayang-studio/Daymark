@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import type { Deck, DeckEvent } from '@daymark/core';
 import { openDatabase, type Db, type User } from '@daymark/db';
+import { folderStore } from '@daymark/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
@@ -520,5 +521,119 @@ describe('single-owner sign-in', () => {
     expect(res.status).toBe(200);
     const cookie = sessionCookie(res);
     expect((await app.request('/api/me', { headers: { cookie } })).status).toBe(200);
+  });
+});
+
+describe('images', () => {
+  // A 1 × 1 PNG.
+  const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  let mediaDir: string;
+
+  beforeEach(() => {
+    mediaDir = mkdtempSync(join(tmpdir(), 'daymark-media-'));
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', store: folderStore(mediaDir) });
+  });
+  afterEach(() => rmSync(mediaDir, { recursive: true, force: true }));
+
+  async function upload(
+    as: Who,
+    path: string,
+    file: Uint8Array,
+    fields: Record<string, string> = {},
+  ) {
+    const form = new FormData();
+    form.set('file', new File([file], 'photo.png', { type: 'image/png' }));
+    for (const [k, v] of Object.entries(fields)) form.set(k, v);
+    const res = await app.request(path, {
+      method: 'POST',
+      headers: { origin: BASE.origin, cookie: as.cookie },
+      body: form,
+    });
+    return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+  }
+
+  it('stores an upload in its owner’s folder and serves it from /media', async () => {
+    const res = await upload(ana, '/api/images', PNG);
+    expect(res.status).toBe(201);
+    const source = res.body.source as { kind: string; key: string };
+    expect(source.key).toMatch(new RegExp(`^uploads/${ana.id}/[0-9a-f-]{36}$`));
+    expect(res.body).toMatchObject({ width: 1, height: 1 });
+
+    const media = await app.request(`/media/${source.key}?w=500`);
+    expect(media.status).toBe(200);
+    expect(media.headers.get('content-type')).toBe('image/webp');
+    expect(media.headers.get('cache-control')).toContain('immutable');
+    expect((await app.request('/media/uploads/nobody/nothing')).status).toBe(404);
+    expect((await app.request('/media/elsewhere/x')).status).toBe(404);
+    expect((await app.request('/media/%E0%A4%A')).status).toBe(404);
+  });
+
+  it('refuses files that are not images, and uploads while they are switched off', async () => {
+    expect((await upload(ana, '/api/images', new TextEncoder().encode('hello'))).status).toBe(415);
+    await call(admin, 'PATCH', '/api/settings', {
+      imageSources: { uploads: false, library: true, urls: true },
+    });
+    expect((await upload(ana, '/api/images', PNG)).status).toBe(403);
+  });
+
+  it('lets an event use only its owner’s uploads and existing library images', async () => {
+    const mine = (await upload(ana, '/api/images', PNG)).body.source;
+    const deck = (await call(ben, 'POST', '/api/decks', { name: 'Ben’s' })).body as Deck;
+    const withImage = (source: unknown) => ({ ...event, images: [{ source }] });
+    // Ben can't show Ana's photograph, nor a library key that doesn't exist.
+    expect((await call(ben, 'POST', `/api/decks/${deck.id}/events`, withImage(mine))).status).toBe(
+      400,
+    );
+    expect(
+      (
+        await call(
+          ben,
+          'POST',
+          `/api/decks/${deck.id}/events`,
+          withImage({ kind: 'library', key: 'library/made-up' }),
+        )
+      ).status,
+    ).toBe(400);
+    const own = (await upload(ben, '/api/images', PNG)).body.source;
+    expect((await call(ben, 'POST', `/api/decks/${deck.id}/events`, withImage(own))).status).toBe(
+      201,
+    );
+  });
+
+  it('keeps the library for admins to fill and everyone to pick from', async () => {
+    expect((await upload(ana, '/api/library', PNG, { collection: 'Winter' })).status).toBe(403);
+    expect((await upload(admin, '/api/library', PNG)).status).toBe(400);
+    const added = await upload(admin, '/api/library', PNG, { collection: 'Winter', alt: 'Snow' });
+    expect(added.status).toBe(201);
+    expect(added.body).toMatchObject({ collection: 'Winter', alt: 'Snow' });
+
+    const list = await call(ana, 'GET', '/api/library');
+    expect(list.body).toHaveLength(1);
+    const key = added.body.key as string;
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Ana’s' })).body as Deck;
+    const created = await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+      ...event,
+      images: [{ source: { kind: 'library', key } }],
+    });
+    expect(created.status).toBe(201);
+
+    expect(
+      (await call(ana, 'PATCH', `/api/library/${String(added.body.id)}`, { alt: 'x' })).status,
+    ).toBe(403);
+    const patched = await call(admin, 'PATCH', `/api/library/${String(added.body.id)}`, {
+      collection: 'Travel',
+    });
+    expect(patched.body).toMatchObject({ collection: 'Travel' });
+
+    await call(admin, 'PATCH', '/api/settings', {
+      imageSources: { uploads: true, library: false, urls: true },
+    });
+    expect((await call(ana, 'GET', '/api/library')).body).toEqual([]);
+
+    expect((await call(admin, 'DELETE', `/api/library/${String(added.body.id)}`)).status).toBe(204);
+    expect((await app.request(`/media/${key}`)).status).toBe(404);
   });
 });

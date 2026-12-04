@@ -29,6 +29,15 @@ const EnvSchema = z.object({
     .min(10, { error: 'DAYMARK_OWNER_PASSWORD must be at least 10 characters' })
     .optional(),
   DAYMARK_OWNER_NAME: z.string().min(1).default('Owner'),
+  /** Where images live: `folder` (in the data folder, the default) or an `s3`-compatible bucket. */
+  DAYMARK_STORAGE: z.enum(['folder', 's3']).default('folder'),
+  DAYMARK_S3_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+  DAYMARK_S3_BUCKET: z.string().min(1).optional(),
+  DAYMARK_S3_REGION: z.string().min(1).default('us-east-1'),
+  DAYMARK_S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+  DAYMARK_S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  /** `bucket.host` addresses instead of `host/bucket`; MinIO wants it off. */
+  DAYMARK_S3_VIRTUAL_HOSTED: z.stringbool().default(false),
 });
 
 export type Mode = 'multi-user' | 'single-owner';
@@ -43,6 +52,17 @@ export type Config = {
   owner: { email: string; password: string; name: string } | undefined;
   port: number;
   host: string;
+  storage:
+    | { kind: 'folder'; dir: string }
+    | {
+        kind: 's3';
+        endpoint: string;
+        bucket: string;
+        region: string;
+        accessKeyId: string;
+        secretAccessKey: string;
+        virtualHosted: boolean;
+      };
 };
 
 /** Reads and checks the environment once, at start-up; a mistake stops the server with a reason. */
@@ -63,6 +83,29 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     );
   }
   const dataDir = resolve(e.DAYMARK_DATA_DIR);
+  let storage: Config['storage'] = { kind: 'folder', dir: join(dataDir, 'media') };
+  if (e.DAYMARK_STORAGE === 's3') {
+    const missing = (
+      [
+        'DAYMARK_S3_ENDPOINT',
+        'DAYMARK_S3_BUCKET',
+        'DAYMARK_S3_ACCESS_KEY_ID',
+        'DAYMARK_S3_SECRET_ACCESS_KEY',
+      ] as const
+    ).filter((name) => !e[name]);
+    if (missing.length > 0) {
+      throw new Error(`Daymark can’t start: DAYMARK_STORAGE=s3 also needs ${missing.join(', ')}.`);
+    }
+    storage = {
+      kind: 's3',
+      endpoint: e.DAYMARK_S3_ENDPOINT ?? '',
+      bucket: e.DAYMARK_S3_BUCKET ?? '',
+      region: e.DAYMARK_S3_REGION,
+      accessKeyId: e.DAYMARK_S3_ACCESS_KEY_ID ?? '',
+      secretAccessKey: e.DAYMARK_S3_SECRET_ACCESS_KEY ?? '',
+      virtualHosted: e.DAYMARK_S3_VIRTUAL_HOSTED,
+    };
+  }
   return {
     baseUrl,
     dataDir,
@@ -80,5 +123,6 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
         : undefined,
     port: e.PORT,
     host: e.HOST,
+    storage,
   };
 }

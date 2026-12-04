@@ -23,7 +23,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M3 Authentication and users](milestones/m3.md) | Done | 1 | Better Auth with email and password, single-owner mode, open or closed registration, admin role |
 | [M4 Presentation engine](milestones/m4.md) | Done | 2 | packages/presentation and public deck pages at /d/<slug>: full-screen sections, slideshow, live countdown, route arc, arrival state, navigation |
 | [M5 Management app](milestones/m5.md) | Done | 6 | apps/admin in React and Vite: dashboard, deck editor with drag-and-drop, live preview, deck settings |
-| [M6 Images and storage](milestones/m6.md) | Planned |  | packages/storage with uploads to S3-compatible storage, an admin library and external URLs; resizing, ordering, focal points |
+| [M6 Images and storage](milestones/m6.md) | Done | 5 | packages/storage with uploads to S3-compatible storage, an admin library and external URLs; resizing, ordering, focal points |
 | [M7 Sharing and access](milestones/m7.md) | Planned |  | Private, link and password access, short links, QR codes, dashboard visibility and disabling a deck |
 | [M8 Self-hosting](milestones/m8.md) | Planned |  | Docker image, compose.yml with MinIO, persistent volumes, configuration reference, install, upgrade and backup docs |
 | [M9 Landing page and export](milestones/m9.md) | Planned |  | The public landing page, deck export and import with images, admin settings screen |

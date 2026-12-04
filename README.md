@@ -35,10 +35,9 @@ apps/server     the server: Hono on Node, the JSON API, sign-in, public decks
 apps/admin      the management app: dashboard and deck editor (React, Vite)
 packages/core   domain types, schemas and countdown math
 packages/db     database schema, migrations and queries (SQLite)
+packages/storage  image storage (a folder or S3-compatible) and resizing
 packages/presentation  the deck itself: rendered on the server, enhanced in the browser
 legacy/         the original static page, a visual reference
 docs/           specification, brief, architecture, design, roadmap
 scripts/        repository helpers
 ```
-
-The management app and the storage package arrive with their milestones.

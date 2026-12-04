@@ -2,10 +2,10 @@
 import { presentDeck, type Deck, type ImageSource, type InstanceSettings } from '@daymark/core';
 import { DECK_CSS, renderDeck } from '@daymark/presentation';
 import { mountDeck } from '@daymark/presentation/browser';
+import { mediaUrl } from './media';
 import { useEffect, useRef, useState } from 'react';
 
-const imageUrl = (source: ImageSource) =>
-  source.kind === 'url' ? source.url : `/media/${source.key}`;
+const imageUrl = (source: ImageSource) => mediaUrl(source, 1280);
 
 let styled = false;
 function addDeckStyles() {

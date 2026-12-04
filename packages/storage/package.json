@@ -1,0 +1,25 @@
+{
+  "name": "@daymark/storage",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Daymark's image storage: object stores (a folder or S3-compatible) and resizing.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@daymark/core": "workspace:*",
+    "aws4fetch": "^1.0.20",
+    "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.1"
+  }
+}

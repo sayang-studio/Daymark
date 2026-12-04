@@ -160,3 +160,24 @@ export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
   value: text('value', { mode: 'json' }).$type<InstanceSettings>().notNull(),
 });
+
+/** The library: images admins provide for every owner to pick, grouped into named collections. */
+export const libraryImages = sqliteTable(
+  'library_images',
+  {
+    id: text('id').primaryKey(),
+    key: text('key').notNull(),
+    collection: text('collection').notNull(),
+    position: integer('position').notNull(),
+    alt: text('alt'),
+    focusX: real('focus_x'),
+    focusY: real('focus_y'),
+    width: integer('width').notNull(),
+    height: integer('height').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('library_images_key').on(t.key),
+    index('library_images_collection').on(t.collection, t.position),
+  ],
+);

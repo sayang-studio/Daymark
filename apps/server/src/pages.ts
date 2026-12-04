@@ -1,5 +1,6 @@
 import type { ImageSource, PresentedDeck } from '@daymark/core';
 import { DECK_CSS, TOKENS, TOKENS_CSS, esc, renderDeck } from '@daymark/presentation';
+import { WIDTHS } from '@daymark/storage';
 
 export type PageAssets = { deckScript: string; fontsCss: string };
 
@@ -21,10 +22,17 @@ export const PAGE_CSP = [
   "frame-ancestors 'self'",
 ].join('; ');
 
+const mediaPath = (key: string) => `/media/${key.split('/').map(encodeURIComponent).join('/')}`;
+
 /** Where the browser loads an image from; uploads and the library are served under `/media`. */
 export function imageUrl(source: ImageSource): string {
-  if (source.kind === 'url') return source.url;
-  return `/media/${source.key.split('/').map(encodeURIComponent).join('/')}`;
+  return source.kind === 'url' ? source.url : mediaPath(source.key);
+}
+
+/** The stored sizes of an upload or library image; an external image has only its own. */
+export function imageSrcset(source: ImageSource): string | null {
+  if (source.kind === 'url') return null;
+  return WIDTHS.map((w) => `${mediaPath(source.key)}?w=${String(w)} ${String(w)}w`).join(', ');
 }
 
 const PAGE_CSS = `${TOKENS_CSS}
@@ -90,7 +98,7 @@ export function deckPage({ deck, now, url, assets = DEFAULT_ASSETS, notice }: De
       ? 'One moment to look forward to.'
       : `${String(count)} moments to look forward to.`);
   const body =
-    renderDeck(deck, { now, imageUrl }) +
+    renderDeck(deck, { now, imageUrl, imageSrcset }) +
     (notice ? `<p class="dm-notice" role="status">${esc(notice)}</p>` : '');
   return document({ title: deck.name, description, url: url.href, image }, body, assets, true);
 }

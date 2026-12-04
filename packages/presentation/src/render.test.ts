@@ -140,3 +140,15 @@ describe('renderDeck', () => {
     expect(empty).toContain('Nothing to count down to yet.');
   });
 });
+
+describe('image sizes', () => {
+  it('offers a srcset when the caller has one', () => {
+    const sized = renderDeck(deck, {
+      now: NOW,
+      imageUrl: (s) => (s.kind === 'url' ? s.url : `/media/${s.key}`),
+      imageSrcset: (s) => (s.kind === 'url' ? null : `/media/${s.key}?w=640 640w`),
+    });
+    expect(sized).toMatch(/srcset="\/media\/[^"]+\?w=640 640w" sizes="100vw"/);
+    expect(html).not.toContain('srcset');
+  });
+});
