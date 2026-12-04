@@ -162,7 +162,9 @@ npx wrangler deploy --var DAYMARK_BASE_URL:https://daymark.<your-subdomain>.work
 ```
 
 Open that address and create the first account. `DAYMARK_MODE` and the first owner
-(`DAYMARK_OWNER_EMAIL`, with `DAYMARK_OWNER_PASSWORD` as a secret) work as in Docker; the
+(`DAYMARK_OWNER_EMAIL`, with `DAYMARK_OWNER_PASSWORD` as a secret) work as in Docker: set them
+in the Worker's settings in the Cloudflare dashboard, where they stay across deploys
+(`keep_vars`), or as secrets with `wrangler secret put`. The
 `DAYMARK_DATA_DIR`, storage and proxy variables don't apply, since the bindings take their place
 and Cloudflare gives the visitor's address.
 

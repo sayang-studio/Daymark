@@ -120,8 +120,8 @@ Don't swap these without recording the decision in `docs/brief.md` in the same p
   system) behind the adapters: `@daymark/db/sqlite`, `@daymark/storage/sharp`, `main.ts`.
 - **Data:** SQLite through Drizzle ORM; zod for validation and configuration.
 - **Auth:** Better Auth, email and password; single-owner and registration are settings.
-- **Images:** S3-compatible storage (RustFS in Compose) or a data folder; `sharp` for resizing on
-  Node.
+- **Images:** S3-compatible storage (RustFS in Compose) or a data folder, R2 on Cloudflare;
+  `sharp` for resizing on Node, the Images binding on Workers.
 - **Management app:** React and Vite.
 - **Presentation:** framework-free TypeScript in `packages/presentation`, rendered on the server
   and enhanced in the browser.

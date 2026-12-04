@@ -27,6 +27,10 @@ jobs:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      # Without it Daymark would fall back to localhost, and cookies and links would be wrong.
+      - run: test -n "$DAYMARK_BASE_URL" || { echo 'Set the DAYMARK_BASE_URL variable in the cloudflare environment.'; exit 1; }
+        env:
+          DAYMARK_BASE_URL: ${{ vars.DAYMARK_BASE_URL }}
       - run: pnpm --filter @daymark/server exec wrangler deploy --var "DAYMARK_BASE_URL:$DAYMARK_BASE_URL"
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

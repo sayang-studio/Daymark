@@ -13,4 +13,6 @@
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "daymark-media" }],
   "images": { "binding": "IMAGES" },
   "observability": { "enabled": true },
+  // Variables set in the Cloudflare dashboard (DAYMARK_MODE, the first owner) survive a deploy.
+  "keep_vars": true,
 }
