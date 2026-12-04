@@ -4,6 +4,7 @@ import { ApiError, api, type Instance, type Me } from './api';
 import { Dashboard } from './pages/Dashboard';
 import { Editor } from './pages/Editor';
 import { Library } from './pages/Library';
+import { Settings } from './pages/Settings';
 import { SignIn } from './pages/SignIn';
 import { navigate, usePath } from './router';
 
@@ -67,6 +68,8 @@ export function App() {
         <Editor deckId={editing[1]} origin={state.instance.baseUrl} key={editing[1]} />
       ) : path === '/library' && state.me.role === 'admin' ? (
         <Library me={state.me} onSignOut={() => void signOut()} />
+      ) : path === '/settings' && state.me.role === 'admin' ? (
+        <Settings me={state.me} instance={state.instance} onSignOut={() => void signOut()} />
       ) : (
         <Dashboard me={state.me} origin={state.instance.baseUrl} onSignOut={() => void signOut()} />
       )}

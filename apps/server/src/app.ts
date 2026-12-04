@@ -58,7 +58,9 @@ import {
   verifyPassword,
 } from './access';
 import type { Mode } from './config';
-import { checkImageSources, imageApi, mediaRoute } from './media';
+import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
+import { landingPage } from './landing';
+import { MAX_IMPORT_BYTES, transferApi } from './transfer';
 import {
   DEFAULT_ASSETS,
   PAGE_CSP,
@@ -152,11 +154,13 @@ export function createApp({
   // JSON bodies stay small; only image uploads may be large.
   const smallBody = bodyLimit({ maxSize: 1024 * 1024 });
   const uploadBody = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 64 * 1024 });
-  app.use('/api/*', (c, next) =>
-    c.req.method === 'POST' && /^\/api\/(images|library)$/.test(c.req.path)
-      ? uploadBody(c, next)
-      : smallBody(c, next),
-  );
+  const importBody = bodyLimit({ maxSize: MAX_IMPORT_BYTES });
+  app.use('/api/*', (c, next) => {
+    if (c.req.method !== 'POST') return smallBody(c, next);
+    if (/^\/api\/(images|library)$/.test(c.req.path)) return uploadBody(c, next);
+    if (c.req.path === '/api/decks/import') return importBody(c, next);
+    return smallBody(c, next);
+  });
   // Sessions are cookies, so a change must come from Daymark's own pages, not another site.
   app.use('/api/*', async (c, next) => {
     if (UNSAFE.has(c.req.method)) {
@@ -196,8 +200,13 @@ export function createApp({
   };
   app.get('/app', adminPage);
   app.get('/app/*', adminPage);
-  // Until the landing page (M9), the front door is the management app.
-  app.get('/', (c) => c.redirect('/app', 302));
+  // The front door: the landing page, or the management app when an admin switched it off.
+  app.get('/', (c) => {
+    if (!getSettings(db).landingPage) return c.redirect('/app', 302);
+    c.header('Cache-Control', 'no-cache');
+    c.header('Content-Security-Policy', PAGE_CSP);
+    return c.html(landingPage({ signUp: signUpState(db, mode), now: Date.now(), assets }));
+  });
 
   // A public deck. The owner always sees it. Visitors see it while it is enabled and shared by
   // link, or by link and password once they have entered it; anything else looks exactly like a
@@ -466,7 +475,9 @@ export function createApp({
     return c.json(updateSettings(db, patch));
   });
 
-  api.route('/', imageApi(db, store));
+  const images = imageSaver(store);
+  api.route('/', imageApi(db, store, images.save));
+  api.route('/', transferApi(db, store, images.bulk));
   app.route('/api', api);
   return app;
 }

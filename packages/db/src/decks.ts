@@ -2,13 +2,16 @@ import { randomUUID } from 'node:crypto';
 
 import type {
   Deck,
+  DeckAccess,
   DeckCreate,
   DeckEvent,
+  DeckOrder,
   DeckPatch,
   EventCreate,
   EventPatch,
   Image,
   ImageInput,
+  ThemeOverride,
 } from '@daymark/core';
 import { and, asc, eq, inArray, max } from 'drizzle-orm';
 
@@ -274,6 +277,62 @@ export function duplicateDeck(db: Db, ownerId: string, deckId: string): Deck | n
   });
 }
 
+/** A deck read from an export file, with its images already stored or given as URLs. */
+export type DeckImport = {
+  name: string;
+  description?: string | undefined;
+  slug: string | null;
+  enabled: boolean;
+  showOnDashboard: boolean;
+  access: DeckAccess;
+  order: DeckOrder;
+  theme: ThemeOverride;
+  events: EventValues[];
+};
+
+/**
+ * Adds an imported deck last. Its short link is kept only while no deck uses it, and a password
+ * deck arrives private: the password never travels in an export.
+ */
+export function importDeck(db: Db, ownerId: string, input: DeckImport): Deck {
+  return db.transaction((tx) => {
+    const last = tx
+      .select({ p: max(decks.position) })
+      .from(decks)
+      .where(eq(decks.ownerId, ownerId))
+      .get();
+    const taken =
+      input.slug !== null &&
+      tx.select({ id: decks.id }).from(decks).where(eq(decks.slug, input.slug)).get() !== undefined;
+    const now = new Date();
+    const id = newId();
+    tx.insert(decks)
+      .values({
+        id,
+        ownerId,
+        position: (last?.p ?? -1) + 1,
+        name: input.name,
+        description: input.description ?? null,
+        slug: taken ? null : input.slug,
+        enabled: input.enabled,
+        showOnDashboard: input.showOnDashboard,
+        access: input.access === 'password' ? 'private' : input.access,
+        order: input.order,
+        theme: input.theme,
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    input.events
+      .slice(0, MAX_EVENTS)
+      .forEach((event, position) => insertEvent(tx, id, position, event));
+    const row = ownedDeck(tx, ownerId, id);
+    const deck = row ? loadDecks(tx, [row])[0] : undefined;
+    if (!deck) throw new Error('The imported deck could not be read back');
+    return deck;
+  });
+}
+
 /** Puts the owner's decks in the given order; false unless `ids` is exactly their decks. */
 export function reorderDecks(db: Db, ownerId: string, ids: string[]): boolean {
   return db.transaction((tx) => {
@@ -293,7 +352,7 @@ function sameSet(a: string[], b: string[]): boolean {
   return a.length === b.length && new Set(b).size === b.length && b.every((id) => a.includes(id));
 }
 
-type EventValues = Omit<DeckEvent, 'id' | 'images'> & { images: (Image | ImageInput)[] };
+export type EventValues = Omit<DeckEvent, 'id' | 'images'> & { images: (Image | ImageInput)[] };
 
 function insertEvent(tx: Tx, deckId: string, position: number, event: EventValues): string {
   const id = newId();

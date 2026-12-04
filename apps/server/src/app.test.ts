@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { Deck, DeckEvent } from '@daymark/core';
+import { unzip, zip, type Deck, type DeckEvent } from '@daymark/core';
 import { findDeckByRef, openDatabase, type Db, type User } from '@daymark/db';
 import { folderStore } from '@daymark/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -592,6 +592,20 @@ describe('the management app', () => {
       });
     }
     expect((await app.request('/app/assets/index-old.js')).status).toBe(404);
+  });
+
+  it('greets visitors at / with the landing page, unless an admin switched it off', async () => {
+    const page = await app.request('/');
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain('For the things worth <em>looking forward to</em>');
+    // Registration is closed here, so the page invites signing in, not signing up.
+    expect(html).not.toContain('Create your first deck');
+    expect(page.headers.get('content-security-policy')).toContain("script-src 'self'");
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    expect(await (await app.request('/')).text()).toContain('Create your first deck');
+
+    await call(admin, 'PATCH', '/api/settings', { landingPage: false });
     const root = await app.request('/');
     expect(root.status).toBe(302);
     expect(root.headers.get('location')).toBe('/app');
@@ -723,5 +737,87 @@ describe('images', () => {
 
     expect((await call(admin, 'DELETE', `/api/library/${String(added.body.id)}`)).status).toBe(204);
     expect((await app.request(`/media/${key}`)).status).toBe(404);
+  });
+
+  it('exports a deck with its photographs and imports it as a new deck of the importer’s', async () => {
+    const photo = (await upload(ana, '/api/images', PNG)).body.source as { key: string };
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Winter, 2027' })).body as Deck;
+    await call(ana, 'PATCH', `/api/decks/${deck.id}`, {
+      slug: 'winter',
+      access: 'password',
+      password: 'first frost',
+    });
+    await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+      ...event,
+      images: [
+        { source: { kind: 'upload', key: photo.key }, focus: { x: 0.2, y: 0.8 }, alt: 'Snow' },
+        { source: { kind: 'url', url: 'https://images.example.com/snow.jpg' } },
+      ],
+    });
+
+    expect(
+      (await app.request(`/api/decks/${deck.id}/export`, { headers: { cookie: ben.cookie } }))
+        .status,
+    ).toBe(404);
+    const res = await app.request(`/api/decks/${deck.id}/export`, {
+      headers: { cookie: ana.cookie },
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/zip');
+    expect(res.headers.get('content-disposition')).toContain('winter-2027.daymark.zip');
+    const archive = new Uint8Array(await res.arrayBuffer());
+    const files = await unzip(archive);
+    expect([...files.keys()]).toEqual(['deck.json', 'images/1.webp']);
+    const doc = JSON.stringify(JSON.parse(new TextDecoder().decode(files.get('deck.json'))));
+    expect(doc).not.toContain(photo.key);
+    expect(doc).not.toContain('first frost');
+
+    const imported = await app.request('/api/decks/import', {
+      method: 'POST',
+      headers: { origin: BASE.origin, cookie: ben.cookie, 'content-type': 'application/zip' },
+      body: archive,
+    });
+    expect(imported.status).toBe(201);
+    const copy = (await imported.json()) as Deck;
+    // The short link is Ana's, and the password never travelled.
+    expect(copy).toMatchObject({ name: 'Winter, 2027', slug: null, access: 'private' });
+    const [first, second] = copy.events[0]?.images ?? [];
+    expect(first).toMatchObject({ focus: { x: 0.2, y: 0.8 }, alt: 'Snow' });
+    expect(first?.source.kind === 'upload' && first.source.key).toMatch(
+      new RegExp(`^uploads/${ben.id}/`),
+    );
+    expect(second?.source).toEqual({ kind: 'url', url: 'https://images.example.com/snow.jpg' });
+    if (first?.source.kind !== 'upload') throw new Error('expected an upload');
+    expect((await app.request(`/media/${first.source.key}`)).status).toBe(200);
+  });
+
+  it('refuses an import that isn’t a Daymark export, and photographs when uploads are off', async () => {
+    const send = (body: Uint8Array) =>
+      app.request('/api/decks/import', {
+        method: 'POST',
+        headers: { origin: BASE.origin, cookie: ana.cookie, 'content-type': 'application/zip' },
+        body,
+      });
+    const notZip = await send(new TextEncoder().encode('hello'));
+    expect(notZip.status).toBe(400);
+    expect(((await notZip.json()) as { error: string }).error).toMatch(/ZIP/);
+    const other = await send(zip([{ name: 'deck.json', data: new TextEncoder().encode('{}') }]));
+    expect(((await other.json()) as { error: string }).error).toMatch(/not a Daymark deck/);
+
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Winter' })).body as Deck;
+    const photo = (await upload(ana, '/api/images', PNG)).body.source as { key: string };
+    await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+      ...event,
+      images: [{ source: { kind: 'upload', key: photo.key } }],
+    });
+    const res = await app.request(`/api/decks/${deck.id}/export`, {
+      headers: { cookie: ana.cookie },
+    });
+    const archive = new Uint8Array(await res.arrayBuffer());
+    await call(admin, 'PATCH', '/api/settings', {
+      imageSources: { uploads: false, library: true, urls: true },
+    });
+    expect((await send(archive)).status).toBe(403);
+    expect((await call(ana, 'GET', '/api/decks')).body).toHaveLength(1);
   });
 });

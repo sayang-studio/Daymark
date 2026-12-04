@@ -73,27 +73,36 @@ async function uploadedFile(
   return { bytes: await file.bytes(), form };
 }
 
-/** The API's image routes, mounted under `/api` behind sign-in. */
-export function imageApi(db: Db, store: ObjectStore | null): Hono<Env> {
-  const api = new Hono<Env>();
-  // Resizing is heavy; one image at a time keeps memory flat on a small server, and a short
-  // queue keeps a burst of uploads from holding many files in memory at once.
+export type StoredImage = { key: string; width: number; height: number };
+export type ImageSaver = (folder: string, bytes: Uint8Array) => Promise<StoredImage>;
+
+/**
+ * Resizes an image and stores its sizes under a new key in `folder`. Resizing is heavy: one image
+ * at a time keeps memory flat on a small server, and a short queue keeps a burst of uploads from
+ * holding many files in memory at once. `bulk` callers (an import) wait in line instead.
+ */
+export function imageSaver(store: ObjectStore | null): {
+  save: ImageSaver;
+  bulk: ImageSaver;
+} {
   const oneAtATime = serially();
   let waiting = 0;
   const MAX_WAITING = 4;
 
-  const save = async (folder: string, bytes: Uint8Array) => {
+  const run = async (folder: string, bytes: Uint8Array, queued: boolean) => {
     if (!store) throw new HTTPException(503, { message: 'Image storage is not configured' });
-    if (waiting >= MAX_WAITING) {
+    if (queued && waiting >= MAX_WAITING) {
       throw new HTTPException(429, { message: 'Daymark is busy with other images. Try again.' });
     }
-    waiting++;
+    if (queued) waiting++;
     const prepared = await oneAtATime(() => prepareImage(bytes))
       .catch((err: unknown) => {
         if (err instanceof ImageError) throw new HTTPException(415, { message: err.message });
         throw err;
       })
-      .finally(() => waiting--);
+      .finally(() => {
+        if (queued) waiting--;
+      });
     const key = `${folder}/${randomUUID()}`;
     try {
       await Promise.all(
@@ -105,6 +114,15 @@ export function imageApi(db: Db, store: ObjectStore | null): Hono<Env> {
     }
     return { key, width: prepared.width, height: prepared.height };
   };
+  return {
+    save: (folder, bytes) => run(folder, bytes, true),
+    bulk: (folder, bytes) => run(folder, bytes, false),
+  };
+}
+
+/** The API's image routes, mounted under `/api` behind sign-in. */
+export function imageApi(db: Db, store: ObjectStore | null, save: ImageSaver): Hono<Env> {
+  const api = new Hono<Env>();
 
   api.post('/images', async (c) => {
     if (!getSettings(db).imageSources.uploads) {

@@ -9,6 +9,7 @@ import type {
   InstanceSettings,
   LibraryImage,
   LibraryPatch,
+  SettingsPatch,
   UploadedImage,
   UserRole,
 } from '@daymark/core';
@@ -94,6 +95,26 @@ export const api = {
   deleteDeck: (id: string) => request<null>('DELETE', `/api/decks/${id}`),
   duplicateDeck: (id: string) => request<Deck>('POST', `/api/decks/${id}/duplicate`),
   reorderDecks: (ids: string[]) => request<null>('PUT', '/api/decks/order', { ids }),
+  /** A deck's export file, and the name the server gave it. */
+  exportDeck: async (id: string) => {
+    const res = await fetch(`/api/decks/${id}/export`, { credentials: 'same-origin' });
+    if (!res.ok) throw errorFrom(res.status, await res.json().catch(() => null));
+    const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1];
+    return { blob: await res.blob(), name: name ?? 'deck.daymark.zip' };
+  },
+  importDeck: async (file: File) => {
+    const res = await fetch('/api/decks/import', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/zip' },
+      body: file,
+    });
+    const body: unknown = await res.json().catch(() => null);
+    if (!res.ok) throw errorFrom(res.status, body);
+    return body as Deck;
+  },
+  updateSettings: (patch: SettingsPatch) =>
+    request<InstanceSettings>('PATCH', '/api/settings', patch),
 
   createEvent: (deck: string, input: EventCreate) =>
     request<DeckEvent>('POST', `/api/decks/${deck}/events`, input),

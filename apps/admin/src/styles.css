@@ -1379,3 +1379,28 @@ textarea.field {
   width: 100%;
   height: 100%;
 }
+
+/* Settings: one row per setting, its words on the left and its control on the right. */
+.settings .form-col {
+  max-width: 760px;
+}
+.setting {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  min-height: 44px;
+}
+.setting > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.setting-title {
+  font-size: 15px;
+  font-weight: 500;
+}
+.color-field {
+  padding: 4px;
+  cursor: pointer;
+}

@@ -56,6 +56,15 @@ export function TopBar({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
                 Library
               </Link>
             )}
+            {me.role === 'admin' && (
+              <Link
+                className="navlink"
+                to="/settings"
+                aria-current={path === '/settings' ? 'page' : undefined}
+              >
+                Settings
+              </Link>
+            )}
           </nav>
         </div>
         <div className="menu" ref={menu}>
@@ -90,7 +99,7 @@ function DeckMenu({
 }: {
   deck: Deck;
   onAction: (
-    action: 'duplicate' | 'toggle-shown' | 'toggle-enabled' | 'settings' | 'share',
+    action: 'duplicate' | 'toggle-shown' | 'toggle-enabled' | 'settings' | 'share' | 'export',
   ) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -137,6 +146,7 @@ function DeckMenu({
           {item('Share and QR code', 'share')}
           {item('Deck settings', 'settings')}
           {item('Duplicate', 'duplicate')}
+          {item('Export', 'export')}
           {item(deck.showOnDashboard ? 'Hide from dashboard' : 'Show on dashboard', 'toggle-shown')}
           {item(deck.enabled ? 'Disable' : 'Enable', 'toggle-enabled')}
         </div>
@@ -319,6 +329,29 @@ export function Dashboard({
   const [settingsFor, setSettingsFor] = useState<Deck | null>(null);
   const [sharing, setSharing] = useState<Deck | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [importing, setImporting] = useState(false);
+  const [imported, setImported] = useState<string | null>(null);
+  const importFile = useRef<HTMLInputElement>(null);
+
+  const importDeck = async (file: File) => {
+    setImporting(true);
+    setError(null);
+    setImported(null);
+    try {
+      const deck = await api.importDeck(file);
+      setDecks((ds) => (ds ? [...ds, deck] : ds));
+      const notes = [
+        deck.access === 'private' ? 'it stays private until you share it' : null,
+        deck.slug ? null : 'it has no short link yet',
+      ].filter(Boolean);
+      setImported(`${deck.name} is imported${notes.length ? `: ${notes.join(', and ')}` : ''}.`);
+      announce(`${deck.name} imported`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Couldn’t import the deck.');
+    } finally {
+      setImporting(false);
+    }
+  };
 
   useEffect(() => {
     api.decks().then(setDecks, (err: unknown) => {
@@ -348,7 +381,16 @@ export function Dashboard({
     try {
       if (action === 'settings') setSettingsFor(deck);
       else if (action === 'share') setSharing(deck);
-      else if (action === 'duplicate') {
+      else if (action === 'export') {
+        const { blob, name } = await api.exportDeck(deck.id);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        announce(`${deck.name} exported`);
+      } else if (action === 'duplicate') {
         const copy = await api.duplicateDeck(deck.id);
         setDecks((ds) => (ds ? [...ds, copy] : ds));
         announce(`${copy.name} created`);
@@ -399,6 +441,25 @@ export function Dashboard({
                 {arranging ? 'Done' : 'Arrange'}
               </button>
             )}
+            <input
+              ref={importFile}
+              type="file"
+              accept=".zip,application/zip"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void importDeck(file);
+              }}
+            />
+            <button
+              className="btn btn-quiet"
+              disabled={importing}
+              onClick={() => importFile.current?.click()}
+            >
+              <Icon name="upload" />
+              {importing ? 'Importing…' : 'Import'}
+            </button>
             <button className="btn btn-primary" onClick={() => setCreating(true)}>
               <Icon name="plus" />
               New deck
@@ -410,6 +471,7 @@ export function Dashboard({
             {error}
           </p>
         )}
+        {imported && <p className="notice">{imported}</p>}
         {arranging && (
           <p className="hint" style={{ margin: 0 }}>
             Drag the cards, or use the arrows on each, to set the order of your decks.

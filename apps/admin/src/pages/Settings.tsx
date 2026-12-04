@@ -1,0 +1,277 @@
+import { DEFAULT_THEME, type InstanceSettings, type SettingsPatch } from '@daymark/core';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+
+import { api, type Instance, type Me } from '../api';
+import { Switch, announce } from '../ui';
+import { TopBar } from './Dashboard';
+
+const HEADLINES = [
+  ['serif-italic', 'Serif italic'],
+  ['serif', 'Serif'],
+  ['sans', 'Sans'],
+] as const;
+
+function Setting({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="setting">
+      <div>
+        <span className="setting-title">{title}</span>
+        <span className="hint">{hint}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Admins only: how this Daymark behaves. Deployment settings stay in the environment. */
+export function Settings({
+  me,
+  instance,
+  onSignOut,
+}: {
+  me: Me;
+  instance: Instance;
+  onSignOut: () => void;
+}) {
+  const [settings, setSettings] = useState<InstanceSettings | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [accent, setAccent] = useState<string | null>(null);
+  const accentTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    api
+      .settings()
+      .then(setSettings, (err: unknown) =>
+        setError(err instanceof Error ? err.message : 'Couldn’t load the settings.'),
+      );
+  }, []);
+
+  // Each change saves at once; the screen shows it straight away and reloads if it fails.
+  const save = async (patch: SettingsPatch) => {
+    if (!settings) return;
+    setSettings({ ...settings, ...patch } as InstanceSettings);
+    setError(null);
+    try {
+      setSettings(await api.updateSettings(patch));
+      announce('Saved');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Couldn’t save.');
+      // Show what the server has, which other changes made meanwhile may have moved on from.
+      await api.settings().then(setSettings, () => undefined);
+    }
+  };
+
+  const theme = { ...DEFAULT_THEME, ...settings?.defaultTheme };
+  const look = (patch: Partial<typeof theme>) =>
+    void save({ defaultTheme: { ...settings?.defaultTheme, ...patch } });
+  const single = instance.mode === 'single-owner';
+
+  return (
+    <>
+      <TopBar me={me} onSignOut={onSignOut} />
+      <main className="page settings">
+        <div className="page-head">
+          <div className="field-group">
+            <h1>Settings</h1>
+            <p className="muted" style={{ margin: 0, fontSize: 16 }}>
+              For everyone on this Daymark. Changes save as you make them.
+            </p>
+          </div>
+        </div>
+        {error && (
+          <p className="notice error" role="alert">
+            {error}
+          </p>
+        )}
+        {settings === null ? (
+          !error && <p className="loading">Loading the settings…</p>
+        ) : (
+          <div className="form-col">
+            <section className="panel form-panel" aria-labelledby="accounts">
+              <h2 id="accounts">Accounts</h2>
+              <Setting
+                title="Mode"
+                hint={
+                  single
+                    ? 'Single owner: one account, and nobody else can sign up.'
+                    : 'Several people can have their own decks.'
+                }
+              >
+                <span className="chip">{single ? 'Single owner' : 'Multi-user'}</span>
+              </Setting>
+              <Setting
+                title="Anyone can sign up"
+                hint={
+                  single
+                    ? 'Not in single-owner mode. DAYMARK_MODE sets the mode.'
+                    : 'Off: only the accounts that already exist can sign in.'
+                }
+              >
+                {single ? (
+                  <span className="chip">Off</span>
+                ) : (
+                  <Switch
+                    on={settings.registration === 'open'}
+                    label="Anyone can sign up"
+                    onChange={(on) => void save({ registration: on ? 'open' : 'closed' })}
+                  />
+                )}
+              </Setting>
+            </section>
+
+            <section className="panel form-panel" aria-labelledby="images">
+              <h2 id="images">Photographs</h2>
+              <Setting title="Uploads" hint="Owners upload their own photographs.">
+                <Switch
+                  on={settings.imageSources.uploads}
+                  label="Uploads"
+                  onChange={(on) =>
+                    void save({ imageSources: { ...settings.imageSources, uploads: on } })
+                  }
+                />
+              </Setting>
+              <Setting title="Image library" hint="Owners pick from the library admins keep.">
+                <Switch
+                  on={settings.imageSources.library}
+                  label="Image library"
+                  onChange={(on) =>
+                    void save({ imageSources: { ...settings.imageSources, library: on } })
+                  }
+                />
+              </Setting>
+              <Setting
+                title="Links to photographs"
+                hint="Owners paste an https address of a photograph elsewhere."
+              >
+                <Switch
+                  on={settings.imageSources.urls}
+                  label="Links to photographs"
+                  onChange={(on) =>
+                    void save({ imageSources: { ...settings.imageSources, urls: on } })
+                  }
+                />
+              </Setting>
+              <p className="hint" style={{ margin: 0 }}>
+                A source you switch off disappears from decks that use it until you switch it back
+                on.
+              </p>
+            </section>
+
+            <section className="panel form-panel" aria-labelledby="front">
+              <h2 id="front">Front page</h2>
+              <Setting
+                title="Landing page"
+                hint={
+                  <>
+                    Shown at <a href="/">{new URL(instance.baseUrl).host}</a>. Off: the address
+                    opens sign-in.
+                  </>
+                }
+              >
+                <Switch
+                  on={settings.landingPage}
+                  label="Landing page"
+                  onChange={(on) => void save({ landingPage: on })}
+                />
+              </Setting>
+            </section>
+
+            <section className="panel form-panel" aria-labelledby="look">
+              <div>
+                <h2 id="look">Default look</h2>
+                <span className="hint">For every deck and moment that doesn’t choose its own.</span>
+              </div>
+              <div className="cols">
+                <div className="field-group">
+                  <label className="lbl" htmlFor="accent">
+                    Accent
+                  </label>
+                  <input
+                    className="field color-field"
+                    id="accent"
+                    type="color"
+                    value={accent ?? theme.accent}
+                    onChange={(e) => {
+                      // The picker reports every step of a drag; save once it settles.
+                      const value = e.target.value;
+                      setAccent(value);
+                      window.clearTimeout(accentTimer.current);
+                      accentTimer.current = window.setTimeout(() => {
+                        setAccent(null);
+                        look({ accent: value });
+                      }, 400);
+                    }}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="lbl" htmlFor="headline-style">
+                    Headlines
+                  </label>
+                  <select
+                    className="field"
+                    id="headline-style"
+                    value={theme.headline}
+                    onChange={(e) =>
+                      look({ headline: e.target.value as (typeof HEADLINES)[number][0] })
+                    }
+                  >
+                    {HEADLINES.map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="field-group">
+                  <label className="lbl" htmlFor="seconds">
+                    Seconds per photograph
+                  </label>
+                  <input
+                    className="field"
+                    id="seconds"
+                    type="number"
+                    min={3}
+                    max={60}
+                    key={theme.slideSeconds}
+                    defaultValue={theme.slideSeconds}
+                    onBlur={(e) => {
+                      const n = Math.round(Number(e.target.value));
+                      if (n >= 3 && n <= 60 && n !== theme.slideSeconds) look({ slideSeconds: n });
+                      else e.target.value = String(theme.slideSeconds);
+                    }}
+                  />
+                </div>
+              </div>
+              <Setting title="Slow drift" hint="Photographs zoom in slowly while they show.">
+                <Switch
+                  on={theme.kenBurns !== false}
+                  label="Slow drift"
+                  onChange={(on) => look({ kenBurns: on })}
+                />
+              </Setting>
+              {Object.keys(settings.defaultTheme).length > 0 && (
+                <div>
+                  <button
+                    type="button"
+                    className="btn btn-quiet"
+                    onClick={() => void save({ defaultTheme: {} })}
+                  >
+                    Back to Daymark’s look
+                  </button>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+      </main>
+    </>
+  );
+}

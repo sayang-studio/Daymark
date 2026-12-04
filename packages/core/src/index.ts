@@ -16,3 +16,6 @@ export {
 } from './export';
 
 export * from './api';
+
+export type { UnzipLimits, UnzipPick, ZipEntry } from './zip';
+export { crc32, unzip, zip, ZipError } from './zip';

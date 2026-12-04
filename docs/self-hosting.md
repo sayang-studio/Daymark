@@ -133,4 +133,5 @@ The restore empties both volumes first, so nothing of the fresh installation (su
 `daymark.db-wal`) mixes with the backup; `tar` as root keeps each file's owner. Keep the same storage keys in `.env` as when the backup was taken. With folder storage (the image
 alone), the one `/data` volume is the whole backup.
 
-Exporting single decks, to move them between installations, comes with M9.
+To move single decks between installations, export them from the dashboard (a deck's menu →
+Export) and import the file on the other one (Import, beside New deck).

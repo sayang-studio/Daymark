@@ -17,6 +17,7 @@ import {
   duplicateEvent,
   findDeckByRef,
   getDeck,
+  importDeck,
   listDecks,
   reorderDecks,
   reorderEvents,
@@ -118,6 +119,36 @@ describe('decks', () => {
     expect(copy?.events[0]?.images[0]?.id).not.toBe(original?.events[0]?.images[0]?.id);
     expect(copy?.events[0]?.images[0]?.focus).toEqual({ x: 0.3, y: 0.6 });
     expect(listDecks(db, ana.id).map((d) => d.id)).toEqual([deck.id, copy?.id]);
+  });
+
+  it('imports a deck last, keeping a free short link and never a password', () => {
+    const winter = createDeck(db, ben.id, { name: 'Winter' });
+    updateDeck(db, ben.id, winter.id, { slug: 'winter' });
+    const values = {
+      description: 'From another server',
+      enabled: true,
+      showOnDashboard: false,
+      access: 'password' as const,
+      order: 'manual' as const,
+      theme: { accent: '#9e4f68' },
+      events: [
+        {
+          localDateTime: '2027-01-01T00:00',
+          timeZone: 'Europe/Copenhagen',
+          headline: 'Midnight',
+          visible: true,
+          images: [{ source: { kind: 'upload' as const, key: 'uploads/ana/x' }, alt: 'Snow' }],
+        },
+      ],
+    };
+    const taken = importDeck(db, ana.id, { ...values, name: 'Winter', slug: 'winter' });
+    const free = importDeck(db, ana.id, { ...values, name: 'Spring', slug: 'spring' });
+    expect(taken).toMatchObject({ slug: null, access: 'private', order: 'manual' });
+    expect(free).toMatchObject({ slug: 'spring', showOnDashboard: false, hasPassword: false });
+    expect(free.events[0]?.images[0]).toMatchObject({ alt: 'Snow' });
+    expect(DeckSchema.safeParse(free).success).toBe(true);
+    expect(listDecks(db, ana.id).map((d) => d.name)).toEqual(['Winter', 'Spring']);
+    expect(listDecks(db, ben.id)).toHaveLength(1);
   });
 
   it('reorders only with exactly the owner’s decks', () => {

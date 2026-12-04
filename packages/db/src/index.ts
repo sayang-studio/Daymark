@@ -2,7 +2,9 @@ export type { Db, OpenOptions } from './client';
 export { openDatabase, ping } from './client';
 export {
   ConflictError,
+  type DeckImport,
   type DeckUpdate,
+  type EventValues,
   MAX_EVENTS,
   createDeck,
   createEvent,
@@ -12,6 +14,7 @@ export {
   duplicateEvent,
   findDeckByRef,
   getDeck,
+  importDeck,
   listDecks,
   reorderDecks,
   reorderEvents,
