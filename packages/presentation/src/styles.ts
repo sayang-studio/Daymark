@@ -177,6 +177,71 @@ export const DECK_CSS = `
   color: rgb(251 243 239 / 0.85);
 }
 
+/* The other countdown layouts; the full clock above is the default. */
+.dm-big, .dm-split { display: flex; flex-direction: column; align-items: center; margin-bottom: clamp(20px, 3.3cqh, 30px); }
+.dm-big-num, .dm-split-num, .dm-quiet-num {
+  font-family: var(--dm-serif);
+  font-weight: 500;
+  line-height: 0.9;
+  font-variant-numeric: lining-nums tabular-nums;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.4);
+}
+.dm-big-num { font-size: clamp(96px, 13cqw, 184px); }
+.dm-big-unit, .dm-quiet-unit {
+  margin-top: clamp(8px, 1.4cqh, 14px);
+  font-size: clamp(10px, 0.85cqw, 12px);
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--dm-label);
+}
+.dm-split-days { display: flex; align-items: baseline; gap: clamp(8px, 1cqw, 16px); }
+.dm-split-num { font-size: clamp(68px, 9.5cqw, 136px); }
+.dm-split-word { font-family: var(--dm-serif); font-style: italic; font-weight: 500; font-size: clamp(28px, 3.2cqw, 46px); }
+.dm-clock {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: clamp(10px, 1.6cqh, 16px);
+  font-size: clamp(14px, 1.2cqw, 18px);
+  letter-spacing: 0.2em;
+  color: var(--dm-label);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.dm-clock-rule { width: 28px; height: 1px; background: var(--dm-accent); }
+.dm-words {
+  margin: 0 0 clamp(18px, 3cqh, 28px);
+  font-family: var(--dm-serif);
+  font-weight: 500;
+  font-size: clamp(40px, 5.6cqw, 80px);
+  line-height: 1.02;
+  text-wrap: balance;
+  text-shadow: 0 2px 24px rgba(0, 0, 0, 0.35);
+}
+.dm-quiet { display: flex; align-items: baseline; gap: 10px; }
+.dm-quiet-num { font-size: clamp(40px, 4.2cqw, 60px); }
+.dm-quiet-unit { margin: 0; }
+/* Quiet corner: the words keep to the bottom, the countdown to their right, the photo leads. */
+.dm-cd-quiet .dm-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'route route' 'eyebrow count' 'headline count' 'arrival arrival';
+  align-content: end;
+  align-items: end;
+  justify-items: start;
+  column-gap: clamp(20px, 3cqw, 48px);
+  text-align: left;
+  /* Clear of the arrows and “Made with Daymark” along the bottom edge. */
+  padding: 0 clamp(24px, 5cqw, 72px) calc(env(safe-area-inset-bottom, 0px) + clamp(100px, 14cqh, 128px));
+}
+.dm-cd-quiet .dm-route { grid-area: route; margin: 0 0 clamp(10px, 1.6cqh, 16px); }
+.dm-cd-quiet .dm-arc { width: 132px; }
+.dm-cd-quiet .dm-plane { width: 13px; height: 13px; offset-path: path('M4,22 Q66,-14 128,22'); }
+.dm-cd-quiet .dm-eyebrow { grid-area: eyebrow; margin-bottom: 8px; }
+.dm-cd-quiet .dm-headline { grid-area: headline; margin: 0; max-width: 26ch; font-size: clamp(26px, 2.8cqw, 40px); }
+.dm-cd-quiet .dm-counting { grid-area: count; justify-self: end; }
+.dm-cd-quiet .dm-when { display: none; }
+.dm-cd-quiet .dm-arrival { grid-area: arrival; align-items: flex-start; margin-top: 18px; }
+
 .dm-arrival { display: none; flex-direction: column; align-items: center; }
 .dm-moment[data-state='arrived'] .dm-arrival { display: flex; }
 .dm-moment[data-state='arrived'] .dm-counting { display: none; }
@@ -419,6 +484,9 @@ export const DECK_CSS = `
   .dm-ghost .dm-ghost-label { display: none; }
   .dm-dot { width: 6px; height: 6px; }
   .dm-plane { width: 13px; height: 13px; offset-path: path('M4,22 Q66,-14 128,22'); }
+  .dm-cd-quiet .dm-content { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'route' 'eyebrow' 'headline' 'count' 'arrival'; }
+  .dm-cd-quiet .dm-counting { justify-self: start; margin-top: 10px; }
+  .dm-cd-quiet .dm-content { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 56px); }
   .dm-sheet-body { padding: 28px 16px; }
 }
 

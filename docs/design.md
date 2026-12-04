@@ -9,6 +9,9 @@ It has two pages:
 - **Management**: landing page, sign in (with single-owner and closed-registration variants),
   dashboard, deck editor and share and access.
 
+The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
+[Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).
+
 Not on the canvas yet: the image library picker (M6) and the admin settings screen (M9), built
 from the canvas's panels, switches and fields. Add them to the canvas before changing them much.
 

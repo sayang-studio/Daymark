@@ -75,7 +75,8 @@ themes and drops images from sources an admin switched off; it carries nothing a
 
 **Export** (`packages/core/src/export.ts`): a `deck.json` document with `format: "daymark.deck"`
 and a `version`, beside an `images/` folder for uploaded and library images; external images stay
-URLs. Ids and passwords are never exported. Every older version keeps importing. The file is a ZIP
+URLs. Ids and passwords are never exported. Every older version keeps importing (version 2 added
+the countdown layout to themes). The file is a ZIP
 (`packages/core/src/zip.ts`, written stored, read stored or deflated); `apps/server/src/transfer.ts`
 exports the largest stored size of each photograph and imports them as the importer's uploads. An
 imported deck keeps its short link only when it is free, and a password deck arrives private.

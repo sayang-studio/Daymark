@@ -40,6 +40,35 @@ describe('parseDeckExport', () => {
     expect(parseDeckExport(null).ok).toBe(false);
   });
 
+  it('keeps a moment’s countdown layout', () => {
+    const deck = sampleDeck();
+    const first = deck.events[0];
+    if (first) first.theme = { ...first.theme, countdown: 'days' };
+    deck.theme = { countdown: 'quiet' };
+    const doc = parseDeckExport(JSON.parse(JSON.stringify(exportDeck(deck, fileFor, at))));
+    expect(doc.ok && doc.value.deck.theme.countdown).toBe('quiet');
+    expect(doc.ok && doc.value.deck.events[0]?.theme?.countdown).toBe('days');
+  });
+
+  it('still reads a version 1 file, as version 2 without layouts', () => {
+    const v1 = { ...exportDeck(sampleDeck(), fileFor, at), version: 1 };
+    const result = parseDeckExport(JSON.parse(JSON.stringify(v1)));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.version).toBe(2);
+      expect(result.value.deck.name).toBe(sampleDeck().name);
+      expect(result.value.deck.events.every((e) => e.theme?.countdown === undefined)).toBe(true);
+    }
+  });
+
+  it('refuses a layout it does not know', () => {
+    const doc = JSON.parse(JSON.stringify(exportDeck(sampleDeck(), fileFor, at))) as {
+      deck: { theme: Record<string, unknown> };
+    };
+    doc.deck.theme.countdown = 'sundial';
+    expect(parseDeckExport(doc).ok).toBe(false);
+  });
+
   it('asks for an update for a newer version', () => {
     const doc = { ...exportDeck(sampleDeck(), fileFor, at), version: EXPORT_VERSION + 1 };
     expect(parseDeckExport(doc)).toEqual({

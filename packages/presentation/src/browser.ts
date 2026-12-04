@@ -2,7 +2,7 @@
 // and navigation by dots, buttons, the “All moments” list, keys and the hash in the address.
 
 import { arrivedAgo, pad2 } from './format';
-import { countdownDigits, countdownLabel } from './render';
+import { countdownLabel, countdownView, type CountdownView } from './render';
 
 export type MountOptions = {
   /** The clock; tests and the editor's preview may pass their own. */
@@ -17,6 +17,14 @@ export type MountOptions = {
 
 const NEXT_KEYS = new Set(['ArrowDown', 'PageDown', ' ', 'j']);
 const PREV_KEYS = new Set(['ArrowUp', 'PageUp', 'k']);
+
+/** Writes each counter of a moment's layout, touching only the ones that changed. */
+function fill(moment: HTMLElement, view: CountdownView): void {
+  for (const el of moment.querySelectorAll<HTMLElement>('[data-cd]')) {
+    const value = view[el.dataset.cd as keyof CountdownView];
+    if (value !== undefined && el.textContent !== value) el.textContent = value;
+  }
+}
 
 /** Enhances one `[data-daymark-deck]` element; returns a function that stops it again. */
 export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => void {
@@ -102,16 +110,12 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
       }
       if (instant <= t) {
         moment.dataset.state = 'arrived';
-        for (const num of moment.querySelectorAll<HTMLElement>('.dm-num')) num.textContent = '0';
-        moment.querySelector('.dm-count')?.removeAttribute('aria-label');
+        fill(moment, countdownView(instant, instant));
+        moment.querySelector('.dm-timer')?.removeAttribute('aria-label');
         continue;
       }
-      const digits = countdownDigits(instant, t);
-      for (const num of moment.querySelectorAll<HTMLElement>('.dm-num')) {
-        const value = digits[num.dataset.u as keyof typeof digits];
-        if (num.textContent !== value) num.textContent = value;
-      }
-      const timer = moment.querySelector('.dm-count');
+      fill(moment, countdownView(instant, t));
+      const timer = moment.querySelector('.dm-timer');
       const headline = moment.querySelector('.dm-headline')?.textContent ?? '';
       timer?.setAttribute('aria-label', countdownLabel(instant, t, headline));
     }

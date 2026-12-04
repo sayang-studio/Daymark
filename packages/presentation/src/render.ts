@@ -1,7 +1,7 @@
 import type { ImageSource, PresentedDeck, PresentedEvent } from '@daymark/core';
 import { countdown } from '@daymark/core/time';
 
-import { arrivedAgo, formatDate, formatDay, formatWhen, pad2 } from './format';
+import { arrivedAgo, formatDate, formatDay, formatWhen, inWords, pad2 } from './format';
 
 export type RenderOptions = {
   /** The time the page is rendered at; the browser takes over from its own clock. */
@@ -53,6 +53,37 @@ export function countdownDigits(
 ): Record<'d' | 'h' | 'm' | 's', string> {
   const c = countdown(target, now);
   return { d: String(c.days), h: pad2(c.hours), m: pad2(c.minutes), s: pad2(c.seconds) };
+}
+
+/** Every number and phrase any countdown layout shows, by the key its element carries. */
+export type CountdownView = Record<
+  'd' | 'h' | 'm' | 's' | 'dayWord' | 'big' | 'bigUnit' | 'bigShort' | 'clock' | 'words',
+  string
+>;
+
+/**
+ * What each layout shows at `now`. `big` is the one number of the days-only and quiet layouts:
+ * days, then hours on the last day, then minutes in the last hour, so the last day still moves.
+ */
+export function countdownView(target: number, now: number): CountdownView {
+  const c = countdown(target, now);
+  const minutes = Math.ceil(c.totalSeconds / 60);
+  const [big, unit, units] =
+    c.days >= 1
+      ? [c.days, 'day', 'days']
+      : c.hours >= 1
+        ? [c.hours, 'hour', 'hours']
+        : [minutes, 'minute', 'minutes'];
+  const word = big === 1 ? unit : units;
+  return {
+    ...countdownDigits(target, now),
+    dayWord: c.days === 1 ? 'day' : 'days',
+    big: String(big),
+    bigUnit: `${word} to go`,
+    bigShort: word,
+    clock: `${pad2(c.hours)} : ${pad2(c.minutes)} : ${pad2(c.seconds)}`,
+    words: inWords(c.totalSeconds),
+  };
 }
 
 /** What a screen reader hears for the countdown. */
@@ -112,13 +143,24 @@ function moment(
   },
 ): string {
   const arrived = countdown(event.instant, now).arrived;
-  const digits = countdownDigits(event.instant, now);
+  const view = countdownView(event.instant, now);
   const t = event.theme;
   const style = `--dm-accent:${t.accent};--dm-text:${t.text};--dm-label:${t.label};--dm-scrim:${String(t.scrim)}`;
   const units = UNITS.map(
     (u, i) =>
-      `${i > 0 ? '<span class="dm-sep" aria-hidden="true">·</span>' : ''}<div class="dm-unit"><span class="dm-num" data-u="${u.key}">${digits[u.key]}</span><span class="dm-lbl"><span class="dm-long">${u.long}</span><span class="dm-short">${u.short}</span></span></div>`,
+      `${i > 0 ? '<span class="dm-sep" aria-hidden="true">·</span>' : ''}<div class="dm-unit"><span class="dm-num" data-cd="${u.key}">${view[u.key]}</span><span class="dm-lbl"><span class="dm-long">${u.long}</span><span class="dm-short">${u.short}</span></span></div>`,
   ).join('');
+  const layout = t.countdown;
+  const cd = (key: keyof CountdownView, cls: string) =>
+    `<span class="${cls}" data-cd="${key}">${esc(view[key])}</span>`;
+  const timer = `role="timer" aria-live="off" aria-label="${esc(countdownLabel(event.instant, now, event.headline))}"`;
+  const counter = {
+    full: `<div class="dm-timer dm-count" ${timer}>${units}</div>`,
+    days: `<div class="dm-timer dm-big" ${timer}>${cd('big', 'dm-big-num')}${cd('bigUnit', 'dm-big-unit')}</div>`,
+    split: `<div class="dm-timer dm-split" ${timer}><div class="dm-split-days">${cd('d', 'dm-split-num')}${cd('dayWord', 'dm-split-word')}</div><div class="dm-clock"><span class="dm-clock-rule" aria-hidden="true"></span>${cd('clock', '')}<span class="dm-clock-rule" aria-hidden="true"></span></div></div>`,
+    words: `<p class="dm-timer dm-words" ${timer}>${cd('words', '')}</p>`,
+    quiet: `<div class="dm-timer dm-quiet" ${timer}>${cd('big', 'dm-quiet-num')}${cd('bigShort', 'dm-quiet-unit')}</div>`,
+  }[layout];
   const sparks = [
     [18, 120, 0],
     [34, 80, 1.4],
@@ -131,7 +173,7 @@ function moment(
         `<span class="dm-spark" style="left:${String(left)}%;bottom:${String(bottom)}px;animation-delay:${String(delay)}s"></span>`,
     )
     .join('');
-  return `<section class="dm-moment${t.kenBurns ? ' dm-kb' : ''}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}" data-state="${arrived ? 'arrived' : 'counting'}" data-slide-seconds="${String(t.slideSeconds)}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
+  return `<section class="dm-moment dm-cd-${layout}${t.kenBurns ? ' dm-kb' : ''}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}" data-state="${arrived ? 'arrived' : 'counting'}" data-slide-seconds="${String(t.slideSeconds)}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
 <div class="dm-stage">${slides(event, eager, imageUrl, imageSrcset)}</div>
 <div class="dm-scrim"></div>
 <div class="dm-sparks" aria-hidden="true">${sparks}</div>
@@ -139,7 +181,7 @@ function moment(
 ${event.eyebrow ? `<p class="dm-eyebrow">${esc(event.eyebrow)}</p>` : ''}
 <h2 class="dm-headline dm-h-${t.headline}">${esc(event.headline)}</h2>
 <div class="dm-counting">
-<div class="dm-count" role="timer" aria-live="off" aria-label="${esc(countdownLabel(event.instant, now, event.headline))}">${units}</div>
+${counter}
 <p class="dm-when"><time datetime="${new Date(event.instant).toISOString()}">${esc(formatWhen(event.instant, event.timeZone))}</time></p>
 </div>
 <div class="dm-arrival">

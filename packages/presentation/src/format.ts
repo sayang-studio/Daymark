@@ -56,3 +56,43 @@ export function arrivedAgo(instant: number, now: number): string {
 }
 
 export const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+const SMALL = [
+  'no',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+];
+/** Twelve and under in words, the rest in digits: `six`, `13`. */
+const spell = (n: number): string => SMALL[n] ?? String(n);
+const plural = (n: number, one: string, many: string, single: string) =>
+  n === 1 ? single : `${spell(n)} ${many}`;
+
+/**
+ * The time left as a phrase, rounder the further away it is: `In three years`, `In five months`,
+ * `In six weeks`, `In nine days`, `In a day`, `In four hours`, `In a minute`, `Now`.
+ */
+export function inWords(totalSeconds: number): string {
+  if (totalSeconds <= 0) return 'Now';
+  const minutes = Math.ceil(totalSeconds / 60);
+  const hours = Math.floor(totalSeconds / 3600);
+  const days = Math.floor(totalSeconds / 86_400);
+  let phrase: string;
+  if (days >= 548) phrase = plural(Math.round(days / 365.25), 'year', 'years', 'a year');
+  else if (days >= 320) phrase = 'a year';
+  else if (days >= 60) phrase = plural(Math.round(days / 30.44), 'month', 'months', 'a month');
+  else if (days >= 14) phrase = plural(Math.round(days / 7), 'week', 'weeks', 'a week');
+  else if (days >= 1) phrase = plural(days, 'day', 'days', 'a day');
+  else if (hours >= 1) phrase = plural(hours, 'hour', 'hours', 'an hour');
+  else phrase = plural(minutes, 'minute', 'minutes', 'a minute');
+  return `In ${phrase}`;
+}

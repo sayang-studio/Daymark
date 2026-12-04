@@ -9,6 +9,7 @@ export { displayOrder, eventInstant, presentDeck, resolveTheme } from './deck';
 export type { DeckExport, ExportImage, ParsedExport } from './export';
 export {
   DeckExportV1Schema,
+  DeckExportV2Schema,
   EXPORT_FORMAT,
   EXPORT_VERSION,
   exportDeck,

@@ -38,6 +38,22 @@ export const SlugSchema = z
 
 const text = (max: number) => z.string().trim().max(max);
 
+/** How a moment shows the time left; the arrival looks the same in every one. */
+export const CountdownLayoutSchema = z.enum(['full', 'days', 'split', 'words', 'quiet']);
+
+/** The layouts in the order the editor offers them, with what each is called there. */
+export const COUNTDOWN_LAYOUTS = [
+  { id: 'full', name: 'Full clock', hint: 'Days, hours, minutes and seconds.' },
+  { id: 'days', name: 'Days only', hint: 'One big number; hours, then minutes, on the last day.' },
+  { id: 'split', name: 'Days, then the clock', hint: 'Days lead; the time ticks underneath.' },
+  { id: 'words', name: 'In words', hint: 'Written out: “in six weeks”, “in three hours”.' },
+  { id: 'quiet', name: 'Quiet corner', hint: 'Small along the bottom; the photograph leads.' },
+] as const satisfies readonly {
+  id: z.infer<typeof CountdownLayoutSchema>;
+  name: string;
+  hint: string;
+}[];
+
 /**
  * How a deck or an event looks. Every field is optional: an event's choices win over its deck's,
  * which win over the instance's defaults, which win over `DEFAULT_THEME`.
@@ -48,6 +64,7 @@ export const ThemeOverrideSchema = z.object({
   text: HexColorSchema.optional(),
   label: HexColorSchema.optional(),
   headline: z.enum(['serif-italic', 'serif', 'sans']).optional(),
+  countdown: CountdownLayoutSchema.optional(),
   /** How dark the gradient behind the text gets at the bottom, 0 to 1. */
   scrim: z.number().min(0).max(1).optional(),
   slideSeconds: z.number().int().min(3).max(60).optional(),
@@ -136,8 +153,10 @@ export const InstanceSettingsSchema = z.object({
 });
 
 export type Id = z.infer<typeof IdSchema>;
+export type CountdownLayout = z.infer<typeof CountdownLayoutSchema>;
 export type ThemeOverride = z.infer<typeof ThemeOverrideSchema>;
-export type Theme = Required<ThemeOverride>;
+/** Every theme field set: zod types optional fields as `T | undefined`, which this drops. */
+export type Theme = { [K in keyof ThemeOverride]-?: Exclude<ThemeOverride[K], undefined> };
 export type ImageSource = z.infer<typeof ImageSourceSchema>;
 export type Image = z.infer<typeof ImageSchema>;
 export type Route = z.infer<typeof RouteSchema>;
@@ -155,6 +174,7 @@ export const DEFAULT_THEME: Theme = {
   text: '#fbf3ef',
   label: '#f6d9d8',
   headline: 'serif-italic',
+  countdown: 'full',
   scrim: 0.86,
   slideSeconds: 6,
   kenBurns: true,
