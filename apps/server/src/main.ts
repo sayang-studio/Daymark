@@ -1,17 +1,29 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { openDatabase } from '@daymark/db';
 import { serve } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
+import { serveStatic } from '@hono/node-server/serve-static';
 
 import { createApp } from './app';
 import { createAuth, ensureOwner, loadSecret } from './auth';
 import { loadConfig } from './config';
+import { DEFAULT_ASSETS } from './pages';
 
 const config = loadConfig(process.env);
-// The build copies the migrations next to the bundle.
-const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), 'drizzle');
+// The build puts the migrations and the browser files next to the bundle.
+const here = dirname(fileURLToPath(import.meta.url));
+const migrationsFolder = join(here, 'drizzle');
+const publicDir = join(here, 'public');
+const manifest = join(publicDir, 'assets', 'manifest.json');
+const assets = {
+  ...DEFAULT_ASSETS,
+  ...(existsSync(manifest)
+    ? (JSON.parse(readFileSync(manifest, 'utf8')) as { deckScript: string })
+    : {}),
+};
 const { db, close } = openDatabase({ path: config.databasePath, migrationsFolder });
 
 const auth = createAuth({
@@ -29,6 +41,18 @@ const app = createApp({
   baseUrl: config.baseUrl,
   mode: config.mode,
   ...(config.trustProxy ? {} : { clientIp: (c) => getConnInfo(c).remote.address }),
+  assets,
+  staticFiles: serveStatic({
+    root: publicDir,
+    onFound: (path, c) => {
+      // Hashed scripts never change; fonts rarely do.
+      const immutable = /-[A-Z0-9]{8}\.js$/.test(path) || path.endsWith('.woff2');
+      c.header(
+        'Cache-Control',
+        immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300',
+      );
+    },
+  }),
 });
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {

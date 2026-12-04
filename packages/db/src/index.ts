@@ -9,6 +9,7 @@ export {
   deleteEvent,
   duplicateDeck,
   duplicateEvent,
+  findDeckByRef,
   getDeck,
   listDecks,
   reorderDecks,

@@ -15,6 +15,7 @@ import {
   deleteEvent,
   duplicateDeck,
   duplicateEvent,
+  findDeckByRef,
   getDeck,
   listDecks,
   reorderDecks,
@@ -94,6 +95,15 @@ describe('decks', () => {
     updateDeck(db, ana.id, mine.id, { slug: 'winter' });
     expect(() => updateDeck(db, ben.id, theirs.id, { slug: 'winter' })).toThrow(ConflictError);
     expect(getDeck(db, ben.id, theirs.id)?.slug).toBeNull();
+  });
+
+  it('finds a deck for its public address by id or short link, whoever owns it', () => {
+    const deck = createDeck(db, ana.id, { name: 'Winter' });
+    updateDeck(db, ana.id, deck.id, { slug: 'winter' });
+    expect(findDeckByRef(db, deck.id)).toMatchObject({ ownerId: ana.id, deck: { name: 'Winter' } });
+    expect(findDeckByRef(db, 'winter')?.deck.id).toBe(deck.id);
+    expect(findDeckByRef(db, 'summer')).toBeNull();
+    expect(findDeckByRef(db, '00000000-0000-4000-8000-000000000000')).toBeNull();
   });
 
   it('duplicates with new ids, last, without the short link', () => {

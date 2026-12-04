@@ -64,12 +64,12 @@ before its pull request (on a smaller model; it changes nothing).
 ## Repository map
 
 ```
-apps/server            Hono on Node: configuration, the JSON API; later auth, public decks, landing
+apps/server            Hono on Node: configuration, the JSON API, auth, public decks; later landing
 apps/admin             management app, React and Vite (M5)
 packages/core          domain types, zod schemas (also the API's input), countdown math, export
 packages/db            Drizzle schema, migrations (drizzle/) and owner-scoped queries on SQLite
 packages/storage       image sources: uploads (S3 API), library, external URLs (M6)
-packages/presentation  the deck renderer, framework-free TypeScript (M4)
+packages/presentation  the deck renderer, framework-free TypeScript → its AGENTS.md
 docker/                Dockerfile, compose.yml with MinIO, backup notes (M8)
 legacy/                the old static page, a visual reference only → legacy/AGENTS.md
 scripts/               repository helpers (Node, type stripping): the roadmap table, open checks

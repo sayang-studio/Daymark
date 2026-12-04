@@ -1,0 +1,193 @@
+import type { ImageSource, PresentedDeck, PresentedEvent } from '@daymark/core';
+import { countdown } from '@daymark/core/time';
+
+import { arrivedAgo, formatDate, formatDay, formatWhen, pad2 } from './format';
+
+export type RenderOptions = {
+  /** The time the page is rendered at; the browser takes over from its own clock. */
+  now: number;
+  /** Where an image is served from, or `null` to leave it out. */
+  imageUrl: (source: ImageSource) => string | null;
+  /** Fills its container instead of the viewport, as in the editor's preview. */
+  embedded?: boolean;
+  /** Where “Made with Daymark” points; left out when `null`. */
+  homeHref?: string | null;
+};
+
+const ESCAPES: Record<string, string> = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;',
+};
+
+/** Escapes text for HTML content and quoted attributes. */
+export function esc(value: string): string {
+  return value.replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
+}
+
+const ICON = {
+  list: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
+  up: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
+  down: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+  close:
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  plane:
+    '<svg class="dm-plane" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z" transform="rotate(90 12 12)"/></svg>',
+};
+
+const UNITS = [
+  { key: 'd', long: 'Days', short: 'Days' },
+  { key: 'h', long: 'Hours', short: 'Hours' },
+  { key: 'm', long: 'Minutes', short: 'Min' },
+  { key: 's', long: 'Seconds', short: 'Sec' },
+] as const;
+
+/** The numbers shown for each unit: days unpadded, the rest two digits. */
+export function countdownDigits(
+  target: number,
+  now: number,
+): Record<'d' | 'h' | 'm' | 's', string> {
+  const c = countdown(target, now);
+  return { d: String(c.days), h: pad2(c.hours), m: pad2(c.minutes), s: pad2(c.seconds) };
+}
+
+/** What a screen reader hears for the countdown. */
+export function countdownLabel(target: number, now: number, headline: string): string {
+  const c = countdown(target, now);
+  const n = (v: number, unit: string) => `${String(v)} ${unit}${v === 1 ? '' : 's'}`;
+  return `${n(c.days, 'day')}, ${n(c.hours, 'hour')}, ${n(c.minutes, 'minute')} until ${headline}`;
+}
+
+function slides(event: PresentedEvent, eager: boolean, imageUrl: RenderOptions['imageUrl']) {
+  const images = event.images.flatMap((image) => {
+    const url = imageUrl(image.source);
+    return url ? [{ ...image, url }] : [];
+  });
+  if (images.length === 0) return '<div class="dm-fallback"></div>';
+  return images
+    .map((image, i) => {
+      const fx = `${String(Math.round(image.focus.x * 1000) / 10)}%`;
+      const fy = `${String(Math.round(image.focus.y * 1000) / 10)}%`;
+      const loading = eager && i === 0 ? 'eager' : 'lazy';
+      return `<div class="dm-slide${i === 0 ? ' is-active' : ''}"><img src="${esc(image.url)}" alt="${esc(image.alt)}" loading="${loading}" decoding="async" style="--fx:${fx};--fy:${fy}"></div>`;
+    })
+    .join('');
+}
+
+function route(event: PresentedEvent): string {
+  if (!event.route) return '';
+  const { from, via, to } = event.route;
+  return `<div class="dm-route" role="img" aria-label="${esc(`From ${from}${via ? ` via ${via}` : ''} to ${to}`)}">
+<span class="dm-city" aria-hidden="true">${esc(from)}</span>
+<div class="dm-arc" aria-hidden="true"><svg class="dm-arc-line" viewBox="0 0 220 36" preserveAspectRatio="none"><path d="M6,30 Q110,-18 214,30" fill="none" stroke="currentColor" style="color:var(--dm-accent)" stroke-width="1" stroke-dasharray="3 6" opacity=".75" vector-effect="non-scaling-stroke"/>${via ? '<circle cx="110" cy="6" r="3" fill="currentColor" style="color:var(--dm-accent)"/>' : ''}</svg>${ICON.plane}${via ? `<span class="dm-via">${esc(via)}</span>` : ''}</div>
+<span class="dm-city" aria-hidden="true">${esc(to)}</span>
+</div>`;
+}
+
+function moment(
+  event: PresentedEvent,
+  index: number,
+  total: number,
+  {
+    now,
+    imageUrl,
+    eager,
+    active,
+  }: { now: number; imageUrl: RenderOptions['imageUrl']; eager: boolean; active: boolean },
+): string {
+  const arrived = countdown(event.instant, now).arrived;
+  const digits = countdownDigits(event.instant, now);
+  const t = event.theme;
+  const style = `--dm-accent:${t.accent};--dm-text:${t.text};--dm-label:${t.label};--dm-scrim:${String(t.scrim)}`;
+  const units = UNITS.map(
+    (u, i) =>
+      `${i > 0 ? '<span class="dm-sep" aria-hidden="true">·</span>' : ''}<div class="dm-unit"><span class="dm-num" data-u="${u.key}">${digits[u.key]}</span><span class="dm-lbl"><span class="dm-long">${u.long}</span><span class="dm-short">${u.short}</span></span></div>`,
+  ).join('');
+  const sparks = [
+    [18, 120, 0],
+    [34, 80, 1.4],
+    [52, 140, 0.6],
+    [68, 100, 2.2],
+    [82, 60, 3.1],
+  ]
+    .map(
+      ([left, bottom, delay]) =>
+        `<span class="dm-spark" style="left:${String(left)}%;bottom:${String(bottom)}px;animation-delay:${String(delay)}s"></span>`,
+    )
+    .join('');
+  return `<section class="dm-moment${t.kenBurns ? ' dm-kb' : ''}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}" data-state="${arrived ? 'arrived' : 'counting'}" data-slide-seconds="${String(t.slideSeconds)}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
+<div class="dm-stage">${slides(event, eager, imageUrl)}</div>
+<div class="dm-scrim"></div>
+<div class="dm-sparks" aria-hidden="true">${sparks}</div>
+<div class="dm-content">
+${event.eyebrow ? `<p class="dm-eyebrow">${esc(event.eyebrow)}</p>` : ''}
+<h2 class="dm-headline dm-h-${t.headline}">${esc(event.headline)}</h2>
+<div class="dm-counting">
+<div class="dm-count" role="timer" aria-live="off" aria-label="${esc(countdownLabel(event.instant, now, event.headline))}">${units}</div>
+<p class="dm-when"><time datetime="${new Date(event.instant).toISOString()}">${esc(formatWhen(event.instant, event.timeZone))}</time></p>
+</div>
+<div class="dm-arrival">
+<div class="dm-rule" aria-hidden="true"></div>
+<p class="dm-arrived">${esc(event.arrivalText || 'It’s here')}</p>
+<p class="dm-since"><span data-since>${esc(arrivedAgo(event.instant, now))}</span> · ${esc(formatDate(event.instant, event.timeZone))}</p>
+${index < total - 1 ? `<button type="button" class="dm-next" data-go="next">Next moment ${ICON.down}</button>` : ''}
+</div>
+${route(event)}
+</div>
+</section>`;
+}
+
+/**
+ * The deck as HTML, ready to be enhanced by `mountDeck`. Without JavaScript it still shows every
+ * moment as a scrollable section, its countdown frozen at `now`.
+ */
+export function renderDeck(deck: PresentedDeck, options: RenderOptions): string {
+  const { now, imageUrl, embedded = false, homeHref = '/' } = options;
+  const total = deck.events.length;
+  const opening = Math.max(0, deck.opening);
+  const first = deck.events[opening];
+  const chrome = first
+    ? `--dm-accent:${first.theme.accent};--dm-text:${first.theme.text};--dm-label:${first.theme.label}`
+    : '';
+  const head = `<header class="dm-top">
+<div class="dm-title"><h1 class="dm-name">${esc(deck.name)}</h1>${total > 0 ? `<span class="dm-pos" data-pos>${pad2(opening + 1)} / ${pad2(total)}</span>` : ''}</div>
+${total > 1 ? `<button type="button" class="dm-ghost" data-all aria-haspopup="dialog" aria-label="All moments">${ICON.list}<span class="dm-ghost-label" aria-hidden="true">All moments</span></button>` : ''}
+</header>`;
+  if (total === 0) {
+    return `<div class="dm-deck${embedded ? ' dm-embedded' : ''}" data-daymark-deck>${head}<div class="dm-stage"><div class="dm-fallback"></div></div><div class="dm-scrim"></div><div class="dm-empty"><p>Nothing to count down to yet.</p></div></div>`;
+  }
+  const sections = deck.events
+    .map((event, i) =>
+      moment(event, i, total, {
+        now,
+        imageUrl,
+        eager: Math.abs(i - opening) <= 1,
+        active: i === opening,
+      }),
+    )
+    .join('\n');
+  const dots = deck.events
+    .map(
+      (event, i) =>
+        `<button type="button" class="dm-dotbtn" data-index="${String(i)}" aria-label="${esc(`Go to ${event.headline}`)}" aria-current="${String(i === opening)}"><span class="dm-dot"></span></button>`,
+    )
+    .join('');
+  const rows = deck.events
+    .map((event, i) => {
+      const past = event.instant <= now;
+      return `<li><button type="button" class="dm-row" data-index="${String(i)}" aria-current="${String(i === opening)}"><span class="dm-badge">${pad2(i + 1)}</span><span class="dm-row-text"><span class="dm-row-title">${esc(event.headline)}</span><span class="dm-row-sub">${esc(formatDay(event.instant, event.timeZone))}${past ? ' · arrived' : ''}</span></span></button></li>`;
+    })
+    .join('');
+  return `<div class="dm-deck${embedded ? ' dm-embedded' : ''}" data-daymark-deck data-opening="${String(opening)}" style="${chrome}">
+${head}
+<div class="dm-track" data-track>
+${sections}
+</div>
+${total > 1 ? `<nav class="dm-dots" aria-label="Moments in this deck">${dots}</nav>` : ''}
+${total > 1 ? `<div class="dm-arrows"><button type="button" class="dm-icon" data-go="prev" aria-label="Previous moment">${ICON.up}</button><button type="button" class="dm-icon" data-go="next" aria-label="Next moment">${ICON.down}</button></div>` : ''}
+${homeHref === null ? '' : `<a class="dm-made" href="${esc(homeHref)}">Made with Daymark</a>`}
+${total > 1 ? `<dialog class="dm-sheet" aria-label="All moments" data-sheet><div class="dm-sheet-body"><div class="dm-sheet-head"><h2>All moments</h2><button type="button" class="dm-icon" data-close aria-label="Close">${ICON.close}</button></div><ul class="dm-rows">${rows}</ul></div></dialog>` : ''}
+</div>`;
+}

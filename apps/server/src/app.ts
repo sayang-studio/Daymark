@@ -14,6 +14,7 @@ import {
   deleteEvent,
   duplicateDeck,
   duplicateEvent,
+  findDeckByRef,
   getDeck,
   getSettings,
   listDecks,
@@ -26,7 +27,8 @@ import {
   type Db,
   type User,
 } from '@daymark/db';
-import { Hono, type Context } from 'hono';
+import { presentDeck } from '@daymark/core';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
@@ -41,6 +43,7 @@ import {
   type Auth,
 } from './auth';
 import type { Mode } from './config';
+import { DEFAULT_ASSETS, PAGE_CSP, deckPage, missingPage, type PageAssets } from './pages';
 
 export type AppOptions = {
   db: Db;
@@ -52,6 +55,11 @@ export type AppOptions = {
    * trusted proxy, whose `X-Forwarded-For` then counts.
    */
   clientIp?: (c: Context) => string | undefined;
+  /** Serves the built browser files (`/assets`, `/fonts`); left out in tests. */
+  staticFiles?: MiddlewareHandler;
+  assets?: PageAssets;
+  /** The clock for rendered countdowns; tests pass their own. */
+  now?: () => number;
 };
 
 type Env = { Variables: { user: User } };
@@ -85,7 +93,16 @@ async function body<S extends z.ZodType>(c: Context, schema: S): Promise<z.infer
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-export function createApp({ db, auth, baseUrl, mode, clientIp }: AppOptions): Hono<Env> {
+export function createApp({
+  db,
+  auth,
+  baseUrl,
+  mode,
+  clientIp,
+  staticFiles,
+  assets = DEFAULT_ASSETS,
+  now = () => Date.now(),
+}: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
 
   app.use('*', secureHeaders());
@@ -112,6 +129,42 @@ export function createApp({ db, auth, baseUrl, mode, clientIp }: AppOptions): Ho
     return c.json({ error: 'Something went wrong' }, 500);
   });
   app.notFound((c) => c.json({ error: 'Not found' }, 404));
+
+  if (staticFiles) {
+    app.use('/assets/*', staticFiles);
+    app.use('/fonts/*', staticFiles);
+  }
+
+  // A public deck. The owner always sees it; visitors only while it is enabled and shared by link.
+  // Password-protected decks wait for M7's gate. Anything else looks exactly like a missing deck.
+  app.get('/d/:ref', async (c) => {
+    c.header('Cache-Control', 'private, no-cache');
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+    c.header('Content-Security-Policy', PAGE_CSP);
+    const found = findDeckByRef(db, c.req.param('ref'));
+    const user = found ? await sessionUser(auth, c.req.raw) : null;
+    const isOwner = !!found && user?.id === found.ownerId;
+    const { deck } = found ?? {};
+    if (!deck || (!isOwner && (!deck.enabled || deck.access !== 'link'))) {
+      return c.html(missingPage(assets), 404);
+    }
+    let notice: string | null = null;
+    if (isOwner && !deck.enabled) notice = 'Only you can see this deck: it is disabled.';
+    else if (isOwner && deck.access === 'private')
+      notice = 'Only you can see this deck: it is private.';
+    else if (isOwner && deck.access === 'password') {
+      notice = 'Only you can see this deck until password sharing arrives.';
+    }
+    const t = now();
+    const page = deckPage({
+      deck: presentDeck(deck, getSettings(db), t),
+      now: t,
+      url: new URL(c.req.path, baseUrl),
+      assets,
+      notice,
+    });
+    return c.html(page);
+  });
 
   app.get('/api/health', (c) => {
     ping(db);

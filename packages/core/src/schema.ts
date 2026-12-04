@@ -29,7 +29,12 @@ export const ImageUrlSchema = z.url({ protocol: /^https$/, error: 'Use an https:
 export const SlugSchema = z
   .string()
   .regex(/^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/, 'Use lower-case letters, digits and hyphens')
-  .refine((slug) => !slug.includes('--'), 'Use single hyphens');
+  .refine((slug) => !slug.includes('--'), 'Use single hyphens')
+  // `/d/<ref>` takes a deck id or a short link; a short link may not look like an id.
+  .refine(
+    (slug) => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(slug),
+    'A short link can’t look like a deck id',
+  );
 
 const text = (max: number) => z.string().trim().max(max);
 

@@ -155,6 +155,22 @@ export function getDeck(db: Db, ownerId: string, deckId: string): Deck | null {
   return row ? (loadDecks(db, [row])[0] ?? null) : null;
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * The deck behind a public address, `/d/<ref>`: a deck id or a short link. Not scoped to an owner:
+ * the caller decides who may see it (the owner always; visitors as its access allows).
+ */
+export function findDeckByRef(db: Db, ref: string): { deck: Deck; ownerId: string } | null {
+  const row = db
+    .select()
+    .from(decks)
+    .where(UUID.test(ref) ? eq(decks.id, ref) : eq(decks.slug, ref))
+    .get();
+  const deck = row ? loadDecks(db, [row])[0] : undefined;
+  return row && deck ? { deck, ownerId: row.ownerId } : null;
+}
+
 /** A new deck goes last; it starts private, enabled, chronological and with the default look. */
 export function createDeck(db: Db, ownerId: string, input: DeckCreate): Deck {
   return db.transaction((tx) => {

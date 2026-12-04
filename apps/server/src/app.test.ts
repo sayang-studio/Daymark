@@ -429,3 +429,61 @@ describe('loadSecret', () => {
     }
   });
 });
+
+describe('public deck pages', () => {
+  async function page(as: Who | null, ref: string) {
+    const res = await app.request(`/d/${ref}`, { headers: as ? { cookie: as.cookie } : {} });
+    return { status: res.status, html: await res.text(), headers: res.headers };
+  }
+
+  async function deckWith(patch: Record<string, unknown>) {
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Winter <3' })).body as Deck;
+    await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+      ...event,
+      images: [{ source: { kind: 'url', url: 'https://images.example.com/snow.jpg' } }],
+    });
+    await call(ana, 'PATCH', `/api/decks/${deck.id}`, patch);
+    return deck;
+  }
+
+  it('shows a deck shared by link to anyone, by short link or id', async () => {
+    const deck = await deckWith({ access: 'link', slug: 'winter' });
+    for (const ref of ['winter', deck.id]) {
+      const res = await page(null, ref);
+      expect(res.status).toBe(200);
+      expect(res.html).toContain('<h1 class="dm-name">Winter &lt;3</h1>');
+      expect(res.html).toContain('Counting down to midnight, together');
+      expect(res.html).toContain(
+        '<meta property="og:image" content="https://images.example.com/snow.jpg">',
+      );
+      expect(res.html).toContain('<script type="module" src="/assets/deck.js">');
+      expect(res.html).not.toContain('class="dm-notice"');
+    }
+    const res = await page(null, 'winter');
+    expect(res.headers.get('content-security-policy')).toContain("script-src 'self'");
+    expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+  });
+
+  it('hides private and disabled decks from visitors exactly like missing ones', async () => {
+    const hidden = await deckWith({ slug: 'secret' });
+    const disabled = await deckWith({ access: 'link', slug: 'off', enabled: false });
+    const missing = await page(null, 'nothing-here');
+    expect(missing.status).toBe(404);
+    for (const ref of ['secret', hidden.id, 'off', disabled.id]) {
+      const res = await page(null, ref);
+      expect(res.status).toBe(404);
+      expect(res.html).toBe(missing.html);
+      expect((await page(ben, ref)).status).toBe(404);
+    }
+  });
+
+  it('always shows the owner their own deck, saying who else can see it', async () => {
+    const deck = await deckWith({ enabled: false });
+    const res = await page(ana, deck.id);
+    expect(res.status).toBe(200);
+    expect(res.html).toContain('Only you can see this deck: it is disabled.');
+    const pw = await deckWith({ access: 'password' });
+    expect((await page(ana, pw.id)).html).toContain('until password sharing arrives');
+    expect((await page(null, pw.id)).status).toBe(404);
+  });
+});

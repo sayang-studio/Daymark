@@ -93,7 +93,8 @@ describe('SlugSchema', () => {
   it('takes short readable names only', () => {
     for (const slug of ['winter', 'mia-30', 'a'])
       expect(SlugSchema.safeParse(slug).success).toBe(true);
-    for (const slug of ['Winter', '-a', 'a-', 'a--b', 'a b', 'x'.repeat(49)]) {
+    const id = '0b7c2c3e-1f2a-4d5e-8f90-a1b2c3d4e5f6';
+    for (const slug of ['Winter', '-a', 'a-', 'a--b', 'a b', 'x'.repeat(49), id]) {
       expect(SlugSchema.safeParse(slug).success).toBe(false);
     }
   });

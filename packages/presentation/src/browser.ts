@@ -1,0 +1,224 @@
+// Brings a server-rendered deck to life: live countdowns, the slideshow of the moment in view,
+// and navigation by dots, buttons, the “All moments” list, keys and the hash in the address.
+
+import { arrivedAgo, pad2 } from './format';
+import { countdownDigits, countdownLabel } from './render';
+
+export type MountOptions = {
+  /** The clock; tests and the editor's preview may pass their own. */
+  now?: () => number;
+  /** Keep the active moment in `location.hash` (`#3`) so a link opens on it. Default true. */
+  useHash?: boolean;
+};
+
+const NEXT_KEYS = new Set(['ArrowDown', 'PageDown', ' ', 'j']);
+const PREV_KEYS = new Set(['ArrowUp', 'PageUp', 'k']);
+
+/** Enhances one `[data-daymark-deck]` element; returns a function that stops it again. */
+export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => void {
+  const now = options.now ?? (() => Date.now());
+  const useHash = options.useHash ?? true;
+  const track = root.querySelector<HTMLElement>('[data-track]');
+  const moments = [...root.querySelectorAll<HTMLElement>('.dm-moment')];
+  if (!track || moments.length === 0) return () => undefined;
+
+  const dots = [...root.querySelectorAll<HTMLElement>('.dm-dotbtn')];
+  const rows = [...root.querySelectorAll<HTMLElement>('.dm-row')];
+  const pos = root.querySelector<HTMLElement>('[data-pos]');
+  const sheet = root.querySelector<HTMLDialogElement>('[data-sheet]');
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const cleanups: (() => void)[] = [];
+  const on = <K extends keyof HTMLElementEventMap>(
+    target: HTMLElement | Document | Window,
+    type: K,
+    handler: (event: HTMLElementEventMap[K]) => void,
+  ) => {
+    target.addEventListener(type, handler as EventListener);
+    cleanups.push(() => target.removeEventListener(type, handler as EventListener));
+  };
+
+  let active = -1;
+  let slideTimer: number | undefined;
+
+  const clamp = (i: number) => Math.min(moments.length - 1, Math.max(0, i));
+  const go = (i: number, smooth = !reduced.matches) => {
+    const target = moments[clamp(i)];
+    if (target) track.scrollTo({ top: target.offsetTop, behavior: smooth ? 'smooth' : 'auto' });
+  };
+
+  const runSlideshow = () => {
+    window.clearInterval(slideTimer);
+    const moment = moments[active];
+    if (!moment || reduced.matches) return;
+    const slides = [...moment.querySelectorAll<HTMLElement>('.dm-slide')];
+    if (slides.length < 2) return;
+    const seconds = Number(moment.dataset.slideSeconds) || 6;
+    slideTimer = window.setInterval(() => {
+      if (document.hidden) return;
+      const current = slides.findIndex((s) => s.classList.contains('is-active'));
+      slides[current]?.classList.remove('is-active');
+      const next = slides[(current + 1) % slides.length];
+      next?.classList.add('is-active');
+      next?.querySelector('img')?.setAttribute('loading', 'eager');
+    }, seconds * 1000);
+  };
+
+  const setActive = (i: number) => {
+    if (i === active) return;
+    active = i;
+    moments.forEach((m, j) => m.classList.toggle('is-active', j === i));
+    for (const list of [dots, rows]) {
+      list.forEach((el, j) => el.setAttribute('aria-current', String(j === i)));
+    }
+    if (pos) pos.textContent = `${pad2(i + 1)} / ${pad2(moments.length)}`;
+    const style = moments[i]?.style;
+    if (style) {
+      for (const name of ['--dm-accent', '--dm-text', '--dm-label']) {
+        root.style.setProperty(name, style.getPropertyValue(name));
+      }
+    }
+    // Neighbours load before they are needed.
+    for (const j of [i - 1, i + 1]) {
+      moments[j]?.querySelector('.dm-slide img')?.setAttribute('loading', 'eager');
+    }
+    if (useHash) history.replaceState(null, '', `#${String(i + 1)}`);
+    runSlideshow();
+  };
+
+  const tick = () => {
+    const t = now();
+    for (const moment of moments) {
+      const instant = Number(moment.dataset.instant);
+      if (moment.dataset.state === 'arrived') {
+        const since = moment.querySelector<HTMLElement>('[data-since]');
+        const text = arrivedAgo(instant, t);
+        if (since && since.textContent !== text) since.textContent = text;
+        continue;
+      }
+      if (instant <= t) {
+        moment.dataset.state = 'arrived';
+        for (const num of moment.querySelectorAll<HTMLElement>('.dm-num')) num.textContent = '0';
+        moment.querySelector('.dm-count')?.removeAttribute('aria-label');
+        continue;
+      }
+      const digits = countdownDigits(instant, t);
+      for (const num of moment.querySelectorAll<HTMLElement>('.dm-num')) {
+        const value = digits[num.dataset.u as keyof typeof digits];
+        if (num.textContent !== value) num.textContent = value;
+      }
+      const timer = moment.querySelector('.dm-count');
+      const headline = moment.querySelector('.dm-headline')?.textContent ?? '';
+      timer?.setAttribute('aria-label', countdownLabel(instant, t, headline));
+    }
+  };
+
+  // Which moment is in view: the one covering most of the track.
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+          setActive(moments.indexOf(entry.target as HTMLElement));
+        }
+      }
+    },
+    { root: track, threshold: [0.6] },
+  );
+  moments.forEach((m) => observer.observe(m));
+  cleanups.push(() => observer.disconnect());
+
+  on(root, 'click', (event) => {
+    const el = (event.target as Element).closest<HTMLElement>(
+      '[data-go], [data-index], [data-all], [data-close]',
+    );
+    if (!el || !root.contains(el)) return;
+    if (el.dataset.go === 'next') go(active + 1);
+    else if (el.dataset.go === 'prev') go(active - 1);
+    else if (el.dataset.index !== undefined) {
+      if (sheet?.open) sheet.close();
+      go(Number(el.dataset.index));
+    } else if (el.hasAttribute('data-all')) sheet?.showModal();
+    else if (el.hasAttribute('data-close')) sheet?.close();
+  });
+  if (sheet) {
+    // A click on the backdrop lands on the dialog itself; its content fills it edge to edge.
+    on(sheet, 'click', (event) => {
+      if (event.target === sheet) sheet.close();
+    });
+  }
+
+  // An image that fails to load leaves its slideshow; the last one leaves the fallback behind.
+  const onImageError = (event: Event) => {
+    const img = event.target;
+    if (!(img instanceof HTMLImageElement)) return;
+    const slide = img.closest('.dm-slide');
+    const stage = slide?.parentElement;
+    if (!slide || !stage) return;
+    const wasActive = slide.classList.contains('is-active');
+    slide.remove();
+    const rest = stage.querySelectorAll('.dm-slide');
+    if (rest.length === 0) stage.innerHTML = '<div class="dm-fallback"></div>';
+    else if (wasActive) rest[0]?.classList.add('is-active');
+    runSlideshow();
+  };
+  root.addEventListener('error', onImageError, true);
+  cleanups.push(() => root.removeEventListener('error', onImageError, true));
+  // Some may have failed before this script ran.
+  for (const img of root.querySelectorAll<HTMLImageElement>('.dm-slide img')) {
+    if (img.complete && img.naturalWidth === 0) onImageError({ target: img } as unknown as Event);
+  }
+
+  on(document, 'keydown', (event) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (sheet?.open) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+    if (event.key === ' ' && target?.closest('button, a')) return;
+    let next: number | null = null;
+    if (NEXT_KEYS.has(event.key)) next = active + 1;
+    else if (PREV_KEYS.has(event.key)) next = active - 1;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = moments.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    go(next);
+  });
+
+  const onVisible = () => {
+    if (!document.hidden) tick();
+  };
+  document.addEventListener('visibilitychange', onVisible);
+  cleanups.push(() => document.removeEventListener('visibilitychange', onVisible));
+  const onMotion = () => runSlideshow();
+  reduced.addEventListener('change', onMotion);
+  cleanups.push(() => reduced.removeEventListener('change', onMotion));
+
+  // Open on the moment in the address, or the one the server chose; follow later changes to it.
+  const hashIndex = () => {
+    const match = useHash ? /^#(\d+)$/.exec(location.hash) : null;
+    return match ? clamp(Number(match[1]) - 1) : null;
+  };
+  if (useHash) {
+    const onHash = () => {
+      const i = hashIndex();
+      if (i !== null && i !== active) go(i);
+    };
+    window.addEventListener('hashchange', onHash);
+    cleanups.push(() => window.removeEventListener('hashchange', onHash));
+  }
+  const start = hashIndex() ?? clamp(Number(root.dataset.opening) || 0);
+  go(start, false);
+  setActive(start);
+  tick();
+  const ticker = window.setInterval(tick, 1000);
+  cleanups.push(() => {
+    window.clearInterval(ticker);
+    window.clearInterval(slideTimer);
+  });
+
+  return () => cleanups.forEach((stop) => stop());
+}
+
+/** Mounts every deck on the page; the public page's script. */
+export function mountAll(): void {
+  document.querySelectorAll<HTMLElement>('[data-daymark-deck]').forEach((root) => mountDeck(root));
+}

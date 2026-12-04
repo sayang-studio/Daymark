@@ -1,0 +1,23 @@
+{
+  "name": "@daymark/presentation",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Daymark's deck renderer: HTML on the server, enhanced in the browser. No framework.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./browser": "./src/browser.ts"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "vitest run && TZ=Asia/Kuala_Lumpur vitest run"
+  },
+  "dependencies": {
+    "@daymark/core": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.1"
+  }
+}
