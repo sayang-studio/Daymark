@@ -31,11 +31,14 @@ export function DeckSettings({
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const { countdown, ...theme } = deck.theme;
-    void countdown;
+    // Only a changed layout sends the theme, so an older tab can't undo other theme changes.
+    const layoutChanged = layout !== (countdown ?? 'inherit');
     const patch = {
       name: name.trim(),
       description: description.trim() || null,
-      theme: layout === 'inherit' ? theme : { ...theme, countdown: layout },
+      ...(layoutChanged
+        ? { theme: layout === 'inherit' ? theme : { ...theme, countdown: layout } }
+        : {}),
     };
     const parsed = DeckPatchSchema.safeParse(patch);
     if (!parsed.success) {
