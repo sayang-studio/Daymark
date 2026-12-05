@@ -72,6 +72,11 @@ export class Api {
     return this.call<Record<string, unknown>>('GET', '/api/settings');
   }
 
+  /** An admin's invitation for an address, as a member (M21). */
+  invite(email: string | null, role: 'user' | 'admin' = 'user') {
+    return this.call<{ link: string }>('POST', '/api/admin/invites', { email, role });
+  }
+
   updateSettings(patch: Record<string, unknown>) {
     return this.call<Record<string, unknown>>('PATCH', '/api/settings', patch);
   }
