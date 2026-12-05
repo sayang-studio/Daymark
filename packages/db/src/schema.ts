@@ -6,7 +6,15 @@ import type {
   ThemeOverride,
 } from '@daymark/core';
 import { sql } from 'drizzle-orm';
-import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 
 // Change a table here, then run `pnpm --filter @daymark/db generate` and commit the migration.
 
@@ -212,4 +220,20 @@ export const invites = sqliteTable(
     usedBy: text('used_by').references(() => users.id, { onDelete: 'set null' }),
   },
   (t) => [uniqueIndex('invites_token_hash').on(t.tokenHash)],
+);
+
+/**
+ * How many times visitors opened a deck on a day (M22): daily totals only, nothing about who
+ * visited. `day` is the UTC date, `YYYY-MM-DD`; owners' own visits aren't counted.
+ */
+export const deckViews = sqliteTable(
+  'deck_views',
+  {
+    deckId: text('deck_id')
+      .notNull()
+      .references(() => decks.id, { onDelete: 'cascade' }),
+    day: text('day').notNull(),
+    views: integer('views').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.deckId, t.day] })],
 );
