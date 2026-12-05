@@ -84,6 +84,9 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   by every save: a save based on an older version is refused (409 `stale`) with the newer one.
   Once its day is over a moment that happens once may have a `memory` (M26): a note and an album
   of up to 40 images, stored as `events.memory` (the note) and `images` rows marked `album`.
+  Optional `programme` (M34, `events.programme`): `from` (`HH:mm`, the start of the day by
+  default) and up to 30 items, each `id`, `time` (`HH:mm` on the moment's day, in its zone),
+  `title`, optional `place`, `text` and `remind`.
 - **Image**: id, source (`upload` or `library` with a storage key, or `url` with an https
   address), focus point (0–1 each way, centred by default), alt text, and for a photograph found
   through Unsplash or Pexels the photographer's credit (`credit`: provider, name, links).
@@ -131,7 +134,12 @@ lacks falls on its last day, and a start year fills `{years}` in the event's tex
 id, theme and the reveal's time under the placeholder “A surprise”, and it sorts by the reveal;
 everything a visitor reaches (pages, cards, embeds, calendars, manifests, `/api/v1/next`) is built
 from that, and the management API gives viewer-role members the same (`coverDeck`). Owners and
-editors get the moment whole; the editor's preview uncovers it. **Decks in search results**
+editors get the moment whole; the editor's preview uncovers it. **The day itself**
+(`packages/core/src/programme.ts`, M34, free of zod): a moment's programme laid on the day it shows
+at `now` (`eventProgramme`), on from its `from` time until the midnight after; the presented event
+carries it with each item's instant (never for a covered moment or a memory), `renderDeck` and the
+embed draw it as `data-state="day"`, and `browser.ts` moves “now” and “next” on by the clock,
+laying the items on a repeating moment's next day when it rolls over. **Decks in search results**
 (`packages/core/src/discover.ts`, M30): `isDiscoverable` needs the instance setting, the owner's
 choice, a deck that isn't archived and an enabled deck shared by link; `indexedDeck` takes what the
 sitemap and a deck's schema.org `Event`s show from the presented deck, leaving covered moments

@@ -79,6 +79,12 @@ export const MIGRATIONS = {
         "when": 1796504903606,
         "tag": "0012_kiosk",
         "breakpoints": true
+      },
+      {
+        "idx": 13,
+        "when": 1796507113536,
+        "tag": "0013_programme",
+        "breakpoints": true
       }
     ]
   },
@@ -95,6 +101,7 @@ export const MIGRATIONS = {
     "m0009": "ALTER TABLE `decks` ADD `after_day` text DEFAULT 'keep' NOT NULL;--> statement-breakpoint\nALTER TABLE `decks` ADD `archived_at` integer;--> statement-breakpoint\nALTER TABLE `decks` ADD `archive_link` integer DEFAULT true NOT NULL;--> statement-breakpoint\nALTER TABLE `events` ADD `memory` text;--> statement-breakpoint\nALTER TABLE `images` ADD `album` integer DEFAULT false NOT NULL;",
     "m0010": "CREATE TABLE `push_devices` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`endpoint` text NOT NULL,\n\t`p256dh` text NOT NULL,\n\t`auth` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `push_devices_endpoint` ON `push_devices` (`endpoint`);--> statement-breakpoint\nCREATE INDEX `push_devices_user` ON `push_devices` (`user_id`);--> statement-breakpoint\nCREATE TABLE `reminders` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`deck_id` text NOT NULL,\n\t`event_id` text,\n\t`user_id` text,\n\t`offsets` text NOT NULL,\n\t`at_time` text NOT NULL,\n\t`by_mail` integer NOT NULL,\n\t`by_push` integer NOT NULL,\n\t`email` text,\n\t`endpoint` text,\n\t`p256dh` text,\n\t`auth` text,\n\t`confirmed` integer NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`checked_at` integer NOT NULL,\n\tFOREIGN KEY (`deck_id`) REFERENCES `decks`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`event_id`) REFERENCES `events`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `reminders_deck` ON `reminders` (`deck_id`);--> statement-breakpoint\nCREATE INDEX `reminders_user` ON `reminders` (`user_id`);",
     "m0011": "ALTER TABLE `decks` ADD `discoverable` integer DEFAULT false NOT NULL;",
-    "m0012": "ALTER TABLE `decks` ADD `kiosk_seconds` integer DEFAULT 60 NOT NULL;"
+    "m0012": "ALTER TABLE `decks` ADD `kiosk_seconds` integer DEFAULT 60 NOT NULL;",
+    "m0013": "ALTER TABLE `events` ADD `programme` text;"
   }
 };

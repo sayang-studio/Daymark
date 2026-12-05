@@ -39,6 +39,7 @@ const event = (over: Partial<PresentedEvent>): PresentedEvent => ({
   memory: null,
   covered: false,
   revealedAt: null,
+  programme: null,
   ...over,
 });
 

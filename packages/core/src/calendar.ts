@@ -17,7 +17,15 @@ export type CalendarEvent = {
   localDateTime: LocalDateTime;
   timeZone: string;
   repeat: Repeat | null;
+  /** Where it happens: a programme item's place (M34). */
+  location?: string;
+  /** Has a time even at midnight: a programme item is never a whole day. */
+  timed?: boolean;
 };
+
+/** Whether a calendar shows the event as a whole day. */
+const wholeDay = (event: Pick<CalendarEvent, 'localDateTime' | 'timed'>) =>
+  !event.timed && isAllDay(event.localDateTime);
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -218,8 +226,35 @@ export function calendarEvent(event: PresentedEvent, uid: string, url: string): 
   };
 }
 
+/**
+ * The items of a moment's programme (M34) as calendar events of their own, on the moment's day,
+ * repeating with it. `uid` is the moment's; each item adds its own id to it.
+ */
+export function programmeCalendar(
+  event: PresentedEvent,
+  uid: string,
+  url: string,
+): CalendarEvent[] {
+  const programme = event.programme;
+  if (!programme) return [];
+  const repeat = event.repeat;
+  const date = (repeat ? repeat.first : event.localDateTime).slice(0, 10);
+  const moment = repeat ? withoutYears(event.template?.headline ?? event.headline) : event.headline;
+  return programme.items.map((item) => ({
+    uid: `${item.id}.${uid}`,
+    title: item.title,
+    description: [item.text, moment, url].filter(Boolean).join('\n\n'),
+    url,
+    localDateTime: `${date}T${item.time}`,
+    timeZone: event.timeZone,
+    repeat: repeat ? { every: repeat.every, startYear: repeat.startYear } : null,
+    ...(item.place ? { location: item.place } : {}),
+    timed: true,
+  }));
+}
+
 function vevent(event: CalendarEvent, now: number): string[] {
-  const allDay = isAllDay(event.localDateTime);
+  const allDay = wholeDay(event);
   const wall = wallOf(event.localDateTime);
   return [
     'BEGIN:VEVENT',
@@ -233,6 +268,7 @@ function vevent(event: CalendarEvent, now: number): string[] {
     ...(event.repeat ? [`RRULE:${rrule(event.localDateTime, event.repeat)}`] : []),
     `SUMMARY:${escapeText(event.title)}`,
     ...(event.description ? [`DESCRIPTION:${escapeText(event.description)}`] : []),
+    ...(event.location ? [`LOCATION:${escapeText(event.location)}`] : []),
     `URL:${event.url}`,
     'TRANSP:TRANSPARENT',
     'END:VEVENT',
@@ -254,7 +290,7 @@ export function calendarIcs({ events, now, name }: CalendarOptions): string {
   const nowYear = new Date(now).getUTCFullYear();
   const zones = new Map<string, { from: number; to: number }>();
   for (const event of events) {
-    if (isAllDay(event.localDateTime)) continue;
+    if (wholeDay(event)) continue;
     const year = parts(event.localDateTime).y;
     const span = zones.get(event.timeZone) ?? { from: year, to: year };
     span.from = Math.min(span.from, year);

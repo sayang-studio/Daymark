@@ -244,7 +244,8 @@ export async function sendDueReminders(options: SendOptions): Promise<number> {
     }
     // After a pause, only the latest reminder of each moment: “tomorrow” makes “a week” moot.
     const latest = new Map<string, DueReminder>();
-    for (const d of due) latest.set(d.moment.id, d);
+    // An item of the day (M34) is news of its own, beside its moment's reminder.
+    for (const d of due) latest.set(`${d.moment.id}:${d.item?.id ?? ''}`, d);
     const ref = deck.slug ?? deck.id;
     const stopUrl = new URL(`/r/${await reminderLink(secret, row.id)}`, baseUrl).href;
     for (const reminder of [...latest.values()].slice(0, MAX_PER_PASS)) {
@@ -254,7 +255,7 @@ export async function sendDueReminders(options: SendOptions): Promise<number> {
         ...message,
         url: momentUrl,
         stop: stopUrl,
-        tag: `${row.id}:${reminder.moment.id}`,
+        tag: `${row.id}:${reminder.moment.id}${reminder.item ? `:${reminder.item.id}` : ''}`,
       };
       const push = async (target: PushTarget) => {
         const result = await sendPush({ fetcher, target, payload, keys: vapid, subject, now });

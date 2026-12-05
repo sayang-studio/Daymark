@@ -57,6 +57,16 @@ export function arrivedAgo(instant: number, now: number): string {
 
 export const pad2 = (n: number): string => String(n).padStart(2, '0');
 
+/** The small countdown to a programme's next item (M34): `in 2 h 05 min`, `in 25 min`. */
+export function inShort(instant: number, now: number): string {
+  const minutes = Math.ceil((instant - now) / 60_000);
+  if (minutes <= 1) return 'in a minute';
+  if (minutes < 60) return `in ${String(minutes)} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m === 0 ? `in ${String(h)} h` : `in ${String(h)} h ${pad2(m)} min`;
+}
+
 const SMALL = [
   'no',
   'one',

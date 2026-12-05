@@ -27,6 +27,7 @@ import {
  * a moment's day and a photograph's credit (M26); older files read as the current version
  * unchanged, their moments happening once in the default theme.
  */
+// A moment's programme (M34) isn't carried yet: it waits for the version after M27's.
 export const EXPORT_FORMAT = 'daymark.deck';
 export const EXPORT_VERSION = 5;
 

@@ -328,6 +328,72 @@ export const DECK_CSS = `
 }
 .dm-sparks { position: absolute; inset: 0; z-index: 3; pointer-events: none; display: none; }
 .dm-moment[data-state='arrived'] .dm-sparks { display: block; }
+
+/* The day itself (M34): the programme in the countdown's place; now marked, past items faded. */
+.dm-day { display: none; flex-direction: column; align-items: stretch; width: min(560px, 100%); text-align: left; }
+.dm-moment[data-state='day'] .dm-day { display: flex; }
+.dm-moment[data-state='day'] .dm-counting { display: none; }
+.dm-day-label {
+  margin: 0 0 clamp(10px, 1.6cqh, 16px);
+  text-align: center;
+  font-size: clamp(11px, 0.85cqw, 12px);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--dm-label);
+}
+.dm-items {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(46cqh, 420px);
+  overflow-y: auto;
+  border-top: 1px solid color-mix(in srgb, var(--dm-accent) 45%, transparent);
+}
+.dm-item {
+  display: grid;
+  /* The time column fits its numerals at any size: tabular figures make every row as wide. */
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: clamp(12px, 1.4cqw, 20px);
+  padding: clamp(10px, 1.5cqh, 14px) 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--dm-text) 14%, transparent);
+  transition: color 0.6s ease, background-color 0.6s ease;
+}
+.dm-item-time {
+  white-space: nowrap;
+  font-family: var(--dm-digits);
+  font-weight: var(--dm-digits-weight);
+  font-size: clamp(20px, 1.8cqw, 26px);
+  line-height: 1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.dm-item-body { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.dm-item-title { font-size: clamp(15px, 1.2cqw, 18px); line-height: 1.3; }
+.dm-item-place, .dm-item-text { font-size: clamp(12px, 0.95cqw, 14px); font-weight: 300; line-height: 1.45; color: color-mix(in srgb, var(--dm-text) 82%, transparent); }
+.dm-item-place { letter-spacing: 0.08em; }
+.dm-item-tag {
+  font-size: clamp(10px, 0.8cqw, 11px);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--dm-label);
+}
+/* Faded by colour, not opacity, so a past item still reads at 4.5:1 over the scrim. */
+.dm-item.is-past, .dm-item.is-past .dm-item-place, .dm-item.is-past .dm-item-text { color: color-mix(in srgb, var(--dm-text) 66%, transparent); }
+.dm-item.is-now { background: color-mix(in srgb, var(--dm-accent) 16%, transparent); }
+.dm-item.is-now .dm-item-time, .dm-item.is-now .dm-item-tag { color: var(--dm-accent-soft); }
+.dm-item.is-now .dm-item-tag::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--dm-accent);
+  vertical-align: middle;
+}
+.dm-cd-quiet .dm-day { grid-area: arrival; margin-top: 18px; }
 .dm-spark {
   position: absolute;
   width: 4px;
@@ -557,6 +623,9 @@ export const DECK_CSS = `
   .dm-count { gap: clamp(4px, 2.06cqw, 8px); }
   .dm-unit { min-width: clamp(44px, 14.36cqw, 56px); }
   .dm-num { font-size: clamp(34px, 12.31cqw, 48px); }
+  .dm-item { grid-template-columns: max-content minmax(0, 1fr); }
+  .dm-item-tag { grid-column: 2; margin-top: 4px; }
+  .dm-item-tag:empty { display: none; }
 }
 
 /* Reveals (M25): a covered moment's doors in its theme, and the veil that opens them once. */
@@ -656,6 +725,14 @@ export const DECK_CSS = `
   white-space: nowrap;
 }
 .dm-kiosk-status[hidden] { display: none; }
+/* On a TV the whole day fits without scrolling, in type read from across the room. */
+.dm-kiosk .dm-day { width: min(62cqw, 100%); }
+.dm-kiosk .dm-items { max-height: 56cqh; overflow: hidden; }
+.dm-kiosk .dm-day-label { font-size: clamp(13px, 1.1cqw, 40px); }
+.dm-kiosk .dm-item-time { font-size: clamp(22px, 2.6cqw, 92px); }
+.dm-kiosk .dm-item-title { font-size: clamp(16px, 1.8cqw, 64px); }
+.dm-kiosk .dm-item-place, .dm-kiosk .dm-item-text { font-size: clamp(13px, 1.2cqw, 42px); }
+.dm-kiosk .dm-item-tag { font-size: clamp(11px, 1cqw, 36px); }
 
 @media (prefers-reduced-motion: reduce) {
   .dm-kb .dm-slide.is-active img, .dm-moment.is-active .dm-plane, .dm-spark { animation: none; }
@@ -666,5 +743,6 @@ export const DECK_CSS = `
   .dm-unveil .dm-veil { display: none; }
   .dm-unveil .dm-content { animation: none; }
   .dm-kiosk .dm-top, .dm-kiosk .dm-content { transition: none; }
+  .dm-item { transition: none; }
 }
 `;

@@ -1,13 +1,23 @@
 import type { ImageSource, PresentedDeck, PresentedEvent, Theme } from '@daymark/core';
 import { fontStack, hasItalic, type FontId } from '@daymark/core/fonts';
 import { YEARS_TOKEN } from '@daymark/core/recurrence';
+import { programmeState } from '@daymark/core/programme';
 import { revealedOn } from '@daymark/core/reveal';
 import { themeFonts, themePreset } from '@daymark/core/themes';
 import { countdown } from '@daymark/core/time';
 
 import { calendarButton, calendarSheet, type CalendarOptions } from './calendar';
 import { remindButton, remindSheet, type ReminderOptions } from './remind';
-import { agoWords, arrivedAgo, formatDate, formatDay, formatWhen, inWords, pad2 } from './format';
+import {
+  agoWords,
+  arrivedAgo,
+  formatDate,
+  formatDay,
+  formatWhen,
+  inShort,
+  inWords,
+  pad2,
+} from './format';
 
 export type RenderOptions = {
   /** The time the page is rendered at; the browser takes over from its own clock. */
@@ -297,6 +307,51 @@ ${more ? `<button type="button" class="dm-next" data-go="next">Next moment ${ICO
 </div>`;
 }
 
+/**
+ * What a moment's section carries for its programme (M34): when it shows, and what the browser
+ * needs to lay it on a repeating moment's next day.
+ */
+export function dayData(event: PresentedEvent): string {
+  const p = event.programme;
+  if (!p) return '';
+  // A repeating moment's zone comes with `repeatData`; only it ever needs laying on another day.
+  return ` data-day-start="${String(p.start)}" data-day-end="${String(p.end)}" data-day-from="${esc(p.from)}"`;
+}
+
+/** The state a moment shows at `now`: its programme on the day, else the countdown's. */
+export function momentState(event: PresentedEvent, now: number): string {
+  if (event.memory) return 'memory';
+  if (event.programme && programmeState(event.programme, now).on) return 'day';
+  return countdown(event.instant, now).arrived ? 'arrived' : 'counting';
+}
+
+/**
+ * The day itself (M34): the programme, the item happening marked “Now”, the next one with a small
+ * countdown to it, and past ones faded. The browser moves the marks on as the day goes.
+ */
+export function dayHtml(event: PresentedEvent, now: number): string {
+  const p = event.programme;
+  if (!p) return '';
+  const state = programmeState(p, now);
+  const items = p.items
+    .map((item, i) => {
+      const role = i === state.current ? 'now' : i === state.next ? 'next' : '';
+      const cls = role ? ` is-${role}` : i < state.current ? ' is-past' : '';
+      const tag =
+        role === 'now' ? 'Now' : role === 'next' ? `Next · ${inShort(item.instant, now)}` : '';
+      return `<li class="dm-item${cls}" data-at="${String(item.instant)}" data-time="${esc(item.time)}"${role === 'now' ? ' aria-current="time"' : ''}>
+<time class="dm-item-time" datetime="${new Date(item.instant).toISOString()}">${esc(item.time)}</time>
+<span class="dm-item-body"><span class="dm-item-title">${esc(item.title)}</span>${item.place ? `<span class="dm-item-place">${esc(item.place)}</span>` : ''}${item.text ? `<span class="dm-item-text">${esc(item.text)}</span>` : ''}</span>
+<span class="dm-item-tag" data-tag>${esc(tag)}</span>
+</li>`;
+    })
+    .join('');
+  return `<div class="dm-day" data-day>
+<p class="dm-day-label">Today · <span data-day-date>${esc(formatDate(p.start, event.timeZone))}</span></p>
+<ol class="dm-items" aria-label="${esc(`What happens today at ${event.headline}`)}">${items}</ol>
+</div>`;
+}
+
 /** The day of the month a covered moment opens, for the seal on its doors. */
 function revealDay(event: PresentedEvent): string {
   return new Intl.DateTimeFormat('en-GB', { timeZone: event.timeZone, day: 'numeric' }).format(
@@ -359,8 +414,7 @@ function moment(
   },
 ): string {
   if (event.covered) return coveredMoment(event, index, total, now, active);
-  const arrived = countdown(event.instant, now).arrived;
-  const state = event.memory ? 'memory' : arrived ? 'arrived' : 'counting';
+  const state = momentState(event, now);
   const view = countdownView(event.instant, now);
   const t = event.theme;
   const style = themeStyle(t);
@@ -381,7 +435,7 @@ function moment(
         `<span class="dm-spark" style="left:${String(left)}%;bottom:${String(bottom)}px;animation-delay:${String(delay)}s"></span>`,
     )
     .join('');
-  return `<section class="dm-moment dm-cd-${t.countdown} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)} data-state="${state}" data-slide-seconds="${String(t.slideSeconds)}"${revealed} aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
+  return `<section class="dm-moment dm-cd-${t.countdown} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)}${dayData(event)} data-state="${state}" data-slide-seconds="${String(t.slideSeconds)}"${revealed} aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
 <div class="dm-stage">${slides(event, eager, imageUrl, imageSrcset)}</div>
 <div class="dm-scrim"></div>
 ${veil}<div class="dm-sparks" aria-hidden="true">${sparks}</div>
@@ -399,6 +453,7 @@ ${counter}
 ${index < total - 1 ? `<button type="button" class="dm-next" data-go="next">Next moment ${ICON.down}</button>` : ''}
 </div>
 ${memoryHtml(event, index < total - 1)}
+${dayHtml(event, now)}
 ${route(event)}
 </div>
 ${credits(event)}
@@ -457,9 +512,10 @@ ${controls ? `<div class="dm-actions">${reminders && total > 0 ? remindButton() 
   const rows = deck.events
     .map((event, i) => {
       const past = event.instant <= now;
+      const today = event.programme && programmeState(event.programme, now).on;
       const sub = event.covered
         ? `Revealed on ${formatDay(event.instant, event.timeZone)}`
-        : `${formatDay(event.instant, event.timeZone)}${event.memory ? ' · a memory' : past ? ' · arrived' : ''}`;
+        : `${formatDay(event.instant, event.timeZone)}${event.memory ? ' · a memory' : today ? ' · today' : past ? ' · arrived' : ''}`;
       return `<li><button type="button" class="dm-row" data-index="${String(i)}" aria-current="${String(i === opening)}"><span class="dm-badge">${pad2(i + 1)}</span><span class="dm-row-text"><span class="dm-row-title">${esc(event.headline)}</span><span class="dm-row-sub">${esc(sub)}</span></span></button></li>`;
     })
     .join('');

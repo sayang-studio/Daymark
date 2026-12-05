@@ -37,6 +37,7 @@ const event: PresentedEvent = {
   theme: DEFAULT_THEME,
   covered: false,
   revealedAt: null,
+  programme: null,
 };
 
 const options: EmbedRenderOptions = {

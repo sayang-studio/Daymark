@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { FONT_IDS } from './fonts';
+import { MAX_PROGRAMME } from './programme';
 import { isLocalDateTime, isTimeZone } from './time';
 
 /** An opaque identifier, made by the server. */
@@ -165,6 +166,39 @@ export const RevealSchema = z
   .object({ localDateTime: LocalDateTimeSchema, timeZone: TimeZoneSchema })
   .strict();
 
+/** A wall-clock time of day, `HH:mm`. */
+export const TimeOfDaySchema = z
+  .string()
+  .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Use a time like 14:30');
+
+/** One item of a moment's programme (M34), at a time on the moment's own day and in its zone. */
+export const ProgrammeItemSchema = z
+  .object({
+    id: IdSchema,
+    time: TimeOfDaySchema,
+    title: text(80).min(1, 'Name the item'),
+    place: text(80).optional(),
+    text: text(200).optional(),
+    /** Reminds people who chose “On the day” (M24) shortly before it. */
+    remind: z.boolean().optional(),
+  })
+  .strict();
+
+/**
+ * What happens when on a moment's day (M34). From `from` (the start of the day when left out)
+ * until the day is over, the deck shows it, with “now” and “next”, instead of the countdown.
+ */
+export const ProgrammeSchema = z
+  .object({
+    from: TimeOfDaySchema.optional(),
+    items: z.array(ProgrammeItemSchema).max(MAX_PROGRAMME),
+  })
+  .strict()
+  .refine((p) => new Set(p.items.map((item) => item.id)).size === p.items.length, {
+    message: 'Each item needs its own id',
+    path: ['items'],
+  });
+
 export const EventSchema = z.object({
   id: IdSchema,
   /** The wall-clock moment in `timeZone`; never stored as UTC or with an offset. */
@@ -185,6 +219,8 @@ export const EventSchema = z.object({
   version: z.number().int().min(1).optional(),
   /** Set once the moment's day is over and someone made it a memory (M26). */
   memory: MemorySchema.optional(),
+  /** The day's programme (M34); left out for a moment without one. */
+  programme: ProgrammeSchema.optional(),
 });
 
 export const DeckAccessSchema = z.enum(['private', 'link', 'password']);
@@ -288,6 +324,8 @@ export type RepeatRule = z.infer<typeof RepeatSchema>;
 export type RevealRule = z.infer<typeof RevealSchema>;
 export type DeckEvent = z.infer<typeof EventSchema>;
 export type Memory = z.infer<typeof MemorySchema>;
+export type ProgrammeRule = z.infer<typeof ProgrammeSchema>;
+export type ProgrammeItemRule = z.infer<typeof ProgrammeItemSchema>;
 export type AfterDay = z.infer<typeof AfterDaySchema>;
 export type Archive = z.infer<typeof ArchiveSchema>;
 export type DeckAccess = z.infer<typeof DeckAccessSchema>;

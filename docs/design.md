@@ -10,7 +10,8 @@ It has two pages:
   “Revealed on …” and the countdown to the reveal) and the reveal mid-animation; and, from M24,
   the reminder bell in the deck's header, its “Remind me” sheet and the page a reminder's stop
   link opens; and, from M36, the deck on a TV (1920 × 1080: no controls, larger type in a 5% safe
-  area, with its Paused and Offline notes).
+  area, with its Paused and Offline notes); and, from M34, the day itself: a moment's programme in
+  the countdown's place on a phone and on a TV, with “Now”, “Next · in …” and faded past items.
 - **Management**: landing page and its FAQ section, the content pages (a use-case page, shown
   for the birthday, and the self-hosting page, M13), sign in (with single-owner and
   closed-registration variants), dashboard, deck editor and share and access; and, from M21, the
@@ -29,7 +30,8 @@ It has two pages:
   review; from M24, “Your reminders” in deck settings and “Remind me of this moment” in the
   editor; from M30, the share dialog's “Let search engines find this deck” switch (with its disabled
   state) and the settings' “Decks in search results” switch; and, from M36, the share dialog's
-  “On a TV or a wall” section with the kiosk link and its pace.
+  “On a TV or a wall” section with the kiosk link and its pace; and, from M34, the editor's “The
+  day itself” panel with its items.
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).
