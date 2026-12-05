@@ -37,6 +37,18 @@ export type Invitation = {
   createdAt: string;
   expiresAt: string;
 };
+/** Visits to a deck on a UTC day (`YYYY-MM-DD`). */
+export type ViewDay = { day: string; views: number };
+/** Everything the admin's update notice knows. */
+export type UpdateStatus = {
+  enabled: boolean;
+  current: string | null;
+  latest: string | null;
+  newer: boolean;
+  checkedAt: string | null;
+  url: string | null;
+  error?: string;
+};
 export type Session = { id: string; token: string; userAgent?: string | null; createdAt: string };
 export type Issue = { path: string; message: string };
 
@@ -193,6 +205,12 @@ export const api = {
   updateLibraryImage: (id: string, patch: LibraryPatch) =>
     request<LibraryImage>('PATCH', `/api/library/${id}`, patch),
   deleteLibraryImage: (id: string) => request<null>('DELETE', `/api/library/${id}`),
+
+  // Insights (M22): view counts for the signed-in owner's decks, and the admins' update notice.
+  views: () =>
+    request<{ from: string; to: string; decks: Record<string, number> }>('GET', '/api/views'),
+  deckViews: (id: string) => request<{ days: ViewDay[] }>('GET', `/api/decks/${id}/views`),
+  updateStatus: () => request<UpdateStatus>('GET', '/api/admin/update'),
 };
 
 function formWith(file: File, fields: Record<string, string> = {}): FormData {

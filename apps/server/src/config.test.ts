@@ -99,4 +99,36 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ DAYMARK_MODE: 'solo' })).toThrow(/DAYMARK_MODE/);
     expect(() => loadConfig({ DAYMARK_SECRET: 'short' })).toThrow(/DAYMARK_SECRET/);
   });
+
+  it('makes no backups unless a bucket is named, and checks what it needs', () => {
+    expect(loadConfig({}).backup).toBeUndefined();
+    expect(() => loadConfig({ DAYMARK_BACKUP_BUCKET: 'backups' })).toThrow(
+      /DAYMARK_BACKUP_ENDPOINT, DAYMARK_BACKUP_ACCESS_KEY_ID, DAYMARK_BACKUP_SECRET_ACCESS_KEY/,
+    );
+    expect(() =>
+      loadConfig({ DAYMARK_BACKUP_BUCKET: 'backups', DAYMARK_BACKUP_PREFIX: 'a/b' }),
+    ).toThrow(/DAYMARK_BACKUP_PREFIX/);
+    expect(() =>
+      loadConfig({ DAYMARK_BACKUP_BUCKET: 'backups', DAYMARK_BACKUP_PREFIX: 'uploads' }),
+    ).toThrow(/images’ own folders/);
+    expect(
+      loadConfig({
+        DAYMARK_BACKUP_BUCKET: 'backups',
+        DAYMARK_BACKUP_ENDPOINT: 'https://s3.example.com',
+        DAYMARK_BACKUP_ACCESS_KEY_ID: 'key',
+        DAYMARK_BACKUP_SECRET_ACCESS_KEY: 'secret',
+        DAYMARK_BACKUP_KEEP: '3',
+      }).backup,
+    ).toEqual({
+      endpoint: 'https://s3.example.com',
+      bucket: 'backups',
+      region: 'us-east-1',
+      accessKeyId: 'key',
+      secretAccessKey: 'secret',
+      virtualHosted: false,
+      prefix: 'daymark-backups',
+      keep: 3,
+      hour: 3,
+    });
+  });
 });

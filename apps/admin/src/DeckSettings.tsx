@@ -11,6 +11,7 @@ import { useState, type FormEvent } from 'react';
 import { ApiError, api } from './api';
 import { ThemePicker, withTheme, type ThemeChoice } from './ThemePicker';
 import { Dialog } from './ui';
+import { ViewsChart } from './ViewsChart';
 
 export function DeckSettings({
   deck,
@@ -143,6 +144,12 @@ export function DeckSettings({
             onChange={setPreset}
           />
         </div>
+        <section className="field-group" aria-labelledby="deck-views">
+          <h3 className="lbl" id="deck-views" style={{ margin: 0 }}>
+            Visits
+          </h3>
+          <ViewsChart deckId={deck.id} />
+        </section>
         {error('form')}
         <div className="dialog-actions" style={{ justifyContent: 'space-between' }}>
           {confirmDelete ? (

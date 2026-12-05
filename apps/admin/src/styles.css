@@ -1645,6 +1645,66 @@ textarea.field {
   }
 }
 
+/* View counts (M22): the dashboard card's line and the chart in deck settings. */
+.card-views {
+  margin-left: auto;
+  align-self: center;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.views {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.views-total {
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.views-number {
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1;
+}
+.views-plot {
+  position: relative;
+}
+.views-plot svg {
+  display: block;
+  width: 100%;
+  height: 72px;
+}
+.views-base {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+.views-bar {
+  fill: var(--rose);
+}
+.views-bar.on {
+  fill: var(--rose-deep);
+}
+.views-tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.views-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
 /* The first five minutes (M18): the guided first deck, templates, empty states, editor tips. */
 .start {
   min-height: 100vh;

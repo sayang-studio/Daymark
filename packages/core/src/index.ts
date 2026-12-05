@@ -62,3 +62,4 @@ export {
   nextDayStart,
   whenWords,
 } from './share';
+export { VIEW_DAYS, countsAsView, viewDay, viewDays } from './views';

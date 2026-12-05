@@ -27,6 +27,8 @@ export type OpenOptions = {
 export function openDatabase({ path, migrationsFolder = MIGRATIONS }: OpenOptions): {
   db: Db;
   close: () => void;
+  /** A consistent copy of the whole database file, taken in one read; for backups. */
+  serialize: () => Uint8Array;
 } {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const sqlite = new Database(path);
@@ -36,5 +38,5 @@ export function openDatabase({ path, migrationsFolder = MIGRATIONS }: OpenOption
   const node = drizzle(sqlite, { schema });
   migrate(node, { migrationsFolder });
   const db: Db = node;
-  return { db, close: () => sqlite.close() };
+  return { db, close: () => sqlite.close(), serialize: () => new Uint8Array(sqlite.serialize()) };
 }

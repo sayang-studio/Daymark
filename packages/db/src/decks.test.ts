@@ -275,9 +275,10 @@ describe('settings', () => {
     expect(getSettings(db)).toEqual({ ...DEFAULT_SETTINGS, registration: 'open' });
   });
 
-  it('keeps search engines out when a row from before the setting lacks it', () => {
+  it('keeps search engines out and the update check off when an older row lacks them', () => {
     const older: Partial<InstanceSettings> = { ...DEFAULT_SETTINGS, registration: 'open' };
     delete older.searchIndexing;
+    delete older.updateCheck;
     db.insert(settings)
       .values({ key: 'instance', value: older as InstanceSettings })
       .run();
@@ -285,6 +286,7 @@ describe('settings', () => {
       ...DEFAULT_SETTINGS,
       registration: 'open',
       searchIndexing: false,
+      updateCheck: false,
     });
     expect(updateSettings(db, { searchIndexing: true }).searchIndexing).toBe(true);
   });

@@ -12,9 +12,11 @@ import { serveStatic } from '@hono/node-server/serve-static';
 
 import { createApp } from './app';
 import { createAuth, ensureOwner, loadSecret } from './auth';
+import { runBackup, scheduleBackups } from './backup';
 import { loadConfig } from './config';
 import { DEFAULT_ASSETS } from './pages';
 import { smtpMailer } from './smtp';
+import { updateChecker } from './update';
 
 const config = loadConfig(process.env);
 // The build puts the migrations and the browser files next to the bundle.
@@ -30,7 +32,7 @@ const assets = {
 };
 const adminHtml = join(publicDir, 'app', 'index.html');
 const adminIndex = existsSync(adminHtml) ? readFileSync(adminHtml, 'utf8') : undefined;
-const { db, close } = openDatabase({ path: config.databasePath, migrationsFolder });
+const { db, close, serialize } = openDatabase({ path: config.databasePath, migrationsFolder });
 
 const secret = loadSecret(config.dataDir, config.secret);
 const mailer = config.smtp ? smtpMailer(config.smtp) : null;
@@ -68,6 +70,7 @@ const app = createApp({
   store,
   secret,
   mailer,
+  updateStatus: updateChecker({ current: config.release }),
   ...(adminIndex ? { adminIndex } : {}),
   staticFiles: serveStatic({
     root: publicDir,
@@ -104,8 +107,32 @@ void (async () => {
   }
 })();
 
+// Nightly backups, when a backup bucket is configured.
+const backup = config.backup;
+const stopBackups = backup
+  ? scheduleBackups(
+      () =>
+        runBackup({
+          snapshot: serialize,
+          media: store,
+          target: s3Store(backup),
+          prefix: backup.prefix,
+          keep: backup.keep,
+          now: Date.now(),
+          release: config.release,
+        }),
+      backup.hour,
+    )
+  : () => undefined;
+if (backup) {
+  console.log(
+    `Backups: every night at ${String(backup.hour).padStart(2, '0')}:00 UTC to ${backup.bucket}/${backup.prefix}, keeping ${String(backup.keep)}.`,
+  );
+}
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
+    stopBackups();
     server.close(() => {
       close();
       process.exit(0);
