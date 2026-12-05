@@ -59,6 +59,9 @@ test('a visitor reports a deck and an admin disables it', async ({
     moments: [{ headline: 'Claim it now', localDateTime: '2031-06-12T19:30' }],
   });
 
+  // Sign-in allows three tries in ten seconds from one address: Ada's and the two invitations
+  // (which sign their person in) used them, so Mia's own sign-in waits for the window to pass.
+  await new Promise((resolve) => setTimeout(resolve, 10_000));
   // Mia, not signed in, opens the deck and follows its report link to sign in.
   const visitor = await browser.newContext({ baseURL: fresh.url });
   const mia = await visitor.newPage();
