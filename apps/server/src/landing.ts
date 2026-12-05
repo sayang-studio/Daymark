@@ -59,7 +59,7 @@ h1 em{color:var(--rose)}
 h2{margin:0;font:500 52px/1.05 var(--serif)}
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:40px}
 .step{display:flex;flex-direction:column;gap:14px}
-.step-number{font:400 56px/1 var(--serif);color:var(--brass)}
+.step-number{font:400 56px/1 var(--serif);color:var(--earth)}
 h3{margin:0;font-size:21px;font-weight:500}
 .step p,.host p{margin:0;font-size:16px;line-height:1.65;color:var(--muted)}
 .host{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(460px,100%),1fr));gap:64px;align-items:center;padding-top:96px;padding-bottom:96px}
