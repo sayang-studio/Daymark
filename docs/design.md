@@ -28,7 +28,10 @@ Not on the canvas yet: the image library picker, the photograph details dialog a
 page (M6), the admin settings screen (M9), built from the canvas's panels, switches and fields;
 and the landing page's drawn pictures and its gallery of moments with “See more” (#15); the link
 preview card and the share dialog's “What to share” choice and preview (M15), built from the
-gate's and the dialog's existing parts. Add them to the canvas before changing them much.
+gate's and the dialog's existing parts; and the embedded countdown (card, banner and square, dark
+and light) with the share dialog's “Embed on a website” choice, its size, style and code and the
+live preview (M14), built from the deck's countdown layouts, the themes and the dialog's
+segmented buttons. Add them to the canvas before changing them much.
 
 ## Tokens
 

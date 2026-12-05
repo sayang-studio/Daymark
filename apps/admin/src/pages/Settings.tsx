@@ -262,6 +262,16 @@ export function Settings({
                   onChange={(on) => void save({ searchIndexing: on })}
                 />
               </Setting>
+              <Setting
+                title="Daymark link on embeds"
+                hint="Countdowns embedded on other websites show a small “Daymark” link."
+              >
+                <Switch
+                  on={settings.embedCredit}
+                  label="Daymark link on embeds"
+                  onChange={(on) => void save({ embedCredit: on })}
+                />
+              </Setting>
             </section>
 
             <section className="panel form-panel" aria-labelledby="look">

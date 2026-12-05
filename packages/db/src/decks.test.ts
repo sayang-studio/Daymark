@@ -275,10 +275,11 @@ describe('settings', () => {
     expect(getSettings(db)).toEqual({ ...DEFAULT_SETTINGS, registration: 'open' });
   });
 
-  it('keeps search engines out and the update check off when an older row lacks them', () => {
+  it('keeps search engines out, the update check off and embeds credited when an older row lacks them', () => {
     const older: Partial<InstanceSettings> = { ...DEFAULT_SETTINGS, registration: 'open' };
     delete older.searchIndexing;
     delete older.updateCheck;
+    delete older.embedCredit;
     db.insert(settings)
       .values({ key: 'instance', value: older as InstanceSettings })
       .run();
@@ -287,6 +288,7 @@ describe('settings', () => {
       registration: 'open',
       searchIndexing: false,
       updateCheck: false,
+      embedCredit: true,
     });
     expect(updateSettings(db, { searchIndexing: true }).searchIndexing).toBe(true);
   });

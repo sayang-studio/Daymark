@@ -1711,3 +1711,114 @@ describe('decks on the Home Screen and offline', () => {
     expect(demo.text).not.toContain('data-install-hint');
   });
 });
+
+describe('embedded countdowns', () => {
+  const NOW = Date.UTC(2026, 10, 20, 11);
+  const BROWSER = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15';
+
+  beforeEach(() => {
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', now: () => NOW });
+  });
+
+  async function get(path: string, as: Who | null = null) {
+    const res = await app.request(path, {
+      headers: { 'user-agent': BROWSER, ...(as ? { cookie: as.cookie } : {}) },
+    });
+    return { status: res.status, headers: res.headers, text: await res.text() };
+  }
+
+  async function momentOf(patch: Record<string, unknown>) {
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Lisbon & back' })).body as Deck;
+    const moment = (
+      await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+        ...event,
+        headline: 'Fado night',
+        images: [{ source: { kind: 'url', url: 'https://images.example.com/alfama.jpg' } }],
+      })
+    ).body as DeckEvent;
+    await call(ana, 'PATCH', `/api/decks/${deck.id}`, patch);
+    return { deck, moment };
+  }
+
+  it('shows a moment of a deck shared by link, framable by any site', async () => {
+    const { moment } = await momentOf({ access: 'link', slug: 'lisbon' });
+    const res = await get(`/e/lisbon/${moment.id}?size=banner&style=light`);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('data-daymark-embed');
+    expect(res.text).toContain('dm-embed-banner dm-embed-light');
+    expect(res.text).toContain('Fado night');
+    expect(res.text).toContain('Lisbon &amp; back');
+    expect(res.text).toContain('src="https://images.example.com/alfama.jpg"');
+    expect(res.text).toContain(
+      `href="http://localhost:3000/d/lisbon/${moment.id}" target="_blank"`,
+    );
+    expect(res.text).toContain('class="dm-embed-credit" href="http://localhost:3000/"');
+    expect(res.headers.get('content-security-policy')).toContain('frame-ancestors *');
+    expect(res.headers.get('x-frame-options')).toBeNull();
+    expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    expect(res.headers.get('cache-control')).toBe('public, max-age=300');
+    // Unknown choices fall back to the dark card.
+    expect((await get(`/e/lisbon/${moment.id}?size=huge`)).text).toContain(
+      'dm-embed-card dm-embed-dark',
+    );
+  });
+
+  it('keeps every other page from being framed', async () => {
+    const { moment } = await momentOf({ access: 'link', slug: 'lisbon' });
+    for (const path of ['/d/lisbon', `/d/lisbon/${moment.id}`, '/app', '/e/lisbon']) {
+      const res = await get(path);
+      expect(res.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+      expect(res.headers.get('content-security-policy') ?? "frame-ancestors 'self'").toContain(
+        "frame-ancestors 'self'",
+      );
+    }
+  });
+
+  it('shows visitors and the owner alike the same quiet card for anything not shared by link', async () => {
+    const { moment: hidden } = await momentOf({ access: 'private' });
+    const { moment: off } = await momentOf({ access: 'link', enabled: false });
+    const { moment: locked } = await momentOf({ access: 'password', password: 'snowfall' });
+    const { deck, moment: gone } = await momentOf({ access: 'link' });
+    await call(ana, 'PATCH', `/api/decks/${deck.id}/events/${gone.id}`, { visible: false });
+    const missing = await get('/e/nothing/here');
+    expect(missing.status).toBe(404);
+    expect(missing.text).toContain('This countdown isn’t available.');
+    expect(missing.headers.get('content-security-policy')).toContain('frame-ancestors *');
+    expect(missing.headers.get('cache-control')).toBe('public, max-age=60');
+    for (const id of [hidden.id, off.id, locked.id, gone.id]) {
+      const ref = (await call(ana, 'GET', '/api/decks')).body as Deck[];
+      const owner = ref.find((d) => d.events.some((e) => e.id === id));
+      for (const who of [null, ana]) {
+        const res = await get(`/e/${owner?.id ?? ''}/${id}`, who);
+        expect(res.status).toBe(404);
+        expect(res.text).toBe(missing.text);
+        expect(res.text).not.toContain('Fado night');
+      }
+    }
+  });
+
+  it('leaves out the Daymark link when an admin turns it off', async () => {
+    const { moment } = await momentOf({ access: 'link', slug: 'lisbon' });
+    await call(admin, 'PATCH', '/api/settings', { embedCredit: false });
+    const res = await get(`/e/lisbon/${moment.id}`);
+    expect(res.text).not.toContain('class="dm-embed-credit"');
+    expect(res.text).toContain('Open the countdown');
+  });
+
+  it('isn’t counted as a view of the deck', async () => {
+    const { deck, moment } = await momentOf({ access: 'link' });
+    await get(`/e/${deck.id}/${moment.id}`);
+    await get(`/e/${deck.id}/${moment.id}`);
+    expect((await call(ana, 'GET', '/api/views')).body).toMatchObject({ decks: {} });
+  });
+
+  it('serves a script that turns placeholders into iframes on this instance', async () => {
+    const res = await get('/embed.js');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('text/javascript; charset=utf-8');
+    expect(res.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+    expect(res.text).toContain('var ORIGIN = "http://localhost:3000";');
+    expect(res.text).toContain('"banner":{"w":728,"h":120}');
+    expect(res.text).toContain("'[data-daymark]'");
+  });
+});

@@ -52,10 +52,15 @@ export {
 export type { UnzipLimits, UnzipPick, ZipEntry } from './zip';
 export { crc32, unzip, zip, ZipError } from './zip';
 
+export type { EmbedOptions, EmbedSize, EmbedStyle } from './share';
 export {
+  DEFAULT_EMBED,
+  EMBED_SIZES,
   cardPath,
   daysUntil,
   deckPath,
+  embedOptions,
+  embedPath,
   longDate,
   momentPath,
   momentTitle,

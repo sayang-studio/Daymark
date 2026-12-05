@@ -191,6 +191,8 @@ export const InstanceSettingsSchema = z.object({
   searchIndexing: z.boolean(),
   /** Admins see when a newer release is out; off by default, as it asks GitHub (M22). */
   updateCheck: z.boolean(),
+  /** Embedded countdowns carry a small “Daymark” link (M14). */
+  embedCredit: z.boolean(),
 });
 
 export type Id = z.infer<typeof IdSchema>;
@@ -215,7 +217,7 @@ export { DEFAULT_THEME } from './theme-default';
 
 /**
  * A fresh instance: closed registration, every image source on, the landing page shown and kept
- * out of search engines.
+ * out of search engines, and embeds credited.
  */
 export const DEFAULT_SETTINGS: InstanceSettings = {
   registration: 'closed',
@@ -224,4 +226,5 @@ export const DEFAULT_SETTINGS: InstanceSettings = {
   landingPage: true,
   searchIndexing: false,
   updateCheck: false,
+  embedCredit: true,
 };

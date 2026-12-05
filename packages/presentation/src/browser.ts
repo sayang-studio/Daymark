@@ -59,6 +59,32 @@ function rollOver(moment: HTMLElement, t: number): boolean {
   return true;
 }
 
+/**
+ * Brings one moment's countdown up to `t`: the numbers, the switch to arrived, and a repeating
+ * moment's move to its next time. Works on a deck's moment and on an embed (M14).
+ */
+function tickMoment(moment: HTMLElement, t: number): void {
+  const until = Number(moment.dataset.until);
+  if (moment.dataset.state === 'arrived' && until && until <= t) rollOver(moment, t);
+  const instant = Number(moment.dataset.instant);
+  if (moment.dataset.state === 'arrived') {
+    const since = moment.querySelector<HTMLElement>('[data-since]');
+    const text = arrivedAgo(instant, t);
+    if (since && since.textContent !== text) since.textContent = text;
+    return;
+  }
+  if (instant <= t) {
+    moment.dataset.state = 'arrived';
+    fill(moment, countdownView(instant, instant));
+    moment.querySelector('.dm-timer')?.removeAttribute('aria-label');
+    return;
+  }
+  fill(moment, countdownView(instant, t));
+  const timer = moment.querySelector('.dm-timer');
+  const headline = moment.querySelector('.dm-headline')?.textContent ?? '';
+  timer?.setAttribute('aria-label', countdownLabel(instant, t, headline));
+}
+
 /** Enhances one `[data-daymark-deck]` element; returns a function that stops it again. */
 export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => void {
   const now = options.now ?? (() => Date.now());
@@ -134,27 +160,7 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
 
   const tick = () => {
     const t = now();
-    for (const moment of moments) {
-      const until = Number(moment.dataset.until);
-      if (moment.dataset.state === 'arrived' && until && until <= t) rollOver(moment, t);
-      const instant = Number(moment.dataset.instant);
-      if (moment.dataset.state === 'arrived') {
-        const since = moment.querySelector<HTMLElement>('[data-since]');
-        const text = arrivedAgo(instant, t);
-        if (since && since.textContent !== text) since.textContent = text;
-        continue;
-      }
-      if (instant <= t) {
-        moment.dataset.state = 'arrived';
-        fill(moment, countdownView(instant, instant));
-        moment.querySelector('.dm-timer')?.removeAttribute('aria-label');
-        continue;
-      }
-      fill(moment, countdownView(instant, t));
-      const timer = moment.querySelector('.dm-timer');
-      const headline = moment.querySelector('.dm-headline')?.textContent ?? '';
-      timer?.setAttribute('aria-label', countdownLabel(instant, t, headline));
-    }
+    for (const moment of moments) tickMoment(moment, t);
   };
 
   // Open on the moment in the address, or the one the server chose; follow later changes to it.
@@ -299,7 +305,18 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   return () => cleanups.forEach((stop) => stop());
 }
 
-/** Mounts every deck on the page; the public page's script. */
+/** Keeps an embedded moment's countdown running (M14); returns a function that stops it. */
+export function mountEmbed(root: HTMLElement, now: () => number = () => Date.now()): () => void {
+  const tick = () => tickMoment(root, now());
+  tick();
+  const ticker = window.setInterval(tick, 1000);
+  return () => window.clearInterval(ticker);
+}
+
+/** Mounts every deck and embed on the page; the public pages' script. */
 export function mountAll(): void {
   document.querySelectorAll<HTMLElement>('[data-daymark-deck]').forEach((root) => mountDeck(root));
+  document
+    .querySelectorAll<HTMLElement>('[data-daymark-embed]')
+    .forEach((root) => mountEmbed(root));
 }
