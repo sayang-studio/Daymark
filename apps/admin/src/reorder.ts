@@ -34,6 +34,8 @@ export function useReorder(
           onDragOver: (e: DragEvent) => {
             if (!dragging) return;
             e.preventDefault();
+            // Safari leaves it at `none` over some targets (a row's button), and then never drops.
+            e.dataTransfer.dropEffect = 'move';
             setOver(id);
           },
           onDragLeave: () => setOver((o) => (o === id ? null : o)),

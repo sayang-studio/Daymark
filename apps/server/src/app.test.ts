@@ -256,6 +256,7 @@ describe('accounts', () => {
       mode: 'multi-user',
       signUp: 'closed',
       baseUrl: 'http://localhost:3000',
+      mail: false,
     });
     close();
     start('multi-user');
@@ -305,39 +306,24 @@ describe('accounts', () => {
     expect((await call(ana, 'GET', '/api/decks')).body).toEqual([]);
   });
 
-  it('lets admins, and only admins, manage users', async () => {
-    const list = await call(admin, 'GET', '/api/auth/admin/list-users');
-    expect(list.status).toBe(200);
-    expect((list.body as { total: number }).total).toBe(3);
-    expect((await call(ana, 'GET', '/api/auth/admin/list-users')).status).toBe(403);
-  });
-
-  it('never lets an admin impersonate an owner', async () => {
-    const res = await call(admin, 'POST', '/api/auth/admin/impersonate-user', { userId: ana.id });
-    expect(res.status).toBe(404);
-  });
-
-  it('keeps at least one admin', async () => {
-    for (const [endpoint, body] of [
-      ['set-role', { userId: admin.id, role: 'user' }],
-      ['ban-user', { userId: admin.id }],
-      ['remove-user', { userId: admin.id }],
-      ['update-user', { userId: admin.id, data: { role: 'user' } }],
+  it('keeps Better Auth’s own admin endpoints closed, for admins too', async () => {
+    for (const [as, endpoint] of [
+      [admin, 'list-users'],
+      [ana, 'list-users'],
+      [admin, 'impersonate-user'],
+      [admin, 'remove-user'],
+      [admin, 'set-role'],
     ] as const) {
-      const res = await call(admin, 'POST', `/api/auth/admin/${endpoint}`, body);
-      expect({ endpoint, status: res.status }).toEqual({ endpoint, status: 409 });
+      const method = endpoint === 'list-users' ? 'GET' : 'POST';
+      const res = await call(
+        as,
+        method,
+        `/api/auth/admin/${endpoint}`,
+        method === 'POST' ? { userId: ana.id, role: 'admin' } : undefined,
+      );
+      expect({ endpoint, status: res.status }).toEqual({ endpoint, status: 404 });
     }
-    expect((await call(admin, 'GET', '/api/me')).body).toMatchObject({ role: 'admin' });
-    const promoted = await call(admin, 'POST', '/api/auth/admin/set-role', {
-      userId: ana.id,
-      role: 'admin',
-    });
-    expect(promoted.status).toBe(200);
-    const demoted = await call(admin, 'POST', '/api/auth/admin/set-role', {
-      userId: admin.id,
-      role: 'user',
-    });
-    expect(demoted.status).toBe(200);
+    expect((await call(ana, 'GET', '/api/me')).body).toMatchObject({ role: 'user' });
   });
 
   it('makes only one admin when the first sign-ups arrive together', async () => {
@@ -391,6 +377,7 @@ describe('single-owner mode', () => {
       mode: 'single-owner',
       signUp: 'closed',
       baseUrl: 'http://localhost:3000',
+      mail: false,
     });
     const res = await post('/api/auth/sign-in/email', {
       email: owner.email,
@@ -679,6 +666,12 @@ describe('public deck pages', () => {
     expect((await ics(null, `/d/pw/calendar/${id}.ics`)).status).toBe(404);
     expect((await ics(null, `/d/pw/calendar/${id}.ics`, cookie)).status).toBe(200);
     expect((await ics(ana, '/d/pw/calendar.ics')).status).toBe(200);
+  });
+
+  it('lets the gate post its own origin, which a no-referrer policy would hide', async () => {
+    await deckWith({ access: 'password', password: 'snowfall', slug: 'policy' });
+    const gate = await app.request('/d/policy');
+    expect(gate.headers.get('referrer-policy')).toBe('same-origin');
   });
 
   it('refuses a password form from another site', async () => {

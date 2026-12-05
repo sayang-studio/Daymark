@@ -157,12 +157,36 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     }
   };
 
+  // Open on the moment in the address, or the one the server chose; follow later changes to it.
+  const hashIndex = () => {
+    const match = useHash ? /^#(\d+)$/.exec(location.hash) : null;
+    return match ? clamp(Number(match[1]) - 1) : null;
+  };
+  const start =
+    options.start === undefined
+      ? (hashIndex() ?? clamp(Number(root.dataset.opening) || 0))
+      : clamp(options.start);
+
+  // Until the track has shown the opening moment, or the visitor moves it, a busy browser may
+  // still drop or redo the first scroll; then go back rather than follow it (and rewrite the
+  // link's #3 to #1).
+  let settled = false;
+  const settle = () => (settled = true);
+  for (const type of ['wheel', 'touchstart', 'pointerdown'] as const) on(root, type, settle);
+  on(document, 'keydown', settle);
+
   // Which moment is in view: the one covering most of the track.
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
         if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
-          setActive(moments.indexOf(entry.target as HTMLElement));
+          const i = moments.indexOf(entry.target as HTMLElement);
+          if (!settled && i !== start) {
+            go(start, false);
+            continue;
+          }
+          settled = true;
+          setActive(i);
         }
       }
     },
@@ -254,23 +278,15 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   reduced.addEventListener('change', onMotion);
   cleanups.push(() => reduced.removeEventListener('change', onMotion));
 
-  // Open on the moment in the address, or the one the server chose; follow later changes to it.
-  const hashIndex = () => {
-    const match = useHash ? /^#(\d+)$/.exec(location.hash) : null;
-    return match ? clamp(Number(match[1]) - 1) : null;
-  };
   if (useHash) {
     const onHash = () => {
+      settle();
       const i = hashIndex();
       if (i !== null && i !== active) go(i);
     };
     window.addEventListener('hashchange', onHash);
     cleanups.push(() => window.removeEventListener('hashchange', onHash));
   }
-  const start =
-    options.start === undefined
-      ? (hashIndex() ?? clamp(Number(root.dataset.opening) || 0))
-      : clamp(options.start);
   go(start, false);
   setActive(start);
   tick();

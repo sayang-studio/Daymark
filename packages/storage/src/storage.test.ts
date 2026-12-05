@@ -23,6 +23,20 @@ describe('folderStore', () => {
     expect(await store.get('uploads/u1/a/640.webp')).toBeNull();
   });
 
+  it('lists the keys under a folder, and none for a folder that isn’t there', async () => {
+    const store = folderStore(mkdtempSync(join(tmpdir(), 'daymark-store-')));
+    await store.put('uploads/u1/a/640.webp', bytes('a'), 'image/webp');
+    await store.put('uploads/u1/a/1280.webp', bytes('a'), 'image/webp');
+    await store.put('uploads/u1/b/640.webp', bytes('b'), 'image/webp');
+    await store.put('uploads/u10/c/640.webp', bytes('c'), 'image/webp');
+    expect((await store.list('uploads/u1')).sort()).toEqual([
+      'uploads/u1/a/1280.webp',
+      'uploads/u1/a/640.webp',
+      'uploads/u1/b/640.webp',
+    ]);
+    expect(await store.list('uploads/nobody')).toEqual([]);
+  });
+
   it('refuses keys that would leave its folder', async () => {
     const store = folderStore(mkdtempSync(join(tmpdir(), 'daymark-store-')));
     for (const key of ['../x', '/etc/passwd', 'a/../../x']) {
@@ -32,6 +46,34 @@ describe('folderStore', () => {
 });
 
 describe('s3Store', () => {
+  it('lists a folder page by page', async () => {
+    const seen: URL[] = [];
+    const pages = [
+      '<ListBucketResult><Contents><Key>uploads/u1/a/640.webp</Key></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>n&amp;2</NextContinuationToken></ListBucketResult>',
+      '<ListBucketResult><Contents><Key>uploads/u1/b/640.webp</Key></Contents><IsTruncated>false</IsTruncated></ListBucketResult>',
+    ];
+    const store = s3Store(
+      {
+        endpoint: 'http://storage:9000',
+        bucket: 'daymark',
+        region: 'us-east-1',
+        accessKeyId: 'test-key',
+        secretAccessKey: 'test-secret',
+      },
+      (input) => {
+        seen.push(new URL((input as Request).url));
+        return Promise.resolve(new Response(pages[seen.length - 1]));
+      },
+    );
+    expect(await store.list('uploads/u1')).toEqual([
+      'uploads/u1/a/640.webp',
+      'uploads/u1/b/640.webp',
+    ]);
+    expect(seen[0]?.pathname).toBe('/daymark');
+    expect(seen[0]?.searchParams.get('prefix')).toBe('uploads/u1/');
+    expect(seen[1]?.searchParams.get('continuation-token')).toBe('n&2');
+  });
+
   it('signs path-style requests to the bucket', async () => {
     const seen: Request[] = [];
     const store = s3Store(
@@ -166,6 +208,15 @@ describe('r2Store', () => {
         list.forEach((k) => objects.delete(k));
         return Promise.resolve();
       },
+      list: ({ prefix, cursor }) => {
+        const keys = [...objects.keys()].filter((k) => k.startsWith(prefix)).sort();
+        const start = cursor ? Number(cursor) : 0;
+        return Promise.resolve({
+          objects: keys.slice(start, start + 1).map((key) => ({ key })),
+          truncated: start + 1 < keys.length,
+          cursor: String(start + 1),
+        });
+      },
     });
     await store.put('uploads/a/1/640.webp', bytes('img'), 'image/webp');
     expect(await store.get('uploads/a/1/640.webp')).toEqual({
@@ -173,6 +224,8 @@ describe('r2Store', () => {
       contentType: 'image/webp',
     });
     expect(await store.get('uploads/a/2/640.webp')).toBeNull();
+    await store.put('uploads/a/3/640.webp', bytes('img'), 'image/webp');
+    expect(await store.list('uploads/a')).toEqual(['uploads/a/1/640.webp', 'uploads/a/3/640.webp']);
     await store.delete(Array.from({ length: 1001 }, (_, i) => `uploads/a/${String(i)}`));
     expect(calls).toEqual([1000, 1]);
     await expect(store.put('../x', bytes('x'), 'image/webp')).rejects.toThrow();

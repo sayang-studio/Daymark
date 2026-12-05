@@ -23,12 +23,16 @@ export {
   updateDeck,
   updateEvent,
 } from './decks';
-export type { User } from './users';
+export type { User, UserSummary } from './users';
 export {
   countAdmins,
   countUsers,
   createUser,
+  emailTaken,
   getSettings,
+  getUserSummary,
+  listUsers,
+  markSignedIn,
   getUser,
   soleUserEmail,
   updateSettings,
@@ -42,3 +46,13 @@ export {
   listLibrary,
   updateLibraryImage,
 } from './library';
+export {
+  type Invite,
+  claimInvite,
+  createInvite,
+  findOpenInvite,
+  finishInvite,
+  listOpenInvites,
+  releaseInvite,
+  withdrawInvite,
+} from './invites';

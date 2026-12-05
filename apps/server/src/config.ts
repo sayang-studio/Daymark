@@ -38,9 +38,27 @@ const EnvSchema = z.object({
   DAYMARK_S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
   /** `bucket.host` addresses instead of `host/bucket`; path-style S3 services (RustFS, MinIO) want it off. */
   DAYMARK_S3_VIRTUAL_HOSTED: z.stringbool().default(false),
+  /** Optional mail (M21): without a host, Daymark sends nothing and links are copied by hand. */
+  DAYMARK_SMTP_HOST: z.string().min(1).optional(),
+  DAYMARK_SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+  /** TLS from the first byte (port 465); otherwise STARTTLS when the server offers it. */
+  DAYMARK_SMTP_SECURE: z.stringbool().optional(),
+  DAYMARK_SMTP_USER: z.string().min(1).optional(),
+  DAYMARK_SMTP_PASSWORD: z.string().min(1).optional(),
+  /** The sender, such as `Daymark <daymark@example.com>`. */
+  DAYMARK_SMTP_FROM: z.string().min(3).optional(),
 });
 
 export type Mode = 'multi-user' | 'single-owner';
+
+export type SmtpConfig = {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string | undefined;
+  password: string | undefined;
+  from: string;
+};
 
 export type Config = {
   baseUrl: URL;
@@ -52,6 +70,8 @@ export type Config = {
   owner: { email: string; password: string; name: string } | undefined;
   port: number;
   host: string;
+  /** Mail through an SMTP server, or `undefined` when none is configured. */
+  smtp: SmtpConfig | undefined;
   storage:
     | { kind: 'folder'; dir: string }
     | {
@@ -108,9 +128,29 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       virtualHosted: e.DAYMARK_S3_VIRTUAL_HOSTED,
     };
   }
+  let smtp: SmtpConfig | undefined;
+  if (e.DAYMARK_SMTP_HOST) {
+    if (!e.DAYMARK_SMTP_FROM) {
+      throw new Error('Daymark can’t start: DAYMARK_SMTP_HOST also needs DAYMARK_SMTP_FROM.');
+    }
+    if (!e.DAYMARK_SMTP_USER !== !e.DAYMARK_SMTP_PASSWORD) {
+      throw new Error(
+        'Daymark can’t start: set both DAYMARK_SMTP_USER and DAYMARK_SMTP_PASSWORD, or neither.',
+      );
+    }
+    smtp = {
+      host: e.DAYMARK_SMTP_HOST,
+      port: e.DAYMARK_SMTP_PORT,
+      secure: e.DAYMARK_SMTP_SECURE ?? e.DAYMARK_SMTP_PORT === 465,
+      user: e.DAYMARK_SMTP_USER,
+      password: e.DAYMARK_SMTP_PASSWORD,
+      from: e.DAYMARK_SMTP_FROM,
+    };
+  }
   return {
     baseUrl,
     dataDir,
+    smtp,
     databasePath: join(dataDir, 'daymark.db'),
     mode: e.DAYMARK_MODE,
     secret: e.DAYMARK_SECRET,

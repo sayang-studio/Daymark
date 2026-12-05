@@ -74,6 +74,7 @@ packages/db            Drizzle schema, migrations (drizzle/) and owner-scoped qu
 packages/storage       image storage (a folder, S3-compatible or R2) and resizing (sharp in /sharp)
 packages/presentation  the deck renderer, framework-free TypeScript → its AGENTS.md
 docker/                Dockerfile, compose.yml with RustFS, .env.example, the image smoke test
+e2e/                   Playwright end-to-end tests against the built server → its AGENTS.md
 legacy/                the old static page, a visual reference only → legacy/AGENTS.md
 scripts/               repository helpers (Node, type stripping): the roadmap table, open checks,
                        the migration check
@@ -92,6 +93,7 @@ Node 24 (`.nvmrc`) and pnpm via Corepack (`corepack enable`). Run from the root:
 | Install    | `pnpm install`                                 |
 | Type-check | `pnpm check`                                   |
 | Test       | `pnpm test`                                    |
+| End-to-end | `pnpm e2e` (builds, then Playwright)           |
 | Lint       | `pnpm lint`                                    |
 | Format     | `pnpm format`                                  |
 | Build      | `pnpm build`                                   |
@@ -101,7 +103,7 @@ Node 24 (`.nvmrc`) and pnpm via Corepack (`corepack enable`). Run from the root:
 | Legacy     | open `legacy/index.html` in a browser          |
 
 Before opening a pull request run `pnpm format:check`, `pnpm roadmap --check`, `pnpm lint`,
-`pnpm check`, `pnpm db:check`, `pnpm test` and `pnpm build`, and say in the pull request that they passed. CI runs
+`pnpm check`, `pnpm db:check`, `pnpm test`, `pnpm build` and `pnpm e2e`, and say in the pull request that they passed. CI runs
 the same, but nothing for docs alone. Verify locally, push a branch once it's ready, and gather
 small changes into one pull request rather than many.
 

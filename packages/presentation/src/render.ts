@@ -267,7 +267,7 @@ export function renderDeck(deck: PresentedDeck, options: RenderOptions): string 
     .join('');
   return `<div class="dm-deck${embedded ? ' dm-embedded' : ''}" data-daymark-deck data-opening="${String(opening)}" style="${chrome}">
 ${head}
-<div class="dm-track" data-track>
+<div class="dm-track" data-track tabindex="0" role="group" aria-label="Moments">
 ${sections}
 </div>
 ${total > 1 ? `<nav class="dm-dots" aria-label="Moments in this deck">${dots}</nav>` : ''}

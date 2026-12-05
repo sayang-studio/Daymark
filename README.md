@@ -42,6 +42,7 @@ packages/db     database schema, migrations and queries (SQLite)
 packages/storage  image storage (a folder, S3-compatible or R2) and resizing
 packages/presentation  the deck itself: rendered on the server, enhanced in the browser
 docker/         the Dockerfile, compose.yml and the image smoke test
+e2e/            end-to-end tests: Playwright against the built server
 legacy/         the original static page, a visual reference
 docs/           specification, brief, architecture, design, self-hosting, roadmap
 scripts/        repository helpers

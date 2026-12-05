@@ -35,6 +35,8 @@ export const users = sqliteTable('users', {
   banned: integer('banned', { mode: 'boolean' }).default(false),
   banReason: text('ban_reason'),
   banExpires: integer('ban_expires', { mode: 'timestamp_ms' }),
+  /** Set by Daymark when a session starts (M21); null for someone who never signed in. */
+  lastSignInAt: integer('last_sign_in_at', { mode: 'timestamp_ms' }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -188,4 +190,26 @@ export const libraryImages = sqliteTable(
     uniqueIndex('library_images_key').on(t.key),
     index('library_images_collection').on(t.collection, t.position),
   ],
+);
+
+/**
+ * One-time invitations an admin copies by hand (M21). Only a SHA-256 of the token is kept, so
+ * the database alone can't be used to accept one. M23 adds deck invitations beside these.
+ */
+export const invites = sqliteTable(
+  'invites',
+  {
+    id: text('id').primaryKey(),
+    tokenHash: text('token_hash').notNull(),
+    /** Fills in the sign-up form; the person may change it. */
+    email: text('email'),
+    role: text('role', { enum: ['admin', 'user'] }).notNull(),
+    createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    /** When it was accepted; an accepted invitation never works again. */
+    usedAt: integer('used_at', { mode: 'timestamp_ms' }),
+    usedBy: text('used_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [uniqueIndex('invites_token_hash').on(t.tokenHash)],
 );
