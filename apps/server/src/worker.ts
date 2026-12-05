@@ -113,7 +113,10 @@ export class Daymark extends DurableObject<Env> {
     const response = await app.fetch(request);
     // A change may add, move or remove a moment, or a webhook: look again soon.
     if (request.method !== 'GET' && request.method !== 'HEAD' && response.ok) {
-      await this.#schedule(db, Date.now() + SOON);
+      // The write has happened: a failure to set the alarm mustn't turn it into an error.
+      await this.#schedule(db, Date.now() + SOON).catch((err: unknown) => {
+        console.error('Couldn’t set the webhook alarm', err);
+      });
     }
     return response;
   }
@@ -122,8 +125,11 @@ export class Daymark extends DurableObject<Env> {
   // is due, sends what arrived, and sets itself for the one after.
   override async alarm(): Promise<void> {
     const { db, baseUrl } = await this.#started();
-    await sendDueWebhooks({ db, baseUrl, now: Date.now(), fetcher: (r) => fetch(r) });
-    await this.#schedule(db, null);
+    try {
+      await sendDueWebhooks({ db, baseUrl, now: Date.now(), fetcher: (r) => fetch(r) });
+    } finally {
+      await this.#schedule(db, null);
+    }
   }
 
   async #schedule(db: Awaited<ReturnType<typeof start>>['db'], soon: number | null) {

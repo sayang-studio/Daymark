@@ -94,7 +94,11 @@ export function webhookTargetProblem(url: string, role: User['role']): string | 
   }
   if (parsed.username || parsed.password) return 'Leave the user name and password out';
   if (role === 'admin') return null;
-  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  // `localhost.` is `localhost`: a name may end in the root's dot.
+  const host = parsed.hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.+$/, '');
   const local =
     host === 'localhost' ||
     /\.(localhost|local|internal|lan|home\.arpa)$/.test(host) ||
@@ -205,8 +209,20 @@ export async function sendDueWebhooks({
   for (const hook of listWebhooks(db)) {
     const from = Math.max(hook.checkedAt.getTime(), now - CATCH_UP_MS);
     if (from >= now) continue;
-    const arrived = arrivedBetween(hook.deck, from, now).slice(0, MAX_PER_PASS);
-    markWebhookChecked(db, hook.deck.id, new Date(now));
+    const all = arrivedBetween(hook.deck, from, now);
+    let arrived = all.slice(0, MAX_PER_PASS);
+    let upTo = now;
+    const over = all[MAX_PER_PASS];
+    if (over) {
+      // More than a pass sends: stop just before the first one left over, so the next pass
+      // (in 30 seconds, or the alarm a minute on) sends the rest instead of skipping them.
+      const before = arrived.filter((m) => m.instant < over.instant);
+      if (before.length > 0) {
+        arrived = before;
+        upTo = over.instant - 1;
+      }
+    }
+    markWebhookChecked(db, hook.deck.id, new Date(upTo));
     if (arrived.length === 0) continue;
     // The owner's role may have changed since the address was set.
     const problem = webhookTargetProblem(hook.url, hook.ownerRole);

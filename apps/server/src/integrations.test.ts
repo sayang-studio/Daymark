@@ -195,6 +195,18 @@ describe('personal access tokens', () => {
         })
       ).status,
     ).toBe(201);
+    // Only a Daymark token skips the check: any other Authorization header with a cookie doesn't.
+    expect(
+      (
+        await call('/api/decks', {
+          method: 'POST',
+          token: 'not-a-daymark-token',
+          cookie: ana.cookie,
+          origin: 'https://elsewhere.example',
+          json: { name: 'Forged' },
+        })
+      ).status,
+    ).toBe(403);
   });
 
   it('never reach the account, tokens or webhooks, and never act as an admin', async () => {
@@ -469,6 +481,38 @@ describe('webhooks', () => {
     });
   });
 
+  it('send moments past one pass’s twenty in the next pass instead of dropping them', async () => {
+    const at = (i: number) => ({
+      ...fado,
+      headline: `Moment ${String(i)}`,
+      localDateTime: `2027-01-10T12:${String(i + 1).padStart(2, '0')}`,
+      timeZone: 'UTC',
+    });
+    const lisbon = await deck(
+      ana,
+      {},
+      Array.from({ length: 25 }, (_, i) => at(i)),
+    );
+    await call(`/api/decks/${lisbon.id}/webhook`, {
+      method: 'PUT',
+      cookie: ana.cookie,
+      json: { url: 'https://hooks.example.com/a' },
+    });
+    const run = (now: number) =>
+      sendDueWebhooks({ db, baseUrl: BASE, now, fetcher, retryAfterMs: 0 });
+    const later = Date.parse('2027-01-10T13:00:00Z');
+    expect(await run(later)).toBe(20);
+    expect(await run(later + 30_000)).toBe(5);
+    expect(await run(later + 60_000)).toBe(0);
+    const headlines = await Promise.all(
+      calls.map(
+        async (r) =>
+          (JSON.parse(await r.text()) as { moment: { headline: string } }).moment.headline,
+      ),
+    );
+    expect(new Set(headlines).size).toBe(25);
+  });
+
   it('try a failing server once more, and skip moments more than a day late', async () => {
     const soon = { ...fado, localDateTime: '2027-01-10T12:01', timeZone: 'UTC' };
     const lisbon = await deck(ana, {}, [soon, { ...soon, localDateTime: '2027-01-14T12:00' }]);
@@ -496,6 +540,8 @@ describe('webhooks', () => {
   it('tell which addresses only an admin may use', () => {
     for (const url of [
       'http://localhost:8123/x',
+      'http://localhost.:8123/x',
+      'http://homeassistant.local./x',
       'http://127.0.0.1/x',
       'http://10.0.0.2/x',
       'http://172.20.1.1/x',

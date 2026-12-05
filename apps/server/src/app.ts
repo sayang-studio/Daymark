@@ -87,7 +87,14 @@ import { landingPage } from './landing';
 import { nextApi, type Asker } from './next';
 import { apiDocsPage, openApiDocument } from './openapi';
 import { photoApi, photoProviders, type PhotoKeys } from './photos';
-import { bearerToken, invalidToken, tokenApi, tokenMayReach, tokenUser } from './tokens';
+import {
+  bearerToken,
+  invalidToken,
+  TOKEN_PREFIX,
+  tokenApi,
+  tokenMayReach,
+  tokenUser,
+} from './tokens';
 import { webhookApi, type Fetcher } from './webhooks';
 import { llmsTxt, selfHostingPage, useCasePage } from './content-pages';
 import { USE_CASES } from './content';
@@ -225,7 +232,7 @@ export function createApp({
   // Sessions are cookies, so a change must come from Daymark's own pages, not another site. A
   // request with a token is exempt: it never uses the cookie, and a browser can't add one itself.
   app.use('/api/*', async (c, next) => {
-    if (UNSAFE.has(c.req.method) && bearerToken(c) === null) {
+    if (UNSAFE.has(c.req.method) && !bearerToken(c)?.startsWith(TOKEN_PREFIX)) {
       const origin = c.req.header('origin');
       const site = c.req.header('sec-fetch-site');
       if ((origin && origin !== baseUrl.origin) || site === 'cross-site') {
