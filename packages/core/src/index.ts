@@ -14,6 +14,16 @@ export { blend, contrastRatio, LOOK_KEYS, THEMES, themeFonts, themePreset } from
 export type { PresentedDeck, PresentedEvent, PresentedImage } from './deck';
 export { byTime, displayOrder, eventInstant, presentDeck, resolveTheme } from './deck';
 
+export type { CalendarEvent, CalendarOptions } from './calendar';
+export {
+  calendarEvent,
+  calendarIcs,
+  googleCalendarUrl,
+  outlookCalendarUrl,
+  rrule,
+  withoutYears,
+} from './calendar';
+
 export type { DeckExport, ExportImage, ParsedExport } from './export';
 export {
   DeckExportV1Schema,

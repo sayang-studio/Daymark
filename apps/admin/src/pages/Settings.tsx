@@ -11,6 +11,7 @@ import { api, type Instance, type Me } from '../api';
 import { ThemePicker, withTheme } from '../ThemePicker';
 import { Switch, announce } from '../ui';
 import { TopBar } from './Dashboard';
+import { People } from './People';
 
 const HEADLINES = [
   ['serif-italic', 'Display italic'],
@@ -102,6 +103,7 @@ export function Settings({
           !error && <p className="loading">Loading the settings…</p>
         ) : (
           <div className="form-col">
+            <People me={me} single={single} />
             <section className="panel form-panel" aria-labelledby="accounts">
               <h2 id="accounts">Accounts</h2>
               <Setting

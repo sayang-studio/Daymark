@@ -5,10 +5,10 @@ import {
   type SettingsPatch,
   type UserRole,
 } from '@daymark/core';
-import { count, eq } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, or, sql } from 'drizzle-orm';
 
 import type { Db } from './client';
-import { settings, users } from './schema';
+import { decks, settings, users } from './schema';
 
 export type User = { id: string; email: string; name: string; role: UserRole };
 
@@ -31,9 +31,15 @@ export function countUsers(db: Db): number {
   return db.select({ n: count() }).from(users).get()?.n ?? 0;
 }
 
-/** How many admins exist; the last one may not be removed, banned or demoted. */
+/** How many admins aren't disabled; the last one may not be removed, disabled or demoted. */
 export function countAdmins(db: Db): number {
-  return db.select({ n: count() }).from(users).where(eq(users.role, 'admin')).get()?.n ?? 0;
+  return (
+    db
+      .select({ n: count() })
+      .from(users)
+      .where(and(eq(users.role, 'admin'), or(isNull(users.banned), eq(users.banned, false))))
+      .get()?.n ?? 0
+  );
 }
 
 /** The email of the only account, or `null` unless there is exactly one; for single-owner sign-in. */
@@ -42,9 +48,11 @@ export function soleUserEmail(db: Db): string | null {
   return rows.length === 1 ? (rows[0]?.email ?? null) : null;
 }
 
-export function getUser(db: Db, id: string): User | null {
+export function getUser(db: Db, id: string): (User & { disabled: boolean }) | null {
   const row = db.select().from(users).where(eq(users.id, id)).get();
-  return row ? { id: row.id, email: row.email, name: row.name, role: row.role } : null;
+  return row
+    ? { id: row.id, email: row.email, name: row.name, role: row.role, disabled: !!row.banned }
+    : null;
 }
 
 const KEY = 'instance';
@@ -64,4 +72,57 @@ export function updateSettings(db: Db, patch: SettingsPatch): InstanceSettings {
     .onConflictDoUpdate({ target: settings.key, set: { value: next } })
     .run();
   return next;
+}
+
+/** One person on the admin's users list (M21). */
+export type UserSummary = User & {
+  disabled: boolean;
+  decks: number;
+  lastSignInAt: Date | null;
+  createdAt: Date;
+};
+
+/** Everyone with an account and how many decks each has, oldest account first; for admins. */
+export function listUsers(db: Db): UserSummary[] {
+  const deckCount = db
+    .select({ ownerId: decks.ownerId, n: count().as('n') })
+    .from(decks)
+    .groupBy(decks.ownerId)
+    .as('deck_count');
+  return db
+    .select({
+      id: users.id,
+      email: users.email,
+      name: users.name,
+      role: users.role,
+      banned: users.banned,
+      lastSignInAt: users.lastSignInAt,
+      createdAt: users.createdAt,
+      decks: sql<number>`coalesce(${deckCount.n}, 0)`,
+    })
+    .from(users)
+    .leftJoin(deckCount, eq(deckCount.ownerId, users.id))
+    .orderBy(asc(users.createdAt), asc(users.email))
+    .all()
+    .map(({ banned, ...row }) => ({ ...row, decks: Number(row.decks), disabled: !!banned }));
+}
+
+/** The users list's row for one person, or `null`. */
+export function getUserSummary(db: Db, id: string): UserSummary | null {
+  return listUsers(db).find((u) => u.id === id) ?? null;
+}
+
+/** Remembers when someone last started a session. */
+export function markSignedIn(db: Db, userId: string, at: Date): void {
+  db.update(users).set({ lastSignInAt: at }).where(eq(users.id, userId)).run();
+}
+
+/** Whether an account exists for an email, compared without case. */
+export function emailTaken(db: Db, email: string): boolean {
+  const row = db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, email.trim().toLowerCase()))
+    .get();
+  return !!row;
 }

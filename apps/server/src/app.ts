@@ -32,7 +32,15 @@ import {
   type Db,
   type User,
 } from '@daymark/db';
-import { presentDeck, type Deck } from '@daymark/core';
+import {
+  calendarEvent,
+  calendarIcs,
+  googleCalendarUrl,
+  outlookCalendarUrl,
+  presentDeck,
+  type Deck,
+  type PresentedEvent,
+} from '@daymark/core';
 import { MAX_UPLOAD_BYTES, type ImagePreparer, type ObjectStore } from '@daymark/storage';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
@@ -41,14 +49,7 @@ import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 
-import {
-  ADMIN_ENDPOINTS,
-  lastAdminProblem,
-  serially,
-  sessionUser,
-  signUpState,
-  type Auth,
-} from './auth';
+import { serially, sessionUser, signUpState, type Auth } from './auth';
 import {
   UNLOCK_SECONDS,
   attemptLimiter,
@@ -59,6 +60,8 @@ import {
   verifyPassword,
 } from './access';
 import type { Mode } from './config';
+import type { Mailer } from './mail';
+import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
 import { landingPage } from './landing';
 import { llmsTxt, selfHostingPage, useCasePage } from './content-pages';
@@ -98,6 +101,8 @@ export type AppOptions = {
   store?: ObjectStore | null;
   /** Resizes uploads: sharp on Node, Cloudflare Images on Workers. Without it uploads answer 503. */
   prepareImage?: ImagePreparer | null;
+  /** Mail, when configured: then people may ask for a password link themselves. */
+  mailer?: Mailer | null;
 };
 
 type Env = { Variables: { user: User } };
@@ -147,6 +152,7 @@ export function createApp({
   now = () => Date.now(),
   store = null,
   prepareImage = null,
+  mailer = null,
   secret = randomBytes(32).toString('base64url'),
 }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
@@ -158,7 +164,10 @@ export function createApp({
   const visitorIp = (c: Context): string =>
     clientIp?.(c) ?? c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim() ?? 'unknown';
 
-  app.use('*', secureHeaders());
+  // `same-origin`, not Hono's `no-referrer`: under `no-referrer` browsers send `Origin: null`
+  // with the gate's form, which the cross-site check below must refuse. Other sites still get
+  // no referrer.
+  app.use('*', secureHeaders({ referrerPolicy: 'same-origin' }));
   // JSON bodies stay small; only image uploads may be large.
   const smallBody = bodyLimit({ maxSize: 1024 * 1024 });
   const uploadBody = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 64 * 1024 });
@@ -316,17 +325,57 @@ export function createApp({
       status,
     );
 
-  app.get('/d/:ref', async (c) => {
-    pageHeaders(c);
+  /**
+   * Whether this visitor may see a deck: the owner always; others while it is enabled and shared
+   * by link, or by password once they have entered it (`gate` until then).
+   */
+  const deckAccess = async (c: Context) => {
     const { found, isOwner } = await visitorView(c);
     const deck = found?.deck;
     const shared =
       deck?.enabled &&
       (deck.access === 'link' || (deck.access === 'password' && !!found?.passwordHash));
-    if (!found || !deck || (!isOwner && !shared)) return c.html(missingPage(assets), 404);
-    if (!isOwner && deck.access === 'password' && found.passwordHash) {
-      if (!unlocked(c, deck.id, found.passwordHash)) return gate(c, found, null, 200);
-    }
+    if (!found || !deck || (!isOwner && !shared)) return { found: null, isOwner, gate: false };
+    const gated =
+      !isOwner &&
+      deck.access === 'password' &&
+      !!found.passwordHash &&
+      !unlocked(c, deck.id, found.passwordHash);
+    return { found, isOwner, gate: gated };
+  };
+
+  // “Add to calendar” on a deck's moments (M17). The feed is offered only for decks shared by
+  // link: a calendar app can't get past the password gate.
+  const ref = (c: Context) => encodeURIComponent(c.req.param('ref') ?? '');
+  const deckUrl = (c: Context) => new URL(`/d/${ref(c)}`, baseUrl).href;
+  const toCalendar = (c: Context, event: PresentedEvent) =>
+    calendarEvent(event, `${event.id}@${baseUrl.hostname}`, deckUrl(c));
+  const calendarFor = (c: Context, deck: Deck, t: number) => ({
+    links: (event: PresentedEvent) => {
+      const e = toCalendar(c, event);
+      return {
+        ics: `/d/${ref(c)}/calendar/${encodeURIComponent(event.id)}.ics`,
+        google: googleCalendarUrl(e),
+        outlook: outlookCalendarUrl(e, t),
+      };
+    },
+    feed:
+      deck.enabled && deck.access === 'link'
+        ? new URL(`/d/${ref(c)}/calendar.ics`, baseUrl).href
+        : null,
+  });
+  const icsFile = (c: Context, body: string, filename: string | null) => {
+    c.header('Content-Type', 'text/calendar; charset=utf-8');
+    if (filename) c.header('Content-Disposition', `attachment; filename="${filename}"`);
+    return c.body(body);
+  };
+
+  app.get('/d/:ref', async (c) => {
+    pageHeaders(c);
+    const { found, isOwner, gate: gated } = await deckAccess(c);
+    if (!found) return c.html(missingPage(assets), 404);
+    if (gated) return gate(c, found, null, 200);
+    const deck = found.deck;
     let notice: string | null = null;
     if (isOwner && !deck.enabled) notice = 'Only you can see this deck: it is disabled.';
     else if (isOwner && deck.access === 'private')
@@ -340,8 +389,45 @@ export function createApp({
       url: new URL(c.req.path, baseUrl),
       assets,
       notice,
+      calendar: calendarFor(c, deck, t),
     });
     return c.html(page);
+  });
+
+  // A deck's moments as a calendar feed, for decks shared by link (and their owner).
+  app.get('/d/:ref/calendar.ics', async (c) => {
+    pageHeaders(c);
+    const { found, isOwner } = await deckAccess(c);
+    const deck = found?.deck;
+    if (!deck || (!isOwner && deck.access !== 'link')) return c.html(missingPage(assets), 404);
+    const t = now();
+    const presented = presentDeck(deck, getSettings(db), t);
+    const body = calendarIcs({
+      events: presented.events.map((event) => toCalendar(c, event)),
+      now: t,
+      name: deck.name,
+    });
+    return icsFile(c, body, null);
+  });
+
+  // One moment as an .ics file, after the gate for a password deck.
+  app.get('/d/:ref/calendar/:file', async (c) => {
+    pageHeaders(c);
+    const { found, gate: gated } = await deckAccess(c);
+    const id = /^(.+)\.ics$/.exec(c.req.param('file'))?.[1];
+    const t = now();
+    const event =
+      found && !gated && id
+        ? presentDeck(found.deck, getSettings(db), t).events.find((e) => e.id === id)
+        : undefined;
+    if (!event) return c.html(missingPage(assets), 404);
+    const e = toCalendar(c, event);
+    const name = e.title
+      .normalize('NFKD')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-');
+    const file = `${name.replace(/^-+|-+$/g, '').slice(0, 60) || 'moment'}.ics`;
+    return icsFile(c, calendarIcs({ events: [e], now: t }), file);
   });
 
   // The gate's form. Wrong passwords are counted per visitor and deck; the right one sets a
@@ -393,9 +479,9 @@ export function createApp({
     return c.json({ status: 'ok' });
   });
 
-  /** What the sign-in screen needs to know: the mode, and who may sign up. */
+  /** What the sign-in screen needs to know: the mode, who may sign up, and whether mail works. */
   app.get('/api/instance', (c) =>
-    c.json({ mode, signUp: signUpState(db, mode), baseUrl: baseUrl.origin }),
+    c.json({ mode, signUp: signUpState(db, mode), baseUrl: baseUrl.origin, mail: !!mailer }),
   );
 
   const oneAtATime = serially();
@@ -408,20 +494,43 @@ export function createApp({
     return auth.handler(new Request(request, { headers }));
   };
 
+  const jsonRequest = (c: Context, path: string, json: unknown) => {
+    const headers = new Headers(c.req.raw.headers);
+    headers.set('content-type', 'application/json');
+    headers.delete('content-length');
+    return new Request(new URL(path, c.req.url), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(json),
+    });
+  };
+  const people: PeopleOptions = {
+    db,
+    auth,
+    baseUrl,
+    mode,
+    store,
+    body,
+    oneAtATime,
+    signIn: (c, email, password) =>
+      forward(c, jsonRequest(c, '/api/auth/sign-in/email', { email, password })),
+  };
+  app.route('/api', inviteApi(people));
+
+  // Asking for a password link by mail works only when mail is configured; the link always opens
+  // the management app, whatever the request names.
+  app.post('/api/auth/request-password-reset', async (c) => {
+    if (!mailer) return c.json({ error: 'Not found' }, 404);
+    const { email } = await body(c, z.object({ email: z.email().max(254) }));
+    return forward(c, jsonRequest(c, '/api/auth/request-password-reset', { email }));
+  });
+
   // Single-owner sign-in asks only for the password: there is one account, so its email is known.
   app.post('/api/owner/sign-in', async (c) => {
     const owner = mode === 'single-owner' ? soleUserEmail(db) : null;
     if (!owner) return c.json({ error: 'Not found' }, 404);
     const input = await body(c, OwnerSignInSchema);
-    const headers = new Headers(c.req.raw.headers);
-    headers.set('content-type', 'application/json');
-    headers.delete('content-length');
-    const request = new Request(new URL('/api/auth/sign-in/email', c.req.url), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ email: owner, ...input }),
-    });
-    return forward(c, request);
+    return forward(c, jsonRequest(c, '/api/auth/sign-in/email', { email: owner, ...input }));
   });
 
   // Sign-up is open to the very first account, then as the mode and the settings allow.
@@ -433,19 +542,9 @@ export function createApp({
       return forward(c);
     }),
   );
-  app.on(['GET', 'POST'], '/api/auth/admin/:endpoint', async (c) => {
-    const endpoint = c.req.param('endpoint');
-    if (!ADMIN_ENDPOINTS.has(endpoint)) return c.json({ error: 'Not found' }, 404);
-    if (c.req.method === 'POST') {
-      const body: unknown = await c.req.raw
-        .clone()
-        .json()
-        .catch(() => null);
-      const problem = lastAdminProblem(db, endpoint, body);
-      if (problem) return c.json({ error: problem, code: 'last-admin' }, 409);
-    }
-    return endpoint === 'create-user' ? oneAtATime(() => forward(c)) : forward(c);
-  });
+  // Better Auth's admin endpoints stay closed: admins use /api/admin, which keeps an admin, cleans
+  // up uploads and never impersonates anyone.
+  app.all('/api/auth/admin/*', (c) => c.json({ error: 'Not found' }, 404));
   app.on(['GET', 'POST'], '/api/auth/*', (c) => forward(c));
 
   const api = new Hono<Env>();
@@ -558,6 +657,8 @@ export function createApp({
   const images = imageSaver(store, prepareImage);
   api.route('/', imageApi(db, store, images.save));
   api.route('/', transferApi(db, store, images.bulk));
+  api.route('/', accountApi(people));
+  api.route('/admin', adminApi(people));
   app.route('/api', api);
   return app;
 }

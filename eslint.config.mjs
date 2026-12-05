@@ -20,6 +20,11 @@ export default defineConfig([
     },
   },
   {
+    // Playwright reads a fixture's dependencies from its first argument, which must be a pattern.
+    files: ['e2e/**/*.ts'],
+    rules: { 'no-empty-pattern': 'off' },
+  },
+  {
     // Core logic runs on the server and in the browser alike: no I/O, no DOM, no clock of its own.
     files: ['packages/core/**/*.ts'],
     rules: {

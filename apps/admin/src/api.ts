@@ -20,7 +20,24 @@ export type Instance = {
   signUp: 'setup' | 'open' | 'closed';
   /** The public origin (`DAYMARK_BASE_URL`) that links and QR codes use. */
   baseUrl: string;
+  /** Whether mail is configured, so people may ask for a password link themselves. */
+  mail: boolean;
 };
+/** One person on the admins' users list. Dates arrive as ISO strings. */
+export type Person = Me & {
+  disabled: boolean;
+  decks: number;
+  lastSignInAt: string | null;
+  createdAt: string;
+};
+export type Invitation = {
+  id: string;
+  email: string | null;
+  role: UserRole;
+  createdAt: string;
+  expiresAt: string;
+};
+export type Session = { id: string; token: string; userAgent?: string | null; createdAt: string };
 export type Issue = { path: string; message: string };
 
 export class ApiError extends Error {
@@ -86,6 +103,47 @@ export const api = {
   signUp: (name: string, email: string, password: string) =>
     request('POST', '/api/auth/sign-up/email', { name, email, password }),
   signOut: () => request('POST', '/api/auth/sign-out', {}),
+
+  // Invitations and password links, opened from a link without signing in.
+  invitation: (token: string) =>
+    request<{ email: string | null; role: UserRole; expiresAt: string }>(
+      'GET',
+      `/api/invites/${encodeURIComponent(token)}`,
+    ),
+  acceptInvitation: (token: string, input: { name: string; email: string; password: string }) =>
+    request('POST', `/api/invites/${encodeURIComponent(token)}`, input),
+  resetPassword: (token: string, newPassword: string) =>
+    request('POST', '/api/auth/reset-password', { token, newPassword }),
+  askForPasswordLink: (email: string) =>
+    request('POST', '/api/auth/request-password-reset', { email }),
+
+  // Your own account.
+  updateName: (name: string) => request('POST', '/api/auth/update-user', { name }),
+  changeEmail: (email: string, password: string) =>
+    request<Me>('PUT', '/api/account/email', { email, password }),
+  changePassword: (currentPassword: string, newPassword: string, revokeOtherSessions: boolean) =>
+    request('POST', '/api/auth/change-password', {
+      currentPassword,
+      newPassword,
+      revokeOtherSessions,
+    }),
+  sessions: () => request<Session[]>('GET', '/api/auth/list-sessions'),
+  signOutOthers: () => request('POST', '/api/auth/revoke-other-sessions', {}),
+
+  // People, for admins.
+  people: () => request<{ users: Person[]; invites: Invitation[] }>('GET', '/api/admin/users'),
+  invite: (email: string | null, role: UserRole) =>
+    request<{ invite: Invitation; link: string }>('POST', '/api/admin/invites', { email, role }),
+  withdrawInvitation: (id: string) => request<null>('DELETE', `/api/admin/invites/${id}`),
+  disable: (id: string) => request<Person>('POST', `/api/admin/users/${id}/disable`),
+  enable: (id: string) => request<Person>('POST', `/api/admin/users/${id}/enable`),
+  setRole: (id: string, role: UserRole) =>
+    request<Person>('PUT', `/api/admin/users/${id}/role`, { role }),
+  passwordLink: (id: string) =>
+    request<{ link: string; expiresAt: string }>('POST', `/api/admin/users/${id}/password-link`),
+  removal: (id: string) =>
+    request<{ decks: number; uploads: number }>('GET', `/api/admin/users/${id}/removal`),
+  deletePerson: (id: string) => request<null>('DELETE', `/api/admin/users/${id}`),
 
   settings: () => request<InstanceSettings>('GET', '/api/settings'),
   decks: () => request<Deck[]>('GET', '/api/decks'),

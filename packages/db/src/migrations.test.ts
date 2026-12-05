@@ -11,7 +11,8 @@ import { MIGRATIONS as BUNDLED } from './bundled-migrations';
 import { openDatabase } from './client';
 import { getDeck, listDecks, updateEvent } from './decks';
 import { listLibrary } from './library';
-import { getUser } from './users';
+import { claimInvite, createInvite, findOpenInvite } from './invites';
+import { getUser, listUsers } from './users';
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 
@@ -58,6 +59,7 @@ describe('migrations', () => {
       email: 'ana@example.com',
       name: 'Ana',
       role: 'admin',
+      disabled: false,
     });
     expect(listDecks(db, 'u1').map((d) => d.name)).toEqual(['Winter']);
     expect(getDeck(db, 'u1', 'd1')?.name).toBe('Winter');
@@ -120,6 +122,62 @@ describe('0003_repeat', () => {
     expect(getDeck(db, 'u1', 'd1')?.events[0]?.repeat).toEqual({ every: 'year', startYear: 1990 });
     updateEvent(db, 'u1', 'd1', 'e1', { repeat: null });
     expect(getDeck(db, 'u1', 'd1')?.events[0]?.repeat).toBeUndefined();
+    close();
+  });
+});
+
+describe('0004_users', () => {
+  it('keeps the people and decks made under 0003_repeat, and dates their last sign-in', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 4) }).close();
+    const raw = new Database(path);
+    const user = raw.prepare(
+      `insert into users (id, email, name, role, banned, created_at, updated_at)
+       values (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    user.run('u1', 'ana@example.com', 'Ana', 'admin', 0, 1, 1);
+    user.run('u2', 'ben@example.com', 'Ben', 'user', 1, 2, 2);
+    raw
+      .prepare(
+        `insert into sessions (id, user_id, token, expires_at, created_at, updated_at)
+         values (?, 'u1', ?, 9999999999999, ?, 0)`,
+      )
+      .run('s1', 't1', 1_800_000_000_000);
+    raw
+      .prepare(
+        `insert into sessions (id, user_id, token, expires_at, created_at, updated_at)
+         values (?, 'u1', ?, 9999999999999, ?, 0)`,
+      )
+      .run('s2', 't2', 1_800_000_500_000);
+    raw
+      .prepare(
+        `insert into decks (id, owner_id, position, name, enabled, show_on_dashboard, access,
+           order_mode, theme, created_at, updated_at)
+         values ('d1', 'u1', 0, 'Winter', 1, 1, 'link', 'chronological', '{}', 1, 1)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    expect(getDeck(db, 'u1', 'd1')?.name).toBe('Winter');
+    expect(
+      listUsers(db).map((u) => [u.email, u.decks, u.disabled, u.lastSignInAt?.getTime() ?? null]),
+    ).toEqual([
+      ['ana@example.com', 1, false, 1_800_000_500_000],
+      ['ben@example.com', 0, true, null],
+    ]);
+    const now = new Date();
+    const later = new Date(now.getTime() + 60_000);
+    createInvite(db, {
+      tokenHash: 'h',
+      email: null,
+      role: 'user',
+      createdBy: 'u1',
+      expiresAt: later,
+    });
+    expect(findOpenInvite(db, 'h', now)).not.toBeNull();
+    expect(claimInvite(db, 'h', now)).not.toBeNull();
+    expect(claimInvite(db, 'h', now)).toBeNull();
     close();
   });
 });

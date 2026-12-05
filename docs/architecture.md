@@ -15,6 +15,7 @@ milestone is in [`roadmap.md`](roadmap.md).
    │   /countdown/*, /self-hosting  content pages (M13)         │
    │   /d/<slug>    public decks          (server-rendered,     │
    │                                       packages/presentation)│
+   │   /d/<slug>/calendar.ics and /calendar/<id>.ics  (M17)     │
    │   /app/*       management app        (apps/admin build)    │
    │   /api/*       JSON API + auth       (Better Auth)         │
    │   /robots.txt, /sitemap.xml, /llms.txt, icons, manifest    │
@@ -26,16 +27,17 @@ milestone is in [`roadmap.md`](roadmap.md).
 
 ## Packages and apps
 
-| Folder                  | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Runs in                |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `packages/core`         | Domain types and zod schemas (decks, events, images, themes, settings), display order, the visitor snapshot, the export format, time-zone-aware countdown math                                                                                                                                                                                                                                                                                                        | everywhere             |
-| `packages/db`           | Drizzle schema, migrations in `drizzle/`, owner-scoped queries; SQLite through `better-sqlite3` (`/sqlite`) or a Durable Object (`/durable`)                                                                                                                                                                                                                                                                                                                          | server                 |
-| `packages/storage`      | object stores (a folder, S3-compatible over signed `fetch`, or an R2 binding) and resizing uploads with `sharp` (`/sharp`)                                                                                                                                                                                                                                                                                                                                            | server                 |
-| `packages/presentation` | the deck renderer (`renderDeck` on the server, `mountDeck` in the browser): full-screen sections, scroll snapping, Ken Burns slideshow, countdown in five layouts, route arc, arrival state, navigation                                                                                                                                                                                                                                                               | browser (and SSR)      |
-| `apps/server`           | Hono app on Node: configuration from the environment, the JSON API, auth with Better Auth, public deck pages at `/d/<id or short link>` with the deck script and self-hosted fonts, the admin build, the landing page (its pictures in `landing/`), the content pages and their demo decks (`site.ts`, `content.ts`, `content-pages.ts`, `demos.ts`), robots.txt, the sitemap and llms.txt, the icons, manifest and social card (in `icons/`), deck export and import | Node (Docker), Workers |
-| `apps/admin`            | the management app: React and Vite; sign-in, dashboard, deck editor with a live preview, share and access, the image library, instance settings, export and import                                                                                                                                                                                                                                                                                                    | browser                |
-| `docker/`               | the Dockerfile, `compose.yml` (Daymark + RustFS), `.env.example` and the smoke test CI runs against the image; install, upgrade and backup are in [`self-hosting.md`](self-hosting.md)                                                                                                                                                                                                                                                                                | —                      |
-| `legacy/`               | the old static page, a visual reference only                                                                                                                                                                                                                                                                                                                                                                                                                          | —                      |
+| Folder                  | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Runs in                |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `packages/core`         | Domain types and zod schemas (decks, events, images, themes, settings), display order, the visitor snapshot, the export format, time-zone-aware countdown math, iCalendar and calendar links (`calendar.ts`)                                                                                                                                                                                                                                                                                                | everywhere             |
+| `packages/db`           | Drizzle schema, migrations in `drizzle/`, owner-scoped queries; SQLite through `better-sqlite3` (`/sqlite`) or a Durable Object (`/durable`)                                                                                                                                                                                                                                                                                                                                                                | server                 |
+| `packages/storage`      | object stores (a folder, S3-compatible over signed `fetch`, or an R2 binding) and resizing uploads with `sharp` (`/sharp`)                                                                                                                                                                                                                                                                                                                                                                                  | server                 |
+| `packages/presentation` | the deck renderer (`renderDeck` on the server, `mountDeck` in the browser): full-screen sections, scroll snapping, Ken Burns slideshow, countdown in five layouts, route arc, arrival state, navigation, “Add to calendar” (`calendar.ts`)                                                                                                                                                                                                                                                                  | browser (and SSR)      |
+| `apps/server`           | Hono app on Node: configuration from the environment, the JSON API, auth with Better Auth, public deck pages at `/d/<id or short link>` with the deck script, their calendar feed and `.ics` files and self-hosted fonts, the admin build, the landing page (its pictures in `landing/`), the content pages and their demo decks (`site.ts`, `content.ts`, `content-pages.ts`, `demos.ts`), robots.txt, the sitemap and llms.txt, the icons, manifest and social card (in `icons/`), deck export and import | Node (Docker), Workers |
+| `apps/admin`            | the management app: React and Vite; sign-in, dashboard, deck editor with a live preview, share and access, the image library, instance settings with the people on the instance, invitations, password links, everyone's own account, export and import                                                                                                                                                                                                                                                     | browser                |
+| `docker/`               | the Dockerfile, `compose.yml` (Daymark + RustFS), `.env.example` and the smoke test CI runs against the image; install, upgrade and backup are in [`self-hosting.md`](self-hosting.md)                                                                                                                                                                                                                                                                                                                      | —                      |
+| `e2e/`                  | Playwright tests in Chromium, Firefox and WebKit against the built server on a fresh data folder: sign-up, decks, real mouse drags, uploads, sharing and the gate, export and import, settings, axe, phone viewports and snapshots of the countdown layouts                                                                                                                                                                                                                                                 | CI, locally            |
+| `legacy/`               | the old static page, a visual reference only                                                                                                                                                                                                                                                                                                                                                                                                                                                                | —                      |
 
 ## Boundaries
 
@@ -54,9 +56,12 @@ milestone is in [`roadmap.md`](roadmap.md).
 
 The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same shapes. A deck holds its events in the owner's order, and each event its images in order.
 
-- **User**: id, name, email, role (`admin` | `user`). Better Auth keeps its sessions, password
-  hashes (`accounts`) and verification tokens in tables of its own beside it. The first account
-  is the admin; single-owner mode never allows another.
+- **User**: id, name, email, role (`admin` | `user`), disabled (Better Auth's `banned`), last
+  sign-in. Better Auth keeps its sessions, password hashes (`accounts`) and verification tokens
+  (password links, as hashes) in tables of its own beside it. The first account is the admin;
+  single-owner mode never allows another.
+- **Invite**: a one-time link an admin made: the SHA-256 of its token, an optional email, the
+  role it gives, who made it, when it runs out (seven days) and when it was used.
 - **Deck**: id, owner, name, description, `slug` (short link or `null`), `enabled`,
   `showOnDashboard`, `access` (`private` | `link` | `password`), `hasPassword`, `order` (`chronological` |
   `manual`), theme choices, events. The password hash lives only in the database, never in the
@@ -106,15 +111,25 @@ are never hard-coded: `DAYMARK_BASE_URL` names the public origin. The variables 
 (`DAYMARK_OWNER_EMAIL`, `DAYMARK_OWNER_PASSWORD`, `DAYMARK_OWNER_NAME`) and image storage:
 `DAYMARK_STORAGE` (`folder`, the default, keeps images in `<data dir>/media`; `s3` uses a bucket)
 with `DAYMARK_S3_ENDPOINT`, `DAYMARK_S3_BUCKET`, `DAYMARK_S3_REGION`, `DAYMARK_S3_ACCESS_KEY_ID`,
-`DAYMARK_S3_SECRET_ACCESS_KEY` and `DAYMARK_S3_VIRTUAL_HOSTED`. Each is described in
+`DAYMARK_S3_SECRET_ACCESS_KEY` and `DAYMARK_S3_VIRTUAL_HOSTED`; and optional mail:
+`DAYMARK_SMTP_HOST`, `DAYMARK_SMTP_PORT`, `DAYMARK_SMTP_SECURE`, `DAYMARK_SMTP_USER`,
+`DAYMARK_SMTP_PASSWORD` and `DAYMARK_SMTP_FROM`. Each is described in
 [`self-hosting.md`](self-hosting.md#configuration); an empty value counts as unset.
 
 ## Authentication
 
-Better Auth answers `/api/auth/*` (sign-up, sign-in, sign-out, sessions, and the admin plugin's
-user management). Sessions are `daymark.*` cookies on the one origin, so the API refuses unsafe
-requests whose `Origin` is another site, and takes only JSON bodies. Every other `/api` route
-reads the session and passes the user's id to the queries.
+Better Auth answers `/api/auth/*` (sign-up, sign-in, sign-out, sessions, password changes and
+password links); its admin plugin's own endpoints (`/api/auth/admin/*`) stay closed. Sessions are
+`daymark.*` cookies on the one origin, so the API refuses unsafe requests whose `Origin` is another
+site, and takes only JSON bodies. Every other `/api` route reads the session and passes the
+user's id to the queries.
+
+People (`apps/server/src/people.ts`): admins list, invite, disable, promote and delete people
+through `/api/admin/*`, which answers 404 to anyone else and calls the admin plugin underneath;
+`/api/invites/<token>` lets an invited visitor make their account; `/api/account/email` changes
+one's own email with the current password. Password links are Better Auth's reset tokens, stored
+hashed: an admin makes one for someone, or, with mail configured, people ask for one themselves.
+Mail goes through a `Mailer` (`mail.ts`); on Node it is SMTP through nodemailer (`smtp.ts`).
 
 ## Deployment targets
 

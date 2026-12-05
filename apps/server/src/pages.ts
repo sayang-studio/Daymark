@@ -1,5 +1,14 @@
 import { BASE_FONTS, type FontId, type ImageSource, type PresentedDeck } from '@daymark/core';
-import { DECK_CSS, TOKENS, TOKENS_CSS, deckFonts, esc, renderDeck } from '@daymark/presentation';
+import {
+  CALENDAR_CSS,
+  DECK_CSS,
+  TOKENS,
+  TOKENS_CSS,
+  deckFonts,
+  esc,
+  renderDeck,
+  type CalendarOptions,
+} from '@daymark/presentation';
 import { WIDTHS } from '@daymark/storage';
 
 import { ICON_LINKS } from './seo';
@@ -105,7 +114,7 @@ ${meta}
 ${ICON_LINKS}
 <link rel="stylesheet" href="${esc(assets.fontsCss)}">
 ${themeFontLinks(head.fonts ?? [], assets)}
-<style>${PAGE_CSS}${DECK_CSS}</style>
+<style>${PAGE_CSS}${DECK_CSS}${CALENDAR_CSS}</style>
 </head>
 <body>
 ${body}
@@ -121,10 +130,19 @@ export type DeckPageOptions = {
   assets?: PageAssets;
   /** A line only the owner sees, such as why visitors can't open the deck. */
   notice?: string | null;
+  /** “Add to calendar” for its moments; left out of demos. */
+  calendar?: CalendarOptions | null;
 };
 
 /** A public deck: server-rendered, then enhanced by the presentation script. */
-export function deckPage({ deck, now, url, assets = DEFAULT_ASSETS, notice }: DeckPageOptions) {
+export function deckPage({
+  deck,
+  now,
+  url,
+  assets = DEFAULT_ASSETS,
+  notice,
+  calendar = null,
+}: DeckPageOptions) {
   const count = deck.events.length;
   const opening = deck.events[Math.max(0, deck.opening)];
   const first = opening?.images[0];
@@ -135,7 +153,7 @@ export function deckPage({ deck, now, url, assets = DEFAULT_ASSETS, notice }: De
       ? 'One moment to look forward to.'
       : `${String(count)} moments to look forward to.`);
   const body =
-    renderDeck(deck, { now, imageUrl, imageSrcset }) +
+    renderDeck(deck, { now, imageUrl, imageSrcset, calendar }) +
     (notice ? `<p class="dm-notice" role="status">${esc(notice)}</p>` : '');
   return document(
     {

@@ -634,6 +634,11 @@ textarea.field {
 .card[data-dragging='true'] {
   opacity: 0.5;
 }
+/* Safari never drops onto a button or link: while something is dragged, its siblings' controls
+   let the pointer through to the draggable item (useReorder in src/reorder.ts). */
+:has(> [data-dragging='true']) > [draggable='true']:not([data-dragging='true']) :is(button, a) {
+  pointer-events: none;
+}
 .card-cover {
   position: relative;
   display: block;
@@ -1483,4 +1488,142 @@ textarea.field {
   color: var(--soft);
   font-size: 12px;
   font-weight: 400;
+
+/* People and accounts (M21) */
+/* No overflow on the wrapper: it would clip each row's menu. On a phone the table drops the
+   Decks and Last signed in columns and wraps names, so it fits without scrolling. */
+.people-scroll {
+  margin: 0 -12px;
+}
+.people {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.people th {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: left;
+  padding: 0 12px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.people td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--wash);
+  vertical-align: middle;
+}
+.people tr:last-child td {
+  border-bottom: 0;
+}
+.people .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.people .nowrap {
+  white-space: nowrap;
+  color: var(--muted);
+}
+.people .menu-cell {
+  padding-right: 4px;
+}
+/* Column widths for the fixed layout; the name takes the rest and wraps. */
+.people th:nth-child(2) {
+  width: 132px;
+}
+.people th:nth-child(3) {
+  width: 72px;
+}
+.people th:nth-child(4) {
+  width: 136px;
+}
+.people th:nth-child(5) {
+  width: 56px;
+}
+.person {
+  display: flex;
+  flex-direction: column;
+}
+.person span:first-child {
+  font-weight: 500;
+}
+.person span:last-child {
+  font-size: 14px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.menu-list .navlink.danger {
+  color: var(--danger);
+}
+.invites {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-top: 1px solid var(--wash);
+  padding-top: 16px;
+}
+.invites h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+.invites ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.invites li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+}
+.invites strong {
+  font-weight: 500;
+}
+.copy-row {
+  display: flex;
+  gap: 8px;
+}
+.copy-row .field {
+  flex: 1;
+  min-width: 0;
+}
+.label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.small-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: -12px 0;
+  font-size: 14px;
+  color: var(--rose);
+}
+.page.narrow {
+  max-width: 720px;
+}
+.wide-cols {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+.account-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+@media (max-width: 640px) {
+  .people .wide-only {
+    display: none;
+  }
 }

@@ -13,6 +13,7 @@ import { createApp } from './app';
 import { createAuth, ensureOwner, loadSecret } from './auth';
 import { loadConfig } from './config';
 import { DEFAULT_ASSETS } from './pages';
+import { smtpMailer } from './smtp';
 
 const config = loadConfig(process.env);
 // The build puts the migrations and the browser files next to the bundle.
@@ -31,11 +32,13 @@ const adminIndex = existsSync(adminHtml) ? readFileSync(adminHtml, 'utf8') : und
 const { db, close } = openDatabase({ path: config.databasePath, migrationsFolder });
 
 const secret = loadSecret(config.dataDir, config.secret);
+const mailer = config.smtp ? smtpMailer(config.smtp) : null;
 const auth = createAuth({
   db,
   baseUrl: config.baseUrl,
   secret,
   mode: config.mode,
+  mailer,
 });
 if (await ensureOwner(auth, db, config.owner)) {
   console.log(`Created the owner account for ${config.owner?.email ?? ''}.`);
@@ -52,6 +55,7 @@ const app = createApp({
   assets,
   store,
   secret,
+  mailer,
   ...(adminIndex ? { adminIndex } : {}),
   staticFiles: serveStatic({
     root: publicDir,

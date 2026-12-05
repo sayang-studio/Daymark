@@ -357,3 +357,60 @@ describe('repeating moments', () => {
     expect(html).not.toContain('data-years');
   });
 });
+
+describe('add to calendar', () => {
+  const calendar = {
+    links: (e: PresentedEvent) => ({
+      ics: `/d/winter/calendar/${e.id}.ics`,
+      google: `https://calendar.google.com/calendar/render?text=${e.id}&a=1`,
+      outlook: `https://outlook.live.com/calendar/0/action/compose?subject=${e.id}`,
+    }),
+    feed: 'https://daymark.example/d/winter/calendar.ics',
+  };
+  const withCalendar = renderDeck(deck, { now: NOW, imageUrl: () => null, calendar });
+
+  it('is left out unless the page asks for it, as in previews and embeds', () => {
+    expect(html).not.toContain('data-cal');
+    expect(html).not.toContain('Add to calendar');
+  });
+
+  it('puts a labelled button in the header and a sheet with a panel per moment', () => {
+    expect(withCalendar).toContain(
+      '<button type="button" class="dm-ghost" data-cal aria-haspopup="dialog" aria-label="Add to calendar">',
+    );
+    expect(withCalendar.match(/data-cal-for="/g)).toHaveLength(3);
+    // Only the moment the deck opens on shows until the browser picks the one in view.
+    expect(withCalendar).toContain('<div class="dm-cal-moment" data-cal-for="1">');
+    expect(withCalendar).toContain('<div class="dm-cal-moment" data-cal-for="0" hidden>');
+    expect(withCalendar).toContain('href="/d/winter/calendar/b.ics" download');
+    expect(withCalendar).toContain(
+      'href="https://calendar.google.com/calendar/render?text=b&amp;a=1" target="_blank" rel="noopener noreferrer"',
+    );
+    expect(withCalendar).toContain('Counting down to &lt;a week&gt; of sun');
+  });
+
+  it('offers the feed by webcal and as an address to paste', () => {
+    expect(withCalendar).toContain('href="webcal://daymark.example/d/winter/calendar.ics">');
+    expect(withCalendar).toContain('<span>https://daymark.example/d/winter/calendar.ics</span>');
+    const noFeed = renderDeck(deck, {
+      now: NOW,
+      imageUrl: () => null,
+      calendar: { ...calendar, feed: null },
+    });
+    expect(noFeed).not.toContain('webcal:');
+    expect(noFeed).toContain('Download the event');
+  });
+
+  it('says when a repeating moment comes back and what Outlook adds', () => {
+    const yearly = renderDeck(
+      {
+        ...deck,
+        events: [event({ id: 'y', repeat: { every: 'year', first: '2020-01-01T00:00' } })],
+        opening: 0,
+      },
+      { now: NOW, imageUrl: () => null, calendar },
+    );
+    expect(yearly).toContain(' · every year</p>');
+    expect(yearly).toContain('Adds the next time only');
+  });
+});

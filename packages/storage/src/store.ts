@@ -1,5 +1,5 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, resolve, sep } from 'node:path';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import { StorageKeySchema } from '@daymark/core';
 import { AwsClient } from 'aws4fetch';
@@ -15,6 +15,8 @@ export type ObjectStore = {
   /** The object, or `null` when there is none. */
   get(key: string): Promise<StoredObject | null>;
   delete(keys: readonly string[]): Promise<void>;
+  /** Every key under a folder such as `uploads/<owner id>`, in no particular order. */
+  list(folder: string): Promise<string[]>;
   /** Makes sure there is somewhere to write: the folder or the bucket. */
   prepare(): Promise<void>;
 };
@@ -57,6 +59,20 @@ export function folderStore(root: string): ObjectStore {
     },
     async delete(keys) {
       await Promise.all(keys.map((key) => rm(path(key), { force: true })));
+    },
+    async list(folder) {
+      const dir = path(folder);
+      try {
+        const entries = await readdir(dir, { recursive: true, withFileTypes: true });
+        return entries
+          .filter((e) => e.isFile())
+          .map(
+            (e) => `${folder}/${relative(dir, join(e.parentPath, e.name)).split(sep).join('/')}`,
+          );
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+        throw err;
+      }
     },
     async prepare() {
       await mkdir(base, { recursive: true });
@@ -125,6 +141,26 @@ export function s3Store(options: S3Options, fetcher: typeof fetch = fetch): Obje
           throw new Error(`Storage answered ${String(res.status)}`);
       }
     },
+    async list(folder) {
+      const keys: string[] = [];
+      let token: string | null = null;
+      do {
+        const u = new URL(bucketUrl());
+        u.searchParams.set('list-type', '2');
+        u.searchParams.set('prefix', `${checked(folder)}/`);
+        if (token) u.searchParams.set('continuation-token', token);
+        const res = await fetcher(await client.sign(u.href, { method: 'GET' }));
+        if (!res.ok) throw new Error(`Storage answered ${String(res.status)}`);
+        const xml = await res.text();
+        for (const m of xml.matchAll(/<Key>([^<]*)<\/Key>/g)) keys.push(unescapeXml(m[1] ?? ''));
+        token = /<IsTruncated>true<\/IsTruncated>/.test(xml)
+          ? unescapeXml(
+              /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml)?.[1] ?? '',
+            ) || null
+          : null;
+      } while (token);
+      return keys;
+    },
     // A fresh MinIO or RustFS has no bucket; create it rather than asking for a setup step.
     async prepare() {
       const head = await fetcher(await client.sign(bucketUrl(), { method: 'HEAD' }));
@@ -141,4 +177,14 @@ export function s3Store(options: S3Options, fetcher: typeof fetch = fetch): Obje
       }
     },
   };
+}
+
+/** The five entities S3 escapes in its XML answers. */
+function unescapeXml(text: string): string {
+  return text
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&apos;', "'")
+    .replaceAll('&amp;', '&');
 }
