@@ -36,3 +36,4 @@ export {
 } from './card';
 export { FontError, measureText, readWoff, textPath, type Face, type FontFile } from './font';
 export { cardBackdrop, png } from './backdrop';
+export { ICON_SIZES, squareCrop, type IconRenderer, type IconSize } from './icon';

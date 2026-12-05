@@ -68,6 +68,18 @@ writeFileSync(
   `${JSON.stringify({ deckScript: `/assets/${basename(deckScript)}` }, null, 2)}\n`,
 );
 
+// The offline worker for decks (M19), at the site root under a fixed name: browsers find it
+// there and check it for changes themselves. Scoped to /d/ when a deck page registers it.
+await build({
+  entryPoints: ['../../packages/presentation/src/sw.ts'],
+  outfile: 'dist/public/deck-sw.js',
+  bundle: true,
+  minify: true,
+  format: 'iife',
+  target: ['es2022', 'safari16'],
+  logLevel: 'warning',
+});
+
 // Fonts, self-hosted from @fontsource: one stylesheet per font (`fonts/<id>.css`) for the pages
 // whose deck uses it, and fonts.css with the default theme's two, which every page links.
 const require = createRequire(import.meta.url);

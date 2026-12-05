@@ -11,6 +11,7 @@ import {
   type CardRenderer,
   type FaceLoader,
 } from './card';
+import { squareCrop, type IconRenderer } from './icon';
 import { ImageError, MAX_UPLOAD_BYTES, WIDTHS, type PreparedImage } from './images';
 
 /**
@@ -85,3 +86,19 @@ export function sharpCardRenderer(faces: FaceLoader): CardRenderer {
     );
   };
 }
+
+/** Paints a deck's home-screen icon with sharp: the photograph cut square around its focus point. */
+export const sharpIconRenderer: IconRenderer = async (photo, focus, size) => {
+  const open = () => sharp(photo, { limitInputPixels: 64_000_000, failOn: 'error' });
+  const { width, height } = (await open().metadata()).autoOrient;
+  const crop = squareCrop(width, height, focus, size);
+  return new Uint8Array(
+    await open()
+      .rotate()
+      .resize(crop.width, crop.height)
+      .extract({ left: crop.left, top: crop.top, width: size, height: size })
+      .flatten({ background: '#2e1f24' })
+      .png()
+      .toBuffer(),
+  );
+};

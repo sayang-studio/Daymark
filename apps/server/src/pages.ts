@@ -11,7 +11,7 @@ import {
 } from '@daymark/presentation';
 import { WIDTHS } from '@daymark/storage';
 
-import { ICON_LINKS } from './seo';
+import { FAVICON_LINKS, ICON_LINKS } from './seo';
 
 export type PageAssets = { deckScript: string; fontsCss: string };
 
@@ -77,7 +77,47 @@ html,body{margin:0;height:100%;background:rgb(var(--dm-ink))}body{overflow:hidde
 .dm-gate button{height:52px;border:0;border-radius:14px;background:var(--dm-cream);color:rgb(var(--dm-ink));font:500 13px var(--dm-sans);letter-spacing:.22em;text-transform:uppercase;cursor:pointer}
 .dm-gate button:focus-visible{outline:2px solid var(--dm-gold);outline-offset:2px}
 .dm-gate .dm-gate-error{color:var(--dm-cream);background:rgb(var(--dm-ink) / .55);border-radius:10px;padding:10px 14px;font-size:14px}
-.dm-gate a{color:var(--dm-blush)}`;
+.dm-gate a{color:var(--dm-blush)}
+.dm-install{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);z-index:30;max-width:480px;margin:0 auto;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:10px 6px 10px 14px;border-radius:18px;background:rgb(var(--dm-ink) / .9);border:1px solid color-mix(in srgb,var(--dm-cream) 18%,transparent);color:var(--dm-cream);font:400 13px/1.45 var(--dm-sans)}
+.dm-install[hidden]{display:none}
+.dm-install p{margin:0;flex:1}
+.dm-install strong{font-weight:500}
+.dm-install>svg{flex-shrink:0;color:var(--dm-gold)}
+.dm-install button{width:44px;height:44px;flex-shrink:0;border:0;border-radius:50%;background:transparent;color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.dm-install button:focus-visible{outline:2px solid var(--dm-gold);outline-offset:-2px}`;
+
+/** A deck page as an installable app: its manifest, Home Screen icon and name (M19). */
+export type InstallLinks = {
+  /** The deck's address, `/d/<ref>`, which the hint remembers its dismissal by. */
+  deckPath: string;
+  manifest: string;
+  appleIcon: string;
+  title: string;
+};
+
+function installHead(install: InstallLinks): string {
+  return [
+    FAVICON_LINKS,
+    `<link rel="apple-touch-icon" href="${esc(install.appleIcon)}">`,
+    // Credentials, so the owner and visitors past the gate get it too.
+    `<link rel="manifest" href="${esc(install.manifest)}" crossorigin="use-credentials">`,
+    '<meta name="mobile-web-app-capable" content="yes">',
+    '<meta name="apple-mobile-web-app-capable" content="yes">',
+    '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">',
+    `<meta name="apple-mobile-web-app-title" content="${esc(install.title)}">`,
+    // Tells the deck script to register the offline worker.
+    '<meta name="daymark-offline" content="on">',
+  ].join('\n');
+}
+
+/** The iOS hint, hidden until the deck script finds Safari on an iPhone or iPad (M19). */
+function installHint(install: InstallLinks): string {
+  return `<aside class="dm-install" data-install-hint="${esc(install.deckPath)}" aria-label="Keep this deck on your Home Screen" hidden>
+<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>
+<p>Keep this deck one tap away: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>. It opens full screen and counts even offline.</p>
+<button type="button" aria-label="Dismiss"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</aside>`;
+}
 
 function document(
   head: {
@@ -88,6 +128,8 @@ function document(
     /** The fonts the page's deck uses; the default two always load. */
     fonts?: readonly FontId[];
     themeColor?: string;
+    /** A deck's own manifest and icon, in place of Daymark's. */
+    install?: InstallLinks | null;
   },
   body: string,
   assets: PageAssets,
@@ -111,7 +153,7 @@ function document(
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="${esc(head.themeColor ?? TOKENS.ink)}">
 ${meta}
-${ICON_LINKS}
+${head.install ? installHead(head.install) : ICON_LINKS}
 <link rel="stylesheet" href="${esc(assets.fontsCss)}">
 ${themeFontLinks(head.fonts ?? [], assets)}
 <style>${PAGE_CSS}${DECK_CSS}${CALENDAR_CSS}</style>
@@ -137,6 +179,8 @@ export type DeckPageOptions = {
   notice?: string | null;
   /** “Add to calendar” for its moments; left out of demos. */
   calendar?: CalendarOptions | null;
+  /** Its manifest, icon and the iOS hint, for a deck at its own address; left out of demos. */
+  install?: InstallLinks | null;
 };
 
 /** A public deck: server-rendered, then enhanced by the presentation script. */
@@ -148,6 +192,7 @@ export function deckPage({
   notice,
   calendar = null,
   share = null,
+  install = null,
 }: DeckPageOptions) {
   const count = deck.events.length;
   const opening = deck.events[Math.max(0, deck.opening)];
@@ -160,7 +205,9 @@ export function deckPage({
       : `${String(count)} moments to look forward to.`);
   const body =
     renderDeck(deck, { now, imageUrl, imageSrcset, calendar }) +
-    (notice ? `<p class="dm-notice" role="status">${esc(notice)}</p>` : '');
+    (notice ? `<p class="dm-notice" role="status">${esc(notice)}</p>` : '') +
+    // The owner's notice sits where the hint would; they don't need the hint.
+    (install && !notice ? installHint(install) : '');
   return document(
     {
       title: share?.title ?? deck.name,
@@ -169,6 +216,7 @@ export function deckPage({
       image: share ? share.image : image,
       fonts: deckFonts(deck),
       ...(opening ? { themeColor: opening.theme.ink } : {}),
+      install,
     },
     body,
     assets,
