@@ -518,6 +518,41 @@ describe('Google, Facebook and GitHub', () => {
     expect(again.location).toBe('/app');
   });
 
+  it('takes no ID token from the browser: only the redirect flow, where the code is asked for', async () => {
+    const keys = { google: { clientId: 'g-id', clientSecret: 'g-secret' } };
+    const google = createAuth({
+      db,
+      baseUrl: BASE,
+      secret: SECRET,
+      mode: 'multi-user',
+      rateLimit: false,
+      providers: keys,
+    });
+    const idToken = { token: 'header.payload.signature' };
+    // Better Auth itself refuses it for every provider here.
+    const direct = await google.handler(
+      new Request(new URL('/api/auth/sign-in/social', BASE), {
+        method: 'POST',
+        headers: { origin: BASE.origin, 'content-type': 'application/json' },
+        body: JSON.stringify({ provider: 'google', idToken }),
+      }),
+    );
+    expect(direct.status).toBe(404);
+    expect(await direct.json()).toMatchObject({ code: 'ID_TOKEN_NOT_SUPPORTED' });
+    expect(direct.headers.getSetCookie().join()).not.toContain('session_token');
+    // And Daymark's routes in front take nothing but the provider's name.
+    const signIn = await call(null, 'POST', '/api/auth/sign-in/social', {
+      provider: 'github',
+      idToken,
+    });
+    expect(signIn.status).toBe(400);
+    const link = await call(admin, 'POST', '/api/auth/link-social', {
+      provider: 'github',
+      idToken,
+    });
+    expect(link.status).toBe(400);
+  });
+
   it('turns on the code from an app without a password only for an account that has none', async () => {
     await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
     const back = await withGithub();

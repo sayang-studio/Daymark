@@ -181,13 +181,24 @@ function secondStepPlugin(db: Db, hash: (code: string) => Promise<string | null>
           // Better Auth asks for the code from an authenticator app only after a password. A
           // provider or a sign-in link (M35) must not skip it: end the session it just made and
           // set the same challenge the password sign-in does, then show the code step.
-          matcher: (ctx) => ctx.path === '/callback/:id' || ctx.path === '/magic-link/verify',
+          // `/sign-in/social` makes a session itself only from an ID token, which is switched off;
+          // should one ever be made there, it is taken back and refused.
+          matcher: (ctx) =>
+            ctx.path === '/callback/:id' ||
+            ctx.path === '/magic-link/verify' ||
+            ctx.path === '/sign-in/social',
           handler: createAuthMiddleware(async (ctx) => {
             const made = ctx.context.newSession;
             if (!made?.user.twoFactorEnabled) return;
             deleteSessionCookie(ctx, true);
             await ctx.context.internalAdapter.deleteSession(made.session.token);
             ctx.context.setNewSession(null);
+            if (ctx.path === '/sign-in/social') {
+              throw new APIError('FORBIDDEN', {
+                message: 'Sign in through the provider’s page.',
+                code: 'REDIRECT_ONLY',
+              });
+            }
             const maxAge = 600;
             const cookie = ctx.context.createAuthCookie('two_factor', { maxAge });
             const identifier = `2fa-${generateRandomString(20)}`;
@@ -230,10 +241,13 @@ function socialProviders(keys: ProviderKeys) {
   const google = on('google');
   const facebook = on('facebook');
   const github = on('github');
+  // Only the redirect flow: a provider's ID token posted straight to `/sign-in/social` or
+  // `/link-social` would make a session without the callback, where the second step is asked for.
+  const only = { disableIdTokenSignIn: true } as const;
   return {
-    ...(google ? { google: { ...google, prompt: 'select_account' as const } } : {}),
-    ...(facebook ? { facebook } : {}),
-    ...(github ? { github } : {}),
+    ...(google ? { google: { ...google, ...only, prompt: 'select_account' as const } } : {}),
+    ...(facebook ? { facebook: { ...facebook, ...only } } : {}),
+    ...(github ? { github: { ...github, ...only } } : {}),
   };
 }
 
