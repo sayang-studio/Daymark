@@ -230,7 +230,9 @@ hostname of `DAYMARK_BASE_URL`) and `twoFactor` plugin answer `/api/auth/passkey
 `/api/auth/two-factor/*`; Daymark's own `daymark-second-step` plugin hashes recovery codes and
 marks passkey sessions. When the `secondStep` setting requires one and a person has neither an app
 nor a passkey session, their session is pending: `/api` answers 403 (`code: 'second-step'`) to
-everything but `/api/me` and `/api/account/sign-in` until they add one.
+everything but `/api/me` and `/api/account/sign-in` until they add one, and `/api/auth/*` to
+everything but signing out, adding a first step and what acts on no session
+(`SECOND_STEP_AUTH_OPEN` in `app.ts`).
 Mail goes through a `Mailer` (`mail.ts`); on Node it is SMTP through nodemailer (`smtp.ts`).
 
 ## Deployment targets

@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 
-import { type Db, type User } from '@daymark/db';
+import { getUser, secondStepOf, type Db, type User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -238,6 +238,37 @@ describe('requiring a second step', () => {
     expect((await call(ana, 'GET', '/api/auth/passkey/generate-register-options')).status).toBe(
       200,
     );
+  });
+
+  it('lets a password alone change nothing at Better Auth while a step is owed', async () => {
+    db.run(sql`insert into passkeys (id, public_key, user_id, credential_id, counter, device_type,
+      backed_up) values ('p1', 'pk', ${ana.id}, 'cred', 0, 'singleDevice', 0)`);
+    await call(admin, 'PATCH', '/api/settings', { secondStep: 'everyone' });
+    const fresh = sessionCookie((await signIn('ana@example.com')).res) ?? '';
+    // Removing the passkey first would make room for the caller's own app: refused.
+    const removed = await call(fresh, 'POST', '/api/auth/passkey/delete-passkey', { id: 'p1' });
+    expect(removed.status).toBe(403);
+    expect(removed.body).toMatchObject({ code: 'second-step' });
+    expect(secondStepOf(db, ana.id).passkeys).toBe(1);
+    const enable = await call(fresh, 'POST', '/api/auth/two-factor/enable', { password: PASSWORD });
+    expect(enable.status).toBe(403);
+    for (const [method, path, json] of [
+      ['POST', '/api/auth/update-user', { name: 'Someone else' }],
+      [
+        'POST',
+        '/api/auth/change-password',
+        { currentPassword: PASSWORD, newPassword: 'x'.repeat(12) },
+      ],
+      ['POST', '/api/auth/delete-user', {}],
+      ['GET', '/api/auth/list-sessions', undefined],
+      ['POST', '/api/auth/revoke-other-sessions', {}],
+    ] as const) {
+      expect((await call(fresh, method, path, json)).status, path).toBe(403);
+    }
+    expect(getUser(db, ana.id)?.name).toBe('Ana');
+    // Signing out still works, and a session that passed is not held back.
+    expect((await call(ana, 'POST', '/api/auth/update-user', { name: 'Ana B' })).status).toBe(200);
+    expect((await call(fresh, 'POST', '/api/auth/sign-out', {})).status).toBe(200);
   });
 
   it('asks admins alone when set to admins', async () => {

@@ -206,6 +206,28 @@ type Env = { Variables: { user: User; pending?: boolean } };
 
 /** What a session that still owes a second step (M31) may reach: itself, and its sign-in methods. */
 const SECOND_STEP_OPEN = new Set(['/api/me', '/api/account/sign-in']);
+/**
+ * What a session that owes a second step may ask Better Auth (M31): signing out, adding a first
+ * step, and what acts on no session (signing in, password links). Anything else, and any route a
+ * later Better Auth adds, is refused, so a password alone can't remove or replace a step.
+ */
+const SECOND_STEP_AUTH_OPEN = new Set(
+  [
+    'get-session',
+    'sign-out',
+    'sign-in/email',
+    'sign-up/email',
+    'request-password-reset',
+    'reset-password',
+    'passkey/generate-register-options',
+    'passkey/verify-registration',
+    'passkey/generate-authenticate-options',
+    'passkey/verify-authentication',
+    'two-factor/enable',
+    'two-factor/verify-totp',
+    'two-factor/verify-backup-code',
+  ].map((path) => `/api/auth/${path}`),
+);
 
 const OwnerSignInSchema = z
   .object({ password: z.string().min(1).max(256), rememberMe: z.boolean().optional() })
@@ -1090,6 +1112,15 @@ export function createApp({
     app.route('/api/public', visitorReminderApi({ ...reminderOptions, visitorIp }));
     app.route('/', reminderPages({ db, baseUrl, now, secret, assets }));
   }
+
+  app.use('/api/auth/*', async (c, next) => {
+    if (SECOND_STEP_AUTH_OPEN.has(c.req.path)) return next();
+    const found = await signedIn(auth, db, c.req.raw);
+    if (found?.pending) {
+      return c.json({ error: 'Add a second step to continue', code: 'second-step' }, 403);
+    }
+    return next();
+  });
 
   // Asking for a password link by mail works only when mail is configured; the link always opens
   // the management app, whatever the request names.

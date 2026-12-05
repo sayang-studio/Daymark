@@ -315,7 +315,9 @@ describe('two admins at once', () => {
       call(anaAdmin, 'PUT', `/api/admin/users/${admin.id}/role`, { role: 'user' }),
     ]);
     expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
-    const users = (await call(admin, 'GET', '/api/admin/users')).body?.users as { role: string }[];
+    // Whichever demotion won, the one still an admin lists everyone.
+    const still = results[0]?.status === 200 ? admin : anaAdmin;
+    const users = (await call(still, 'GET', '/api/admin/users')).body?.users as { role: string }[];
     expect(users.filter((u) => u.role === 'admin')).toHaveLength(1);
   });
 });
