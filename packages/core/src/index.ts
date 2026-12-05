@@ -70,3 +70,16 @@ export {
 export { VIEW_DAYS, countsAsView, viewDay, viewDays } from './views';
 export type { MomentTime } from './next';
 export { arrivedBetween, nextMoment } from './next';
+export type { DueReminder, RemindedEvent, ReminderOffset } from './reminders';
+export {
+  DEFAULT_REMINDER_OFFSETS,
+  DEFAULT_REMINDER_TIME,
+  REMINDER_LABELS,
+  REMINDER_OFFSETS,
+  nextReminder,
+  reminderDate,
+  reminderMessage,
+  reminderTitle,
+  reminderWhen,
+  remindersBetween,
+} from './reminders';

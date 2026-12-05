@@ -19,6 +19,7 @@ import {
   ThemeOverrideSchema,
   TimeZoneSchema,
 } from './schema';
+import { REMINDER_OFFSETS, type ReminderOffset } from './reminders';
 
 /**
  * What the API accepts, shared by the server and the management app. Patches name only the
@@ -254,3 +255,78 @@ export type Membership = {
 export type MemberDeck = Deck & { membership: Membership };
 
 export type MemberAdd = z.infer<typeof MemberAddSchema>;
+
+// Reminders (M24).
+
+export const ReminderOffsetsSchema = z
+  .array(z.enum(REMINDER_OFFSETS))
+  .max(REMINDER_OFFSETS.length)
+  .refine((list) => new Set(list).size === list.length, 'Choose each reminder once');
+
+/** A local time of day, `HH:mm`. */
+export const ReminderTimeSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Choose a time of day');
+
+/** A member's reminders for every moment of a deck. */
+export const DeckRemindersSchema = z
+  .object({
+    offsets: ReminderOffsetsSchema,
+    time: ReminderTimeSchema,
+    mail: z.boolean(),
+    push: z.boolean(),
+  })
+  .strict();
+
+/** A member's choice for one moment: `null` follows the deck, `[]` never reminds. */
+export const MomentRemindersSchema = z
+  .object({ offsets: ReminderOffsetsSchema.nullable() })
+  .strict();
+
+const base64url = (min: number, max: number) =>
+  z
+    .string()
+    .min(min)
+    .max(max)
+    .regex(/^[A-Za-z0-9_-]+=*$/, 'Not a push key');
+
+/** A browser's push subscription, as `PushSubscription.toJSON()` gives it. */
+export const PushSubscriptionSchema = z.object({
+  endpoint: z.url({ protocol: /^https$/, error: 'Not a push address' }).max(1000),
+  keys: z.object({ p256dh: base64url(80, 100), auth: base64url(16, 32) }),
+});
+
+const visitorCommon = {
+  offsets: ReminderOffsetsSchema.refine((list) => list.length > 0, 'Choose at least one'),
+  /** One moment, or `null` for every moment of the deck. */
+  moment: IdSchema.nullable(),
+};
+
+/** A visitor's bell on a deck shared by link: by this device's notifications, or by mail. */
+export const VisitorRemindersSchema = z.discriminatedUnion('by', [
+  z
+    .object({ by: z.literal('push'), subscription: PushSubscriptionSchema, ...visitorCommon })
+    .strict(),
+  z.object({ by: z.literal('mail'), email: z.email().max(254), ...visitorCommon }).strict(),
+]);
+
+/** A deck's reminders as one member sees them in deck settings and the editor. */
+export type MemberReminders = {
+  /** Their reminders for every moment, `null` while they have none. */
+  deck: DeckReminders | null;
+  /** Moments that choose their own: their offsets, `[]` for never. */
+  moments: Record<string, ReminderOffset[]>;
+  /** Their account's email, when this Daymark can send mail; `null` without mail. */
+  email: string | null;
+  /** How many browsers of theirs get notifications. */
+  devices: number;
+  /** The key browsers subscribe to push with. */
+  publicKey: string;
+  /** How many visitors subscribed by the link; only owners see it. */
+  visitors: number | null;
+};
+
+export type DeckReminders = z.infer<typeof DeckRemindersSchema>;
+export type MomentReminders = z.infer<typeof MomentRemindersSchema>;
+export type PushSubscriptionInput = z.infer<typeof PushSubscriptionSchema>;
+export type VisitorReminders = z.infer<typeof VisitorRemindersSchema>;

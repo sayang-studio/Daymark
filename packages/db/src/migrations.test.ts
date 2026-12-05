@@ -15,6 +15,7 @@ import { claimInvite, createInvite, findOpenInvite } from './invites';
 import { getUser, listUsers } from './users';
 import { deckViewDays, recordView, viewTotals } from './views';
 import { listWebhooks } from './webhooks';
+import { addVisitorReminder, memberReminders, setDeckReminders } from './reminders';
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 
@@ -263,6 +264,68 @@ describe('0007_shared', () => {
       2,
     );
     expect(listWebhooks(db).map((w) => [w.deck.id, w.ownerRole])).toEqual([['d1', 'admin']]);
+    close();
+  });
+});
+
+describe('0008_reminders', () => {
+  it('adds reminders to decks, members and moments made under 0007_shared', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 8) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'user', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into decks (id, owner_id, name, enabled, show_on_dashboard, access, order_mode,
+           theme, created_at, updated_at)
+         values ('d1', 'u1', 'Winter', 1, 1, 'link', 'chronological', '{}', 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into deck_members (deck_id, user_id, role, position, created_at)
+         values ('d1', 'u1', 'owner', 0, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into events (id, deck_id, position, local_date_time, time_zone, headline, visible, version)
+         values ('e1', 'd1', 0, '2027-02-14T15:00', 'Europe/Copenhagen', 'Mira turns 7', 1, 3)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    expect(getDeck(db, 'u1', 'd1')?.events.map((e) => [e.headline, e.version])).toEqual([
+      ['Mira turns 7', 3],
+    ]);
+    const now = new Date(1);
+    expect(
+      setDeckReminders(
+        db,
+        'u1',
+        'd1',
+        { offsets: ['week'], time: '09:00', mail: true, push: false },
+        now,
+      ),
+    ).toBe(true);
+    expect(memberReminders(db, 'u1', 'd1')?.deck?.offsets).toEqual(['week']);
+    expect(
+      addVisitorReminder(db, {
+        deckId: 'd1',
+        eventId: 'e1',
+        offsets: ['day'],
+        atTime: '09:00',
+        target: { email: 'visitor@example.com' },
+        confirmed: false,
+        now,
+      })?.eventId,
+    ).toBe('e1');
     close();
   });
 });
