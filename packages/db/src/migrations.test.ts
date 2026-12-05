@@ -17,6 +17,7 @@ import { clearSecondStep, keepOpenSessions, recoveryCodesLeft, secondStepOf } fr
 import { deckViewDays, recordView, viewTotals } from './views';
 import { listWebhooks } from './webhooks';
 import { addVisitorReminder, memberReminders, setDeckReminders } from './reminders';
+import { addReport, reportQueue, reportSummaryOn } from './moderation';
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 
@@ -743,6 +744,59 @@ describe('0010_reminders', () => {
         now,
       })?.eventId,
     ).toBe('e1');
+    close();
+  });
+});
+
+describe('moderation', () => {
+  it('keeps decks and admins as they were, unheld and without a summary', () => {
+    // Found by name: the number changes when other milestones' migrations land first.
+    const journal = JSON.parse(
+      readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'),
+    ) as Journal;
+    const at = journal.entries.findIndex((e) => e.tag.endsWith('_moderation'));
+    expect(at).toBeGreaterThan(0);
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, at) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'admin', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into decks (id, owner_id, name, enabled, show_on_dashboard, access, discoverable,
+           order_mode, theme, created_at, updated_at)
+         values ('d1', 'u1', 'Winter break', 1, 1, 'link', 1, 'chronological', '{}', 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into deck_members (deck_id, user_id, role, position, created_at)
+         values ('d1', 'u1', 'owner', 0, 1)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    const deck = getDeck(db, 'u1', 'd1');
+    expect(deck?.moderation).toBeUndefined();
+    expect(deck?.discoverable).toBe(true);
+    expect(discoverableDecks(db).map((d) => d.id)).toEqual(['d1']);
+    expect(reportSummaryOn(db, 'u1')).toBe(false);
+    expect(reportQueue(db, true)).toEqual([]);
+    expect(
+      addReport(db, {
+        kind: 'deck',
+        targetId: 'd1',
+        deckId: 'd1',
+        reporterId: 'u1',
+        reason: 'spam',
+        at: new Date(5),
+      }),
+    ).toBe('added');
     close();
   });
 });
