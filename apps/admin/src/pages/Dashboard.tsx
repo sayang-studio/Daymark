@@ -4,14 +4,14 @@ import {
   occurrence,
   template,
   themePreset,
-  type Deck,
+  type MemberDeck,
 } from '@daymark/core';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { api, type Me } from '../api';
 import { daysUntil, deckChips, deckMeta, deckPath, HERE, inDays, nextMoment } from '../deck-info';
 import { newDeck, usableLibrary, type Start } from '../first-deck';
-import { DeckSettings, ShareDialog } from '../lazy';
+import { DeckSettings, MembersDialog, ShareDialog } from '../lazy';
 import { TemplatePicker } from '../TemplatePicker';
 import { useReorder } from '../reorder';
 import { Link, navigate, usePath } from '../router';
@@ -102,14 +102,33 @@ export function TopBar({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   );
 }
 
+type DeckAction =
+  | 'duplicate'
+  | 'toggle-shown'
+  | 'toggle-enabled'
+  | 'settings'
+  | 'share'
+  | 'export'
+  | 'members'
+  | 'leave';
+
+/** Who shares a deck, in a few words: “Shared by Ana · you edit”, or “Shared with 2 others”. */
+export function sharedLine(deck: MemberDeck): string | null {
+  const { sharedBy, role, members } = deck.membership;
+  if (sharedBy) {
+    const you = role === 'owner' ? 'you own it too' : role === 'editor' ? 'you edit' : 'you view';
+    return `Shared by ${sharedBy.name} · ${you}`;
+  }
+  if (members <= 1) return null;
+  return members === 2 ? 'Shared with 1 other' : `Shared with ${String(members - 1)} others`;
+}
+
 function DeckMenu({
   deck,
   onAction,
 }: {
-  deck: Deck;
-  onAction: (
-    action: 'duplicate' | 'toggle-shown' | 'toggle-enabled' | 'settings' | 'share' | 'export',
-  ) => void;
+  deck: MemberDeck;
+  onAction: (action: DeckAction) => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -129,7 +148,9 @@ function DeckMenu({
       document.removeEventListener('keydown', close);
     };
   }, [open]);
-  const item = (label: string, action: Parameters<typeof onAction>[0]) => (
+  const owner = deck.membership.role === 'owner';
+  const canEdit = deck.membership.role !== 'viewer';
+  const item = (label: string, action: DeckAction) => (
     <button
       className="navlink"
       onClick={() => {
@@ -152,12 +173,18 @@ function DeckMenu({
       </button>
       {open && (
         <div className="menu-list">
-          {item('Share and QR code', 'share')}
-          {item('Deck settings', 'settings')}
-          {item('Duplicate', 'duplicate')}
-          {item('Export', 'export')}
-          {item(deck.showOnDashboard ? 'Hide from dashboard' : 'Show on dashboard', 'toggle-shown')}
-          {item(deck.enabled ? 'Disable' : 'Enable', 'toggle-enabled')}
+          {owner && item('Share and QR code', 'share')}
+          {item('Members', 'members')}
+          {canEdit && item('Deck settings', 'settings')}
+          {canEdit && item('Duplicate', 'duplicate')}
+          {canEdit && item('Export', 'export')}
+          {owner &&
+            item(
+              deck.showOnDashboard ? 'Hide from dashboard' : 'Show on dashboard',
+              'toggle-shown',
+            )}
+          {owner && item(deck.enabled ? 'Disable' : 'Enable', 'toggle-enabled')}
+          {deck.membership.sharedBy && item('Leave this deck', 'leave')}
         </div>
       )}
     </div>
@@ -174,7 +201,7 @@ function DeckCard({
   onAction,
   views,
 }: {
-  deck: Deck;
+  deck: MemberDeck;
   index: number;
   now: number;
   /** Visits in the last 30 days, once loaded. */
@@ -182,8 +209,9 @@ function DeckCard({
   arranging: boolean;
   dragProps: object;
   onMove: (delta: number) => void;
-  onAction: Parameters<typeof DeckMenu>[0]['onAction'];
+  onAction: (action: DeckAction) => void;
 }) {
+  const shared = sharedLine(deck);
   const next = nextMoment(deck, now);
   const shown = displayOrder(deck, now);
   const last = shown.at(-1);
@@ -256,15 +284,34 @@ function DeckCard({
             </span>
           ))}
         </div>
+        {shared && (
+          <div className="card-shared">
+            <span>
+              <Icon name="people" size={18} />
+              {shared}
+            </span>
+            {deck.membership.sharedBy && !arranging && (
+              <button
+                className="btn btn-quiet"
+                aria-label={`Leave ${deck.name}`}
+                onClick={() => onAction('leave')}
+              >
+                Leave
+              </button>
+            )}
+          </div>
+        )}
         <div className="card-foot">
           <a className="navlink" href={deckPath(deck)} target="_blank" rel="noopener">
             <Icon name="play" size={16} />
             Present
           </a>
-          <button className="navlink" onClick={() => onAction('share')}>
-            <Icon name="link" size={16} />
-            Share
-          </button>
+          {deck.membership.role === 'owner' && (
+            <button className="navlink" onClick={() => onAction('share')}>
+              <Icon name="link" size={16} />
+              Share
+            </button>
+          )}
           {views !== undefined && (
             <span className="card-views" title="Visits in the last 30 days">
               {viewsText(views)} <span className="sr-only">in the last 30 days</span>
@@ -381,20 +428,25 @@ function NoDecks({ onTemplate }: { onTemplate: () => void }) {
 export function Dashboard({
   me,
   origin,
+  single = false,
   onSignOut,
 }: {
   me: Me;
   /** The public origin that links and QR codes use. */
   origin: string;
+  /** Single-owner mode: nobody else to share a deck with. */
+  single?: boolean;
   onSignOut: () => void;
 }) {
-  const [decks, setDecks] = useState<Deck[] | null>(null);
+  const [decks, setDecks] = useState<MemberDeck[] | null>(null);
+  const [membersOf, setMembersOf] = useState<MemberDeck | null>(null);
+  const [left, setLeft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [arranging, setArranging] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [creating, setCreating] = useState<Start | null>(null);
-  const [settingsFor, setSettingsFor] = useState<Deck | null>(null);
-  const [sharing, setSharing] = useState<Deck | null>(null);
+  const [settingsFor, setSettingsFor] = useState<MemberDeck | null>(null);
+  const [sharing, setSharing] = useState<MemberDeck | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState<string | null>(null);
@@ -447,16 +499,22 @@ export function Dashboard({
     api.reorderDecks(next).catch(() => setError('Couldn’t save the new order.'));
   });
 
-  const replace = (deck: Deck) =>
+  const replace = (deck: MemberDeck) =>
     setDecks((ds) => ds?.map((d) => (d.id === deck.id ? deck : d)) ?? ds);
+  const drop = (id: string) => setDecks((ds) => ds?.filter((d) => d.id !== id) ?? ds);
 
-  const act = async (
-    deck: Deck,
-    action: Parameters<typeof DeckMenu>[0]['onAction'] extends (a: infer A) => void ? A : never,
-  ) => {
+  const act = async (deck: MemberDeck, action: DeckAction) => {
     try {
       if (action === 'settings') setSettingsFor(deck);
-      else if (action === 'share') setSharing(deck);
+      else if (action === 'members') setMembersOf(deck);
+      else if (action === 'leave') {
+        // One click (M23): the deck stays with its owners, who can add you again.
+        await api.removeMember(deck.id, me.id);
+        drop(deck.id);
+        const by = deck.membership.sharedBy?.name;
+        setLeft(`You left ${deck.name}.${by ? ` Ask ${by} to add you again.` : ''}`);
+        announce(`You left ${deck.name}`);
+      } else if (action === 'share') setSharing(deck);
       else if (action === 'export') {
         const { blob, name } = await api.exportDeck(deck.id);
         const url = URL.createObjectURL(blob);
@@ -548,6 +606,11 @@ export function Dashboard({
           </p>
         )}
         {imported && <p className="notice">{imported}</p>}
+        {left && (
+          <p className="notice" role="status">
+            {left}
+          </p>
+        )}
         {arranging && (
           <p className="hint" style={{ margin: 0 }}>
             Drag the cards, or use the arrows on each, to set the order of your decks.
@@ -601,6 +664,19 @@ export function Dashboard({
           onSaved={replace}
         />
       )}
+      {membersOf && (
+        <MembersDialog
+          deck={membersOf}
+          me={me}
+          single={single}
+          onClose={() => setMembersOf(null)}
+          onLeft={() => {
+            drop(membersOf.id);
+            setLeft(`You left ${membersOf.name}.`);
+            setMembersOf(null);
+          }}
+        />
+      )}
       {settingsFor && (
         <DeckSettings
           deck={settingsFor}
@@ -613,7 +689,7 @@ export function Dashboard({
             const id = settingsFor.id;
             api.deleteDeck(id).then(
               () => {
-                setDecks((ds) => ds?.filter((d) => d.id !== id) ?? ds);
+                drop(id);
                 setSettingsFor(null);
                 announce('Deck deleted');
               },

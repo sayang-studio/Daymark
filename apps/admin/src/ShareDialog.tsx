@@ -7,7 +7,7 @@ import {
   DeckPasswordSchema,
   EMBED_SIZES,
   SlugSchema,
-  type Deck,
+  type MemberDeck,
   type DeckAccess,
   type DeckPatch,
   type EmbedOptions,
@@ -98,11 +98,11 @@ export function ShareDialog({
   onClose,
   onSaved,
 }: {
-  deck: Deck;
+  deck: MemberDeck;
   /** The public origin from `/api/instance`. */
   origin: string;
   onClose: () => void;
-  onSaved: (deck: Deck) => void;
+  onSaved: (deck: MemberDeck) => void;
 }) {
   const [current, setCurrent] = useState(deck);
   const [wantPassword, setWantPassword] = useState(false);

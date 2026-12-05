@@ -73,7 +73,11 @@ export function App() {
   if (invite?.[1]) {
     return (
       <Suspense fallback={loading}>
-        <AcceptInvite token={invite[1]} onSignedIn={() => void load()} />
+        <AcceptInvite
+          token={invite[1]}
+          me={state.kind === 'signed-in' ? state.me : null}
+          onSignedIn={() => void load()}
+        />
       </Suspense>
     );
   }
@@ -114,7 +118,9 @@ export function App() {
         {editing?.[1] ? (
           <Editor
             deckId={editing[1]}
+            me={state.me}
             origin={state.instance.baseUrl}
+            single={state.instance.mode === 'single-owner'}
             photoProviders={state.instance.photos}
             key={editing[1]}
           />
@@ -130,6 +136,7 @@ export function App() {
           <Dashboard
             me={state.me}
             origin={state.instance.baseUrl}
+            single={state.instance.mode === 'single-owner'}
             onSignOut={() => void signOut()}
           />
         )}

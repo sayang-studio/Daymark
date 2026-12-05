@@ -16,6 +16,7 @@
   --ok-wash: #e3efe6;
   --warn: #7a4f14;
   --warn-wash: #f3e6d3;
+  --stale-wash: #fbf1e3;
   --off: #5b5156;
   --off-wash: #ece8ea;
   --danger: #a3263b;
@@ -2199,4 +2200,137 @@ textarea.field {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+/* Shared decks (M23): the members dialog, shared cards and the stale-save message. */
+.member-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.member-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--wash);
+}
+.member-avatar {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--cream);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 500 14px var(--sans);
+}
+.member-who {
+  flex: 1 1 200px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.member-name {
+  font-weight: 500;
+}
+.member-email {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.member-tools {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.member-role {
+  width: auto;
+  height: 44px;
+}
+.member-add,
+.dialog form.member-add {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  padding: 0;
+  gap: 8px;
+  align-items: flex-end;
+}
+.member-add select.field {
+  width: auto;
+}
+.invite-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--paper);
+}
+.member-leave {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--wash);
+  padding-top: 16px;
+}
+.card-shared {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  color: var(--muted);
+}
+.card-shared > span {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.stale {
+  border: 1px solid var(--warn-wash);
+  background: var(--stale-wash);
+  border-radius: 14px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.stale strong {
+  font-weight: 500;
+  font-size: 16px;
+}
+.stale-theirs {
+  background: var(--surface);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.stale-theirs .serif {
+  font-family: var(--serif);
+  font-size: 22px;
+}
+.stale .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 720px) {
+  .stale .actions {
+    flex-direction: column;
+  }
+  .stale .actions .btn {
+    justify-content: center;
+  }
 }

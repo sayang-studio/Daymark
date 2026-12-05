@@ -1,14 +1,17 @@
 // Every call to the server goes through here: JSON in and out, errors as ApiError.
 import type {
-  Deck,
   DeckCreate,
   DeckEvent,
+  DeckInvitation,
+  DeckMember,
+  DeckRole,
   DeckPatch,
   EventCreate,
   EventPatch,
   InstanceSettings,
   LibraryImage,
   LibraryPatch,
+  MemberDeck,
   ApiToken,
   PhotoProvider,
   PhotoResult,
@@ -65,6 +68,8 @@ export class ApiError extends Error {
     message: string,
     readonly code?: string,
     readonly issues: Issue[] = [],
+    /** The whole answer, for errors that carry more (a stale save's newer moment, M23). */
+    readonly body: unknown = null,
   ) {
     super(message);
   }
@@ -83,7 +88,7 @@ export function errorFrom(status: number, body: unknown): ApiError {
         : status === 429
           ? 'Too many tries. Wait a minute and try again.'
           : 'Something went wrong. Try again.';
-  return new ApiError(status, b.error ?? b.message ?? fallback, b.code, b.issues ?? []);
+  return new ApiError(status, b.error ?? b.message ?? fallback, b.code, b.issues ?? [], body);
 }
 
 export async function request<T>(
@@ -125,10 +130,13 @@ export const api = {
 
   // Invitations and password links, opened from a link without signing in.
   invitation: (token: string) =>
-    request<{ email: string | null; role: UserRole; expiresAt: string }>(
-      'GET',
-      `/api/invites/${encodeURIComponent(token)}`,
-    ),
+    request<{
+      email: string | null;
+      role: UserRole;
+      expiresAt: string;
+      /** For a deck's invitation (M23): the deck, the role there, and who sent it. */
+      deck: { name: string; role: DeckRole; invitedBy: string | null } | null;
+    }>('GET', `/api/invites/${encodeURIComponent(token)}`),
   acceptInvitation: (token: string, input: { name: string; email: string; password: string }) =>
     request('POST', `/api/invites/${encodeURIComponent(token)}`, input),
   resetPassword: (token: string, newPassword: string) =>
@@ -165,12 +173,13 @@ export const api = {
   deletePerson: (id: string) => request<null>('DELETE', `/api/admin/users/${id}`),
 
   settings: () => request<InstanceSettings>('GET', '/api/settings'),
-  decks: () => request<Deck[]>('GET', '/api/decks'),
-  deck: (id: string) => request<Deck>('GET', `/api/decks/${id}`),
-  createDeck: (input: DeckCreate) => request<Deck>('POST', '/api/decks', input),
-  updateDeck: (id: string, patch: DeckPatch) => request<Deck>('PATCH', `/api/decks/${id}`, patch),
+  decks: () => request<MemberDeck[]>('GET', '/api/decks'),
+  deck: (id: string) => request<MemberDeck>('GET', `/api/decks/${id}`),
+  createDeck: (input: DeckCreate) => request<MemberDeck>('POST', '/api/decks', input),
+  updateDeck: (id: string, patch: DeckPatch) =>
+    request<MemberDeck>('PATCH', `/api/decks/${id}`, patch),
   deleteDeck: (id: string) => request<null>('DELETE', `/api/decks/${id}`),
-  duplicateDeck: (id: string) => request<Deck>('POST', `/api/decks/${id}/duplicate`),
+  duplicateDeck: (id: string) => request<MemberDeck>('POST', `/api/decks/${id}/duplicate`),
   reorderDecks: (ids: string[]) => request<null>('PUT', '/api/decks/order', { ids }),
   /** A deck's export file, and the name the server gave it. */
   exportDeck: async (id: string) => {
@@ -188,7 +197,7 @@ export const api = {
     });
     const body: unknown = await res.json().catch(() => null);
     if (!res.ok) throw errorFrom(res.status, body);
-    return body as Deck;
+    return body as MemberDeck;
   },
   updateSettings: (patch: SettingsPatch) =>
     request<InstanceSettings>('PATCH', '/api/settings', patch),
@@ -218,6 +227,27 @@ export const api = {
     request<{ from: string; to: string; decks: Record<string, number> }>('GET', '/api/views'),
   deckViews: (id: string) => request<{ days: ViewDay[] }>('GET', `/api/decks/${id}/views`),
   updateStatus: () => request<UpdateStatus>('GET', '/api/admin/update'),
+
+  // Shared decks (M23): members, adding by email, one-time links, joining and leaving.
+  members: (deck: string) =>
+    request<{ members: DeckMember[]; invites: DeckInvitation[] }>(
+      'GET',
+      `/api/decks/${deck}/members`,
+    ),
+  addMember: (deck: string, email: string, role: DeckRole) =>
+    request<DeckMember>('POST', `/api/decks/${deck}/members`, { email, role }),
+  setMemberRole: (deck: string, user: string, role: DeckRole) =>
+    request<null>('PUT', `/api/decks/${deck}/members/${user}`, { role }),
+  removeMember: (deck: string, user: string) =>
+    request<null>('DELETE', `/api/decks/${deck}/members/${user}`),
+  inviteToDeck: (deck: string, role: DeckRole) =>
+    request<{ invite: DeckInvitation; link: string }>('POST', `/api/decks/${deck}/invites`, {
+      role,
+    }),
+  withdrawDeckInvite: (deck: string, id: string) =>
+    request<null>('DELETE', `/api/decks/${deck}/invites/${id}`),
+  joinDeck: (token: string) =>
+    request<MemberDeck>('POST', `/api/join/${encodeURIComponent(token)}`),
 
   // API and integrations (M29): personal access tokens, a deck's webhook, photo search.
   tokens: () => request<ApiToken[]>('GET', '/api/tokens'),

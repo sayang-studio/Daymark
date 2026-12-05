@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
-import { ApiError, api } from '../api';
+import type { DeckRole } from '@daymark/core';
+
+import { ApiError, api, type Me } from '../api';
 import { Link, navigate } from '../router';
 import { SignInShell } from './SignIn';
 
@@ -74,9 +76,31 @@ function PasswordField({
   );
 }
 
-/** `/app/invite/<token>`: someone an admin invited makes their account (M21). */
-export function AcceptInvite({ token, onSignedIn }: { token: string; onSignedIn: () => void }) {
+const ROLE_WORDS: Record<DeckRole, string> = {
+  owner: 'an owner: you’ll build it with them, share it and invite others',
+  editor: 'an editor: you’ll add moments, photographs and words with them',
+  viewer: 'a viewer: you’ll see it while it’s private',
+};
+
+type DeckInvite = { name: string; role: DeckRole; invitedBy: string | null };
+
+/**
+ * `/app/invite/<token>`: someone an admin invited makes their account (M21), or someone invited to
+ * a deck (M23) joins it, signed in already, by signing in, or by making an account for it.
+ */
+export function AcceptInvite({
+  token,
+  me,
+  onSignedIn,
+}: {
+  token: string;
+  /** Who is signed in here, if anyone. */
+  me: Me | null;
+  onSignedIn: () => void;
+}) {
   const [state, setState] = useState<'loading' | 'open' | 'gone'>('loading');
+  const [deck, setDeck] = useState<DeckInvite | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -87,6 +111,7 @@ export function AcceptInvite({ token, onSignedIn }: { token: string; onSignedIn:
     api.invitation(token).then(
       (invite) => {
         setEmail(invite.email ?? '');
+        setDeck(invite.deck);
         setState('open');
       },
       () => setState('gone'),
@@ -98,8 +123,28 @@ export function AcceptInvite({ token, onSignedIn }: { token: string; onSignedIn:
     setBusy(true);
     setError(null);
     try {
+      if (deck && signingIn) {
+        await api.signIn(email.trim(), password, true);
+        await join();
+        return;
+      }
       await api.acceptInvitation(token, { name: name.trim(), email: email.trim(), password });
-      navigate('/start', true);
+      // A deck's invitation opens the deck; an admin's, the guided first deck.
+      navigate(deck ? '/' : '/start', true);
+      onSignedIn();
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) setState('gone');
+      else setError(message(err, 'Something went wrong. Try again.'));
+      setBusy(false);
+    }
+  };
+
+  const join = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const joined = await api.joinDeck(token);
+      navigate(`/decks/${joined.id}`, true);
       onSignedIn();
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) setState('gone');
@@ -110,27 +155,58 @@ export function AcceptInvite({ token, onSignedIn }: { token: string; onSignedIn:
 
   if (state === 'loading') return <p className="loading">Loading…</p>;
   if (state === 'gone') return <Expired />;
+  const heading = deck ? (
+    <Heading
+      title={`Join ${deck.name}`}
+      subtitle={`${deck.invitedBy ?? 'Someone'} invited you as ${ROLE_WORDS[deck.role]}.`}
+    />
+  ) : (
+    <Heading
+      title="You’re invited"
+      subtitle="Make an account to keep your countdowns on this Daymark."
+    />
+  );
+  if (deck && me) {
+    return (
+      <SignInShell>
+        {heading}
+        <p style={{ margin: 0, fontSize: 15 }}>
+          Signed in as <strong>{me.email}</strong>
+        </p>
+        {error && (
+          <p className="notice error" role="alert">
+            {error}
+          </p>
+        )}
+        <button className="btn btn-primary btn-wide" disabled={busy} onClick={() => void join()}>
+          {busy ? 'One moment…' : 'Join the deck'}
+        </button>
+        <p className="muted" style={{ margin: 0, fontSize: 15 }}>
+          The link works once. <Link to="/">Not now</Link>
+        </p>
+      </SignInShell>
+    );
+  }
   return (
     <SignInShell>
-      <Heading
-        title="You’re invited"
-        subtitle="Make an account to keep your countdowns on this Daymark."
-      />
+      {heading}
       <form onSubmit={(e) => void submit(e)}>
-        <div className="field-group">
-          <label className="lbl" htmlFor="name">
-            Your name
-          </label>
-          <input
-            className="field"
-            id="name"
-            autoComplete="name"
-            required
-            maxLength={80}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </div>
+        {!signingIn && (
+          <div className="field-group">
+            <label className="lbl" htmlFor="name">
+              Your name
+            </label>
+            <input
+              className="field"
+              id="name"
+              autoComplete="name"
+              required
+              maxLength={80}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </div>
+        )}
         <div className="field-group">
           <label className="lbl" htmlFor="email">
             Email
@@ -145,17 +221,57 @@ export function AcceptInvite({ token, onSignedIn }: { token: string; onSignedIn:
             onChange={(e) => setEmail(e.target.value)}
           />
         </div>
-        <PasswordField id="pw" value={password} onChange={setPassword} />
+        {signingIn ? (
+          <div className="field-group">
+            <label className="lbl" htmlFor="pw">
+              Password
+            </label>
+            <input
+              className="field"
+              id="pw"
+              type="password"
+              autoComplete="current-password"
+              required
+              maxLength={256}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+        ) : (
+          <PasswordField id="pw" value={password} onChange={setPassword} />
+        )}
         {error && (
           <p className="notice error" role="alert">
             {error}
           </p>
         )}
         <button className="btn btn-primary btn-wide" type="submit" disabled={busy}>
-          {busy ? 'One moment…' : 'Create my account'}
+          {busy
+            ? 'One moment…'
+            : signingIn
+              ? 'Sign in and join'
+              : deck
+                ? 'Make my account and join'
+                : 'Create my account'}
         </button>
       </form>
-      <BackToSignIn />
+      {deck ? (
+        <p className="muted" style={{ margin: 0, fontSize: 15 }}>
+          {signingIn ? 'New here? ' : 'Already have an account? '}
+          <button
+            type="button"
+            className="linkish"
+            onClick={() => {
+              setSigningIn(!signingIn);
+              setError(null);
+            }}
+          >
+            {signingIn ? 'Make an account instead' : 'Sign in to join'}
+          </button>
+        </p>
+      ) : (
+        <BackToSignIn />
+      )}
     </SignInShell>
   );
 }
