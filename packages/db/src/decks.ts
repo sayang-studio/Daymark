@@ -261,7 +261,8 @@ export type DeckUpdate = Omit<DeckPatch, 'password'> & { passwordHash?: string |
 function archiveColumns(archive: DeckPatch['archive']) {
   if (archive === undefined) return {};
   return archive
-    ? { archivedAt: new Date(), archiveLink: archive.link }
+    ? // Changing only the link of an archived deck keeps the day it was archived.
+      { archivedAt: sql`coalesce(${decks.archivedAt}, ${Date.now()})`, archiveLink: archive.link }
     : { archivedAt: null, archiveLink: true };
 }
 

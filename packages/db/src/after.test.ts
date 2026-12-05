@@ -106,6 +106,9 @@ describe('archive', () => {
     });
     expect(archived?.archived?.link).toBe(false);
     expect(archived?.afterDay).toBe('memories');
+    // Opening its link again keeps the day it was archived.
+    const relinked = updateDeck(db, ana.id, deck.id, { archive: { link: true } });
+    expect(relinked?.archived).toEqual({ at: archived?.archived?.at, link: true });
     expect(duplicateDeck(db, ana.id, deck.id)?.archived).toBeUndefined();
     expect(updateDeck(db, ana.id, deck.id, { archive: null })?.archived).toBeUndefined();
   });

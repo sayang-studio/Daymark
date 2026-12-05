@@ -117,9 +117,10 @@ export function MemoryPanel({
   const images = album.map(asInput);
   const editingImage = editing === null ? undefined : images[editing];
   return (
-    <section className="panel form-panel memory-panel" aria-labelledby="memory-title">
+    // aria-label rather than aria-labelledby: the latter crashes Firefox's accessibility tree here.
+    <section className="panel form-panel memory-panel" aria-label="After the day">
       <div className="memory-head">
-        <h3 id="memory-title">After the day</h3>
+        <h3>After the day</h3>
         <span className="hint">{ago}</span>
       </div>
       <div className="field-group">

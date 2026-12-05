@@ -559,14 +559,20 @@ export function Dashboard({
     return () => window.clearInterval(t);
   }, []);
 
-  const ids = useMemo(() => (decks ?? []).map((d) => d.id), [decks]);
+  // Arranging moves among the decks on this page; the others (archived or not) keep their places
+  // after them, and the server still gets every id.
+  const ids = useMemo(
+    () => (decks ?? []).filter((d) => !!d.archived === archive).map((d) => d.id),
+    [decks, archive],
+  );
   const reorder = useReorder(ids, (next, moved) => {
     if (!decks) return;
     const byId = new Map(decks.map((d) => [d.id, d]));
-    setDecks(next.flatMap((id) => byId.get(id) ?? []));
+    const all = [...next, ...decks.map((d) => d.id).filter((id) => !next.includes(id))];
+    setDecks(all.flatMap((id) => byId.get(id) ?? []));
     const name = byId.get(moved)?.name ?? 'Deck';
     announce(`${name} moved to place ${String(next.indexOf(moved) + 1)} of ${String(next.length)}`);
-    api.reorderDecks(next).catch(() => setError('Couldn’t save the new order.'));
+    api.reorderDecks(all).catch(() => setError('Couldn’t save the new order.'));
   });
 
   const replace = (deck: MemberDeck) =>
