@@ -1488,6 +1488,7 @@ textarea.field {
   color: var(--soft);
   font-size: 12px;
   font-weight: 400;
+}
 
 /* People and accounts (M21) */
 /* No overflow on the wrapper: it would clip each row's menu. On a phone the table drops the
