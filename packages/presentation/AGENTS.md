@@ -14,3 +14,6 @@ one moment as a small card for other websites).
 - The offline service worker (`sw.ts`, rules in `offline.ts`, built to `/deck-sw.js` by the
   server) keeps a page only when the server sends `X-Daymark-Offline: keep`. Never let it cache
   `/app`, `/api` or a page the server didn't mark; the decision is in `docs/brief.md`.
+- TV and kiosk mode (`kiosk.ts`, M36) runs for weeks unattended: anything it adds must stop under
+  `prefers-reduced-motion` (only the cut between moments stays), need no pointer, and leave access
+  to the server (`kiosk.json` answering 404 is what closes a screen).

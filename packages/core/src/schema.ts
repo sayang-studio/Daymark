@@ -196,6 +196,9 @@ export const DeckOrderSchema = z.enum(['chronological', 'manual']);
  */
 export const AfterDaySchema = z.enum(['keep', 'hide', 'memories']);
 
+/** Seconds a kiosk shows each moment (M36); the share dialog offers `KIOSK_INTERVALS`. */
+export const KioskSecondsSchema = z.number().int().min(10).max(3600);
+
 /** An archived deck (M26): when, and whether its link still opens it for visitors. */
 export const ArchiveSchema = z.object({ at: z.iso.datetime(), link: z.boolean() });
 
@@ -223,6 +226,8 @@ export const DeckSchema = z
     afterDay: AfterDaySchema.optional(),
     /** Set while the deck is archived (M26); off the dashboard, its link working or not. */
     archived: ArchiveSchema.optional(),
+    /** How long a TV or kiosk shows each moment before the next (M36). Absent: a minute. */
+    kioskSeconds: KioskSecondsSchema.optional(),
     theme: ThemeOverrideSchema,
     /** In the owner's manual order; chronological decks sort when presented. */
     events: z.array(EventSchema).max(100),

@@ -4,6 +4,7 @@
 import { occurrence } from '@daymark/core/recurrence';
 
 import { arrivedAgo, formatDate, formatWhen, pad2 } from './format';
+import { startKiosk } from './kiosk';
 import { countdownLabel, countdownView, THEME_PROPERTIES, type CountdownView } from './render';
 
 export type MountOptions = {
@@ -20,6 +21,17 @@ export type MountOptions = {
    * asks the server again. Left out, as in the editor's preview, the cover just says “Opening…”.
    */
   onReveal?: () => void;
+  /**
+   * TV and kiosk mode (M36): moves to the next moment after this many milliseconds, back to the
+   * first after the last, with a cut. A key that moves starts the wait again.
+   */
+  advanceEvery?: number;
+  /** Also answers a TV remote: left and right, channel up and down, next, previous, play. */
+  remote?: boolean;
+  /** Told when the remote's OK or play button pauses or resumes moving on. */
+  onPause?: (paused: boolean) => void;
+  /** Told each time another moment comes into view. */
+  onMove?: (index: number) => void;
 };
 
 const REVEALED_KEY = 'daymark.revealed';
@@ -60,6 +72,10 @@ export function reloadForReveal(): void {
 
 const NEXT_KEYS = new Set(['ArrowDown', 'PageDown', ' ', 'j']);
 const PREV_KEYS = new Set(['ArrowUp', 'PageUp', 'k']);
+// What a TV remote sends in a browser, beside the arrows (M36).
+const REMOTE_NEXT = new Set(['ArrowRight', 'ChannelDown', 'MediaTrackNext', 'MediaFastForward']);
+const REMOTE_PREV = new Set(['ArrowLeft', 'ChannelUp', 'MediaTrackPrevious', 'MediaRewind']);
+const REMOTE_PAUSE = new Set(['Enter', 'MediaPlayPause', 'MediaPlay', 'MediaPause']);
 
 /** Writes each counter of a moment's layout, touching only the ones that changed. */
 function fill(moment: HTMLElement, view: CountdownView): void {
@@ -157,11 +173,24 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
 
   let active = -1;
   let slideTimer: number | undefined;
+  let advanceTimer: number | undefined;
+  let paused = false;
 
   const clamp = (i: number) => Math.min(moments.length - 1, Math.max(0, i));
   const go = (i: number, smooth = !reduced.matches) => {
     const target = moments[clamp(i)];
     if (target) track.scrollTo({ top: target.offsetTop, behavior: smooth ? 'smooth' : 'auto' });
+  };
+
+  // A kiosk's next moment (M36): a cut, never a slide, so nothing sweeps across a TV.
+  const scheduleAdvance = () => {
+    window.clearTimeout(advanceTimer);
+    const every = options.advanceEvery;
+    if (!every || paused || moments.length < 2) return;
+    advanceTimer = window.setTimeout(() => {
+      go((active + 1) % moments.length, false);
+      scheduleAdvance();
+    }, every);
   };
 
   const runSlideshow = () => {
@@ -210,6 +239,8 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     if (useHash) history.replaceState(null, '', `#${String(i + 1)}`);
     runSlideshow();
     unveil(moments[i]);
+    scheduleAdvance();
+    options.onMove?.(i);
   };
 
   const tick = () => {
@@ -319,14 +350,25 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     const target = event.target as HTMLElement | null;
     if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
     if (event.key === ' ' && target?.closest('button, a')) return;
+    const remote = options.remote === true;
+    if (remote && REMOTE_PAUSE.has(event.key) && !target?.closest('button, a')) {
+      event.preventDefault();
+      paused = !paused;
+      scheduleAdvance();
+      options.onPause?.(paused);
+      return;
+    }
     let next: number | null = null;
-    if (NEXT_KEYS.has(event.key)) next = active + 1;
-    else if (PREV_KEYS.has(event.key)) next = active - 1;
+    if (NEXT_KEYS.has(event.key) || (remote && REMOTE_NEXT.has(event.key))) next = active + 1;
+    else if (PREV_KEYS.has(event.key) || (remote && REMOTE_PREV.has(event.key))) next = active - 1;
     else if (event.key === 'Home') next = 0;
     else if (event.key === 'End') next = moments.length - 1;
     if (next === null) return;
     event.preventDefault();
-    go(next);
+    // A kiosk goes round, past the last moment to the first, and cuts rather than slides.
+    if (remote) next = (next + moments.length) % moments.length;
+    if (next === active) scheduleAdvance();
+    go(next, remote ? false : undefined);
   });
 
   const onVisible = () => {
@@ -354,6 +396,7 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   cleanups.push(() => {
     window.clearInterval(ticker);
     window.clearInterval(slideTimer);
+    window.clearTimeout(advanceTimer);
   });
 
   return () => cleanups.forEach((stop) => stop());
@@ -373,9 +416,12 @@ export function mountEmbed(
 
 /** Mounts every deck and embed on the page; the public pages' script. */
 export function mountAll(): void {
-  document
-    .querySelectorAll<HTMLElement>('[data-daymark-deck]')
-    .forEach((root) => mountDeck(root, { onReveal: reloadForReveal }));
+  document.querySelectorAll<HTMLElement>('[data-daymark-deck]').forEach((root) => {
+    mountDeck(
+      root,
+      root.dataset.kiosk ? startKiosk(root, reloadForReveal) : { onReveal: reloadForReveal },
+    );
+  });
   document
     .querySelectorAll<HTMLElement>('[data-daymark-embed]')
     .forEach((root) => mountEmbed(root));

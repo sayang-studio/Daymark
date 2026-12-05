@@ -98,6 +98,7 @@ function toDeck(row: DeckRow, eventRows: EventRow[], imageRows: ImageRow[]): Dec
     ...(row.archivedAt === null
       ? {}
       : { archived: { at: row.archivedAt.toISOString(), link: row.archiveLink } }),
+    kioskSeconds: row.kioskSeconds,
     theme: row.theme,
     events: eventRows.map((e) =>
       toEvent(

@@ -85,6 +85,13 @@
       "when": 1796498029661,
       "tag": "0011_discoverable",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796504903606,
+      "tag": "0012_kiosk",
+      "breakpoints": true
     }
   ]
 }
