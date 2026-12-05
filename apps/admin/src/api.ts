@@ -181,6 +181,7 @@ export const api = {
     request<MemberDeck>('PATCH', `/api/decks/${id}`, patch),
   deleteDeck: (id: string) => request<null>('DELETE', `/api/decks/${id}`),
   duplicateDeck: (id: string) => request<MemberDeck>('POST', `/api/decks/${id}/duplicate`),
+  yearReview: (year: number) => request<MemberDeck>('POST', '/api/decks/year-review', { year }),
   reorderDecks: (ids: string[]) => request<null>('PUT', '/api/decks/order', { ids }),
   /** A deck's export file, and the name the server gave it. */
   exportDeck: async (id: string) => {

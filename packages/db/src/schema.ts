@@ -1,4 +1,5 @@
 import type {
+  AfterDay,
   ImageCredit,
   ImageSource,
   InstanceSettings,
@@ -137,6 +138,16 @@ export const decks = sqliteTable(
     /** An admin took it out of the gallery (M30); it still opens by its link. */
     galleryHidden: integer('gallery_hidden', { mode: 'boolean' }).notNull().default(false),
     order: text('order_mode', { enum: ['chronological', 'manual'] }).notNull(),
+    /** What visitors see of a moment once its day is over (M26). */
+    afterDay: text('after_day', {
+      enum: ['keep', 'hide', 'memories'] as const satisfies readonly AfterDay[],
+    })
+      .notNull()
+      .default('keep'),
+    /** When the deck was archived (M26); null while it is on the dashboard. */
+    archivedAt: integer('archived_at', { mode: 'timestamp_ms' }),
+    /** Whether an archived deck's link still opens it for visitors. */
+    archiveLink: integer('archive_link', { mode: 'boolean' }).notNull().default(true),
     theme: text('theme', { mode: 'json' }).$type<ThemeOverride>().notNull(),
     createdAt: createdAt(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
@@ -166,6 +177,11 @@ export const events = sqliteTable(
     theme: text('theme', { mode: 'json' }).$type<ThemeOverride>(),
     /** Raised by every save (M23), so a save based on an older version is refused. */
     version: integer('version').notNull().default(1),
+    /**
+     * Set when the moment became a memory (M26), with its note; the album is the rows in `images`
+     * marked `album`.
+     */
+    memory: text('memory', { mode: 'json' }).$type<{ note?: string }>(),
   },
   (t) => [index('events_deck').on(t.deckId, t.position)],
 );
@@ -184,6 +200,8 @@ export const images = sqliteTable(
     alt: text('alt'),
     /** The photographer and provider, for a photograph found through Unsplash or Pexels (M29). */
     credit: text('credit', { mode: 'json' }).$type<ImageCredit>(),
+    /** One of the photographs from the day in the moment's memory (M26), not the moment's own. */
+    album: integer('album', { mode: 'boolean' }).notNull().default(false),
   },
   (t) => [index('images_event').on(t.eventId, t.position)],
 );

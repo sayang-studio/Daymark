@@ -145,6 +145,18 @@ export const RepeatSchema = z
     path: ['startYear'],
   });
 
+/** The most photographs a memory's album holds (M26). */
+export const MAX_ALBUM = 40;
+
+/**
+ * What a moment keeps once its day is over (M26): a short note and an album of photographs from
+ * the day. A moment with a memory shows “40 days ago” instead of its arrival words.
+ */
+export const MemorySchema = z.object({
+  note: text(500).optional(),
+  images: z.array(ImageSchema).max(MAX_ALBUM),
+});
+
 /**
  * When a covered moment opens (M25): a wall-clock time in a zone, like the moment's own time.
  * Until then visitors see only a cover and a countdown to it.
@@ -171,10 +183,21 @@ export const EventSchema = z.object({
   theme: ThemeOverrideSchema.optional(),
   /** Raised by every save on the server (M23); a save names the version it started from. */
   version: z.number().int().min(1).optional(),
+  /** Set once the moment's day is over and someone made it a memory (M26). */
+  memory: MemorySchema.optional(),
 });
 
 export const DeckAccessSchema = z.enum(['private', 'link', 'password']);
 export const DeckOrderSchema = z.enum(['chronological', 'manual']);
+
+/**
+ * What visitors see of a moment once its day is over (M26): `keep` it after the upcoming ones,
+ * `hide` it, or show every such moment as a memory after the upcoming ones.
+ */
+export const AfterDaySchema = z.enum(['keep', 'hide', 'memories']);
+
+/** An archived deck (M26): when, and whether its link still opens it for visitors. */
+export const ArchiveSchema = z.object({ at: z.iso.datetime(), link: z.boolean() });
 
 export const DeckSchema = z
   .object({
@@ -198,6 +221,10 @@ export const DeckSchema = z
     /** Whether a visitor's password is set; the password itself never leaves the server. */
     hasPassword: z.boolean().optional(),
     order: DeckOrderSchema,
+    /** Left out for `keep`, how decks behaved before M26. */
+    afterDay: AfterDaySchema.optional(),
+    /** Set while the deck is archived (M26); off the dashboard, its link working or not. */
+    archived: ArchiveSchema.optional(),
     theme: ThemeOverrideSchema,
     /** In the owner's manual order; chronological decks sort when presented. */
     events: z.array(EventSchema).max(100),
@@ -205,7 +232,11 @@ export const DeckSchema = z
   .superRefine((deck, ctx) => {
     const ids = new Set<string>();
     deck.events.forEach((event, i) => {
-      const found = [event.id, ...event.images.map((image) => image.id)];
+      const found = [
+        event.id,
+        ...event.images.map((image) => image.id),
+        ...(event.memory?.images ?? []).map((image) => image.id),
+      ];
       found.forEach((id) => {
         if (ids.has(id)) {
           ctx.addIssue({ code: 'custom', message: `Duplicate id ${id}`, path: ['events', i] });
@@ -253,6 +284,9 @@ export type Route = z.infer<typeof RouteSchema>;
 export type RepeatRule = z.infer<typeof RepeatSchema>;
 export type RevealRule = z.infer<typeof RevealSchema>;
 export type DeckEvent = z.infer<typeof EventSchema>;
+export type Memory = z.infer<typeof MemorySchema>;
+export type AfterDay = z.infer<typeof AfterDaySchema>;
+export type Archive = z.infer<typeof ArchiveSchema>;
 export type DeckAccess = z.infer<typeof DeckAccessSchema>;
 export type DeckOrder = z.infer<typeof DeckOrderSchema>;
 export type Deck = z.infer<typeof DeckSchema>;

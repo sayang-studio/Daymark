@@ -8,17 +8,19 @@ import { offsetAt } from './time';
 
 /**
  * Whether visitors may find a deck: its owner made it discoverable, the instance allows that, an
- * admin hasn't hidden it from the gallery, and anyone with the link may open it (enabled, shared
- * by link without a password). Its owner's account being disabled is the caller's to check.
+ * admin hasn't hidden it from the gallery, it isn't archived (M26), and anyone with the link may
+ * open it (enabled, shared by link without a password). Its owner's account being disabled is the
+ * caller's to check.
  */
 export function isDiscoverable(
-  deck: Pick<Deck, 'enabled' | 'access' | 'discoverable' | 'galleryHidden'>,
+  deck: Pick<Deck, 'enabled' | 'access' | 'discoverable' | 'galleryHidden' | 'archived'>,
   settings: Pick<InstanceSettings, 'discoverableDecks'>,
 ): boolean {
   return (
     settings.discoverableDecks &&
     deck.discoverable === true &&
     deck.galleryHidden !== true &&
+    deck.archived === undefined &&
     deck.enabled &&
     deck.access === 'link'
   );

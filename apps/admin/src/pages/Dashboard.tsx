@@ -110,7 +110,8 @@ type DeckAction =
   | 'share'
   | 'export'
   | 'members'
-  | 'leave';
+  | 'leave'
+  | 'unarchive';
 
 /** Who shares a deck, in a few words: “Shared by Ana · you edit”, or “Shared with 2 others”. */
 export function sharedLine(deck: MemberDeck): string | null {
@@ -217,7 +218,7 @@ function DeckCard({
   const last = shown.at(-1);
   const cover = (next?.event ?? last)?.images[0]?.source;
   const scene = SCENES[index % SCENES.length] ?? '--scene-dusk';
-  const allArrived = !next && shown.length > 0;
+  const allArrived = (!next && shown.length > 0) || !!deck.archived;
   return (
     <article className="card" {...dragProps}>
       <Link to={`/decks/${deck.id}`} className="card-cover" tabIndex={-1} aria-hidden="true">
@@ -310,6 +311,15 @@ function DeckCard({
             <button className="navlink" onClick={() => onAction('share')}>
               <Icon name="link" size={16} />
               Share
+            </button>
+          )}
+          {deck.archived && deck.membership.role === 'owner' && !arranging && (
+            <button
+              className="btn btn-quiet"
+              aria-label={`Bring back ${deck.name}`}
+              onClick={() => onAction('unarchive')}
+            >
+              Bring back
             </button>
           )}
           {views !== undefined && (
@@ -425,10 +435,68 @@ function NoDecks({ onTemplate }: { onTemplate: () => void }) {
   );
 }
 
+/**
+ * A year in review (M26): a new private deck made from a year's memories, opened in the editor.
+ */
+function YearReview({ now }: { now: number }) {
+  const thisYear = new Date(now).getFullYear();
+  const years = [thisYear, thisYear - 1, thisYear - 2];
+  const [year, setYear] = useState(thisYear);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const make = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const deck = await api.yearReview(year);
+      announce(`${deck.name} created`);
+      navigate(`/decks/${deck.id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Couldn’t make the deck.');
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="year-review" aria-labelledby="year-review-title">
+      <div className="field-group" style={{ gap: 6 }}>
+        <h2 id="year-review-title">Your year in memories</h2>
+        <p>
+          A new deck made from a year’s memories in the decks you own or edit, oldest first. It
+          starts private; you choose who sees it.
+        </p>
+      </div>
+      <div className="actions">
+        <label htmlFor="year-review-year">Year</label>
+        <select
+          id="year-review-year"
+          className="field"
+          value={year}
+          onChange={(e) => setYear(Number(e.target.value))}
+        >
+          {years.map((y) => (
+            <option key={y} value={y}>
+              {y}
+            </option>
+          ))}
+        </select>
+        <button className="btn btn-gold" disabled={busy} onClick={() => void make()}>
+          {busy ? 'Making it…' : 'Make the deck'}
+        </button>
+      </div>
+      {error && (
+        <p className="year-review-error" role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export function Dashboard({
   me,
   origin,
   single = false,
+  archive = false,
   onSignOut,
 }: {
   me: Me;
@@ -436,6 +504,8 @@ export function Dashboard({
   origin: string;
   /** Single-owner mode: nobody else to share a deck with. */
   single?: boolean;
+  /** The Archive (M26): archived decks only, and the year in review. */
+  archive?: boolean;
   onSignOut: () => void;
 }) {
   const [decks, setDecks] = useState<MemberDeck[] | null>(null);
@@ -489,14 +559,20 @@ export function Dashboard({
     return () => window.clearInterval(t);
   }, []);
 
-  const ids = useMemo(() => (decks ?? []).map((d) => d.id), [decks]);
+  // Arranging moves among the decks on this page; the others (archived or not) keep their places
+  // after them, and the server still gets every id.
+  const ids = useMemo(
+    () => (decks ?? []).filter((d) => !!d.archived === archive).map((d) => d.id),
+    [decks, archive],
+  );
   const reorder = useReorder(ids, (next, moved) => {
     if (!decks) return;
     const byId = new Map(decks.map((d) => [d.id, d]));
-    setDecks(next.flatMap((id) => byId.get(id) ?? []));
+    const all = [...next, ...decks.map((d) => d.id).filter((id) => !next.includes(id))];
+    setDecks(all.flatMap((id) => byId.get(id) ?? []));
     const name = byId.get(moved)?.name ?? 'Deck';
     announce(`${name} moved to place ${String(next.indexOf(moved) + 1)} of ${String(next.length)}`);
-    api.reorderDecks(next).catch(() => setError('Couldn’t save the new order.'));
+    api.reorderDecks(all).catch(() => setError('Couldn’t save the new order.'));
   });
 
   const replace = (deck: MemberDeck) =>
@@ -528,6 +604,9 @@ export function Dashboard({
         const copy = await api.duplicateDeck(deck.id);
         setDecks((ds) => (ds ? [...ds, copy] : ds));
         announce(`${copy.name} created`);
+      } else if (action === 'unarchive') {
+        replace(await api.updateDeck(deck.id, { archive: null }));
+        announce(`${deck.name} is back with your decks`);
       } else if (action === 'toggle-shown') {
         replace(await api.updateDeck(deck.id, { showOnDashboard: !deck.showOnDashboard }));
       } else {
@@ -538,9 +617,12 @@ export function Dashboard({
     }
   };
 
-  const visible = (decks ?? []).filter((d) => showHidden || d.showOnDashboard || arranging);
-  const hiddenCount = (decks ?? []).filter((d) => !d.showOnDashboard).length;
-  const upcoming = (decks ?? [])
+  // Archived decks (M26) live in the Archive, not with the rest.
+  const listed = (decks ?? []).filter((d) => !!d.archived === archive);
+  const archivedCount = (decks ?? []).filter((d) => d.archived).length;
+  const visible = listed.filter((d) => archive || showHidden || d.showOnDashboard || arranging);
+  const hiddenCount = archive ? 0 : listed.filter((d) => !d.showOnDashboard).length;
+  const upcoming = listed
     .flatMap((d) => {
       const n = nextMoment(d, now);
       return n && d.showOnDashboard ? [n] : [];
@@ -553,8 +635,18 @@ export function Dashboard({
       <main className="page">
         <div className="page-head">
           <div className="field-group">
-            <h1>Your decks</h1>
-            {upcoming && (
+            {archive && (
+              <Link className="back-link" to="/">
+                ← Your decks
+              </Link>
+            )}
+            <h1>{archive ? 'Archive' : 'Your decks'}</h1>
+            {archive && (
+              <p className="muted" style={{ margin: 0, fontSize: 16 }}>
+                Decks whose moments have all arrived. Their memories stay; nothing here counts down.
+              </p>
+            )}
+            {!archive && upcoming && (
               <p className="muted" style={{ margin: 0, fontSize: 16 }}>
                 Next up:{' '}
                 <strong style={{ fontWeight: 500, color: 'var(--ink)' }}>
@@ -564,41 +656,46 @@ export function Dashboard({
               </p>
             )}
           </div>
-          <div className="actions">
-            {(decks?.length ?? 0) > 1 && (
+          {!archive && (
+            <div className="actions">
+              <Link className="btn btn-quiet" to="/archive">
+                Archive{archivedCount > 0 ? ` · ${String(archivedCount)}` : ''}
+              </Link>
+              {listed.length > 1 && (
+                <button
+                  className="btn btn-quiet"
+                  aria-pressed={arranging}
+                  onClick={() => setArranging(!arranging)}
+                >
+                  <Icon name={arranging ? 'check' : 'list'} />
+                  {arranging ? 'Done' : 'Arrange'}
+                </button>
+              )}
+              <input
+                ref={importFile}
+                type="file"
+                accept=".zip,application/zip"
+                hidden
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = '';
+                  if (file) void importDeck(file);
+                }}
+              />
               <button
                 className="btn btn-quiet"
-                aria-pressed={arranging}
-                onClick={() => setArranging(!arranging)}
+                disabled={importing}
+                onClick={() => importFile.current?.click()}
               >
-                <Icon name={arranging ? 'check' : 'list'} />
-                {arranging ? 'Done' : 'Arrange'}
+                <Icon name="upload" />
+                {importing ? 'Importing…' : 'Import'}
               </button>
-            )}
-            <input
-              ref={importFile}
-              type="file"
-              accept=".zip,application/zip"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (file) void importDeck(file);
-              }}
-            />
-            <button
-              className="btn btn-quiet"
-              disabled={importing}
-              onClick={() => importFile.current?.click()}
-            >
-              <Icon name="upload" />
-              {importing ? 'Importing…' : 'Import'}
-            </button>
-            <button className="btn btn-primary" onClick={() => setCreating('blank')}>
-              <Icon name="plus" />
-              New deck
-            </button>
-          </div>
+              <button className="btn btn-primary" onClick={() => setCreating('blank')}>
+                <Icon name="plus" />
+                New deck
+              </button>
+            </div>
+          )}
         </div>
         {error && (
           <p className="notice error" role="alert">
@@ -616,8 +713,14 @@ export function Dashboard({
             Drag the cards, or use the arrows on each, to set the order of your decks.
           </p>
         )}
+        {archive && <YearReview now={now} />}
         {decks === null ? (
           <p className="loading">Loading your decks…</p>
+        ) : archive && listed.length === 0 ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Nothing is archived yet. When every moment in a deck has arrived, its owners can archive
+            it from Deck settings.
+          </p>
         ) : decks.length === 0 ? (
           <NoDecks onTemplate={() => setCreating('trip')} />
         ) : (
@@ -635,7 +738,7 @@ export function Dashboard({
                 views={views ? (views[deck.id] ?? 0) : undefined}
               />
             ))}
-            {!arranging && (
+            {!arranging && !archive && (
               <button className="card-new" onClick={() => setCreating('blank')}>
                 <span className="plus">
                   <Icon name="plus" size={22} />
@@ -684,6 +787,7 @@ export function Dashboard({
           onSaved={(d) => {
             replace(d);
             setSettingsFor(null);
+            if (d.archived && !settingsFor.archived) announce(`${d.name} moved to the Archive`);
           }}
           onDelete={() => {
             const id = settingsFor.id;

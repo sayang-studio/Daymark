@@ -36,6 +36,8 @@ describe('isDiscoverable', () => {
     expect(isDiscoverable({ ...deck, access: 'private' }, ON)).toBe(false);
     expect(isDiscoverable({ ...deck, enabled: false }, ON)).toBe(false);
     expect(isDiscoverable({ ...deck, galleryHidden: true }, ON)).toBe(false);
+    const archived = { at: '2027-01-02T00:00:00.000Z', link: true };
+    expect(isDiscoverable({ ...deck, archived }, ON)).toBe(false);
   });
 
   it('is offered only for an enabled deck shared by link', () => {

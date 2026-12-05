@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { EXPORT_FORMAT, EXPORT_VERSION, exportDeck, parseDeckExport } from './export';
-import { sampleDeck } from './fixtures';
+import { sampleDeck, sampleEvent } from './fixtures';
 
 const at = '2026-12-04T12:00:00.000Z';
 const fileFor = (image: { id: string }) => `images/${image.id}.jpg`;
@@ -95,38 +95,105 @@ describe('parseDeckExport', () => {
     }
   });
 
-  it('still reads a version 3 file, as version 4 in the default theme', () => {
+  it('still reads a version 3 file, as the current version in the default theme', () => {
     const { deck, ...head } = exportDeck(sampleDeck(), fileFor, at);
     const v3 = { ...head, version: 3, deck };
     const result = parseDeckExport(JSON.parse(JSON.stringify(v3)));
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.version).toBe(4);
+      expect(result.value.version).toBe(EXPORT_VERSION);
       expect(result.value.deck.theme.preset).toBeUndefined();
     }
   });
 
-  it('still reads a version 2 file, as version 4 with moments that happen once', () => {
+  it('still reads a version 2 file, as the current version with moments that happen once', () => {
     const { deck, ...head } = exportDeck(sampleDeck(), fileFor, at);
     const v2 = { ...head, version: 2, deck };
     const result = parseDeckExport(JSON.parse(JSON.stringify(v2)));
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.version).toBe(4);
+      expect(result.value.version).toBe(EXPORT_VERSION);
       expect(result.value.deck.events).toHaveLength(3);
       expect(result.value.deck.events.every((e) => e.repeat === undefined)).toBe(true);
     }
   });
 
-  it('still reads a version 1 file, as version 4 without layouts', () => {
+  it('still reads a version 1 file, as the current version without layouts', () => {
     const v1 = { ...exportDeck(sampleDeck(), fileFor, at), version: 1 };
     const result = parseDeckExport(JSON.parse(JSON.stringify(v1)));
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.version).toBe(4);
+      expect(result.value.version).toBe(EXPORT_VERSION);
       expect(result.value.deck.name).toBe(sampleDeck().name);
       expect(result.value.deck.events.every((e) => e.theme?.countdown === undefined)).toBe(true);
     }
+  });
+
+  it('still reads a version 4 file, without memories or credits', () => {
+    const { deck, ...head } = exportDeck(sampleDeck(), fileFor, at);
+    const v4 = { ...head, version: 4, deck };
+    const result = parseDeckExport(JSON.parse(JSON.stringify(v4)));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.version).toBe(EXPORT_VERSION);
+      expect(result.value.deck.afterDay).toBeUndefined();
+      expect(result.value.deck.events.every((e) => e.memory === undefined)).toBe(true);
+    }
+  });
+
+  it('round-trips memories, the after-the-day choice and credits (version 5)', () => {
+    const credit = {
+      provider: 'unsplash' as const,
+      name: 'Ana Lund',
+      url: 'https://unsplash.com/@ana',
+    };
+    const deck = sampleDeck({
+      afterDay: 'memories',
+      archived: { at: '2026-12-01T10:00:00.000Z', link: false },
+      events: [
+        sampleEvent({
+          localDateTime: '2026-10-25T08:00',
+          images: [
+            {
+              id: 'img-a',
+              source: { kind: 'url', url: 'https://images.example.com/a.jpg' },
+              credit,
+            },
+          ],
+          memory: {
+            note: 'That rooftop',
+            images: [
+              { id: 'img-b', source: { kind: 'upload', key: 'u/1/b.jpg' }, alt: 'Tram' },
+              { id: 'img-c', source: { kind: 'url', url: 'https://images.example.com/c.jpg' } },
+            ],
+          },
+        }),
+      ],
+    });
+    const doc = exportDeck(deck, fileFor, at);
+    expect(doc.version).toBe(5);
+    expect(doc.deck).not.toHaveProperty('archived');
+    const result = parseDeckExport(JSON.parse(JSON.stringify(doc)));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const [event] = result.value.deck.events;
+    expect(result.value.deck.afterDay).toBe('memories');
+    expect(event?.images[0]?.credit).toEqual(credit);
+    expect(event?.memory?.note).toBe('That rooftop');
+    expect(event?.memory?.images.map((i) => i.source)).toEqual([
+      { kind: 'file', file: fileFor({ id: 'img-b' }) },
+      { kind: 'url', url: 'https://images.example.com/c.jpg' },
+    ]);
+  });
+
+  it('refuses an album larger than a memory holds', () => {
+    const doc = JSON.parse(JSON.stringify(exportDeck(sampleDeck(), fileFor, at))) as {
+      deck: { events: { memory?: unknown }[] };
+    };
+    const image = { source: { kind: 'url', url: 'https://images.example.com/x.jpg' } };
+    const first = doc.deck.events[0];
+    if (first) first.memory = { images: Array.from({ length: 41 }, () => image) };
+    expect(parseDeckExport(doc).ok).toBe(false);
   });
 
   it('refuses a layout it does not know', () => {

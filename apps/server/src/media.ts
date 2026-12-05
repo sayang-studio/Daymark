@@ -63,7 +63,9 @@ export function checkImageSources(
     if (folders.some((folder) => key.startsWith(folder))) return true;
     inUse ??= new Set(
       (deckById(db, deckId)?.events ?? []).flatMap((e) =>
-        e.images.flatMap((i) => (i.source.kind === 'upload' ? [i.source.key] : [])),
+        [...e.images, ...(e.memory?.images ?? [])].flatMap((i) =>
+          i.source.kind === 'upload' ? [i.source.key] : [],
+        ),
       ),
     );
     return inUse.has(key);
