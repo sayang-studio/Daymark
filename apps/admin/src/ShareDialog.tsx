@@ -10,6 +10,7 @@ import {
   EMBED_SIZES,
   KIOSK_DEFAULT,
   KIOSK_INTERVALS,
+  REPORT_REASONS,
   SlugSchema,
   type MemberDeck,
   type DeckAccess,
@@ -36,6 +37,12 @@ import {
   type ShareTarget,
 } from './share-links';
 import { Dialog, Icon, Switch, announce } from './ui';
+
+const HELD_DAY = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
 
 const EMBED_STYLES: { value: EmbedStyle; name: string }[] = [
   { value: 'dark', name: 'Dark' },
@@ -148,6 +155,8 @@ export function ShareDialog({
   // An embed is of one moment; the whole deck shares as a link.
   const embedMoment = embedding ? moments.find((e) => e.id === chosen.moment) : undefined;
   const embeddable = current.enabled && current.access === 'link';
+  // An admin's hold after reports (M38): the owner keeps the deck, visitors don't.
+  const held = current.moderation;
   const snippet = embedMoment ? embedSnippet(origin, current, embedMoment, embed, code) : '';
   const size = EMBED_SIZES[embed.size];
 
@@ -608,14 +617,31 @@ export function ShareDialog({
                 onChange={(on) => void save({ showOnDashboard: on }, 'switches')}
               />
             </div>
+            {held && (
+              <p className="notice lock" role="note">
+                An admin{' '}
+                {held.action === 'disabled'
+                  ? 'disabled this deck for visitors'
+                  : 'took this deck out of search results'}{' '}
+                on {HELD_DAY.format(new Date(held.at))}
+                {held.reasons.length > 0 &&
+                  ` after reports of: ${held.reasons.map((r) => REPORT_REASONS[r]).join(', ')}`}
+                . You and its members still see and edit it. Ask an admin to show it again.
+              </p>
+            )}
             <div className="toggle-row">
               <div>
                 <span className="lbl">Deck enabled</span>
-                <span className="hint">When off, the link shows a quiet “not available” page.</span>
+                <span className="hint">
+                  {held?.action === 'disabled'
+                    ? 'Held by an admin.'
+                    : 'When off, the link shows a quiet “not available” page.'}
+                </span>
               </div>
               <Switch
                 on={current.enabled}
                 label="Deck enabled"
+                disabled={held?.action === 'disabled'}
                 onChange={(on) => void save({ enabled: on }, 'switches')}
               />
             </div>
@@ -626,15 +652,17 @@ export function ShareDialog({
                   <div>
                     <span className="lbl">Let search engines find this deck</span>
                     <span className="hint">
-                      {canBeDiscoverable(current)
-                        ? 'Its page may show in search results, and it is in the sitemap.'
-                        : 'Only an enabled deck anyone with the link can open, without a password, can be found by search engines.'}
+                      {held
+                        ? 'Held by an admin.'
+                        : canBeDiscoverable(current)
+                          ? 'Its page may show in search results, and it is in the sitemap.'
+                          : 'Only an enabled deck anyone with the link can open, without a password, can be found by search engines.'}
                     </span>
                   </div>
                   <Switch
                     on={!!current.discoverable && canBeDiscoverable(current)}
                     label="Let search engines find this deck"
-                    disabled={busy || !canBeDiscoverable(current)}
+                    disabled={busy || !!held || !canBeDiscoverable(current)}
                     onChange={(on) => void save({ discoverable: on }, 'discover')}
                   />
                 </div>

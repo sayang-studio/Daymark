@@ -12,6 +12,7 @@ import { api, type Instance, type Me, type UpdateStatus } from '../api';
 import { ThemePicker, withTheme } from '../ThemePicker';
 import { Switch, announce } from '../ui';
 import { TopBar } from './Dashboard';
+import { QuotaSettings, Reports } from './Moderation';
 import { People } from './People';
 
 const HEADLINES = [
@@ -257,7 +258,8 @@ export function Settings({
           !error && <p className="loading">Loading the settings…</p>
         ) : (
           <div className="form-col">
-            <People me={me} single={single} />
+            <Reports me={me.id} email={me.email} />
+            <People me={me} single={single} quotas={settings.quotas} />
             <section className="panel form-panel" aria-labelledby="accounts">
               <h2 id="accounts">Accounts</h2>
               <Setting
@@ -392,6 +394,8 @@ export function Settings({
                 />
               </Setting>
             </section>
+
+            <QuotaSettings quotas={settings.quotas} onSave={(quotas) => save({ quotas })} />
 
             <section className="panel form-panel" aria-labelledby="look">
               <div>

@@ -124,6 +124,7 @@ import type { UpdateStatus } from './update';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
 import { memberApi, requireRole } from './members';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
+import { heldChange, moderationApi, quotaGuard, reportApi, usageApi } from './moderation';
 import { deckEventsLd } from './discover';
 import { deckVersion } from './kiosk';
 import { landingPage } from './landing';
@@ -335,6 +336,8 @@ export function createApp({
   secret = randomBytes(32).toString('base64url'),
 }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
+  // Storage, decks, photographs and videos per person (M38).
+  const quotas = quotaGuard(db, store);
 
   /**
    * Who is asking, for rate limits: the connection's address, or behind a trusted proxy the
@@ -627,6 +630,10 @@ export function createApp({
   const ownerNotice = (deck: Deck, isMember: boolean, t: number): string | null => {
     if (!isMember) return null;
     const who = memberIds(db, deck.id).length > 1 ? 'Only its members' : 'Only you';
+    // An admin holds it after reports (M38): the owners are told what, never by whom.
+    if (deck.moderation?.action === 'disabled') {
+      return `${who} can see this deck: an admin disabled it after reports.`;
+    }
     if (!deck.enabled) return `${who} can see this deck: it is disabled.`;
     if (!opensToVisitors(deck)) return `${who} can see this deck: it is archived, its link closed.`;
     if (deck.access === 'private') return `${who} can see this deck: it is private.`;
@@ -691,6 +698,12 @@ export function createApp({
       key: deck.id,
     };
   };
+  // “Report this deck” (M38): for visitors of a deck anyone with the link opens; its members
+  // change it instead. The form is the management app's, which asks them to sign in first.
+  const reportFor = (c: Context, deck: Deck, isMember: boolean) =>
+    isMember || !keepable(deck)
+      ? null
+      : `/app/report/${encodeURIComponent(c.req.param('ref') ?? '')}`;
   const paintIcon = renderIcon && store ? iconPainter(renderIcon, store) : null;
   const installFor = async (c: Context, presented: PresentedDeck): Promise<InstallLinks> => {
     const path = deckPath(c.req.param('ref') ?? '');
@@ -745,6 +758,8 @@ export function createApp({
       calendar: kiosk ? null : calendarFor(c, deck, t),
       install: await installFor(c, presented),
       reminders: kiosk ? null : remindersFor(c, deck),
+      // Visitors of a deck anyone with the link opens may report it (M38); members change it.
+      reportHref: kiosk ? null : reportFor(c, deck, isMember),
       share: {
         title: deck.name,
         description:
@@ -942,6 +957,7 @@ export function createApp({
       calendar: calendarFor(c, deck, t),
       install: await installFor(c, presented),
       reminders: remindersFor(c, deck),
+      reportHref: reportFor(c, deck, isMember),
       share: {
         title: momentTitle(event, t),
         description: `${longDate(event.instant, event.timeZone)} · ${deck.name}`,
@@ -1375,11 +1391,13 @@ export function createApp({
       checkImageSources(db, c.get('user'), event.images);
       checkImageSources(db, c.get('user'), event.memory?.images);
     }
+    await quotas.check(c.get('user'), { deck: true });
     return c.json(createDeck(db, c.get('user').id, input), 201);
   });
   // A year in review (M26): a new private deck from that year's memories.
   api.post('/decks/year-review', async (c) => {
     const { year } = await body(c, YearReviewSchema);
+    await quotas.check(c.get('user'), { deck: true });
     const deck = makeYearInReview(db, c.get('user').id, year, now());
     if (!deck) {
       throw new HTTPException(404, { message: `No memories from ${String(year)} yet` });
@@ -1416,6 +1434,9 @@ export function createApp({
         message: 'A deck can be archived once every one of its moments has arrived',
       });
     }
+    // What an admin holds after reports (M38), the owners can't switch back.
+    const held = heldChange(current, patch);
+    if (held) return c.json({ error: held, code: 'held' }, 409);
     if (patch.discoverable === true) {
       // Found by anyone (M30): only while the instance allows it, for a deck anyone may open.
       if (!getSettings(db).discoverableDecks) {
@@ -1446,8 +1467,9 @@ export function createApp({
     if (!deleteDeck(db, c.get('user').id, c.req.param('deck'))) throw notFound();
     return c.body(null, 204);
   });
-  api.post('/decks/:deck/duplicate', (c) => {
+  api.post('/decks/:deck/duplicate', async (c) => {
     role(c, 'editor');
+    await quotas.check(c.get('user'), { deck: true });
     const copy = duplicateDeck(db, c.get('user').id, c.req.param('deck'));
     if (!copy) throw notFound();
     return c.json(copy, 201);
@@ -1548,8 +1570,11 @@ export function createApp({
   });
 
   const images = imageSaver(store, prepareImage, prepareVideo);
-  api.route('/', imageApi(db, store, images.save, images.video));
-  api.route('/', transferApi(db, store, images.bulk));
+  api.route('/', imageApi(db, store, images.save, images.video, quotas));
+  api.route('/', transferApi(db, store, images.bulk, quotas));
+  api.route('/', reportApi({ db, body, now }));
+  api.route('/', usageApi(db, quotas));
+  api.route('/admin', moderationApi({ db, auth, baseUrl, mailer, body, now }));
   api.route('/', accountApi(people));
   api.route('/', tokenApi({ db, body, now }));
   api.route('/', memberApi({ db, baseUrl, mode, now, body }));

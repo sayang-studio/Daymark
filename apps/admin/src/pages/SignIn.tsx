@@ -71,11 +71,14 @@ export function SignIn({
   instance,
   onSignedIn,
   notice = null,
+  heading = null,
 }: {
   instance: Instance;
   onSignedIn: () => void;
   /** A line to show above the form, such as after choosing a new password. */
   notice?: string | null;
+  /** Why someone is asked to sign in, such as to report a deck (M38), in place of the welcome. */
+  heading?: { title: string; subtitle: string } | null;
 }) {
   const setup = instance.signUp === 'setup';
   const single = instance.mode === 'single-owner' && !setup;
@@ -114,22 +117,27 @@ export function SignIn({
     };
   }, [signingUp, setup]);
 
+  const asked = heading && !setup && !signingUp ? heading : null;
   const title = setup
     ? 'Welcome to Daymark'
-    : signingUp
-      ? 'Start your first deck'
-      : single
-        ? 'Welcome home'
-        : 'Welcome back';
+    : asked
+      ? asked.title
+      : signingUp
+        ? 'Start your first deck'
+        : single
+          ? 'Welcome home'
+          : 'Welcome back';
   const subtitle = setup
     ? 'Create the first account. It looks after this Daymark and its settings.'
-    : signingUp
-      ? instance.signUp === 'approval'
-        ? 'An admin of this Daymark lets new people in.'
-        : 'An account keeps your decks, photographs and links together.'
-      : single
-        ? 'This Daymark belongs to one owner. Enter your password to continue.'
-        : 'Sign in to manage your decks.';
+    : asked
+      ? asked.subtitle
+      : signingUp
+        ? instance.signUp === 'approval'
+          ? 'An admin of this Daymark lets new people in.'
+          : 'An account keeps your decks, photographs and links together.'
+        : single
+          ? 'This Daymark belongs to one owner. Enter your password to continue.'
+          : 'Sign in to manage your decks.';
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -144,10 +152,11 @@ export function SignIn({
           password,
           ...(setup ? {} : { form, website }),
         });
-        // The first account is signed in at once and starts with the guided first deck (M18);
-        // everyone else confirms their address by mail first (M35).
+        // The first account is signed in at once and starts with the guided first deck (M18),
+        // unless it came here to report one (M38); everyone else confirms their address by mail
+        // first (M35).
         if (setup) {
-          navigate('/start', true);
+          if (!heading) navigate('/start', true);
           onSignedIn();
         } else {
           setSent('joined');

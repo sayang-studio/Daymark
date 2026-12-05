@@ -61,6 +61,7 @@ import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 
 import { serially } from './auth';
+import type { QuotaGuard } from './moderation';
 
 type Env = { Variables: { user: User } };
 
@@ -147,7 +148,16 @@ async function fileField(
 }
 
 export type StoredImage = { key: string; width: number; height: number };
-export type ImageSaver = (folder: string, bytes: Uint8Array) => Promise<StoredImage>;
+/**
+ * Called with how many bytes an image's files will take, before any is written; it throws to
+ * refuse them (a quota, M38).
+ */
+export type Allowance = (bytes: number) => Promise<void>;
+export type ImageSaver = (
+  folder: string,
+  bytes: Uint8Array,
+  allow?: Allowance,
+) => Promise<StoredImage>;
 export type StoredVideo = StoredImage & { video: Video };
 /**
  * Stores a clip's sizes and its poster under a new key in `folder` (M27). A Live Photo brings its
@@ -158,6 +168,7 @@ export type VideoSaver = (
   bytes: Uint8Array,
   kind: Video['kind'],
   still?: Uint8Array,
+  allow?: Allowance,
 ) => Promise<StoredVideo>;
 
 /** Every stored file of an image: its WebP sizes, and a video's sizes beside them. */
@@ -213,8 +224,13 @@ export function imageSaver(
     folder: string,
     image: PreparedImage,
     clips: { key: (key: string) => string; body: Uint8Array; type: string }[] = [],
+    allow?: Allowance,
   ) => {
     const { store: s } = ready();
+    await allow?.(
+      image.variants.reduce((n, v) => n + v.body.length, 0) +
+        clips.reduce((n, clip) => n + clip.body.length, 0),
+    );
     const key = `${folder}/${randomUUID()}`;
     try {
       await Promise.all([
@@ -228,12 +244,12 @@ export function imageSaver(
     return { key, width: image.width, height: image.height };
   };
 
-  const run = async (folder: string, bytes: Uint8Array, queued: boolean) => {
+  const run = async (folder: string, bytes: Uint8Array, queued: boolean, allow?: Allowance) => {
     const { prepareImage: prepare } = ready();
-    return putAll(folder, await inLine(() => prepare(bytes), queued));
+    return putAll(folder, await inLine(() => prepare(bytes), queued), [], allow);
   };
   const video: VideoSaver | null = prepareVideo
-    ? async (folder, bytes, kind, still) => {
+    ? async (folder, bytes, kind, still, allow) => {
         const { prepareImage: prepare } = ready();
         const { clip, poster } = await inLine(async () => {
           const clip = await prepareVideo(bytes, kind);
@@ -250,6 +266,7 @@ export function imageSaver(
             body: r.body,
             type: VIDEO_TYPES[r.format],
           })),
+          allow,
         );
         return {
           ...stored,
@@ -263,8 +280,8 @@ export function imageSaver(
       }
     : null;
   return {
-    save: (folder, bytes) => run(folder, bytes, true),
-    bulk: (folder, bytes) => run(folder, bytes, false),
+    save: (folder, bytes, allow) => run(folder, bytes, true, allow),
+    bulk: (folder, bytes, allow) => run(folder, bytes, false, allow),
     video,
   };
 }
@@ -275,8 +292,15 @@ export function imageApi(
   store: ObjectStore | null,
   save: ImageSaver,
   saveVideo: VideoSaver | null = null,
+  quotas: QuotaGuard | null = null,
 ): Hono<Env> {
   const api = new Hono<Env>();
+  /** A person's quota (M38), checked by count before the work and by bytes before writing. */
+  const within = async (user: User, what: 'photo' | 'video'): Promise<Allowance | undefined> => {
+    if (!quotas) return undefined;
+    await quotas.check(user, { [what]: true });
+    return (bytes) => quotas.check(user, { bytes, file: what });
+  };
 
   // A short clip, or a Live Photo's clip with its still, as a moment's moving background (M27).
   api.post('/videos', async (c) => {
@@ -293,7 +317,8 @@ export function imageApi(
         ? await fileField(form, 'still', MAX_UPLOAD_BYTES, 'image')
         : undefined;
     const kind = form.kind === 'live' || (form.kind === undefined && still) ? 'live' : 'loop';
-    const stored = await saveVideo(uploadFolder(c.get('user').id), bytes, kind, still);
+    const allow = await within(c.get('user'), 'video');
+    const stored = await saveVideo(uploadFolder(c.get('user').id), bytes, kind, still, allow);
     const answer: UploadedImage = {
       source: { kind: 'upload', key: stored.key },
       width: stored.width,
@@ -308,7 +333,8 @@ export function imageApi(
       throw new HTTPException(403, { message: 'Uploads are switched off on this server' });
     }
     const { bytes } = await uploadedFile(c);
-    const { key, width, height } = await save(uploadFolder(c.get('user').id), bytes);
+    const allow = await within(c.get('user'), 'photo');
+    const { key, width, height } = await save(uploadFolder(c.get('user').id), bytes, allow);
     const answer: UploadedImage = { source: { kind: 'upload', key }, width, height };
     return c.json(answer, 201);
   });

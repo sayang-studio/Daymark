@@ -36,6 +36,7 @@ import { HTTPException } from 'hono/http-exception';
 
 import { requireRole } from './members';
 import { storedKeys, uploadFolder, type ImageSaver } from './media';
+import type { QuotaGuard } from './moderation';
 
 type Env = { Variables: { user: User } };
 
@@ -119,7 +120,12 @@ export async function exportArchive(
 }
 
 /** Export and import, mounted under `/api` behind sign-in. */
-export function transferApi(db: Db, store: ObjectStore | null, save: ImageSaver): Hono<Env> {
+export function transferApi(
+  db: Db,
+  store: ObjectStore | null,
+  save: ImageSaver,
+  quotas: QuotaGuard | null = null,
+): Hono<Env> {
   const api = new Hono<Env>();
 
   // Editors and owners may take a copy away; an export carries no members (M23).
@@ -136,6 +142,15 @@ export function transferApi(db: Db, store: ObjectStore | null, save: ImageSaver)
 
   api.post('/decks/import', async (c) => {
     const user = c.get('user');
+    // A new deck, and each of its files, count against the importer's quota (M38).
+    await quotas?.check(user, { deck: true });
+    // Each photograph counts one, as an upload would; a clip counts its moment as one video.
+    const allow = quotas
+      ? (n: number) => quotas.check(user, { bytes: n, photo: true, file: 'photo' })
+      : undefined;
+    const allowClip = quotas
+      ? (n: number, first: boolean) => quotas.check(user, { bytes: n, video: first, file: 'video' })
+      : undefined;
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     // Unpack only what the deck names: first `deck.json`, then its photographs.
     const open = async (pick: (name: string) => boolean) => {
@@ -184,7 +199,7 @@ export function transferApi(db: Db, store: ObjectStore | null, save: ImageSaver)
       for (const file of wanted) {
         const data = files.get(file);
         if (!data) continue;
-        keyOfFile.set(file, (await save(uploadFolder(user.id), data)).key);
+        keyOfFile.set(file, (await save(uploadFolder(user.id), data, allow)).key);
       }
       // The clips go in as they are, beside their poster: no ffmpeg needed to import one.
       const videoOfKey = new Map<string, ImageInput['video']>();
@@ -198,6 +213,7 @@ export function transferApi(db: Db, store: ObjectStore | null, save: ImageSaver)
           if (!data || data.byteLength > MAX_VIDEO_BYTES || containerOf(data) !== clip.format) {
             continue;
           }
+          await allowClip?.(data.byteLength, kept.length === 0);
           await store.put(videoKey(key, clip.size, clip.format), data, VIDEO_TYPES[clip.format]);
           kept.push(clip);
         }

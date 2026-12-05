@@ -101,6 +101,7 @@ function toDeck(row: DeckRow, eventRows: EventRow[], imageRows: ImageRow[]): Dec
       ? {}
       : { archived: { at: row.archivedAt.toISOString(), link: row.archiveLink } }),
     kioskSeconds: row.kioskSeconds,
+    ...(row.moderation === null ? {} : { moderation: row.moderation }),
     theme: row.theme,
     events: eventRows.map((e) =>
       toEvent(
@@ -241,6 +242,8 @@ export function discoverableDecks(db: Db): Deck[] {
         eq(decks.access, 'link'),
         // An archived deck (M26) is put away, even where its link still opens it.
         isNull(decks.archivedAt),
+        // An admin took it out after reports (M38).
+        isNull(decks.moderation),
         or(isNull(users.banned), eq(users.banned, false)),
       ),
     )

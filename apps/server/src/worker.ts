@@ -14,10 +14,12 @@ import {
   imagesPreparer,
   type ImagesBinding,
 } from './cf-images';
+import { emailSendingMailer, type EmailBinding } from './cf-mail';
 import { mediaPreparer, type MediaBinding } from './cf-media';
 import { loadConfig } from './config';
 import { DEFAULT_ASSETS } from './pages';
 import { makeVapidKeys, validVapidKeys } from './push';
+import { nextSummaryAt, sendReportSummaries } from './moderation';
 import { nextReminderAt, sendDueReminders } from './reminders';
 import { nextWebhookAt, sendDueWebhooks } from './webhooks';
 
@@ -27,6 +29,12 @@ type Env = {
   IMAGES: ImagesBinding;
   /** The Media Transformations binding, when wrangler.jsonc adds it: video backgrounds (M27). */
   VIDEO?: MediaBinding;
+  /**
+   * Cloudflare Email Sending (M38), when wrangler.jsonc adds the `send_email` binding and
+   * DAYMARK_MAIL_FROM names a sender on a domain onboarded there: password links, reminders and
+   * the admins' report summary. Without it, the Worker sends no mail.
+   */
+  EMAIL?: EmailBinding;
   ASSETS: Fetcher;
 } & Record<string, unknown>;
 
@@ -76,13 +84,21 @@ async function start(ctx: DurableObjectState, env: Env) {
     vapid = await makeVapidKeys();
     await ctx.storage.put('vapid', vapid);
   }
-  // Google, Facebook and GitHub work here as on Node (M35). Confirmed sign-up and sign-in links
-  // need mail, which the Worker doesn't send yet, so here people join by invitation.
+  // Google, Facebook and GitHub work here as on Node (M35); with the EMAIL binding (M38), so do
+  // confirmed sign-up and sign-in links.
+  const mailer =
+    env.EMAIL && config.mailFrom ? emailSendingMailer(env.EMAIL, config.mailFrom) : null;
+  if (env.EMAIL && !config.mailFrom) {
+    console.warn(
+      'The EMAIL binding needs DAYMARK_MAIL_FROM, a sender on your domain: no mail is sent.',
+    );
+  }
   const auth = createAuth({
     db,
     baseUrl: config.baseUrl,
     secret,
     mode: config.mode,
+    mailer,
     providers: config.providers,
   });
   await ensureOwner(auth, db, config.owner);
@@ -114,9 +130,10 @@ async function start(ctx: DurableObjectState, env: Env) {
     renderIcon: imagesIconRenderer(env.IMAGES),
     secret,
     vapid,
+    mailer,
     ...(files.adminIndex ? { adminIndex: files.adminIndex } : {}),
   });
-  return { app, db, baseUrl: config.baseUrl, vapid, secret, subject: config.pushSubject };
+  return { app, db, baseUrl: config.baseUrl, vapid, secret, subject: config.pushSubject, mailer };
 }
 
 /** A minute: soon after a change, the alarm looks for moments the change made due. */
@@ -137,12 +154,13 @@ export class Daymark extends DurableObject<Env> {
   // blockConcurrencyWhile, where reading the assets binding never finishes. A failed start is
   // tried again by the next request rather than kept.
   override async fetch(request: Request): Promise<Response> {
-    const { app, db } = await this.#started();
+    const started = await this.#started();
+    const { app } = started;
     const response = await app.fetch(request);
     // A change may add, move or remove a moment, or a webhook: look again soon.
     if (request.method !== 'GET' && request.method !== 'HEAD' && response.ok) {
       // The write has happened: a failure to set the alarm mustn't turn it into an error.
-      await this.#schedule(db, Date.now() + SOON).catch((err: unknown) => {
+      await this.#schedule(started, Date.now() + SOON).catch((err: unknown) => {
         console.error('Couldn’t set the alarm', err);
       });
     }
@@ -152,7 +170,7 @@ export class Daymark extends DurableObject<Env> {
   // Webhooks (M29) and reminders (M24): the alarm wakes the object when the next moment of a
   // deck with a webhook or the next reminder is due, sends them, and sets itself again.
   override async alarm(): Promise<void> {
-    const { db, baseUrl, vapid, secret, subject } = await this.#started();
+    const { db, baseUrl, vapid, secret, subject, mailer } = await this.#started();
     try {
       // Plain `fetch`: a Worker can't reach a private network, so the name check in
       // `webhookTargetProblem` is all a local address needs here.
@@ -161,16 +179,31 @@ export class Daymark extends DurableObject<Env> {
       await sendDueWebhooks({ db, baseUrl, now, fetcher }).catch((error: unknown) => {
         console.error('Webhooks:', error);
       });
-      // Reminders (M24) go by push only here: the Worker has no mailer yet.
-      await sendDueReminders({ db, baseUrl, now, fetcher, mailer: null, vapid, secret, subject });
+      // Reminders (M24) go by mail too when Email Sending is bound (M38).
+      await sendDueReminders({ db, baseUrl, now, fetcher, mailer, vapid, secret, subject }).catch(
+        (error: unknown) => {
+          console.error('Reminders:', error);
+        },
+      );
+      await sendReportSummaries({ db, mailer, baseUrl, now }).catch((error: unknown) => {
+        console.error('Report summaries:', error);
+      });
     } finally {
-      await this.#schedule(db, null);
+      await this.#schedule({ db, mailer }, null);
     }
   }
 
-  async #schedule(db: Awaited<ReturnType<typeof start>>['db'], soon: number | null) {
+  async #schedule(
+    { db, mailer }: Pick<Awaited<ReturnType<typeof start>>, 'db' | 'mailer'>,
+    soon: number | null,
+  ) {
     const t = Date.now();
-    const next = Math.min(nextWebhookAt(db, t) ?? Infinity, nextReminderAt(db, t) ?? Infinity);
+    const next = Math.min(
+      nextWebhookAt(db, t) ?? Infinity,
+      nextReminderAt(db, t) ?? Infinity,
+      // The admins' daily summary (M38); with no mail there is none to wake for.
+      (mailer ? nextSummaryAt(db) : null) ?? Infinity,
+    );
     const at = Math.min(next, soon ?? Infinity);
     if (at === Infinity) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(at);

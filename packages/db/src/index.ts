@@ -150,3 +150,20 @@ export {
   setMomentReminders,
   stopReminder,
 } from './reminders';
+export {
+  addReport,
+  decksMadeBy,
+  hasReported,
+  heldDecks,
+  holdDeck,
+  markSummarySent,
+  newReports,
+  openReasons,
+  openReportCount,
+  releaseDeck,
+  reportQueue,
+  reportSummaryOn,
+  resolveReports,
+  setReportSummary,
+  summaryReaders,
+} from './moderation';

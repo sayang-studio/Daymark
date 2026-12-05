@@ -49,6 +49,7 @@ const settings: InstanceSettings = {
   embedCredit: true,
   discoverableDecks: false,
   secondStep: 'off',
+  quotas: { storageMb: null, decks: null, photos: null, videos: null },
 };
 
 describe('demo decks', () => {

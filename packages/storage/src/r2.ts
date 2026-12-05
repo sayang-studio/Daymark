@@ -15,7 +15,7 @@ export type R2BucketLike = {
   } | null>;
   delete(keys: string | string[]): Promise<void>;
   list(options: { prefix: string; cursor?: string }): Promise<{
-    objects: { key: string }[];
+    objects: { key: string; size: number }[];
     truncated: boolean;
     cursor?: string;
   }>;
@@ -43,17 +43,20 @@ export function r2Store(bucket: R2BucketLike): ObjectStore {
       }
     },
     async list(folder) {
-      const keys: string[] = [];
+      return (await this.sizes(folder)).map((f) => f.key);
+    },
+    async sizes(folder) {
+      const files: { key: string; size: number }[] = [];
       let cursor: string | undefined;
       do {
         const page = await bucket.list({
           prefix: `${checked(folder)}/`,
           ...(cursor ? { cursor } : {}),
         });
-        keys.push(...page.objects.map((o) => o.key));
+        files.push(...page.objects.map((o) => ({ key: o.key, size: o.size })));
         cursor = page.truncated ? page.cursor : undefined;
       } while (cursor);
-      return keys;
+      return files;
     },
     // The bucket exists with its binding.
     async prepare() {},

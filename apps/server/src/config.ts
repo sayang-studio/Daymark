@@ -48,6 +48,11 @@ const EnvSchema = z.object({
   /** The sender, such as `Daymark <daymark@example.com>`. */
   DAYMARK_SMTP_FROM: z.string().min(3).optional(),
   /**
+   * The sender for Cloudflare Email Sending on Workers (M38), an address on a domain onboarded
+   * there, such as `Daymark <daymark@example.com>`; `DAYMARK_SMTP_FROM` when unset.
+   */
+  DAYMARK_MAIL_FROM: z.string().min(3).optional(),
+  /**
    * Optional nightly backups (M22) to an S3-compatible bucket, Node only. Without a bucket,
    * Daymark makes none.
    */
@@ -140,6 +145,8 @@ export type Config = {
   host: string;
   /** Mail through an SMTP server, or `undefined` when none is configured. */
   smtp: SmtpConfig | undefined;
+  /** The sender the Worker's Email Sending binding uses (M38), or `undefined`. */
+  mailFrom: string | undefined;
   /** Nightly backups, or `undefined` when no backup bucket is configured. */
   backup: BackupConfig | undefined;
   /** The running release, `undefined` for a build from source. */
@@ -272,6 +279,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     dataDir,
     smtp,
     providers,
+    mailFrom: e.DAYMARK_MAIL_FROM ?? e.DAYMARK_SMTP_FROM,
     backup,
     release: e.DAYMARK_RELEASE,
     photos: { unsplash: e.DAYMARK_UNSPLASH_KEY, pexels: e.DAYMARK_PEXELS_KEY },

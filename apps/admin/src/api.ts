@@ -19,6 +19,13 @@ import type {
   DeckReminders,
   ReminderOffset,
   ApiToken,
+  HeldDeck,
+  QuotaStatus,
+  Quotas,
+  ReportAction,
+  ReportCreate,
+  ReportGroup,
+  Usage,
   PhotoProvider,
   PhotoResult,
   SettingsPatch,
@@ -412,6 +419,32 @@ export const api = {
     request<null>('POST', '/api/push-devices/remove', { endpoint }),
   photoChosen: (id: string) =>
     request<null>('POST', `/api/photos/unsplash/${encodeURIComponent(id)}/download`),
+
+  // Reports and quotas (M38).
+  reportTarget: (ref: string) =>
+    request<ReportTarget>('GET', `/api/reports/deck/${encodeURIComponent(ref)}`),
+  report: (input: ReportCreate) => request<null>('POST', '/api/reports', input),
+  reports: () => request<ReportQueue>('GET', '/api/admin/reports'),
+  actOnReport: (deck: string, action: ReportAction) =>
+    request<null>('POST', `/api/admin/reports/deck/${deck}`, { action }),
+  releaseDeck: (deck: string) => request<null>('POST', `/api/admin/held/${deck}/release`),
+  setReportSummary: (on: boolean) =>
+    request<{ summary: boolean }>('PUT', '/api/admin/reports/summary', { on }),
+  myUsage: () => request<QuotaStatus>('GET', '/api/account/usage'),
+  usage: () => request<{ quotas: Quotas; usage: Record<string, Usage> }>('GET', '/api/admin/usage'),
+};
+
+/** What the report form shows about a deck. */
+export type ReportTarget = { name: string; ref: string; member: boolean; reported: boolean };
+
+/** The admins' moderation queue. */
+export type ReportQueue = {
+  open: ReportGroup[];
+  held: HeldDeck[];
+  /** This admin gets the daily summary. */
+  summary: boolean;
+  /** Daymark can send mail. */
+  mail: boolean;
 };
 
 function formWith(file: File, fields: Record<string, string> = {}): FormData {

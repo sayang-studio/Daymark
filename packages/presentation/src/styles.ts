@@ -502,6 +502,9 @@ export const DECK_CSS = `
   cursor: pointer;
   flex: none;
 }
+/* Reporting (M38) is there when needed, not a call to action. */
+.dm-report { opacity: 0.6; color: var(--dm-text); text-decoration: none; }
+.dm-report:hover, .dm-report:focus-visible { opacity: 1; }
 .dm-ghost:hover, .dm-icon:hover { background: color-mix(in srgb, var(--dm-text) 16%, transparent); }
 .dm-icon {
   width: 44px;

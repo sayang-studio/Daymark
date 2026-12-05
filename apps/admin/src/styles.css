@@ -543,6 +543,10 @@ textarea.field {
   background: var(--danger-wash);
   color: var(--danger);
 }
+.notice.lock {
+  background: var(--warn-wash);
+  color: var(--warn);
+}
 .signin aside {
   flex: 1 1 560px;
   min-height: 420px;
@@ -3097,4 +3101,82 @@ textarea.field {
     grid-template-columns: 104px minmax(0, 1fr) 44px;
     gap: 8px;
   }
+}
+
+/* Moderation (M38): the admins' queue of reported decks, held decks and storage meters. */
+.with-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.report-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.report-card h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 500;
+}
+.report-note {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--paper);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.held-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.held-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.meter {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--wash);
+  overflow: hidden;
+}
+.meter span {
+  display: block;
+  height: 100%;
+  background: var(--rose);
+}
+.meter.full span {
+  background: var(--danger);
+}
+.usage-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.usage-stats div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.usage-stats dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+.usage-stats dd {
+  margin: 0;
+  font-size: 16px;
 }

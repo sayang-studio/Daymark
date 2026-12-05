@@ -19,6 +19,7 @@ import { DEFAULT_ASSETS } from './pages';
 import { smtpMailer } from './smtp';
 import { updateChecker } from './update';
 import { sendDueReminders } from './reminders';
+import { sendReportSummaries } from './moderation';
 import { loadVapidKeys } from './vapid-node';
 import { pinnedFetcher } from './webhook-node';
 import { sendDueWebhooks } from './webhooks';
@@ -149,7 +150,8 @@ if (backup) {
   );
 }
 
-// Webhooks (M29) and reminders (M24): every half minute, send what fell due since the last look.
+// Webhooks (M29), reminders (M24) and report summaries (M38): every half minute, send what fell
+// due since the last look.
 let sending = false;
 const webhookTimer = setInterval(() => {
   if (sending) return;
@@ -173,6 +175,9 @@ const webhookTimer = setInterval(() => {
     .catch((error: unknown) =>
       console.error('Reminders:', error instanceof Error ? error.message : error),
     )
+    // The admins' daily summary of new reports (M38), when mail is configured.
+    .then(() => sendReportSummaries({ db, mailer, baseUrl: config.baseUrl, now: t }))
+    .catch((error: unknown) => console.error('Report summaries:', error))
     .finally(() => (sending = false));
 }, 30_000);
 
