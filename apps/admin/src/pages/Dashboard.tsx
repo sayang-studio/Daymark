@@ -68,13 +68,10 @@ export function TopBar({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
           </nav>
         </div>
         <div className="menu" ref={menu}>
-          <button
-            className="avatar"
-            aria-label="Account menu"
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-          >
-            {initials || '·'}
+          <button className="avatar" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {/* Named by the hidden words, not aria-label, which would hide the initials. */}
+            <span aria-hidden="true">{initials || '·'}</span>
+            <span className="sr-only">Account menu</span>
           </button>
           {open && (
             <div className="menu-list">

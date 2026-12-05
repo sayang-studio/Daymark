@@ -158,7 +158,10 @@ export function createApp({
   const visitorIp = (c: Context): string =>
     clientIp?.(c) ?? c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim() ?? 'unknown';
 
-  app.use('*', secureHeaders());
+  // `same-origin`, not Hono's `no-referrer`: under `no-referrer` browsers send `Origin: null`
+  // with the gate's form, which the cross-site check below must refuse. Other sites still get
+  // no referrer.
+  app.use('*', secureHeaders({ referrerPolicy: 'same-origin' }));
   // JSON bodies stay small; only image uploads may be large.
   const smallBody = bodyLimit({ maxSize: 1024 * 1024 });
   const uploadBody = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 64 * 1024 });

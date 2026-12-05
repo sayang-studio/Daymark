@@ -58,6 +58,8 @@ export const DECK_CSS = `
   scrollbar-width: none;
 }
 .dm-track::-webkit-scrollbar { display: none; }
+/* Focusable so the keyboard can scroll it; the ring sits inside, as the track fills the screen. */
+.dm-track:focus-visible { outline-offset: -4px; }
 .dm-moment {
   position: relative;
   height: 100%;

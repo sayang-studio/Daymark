@@ -69,6 +69,7 @@ What it brings (planned), or what shipped and where it lives (done).
 | query decks, events or images          | Scope it to the signed-in owner; add a test that another user gets nothing.                                                    |
 | touch access or visibility             | Check the owner still gets in through the management app, whatever the deck's settings.                                        |
 | add UI                                 | Follow the design canvas and the tokens in `docs/design.md`; real buttons and labels, 44 px targets, `prefers-reduced-motion`. |
+| add a user-visible flow                | Cover it in `e2e/` (Playwright) in the same pull request; see `e2e/AGENTS.md`.                                                 |
 | add a dependency                       | Prefer none. It must be 7 days old (`minimumReleaseAge`); never weaken the supply-chain settings.                              |
 | touch a host, URL or bucket            | It comes from configuration, never hard-coded.                                                                                 |
 | add a package or app                   | Add it to the repository map in `AGENTS.md`, the layout in `README.md` and the table in `docs/architecture.md`.                |
@@ -94,8 +95,8 @@ Work that belongs to no milestone goes into the `## Later` of the milestone clos
 
 ## Finishing
 
-1. Run `pnpm format:check`, `pnpm roadmap --check`, `pnpm lint`, `pnpm check`, `pnpm db:check`, `pnpm test` and
-   `pnpm build`.
+1. Run `pnpm format:check`, `pnpm roadmap --check`, `pnpm lint`, `pnpm check`, `pnpm db:check`, `pnpm test`,
+   `pnpm build` and `pnpm e2e`.
 2. Review your own diff with a fresh pair of eyes (the `reviewer` agent, given the branch, not
    your summary). Fix critical and important findings; put minor ones into `## Later`.
 3. Front matter: `status: done` once the code is merged (open checks may remain), and the pull

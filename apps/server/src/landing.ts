@@ -42,7 +42,7 @@ h1{font-size:clamp(48px,6vw,84px)}
 .how-head{display:flex;flex-direction:column;gap:14px;max-width:640px}
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:40px}
 .step{display:flex;flex-direction:column;gap:14px}
-.step-number{font:400 56px/1 var(--serif);color:var(--brass)}
+.step-number{font:400 56px/1 var(--serif);color:var(--earth)}
 .step p,.host p{margin:0;font-size:16px;line-height:1.65;color:var(--muted)}
 .host{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(460px,100%),1fr));gap:64px;align-items:center;padding-top:96px;padding-bottom:96px}
 .host-text{display:flex;flex-direction:column;gap:20px}
