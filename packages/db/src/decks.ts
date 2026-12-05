@@ -15,7 +15,7 @@ import type {
 import { and, asc, eq, inArray, max, sql } from 'drizzle-orm';
 
 import type { Db } from './client';
-import { insertMember, memberDeckIds, memberships, reachDeck } from './members';
+import { deckRole, insertMember, memberDeckIds, memberships, reachDeck } from './members';
 import { deckMembers, decks, events, images, users } from './schema';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -293,6 +293,8 @@ export function duplicateDeck(db: Db, userId: string, deckId: string): MemberDec
   return db.transaction((tx) => {
     const source = reachDeck(tx, userId, deckId, 'editor');
     if (!source) return null;
+    // Only owners decide who opens a deck; an editor's copy starts private, without its password.
+    const owner = deckRole(tx, userId, deckId) === 'owner';
     const [deck] = loadDecks(tx, [source]);
     if (!deck) return null;
     const now = new Date();
@@ -305,6 +307,7 @@ export function duplicateDeck(db: Db, userId: string, deckId: string): MemberDec
         ownerId: userId,
         name: source.name.slice(0, 80 - suffix.length) + suffix,
         slug: null,
+        ...(owner ? {} : { access: 'private' as const, passwordHash: null }),
         createdAt: now,
         updatedAt: now,
       })
@@ -584,4 +587,22 @@ export function reorderEvents(db: Db, userId: string, deckId: string, ids: strin
     touch(tx, deckId);
     return true;
   });
+}
+
+/**
+ * The uploads under `folder` that some moment still shows (`uploads/<owner>/<id>` keys): when an
+ * account goes, the decks it shared with others may still use its pictures (M23).
+ */
+export function uploadsInUse(db: Db, folder: string): Set<string> {
+  const rows = db
+    .select({ key: sql<string>`json_extract(${images.source}, '$.key')` })
+    .from(images)
+    .where(
+      and(
+        sql`json_extract(${images.source}, '$.kind') = 'upload'`,
+        sql`json_extract(${images.source}, '$.key') LIKE ${`${folder}/%`}`,
+      ),
+    )
+    .all();
+  return new Set(rows.map((r) => r.key));
 }

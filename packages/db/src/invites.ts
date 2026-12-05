@@ -1,5 +1,5 @@
 import type { DeckRole, UserRole } from '@daymark/core';
-import { and, asc, eq, gt, isNull } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 
 import type { Db } from './db';
 import { invites } from './schema';
@@ -45,7 +45,14 @@ export function createInvite(
   return toInvite(row);
 }
 
-const open = (now: Date) => and(isNull(invites.usedAt), gt(invites.expiresAt, now));
+/**
+ * A deck's link (M23) works only while the person who made it is still an owner of the deck:
+ * removing, demoting or deleting them closes their links too.
+ */
+export const madeByAnOwner = sql`(${invites.deckId} IS NULL OR EXISTS (SELECT 1 FROM deck_members m WHERE m.deck_id = ${invites.deckId} AND m.user_id = ${invites.createdBy} AND m.role = 'owner'))`;
+
+export const open = (now: Date) =>
+  and(isNull(invites.usedAt), gt(invites.expiresAt, now), madeByAnOwner);
 
 /** Admins' invitations nobody has accepted yet and that haven't run out, oldest first. */
 export function listOpenInvites(db: Db, now: Date): Invite[] {

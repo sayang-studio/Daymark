@@ -1,7 +1,8 @@
 import type { DeckInvitation, DeckMember, DeckRole, Membership } from '@daymark/core';
-import { and, asc, count, eq, gt, inArray, isNotNull, isNull, max, ne } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNotNull, isNull, max, ne } from 'drizzle-orm';
 
 import type { Db } from './client';
+import { open } from './invites';
 import { deckMembers, decks, invites, users } from './schema';
 
 // Shared decks (M23). Access to a deck in the management app follows its members, never
@@ -262,8 +263,6 @@ const toDeckInvitation = (row: InviteRow): DeckInvitation => ({
   createdAt: row.createdAt.toISOString(),
   expiresAt: row.expiresAt.toISOString(),
 });
-
-const open = (now: Date) => and(isNull(invites.usedAt), gt(invites.expiresAt, now));
 
 export function createDeckInvite(
   db: Db,

@@ -16,7 +16,7 @@ import {
   updateDeck,
   updateEvent,
 } from './decks';
-import { createInvite, listOpenInvites, withdrawInvite } from './invites';
+import { claimInvite, createInvite, listOpenInvites, withdrawInvite } from './invites';
 import {
   MemberError,
   addMemberByEmail,
@@ -147,9 +147,13 @@ describe('members', () => {
 
   it('give a copy to whoever made it, alone', () => {
     const { deck } = sharedDeck();
+    updateDeck(db, ana.id, deck.id, { access: 'link' });
     const copy = duplicateDeck(db, ben.id, deck.id);
     expect(copy?.membership).toEqual({ role: 'owner', sharedBy: null, members: 1 });
     expect(getDeck(db, ana.id, copy?.id ?? '')).toBeNull();
+    // An editor's copy starts private; an owner's keeps its access.
+    expect(copy?.access).toBe('private');
+    expect(duplicateDeck(db, ana.id, deck.id)?.access).toBe('link');
   });
 
   it('show view counts to editors and owners, not to viewers', () => {
@@ -274,5 +278,34 @@ describe('deck invitations', () => {
     });
     expect(joinDeck(db, 'admin', dot.id, new Date())).toBeNull();
     expect(listOpenInvites(db, new Date())).toHaveLength(1);
+  });
+
+  it('close when whoever made them is no longer an owner of the deck', () => {
+    const { deck } = sharedDeck();
+    setMemberRole(db, deck.id, ben.id, 'owner');
+    addMemberByEmail(db, deck.id, 'dot@example.com', 'owner');
+    const link = (hash: string, by: User) =>
+      createDeckInvite(db, {
+        deckId: deck.id,
+        role: 'owner',
+        tokenHash: hash,
+        createdBy: by.id,
+        expiresAt: later,
+      });
+    link('by-ben', ben);
+    link('by-dot', dot);
+    link('by-ana', ana);
+    setMemberRole(db, deck.id, ben.id, 'viewer');
+    removeMember(db, deck.id, dot.id);
+    const now = new Date();
+    expect(listDeckInvites(db, deck.id, now)).toHaveLength(1);
+    expect(findDeckInvite(db, 'by-ben', now)).toBeNull();
+    expect(joinDeck(db, 'by-ben', cy.id, now)).toBeNull();
+    expect(joinDeck(db, 'by-dot', cy.id, now)).toBeNull();
+    expect(claimInvite(db, 'by-dot', now)).toBeNull();
+    expect(deckRole(db, cy.id, deck.id)).toBe('viewer');
+    // The maker's own link still works.
+    expect(joinDeck(db, 'by-ana', cy.id, now)).toBe(deck.id);
+    expect(deckRole(db, cy.id, deck.id)).toBe('owner');
   });
 });

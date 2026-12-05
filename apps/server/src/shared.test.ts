@@ -1,8 +1,13 @@
 // M23: shared decks. Every deck, event and image route answers to the deck's members, by role,
 // and to nobody else: a stranger and a removed member get exactly what a missing deck gets.
 import type { ApiToken, DeckEvent, DeckMember, MemberDeck } from '@daymark/core';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import type { Db, User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
+import { folderStore, type ObjectStore } from '@daymark/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
@@ -23,6 +28,8 @@ let admin: Who;
 let ana: Who;
 let ben: Who;
 let cy: Who;
+let dir: string;
+let store: ObjectStore;
 
 async function request(
   path: string,
@@ -71,6 +78,8 @@ async function signUp(email: string, name: string): Promise<Who> {
 
 beforeEach(async () => {
   ({ db, close } = openDatabase({ path: ':memory:' }));
+  dir = mkdtempSync(join(tmpdir(), 'daymark-shared-'));
+  store = folderStore(dir);
   auth = createAuth({ db, baseUrl: BASE, secret: SECRET, mode: 'multi-user', rateLimit: false });
   app = createApp({
     db,
@@ -78,6 +87,7 @@ beforeEach(async () => {
     baseUrl: BASE,
     mode: 'multi-user',
     now: () => T0,
+    store,
     renderCard: () => Promise.resolve(new Uint8Array([0xff, 0xd8, 0xff])),
   });
   admin = await signUp('admin@example.com', 'Admin');
@@ -96,7 +106,10 @@ beforeEach(async () => {
     json: { registration: 'closed' },
   });
 });
-afterEach(() => close());
+afterEach(() => {
+  close();
+  rmSync(dir, { recursive: true, force: true });
+});
 
 const party = {
   localDateTime: '2027-02-21T19:00',
@@ -548,18 +561,30 @@ describe('tokens on shared decks', () => {
 
 describe('deleting an account', () => {
   it('hands a shared deck to its next owner instead of deleting it', async () => {
-    const { deck } = await anasDeck();
+    const { deck, event } = await anasDeck();
     await addMember(deck.id, 'ben@example.com', 'owner');
     const alone = (
       await call('/api/decks', { method: 'POST', cookie: ana.cookie, json: { name: 'Solo' } })
     ).body as MemberDeck;
+    // Two of Ana's uploads: the shared deck shows one, which stays when her account goes.
+    const shown = `uploads/${ana.id}/11111111-1111-4111-8111-111111111111`;
+    const unused = `uploads/${ana.id}/22222222-2222-4222-8222-222222222222`;
+    const webp = new Uint8Array([1, 2, 3]);
+    await store.put(`${shown}/640.webp`, webp, 'image/webp');
+    await store.put(`${unused}/640.webp`, webp, 'image/webp');
+    await call(`/api/decks/${deck.id}/events/${event.id}`, {
+      method: 'PATCH',
+      cookie: ana.cookie,
+      json: { images: [{ source: { kind: 'upload', key: shown } }] },
+    });
     const removal = await call(`/api/admin/users/${ana.id}/removal`, { cookie: admin.cookie });
-    expect(removal.body).toMatchObject({ decks: 1 });
+    expect(removal.body).toMatchObject({ decks: 1, uploads: 1 });
     expect(
       (await call(`/api/admin/users/${ana.id}`, { method: 'DELETE', cookie: admin.cookie })).status,
     ).toBe(204);
     const bens = (await call('/api/decks', { cookie: ben.cookie })).body as MemberDeck[];
     expect(bens.map((d) => [d.id, d.membership.sharedBy])).toEqual([[deck.id, null]]);
     expect((await call(`/api/decks/${alone.id}`, { cookie: ben.cookie })).status).toBe(404);
+    expect(await store.list(`uploads/${ana.id}`)).toEqual([`${shown}/640.webp`]);
   });
 });
