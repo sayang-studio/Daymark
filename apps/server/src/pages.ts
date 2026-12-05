@@ -150,6 +150,8 @@ function document(
     themeColor?: string;
     /** A deck's own manifest and icon, in place of Daymark's. */
     install?: InstallLinks | null;
+    /** A discoverable deck (M30): indexable, at its canonical address, with structured data. */
+    discover?: DiscoverHead | null;
   },
   body: string,
   assets: PageAssets,
@@ -170,9 +172,10 @@ function document(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="robots" content="noindex, nofollow">
+<meta name="robots" content="${head.discover ? 'index, follow, max-image-preview:large' : 'noindex, nofollow'}">
 <meta name="theme-color" content="${esc(head.themeColor ?? TOKENS.ink)}">
 ${meta}
+${head.discover ? `<link rel="canonical" href="${esc(head.discover.canonical)}">\n${head.discover.structuredData}` : ''}
 ${head.install ? installHead(head.install) : ICON_LINKS}
 <link rel="stylesheet" href="${esc(assets.fontsCss)}">
 ${themeFontLinks(head.fonts ?? [], assets)}
@@ -184,6 +187,9 @@ ${script ? `<script type="module" src="${esc(assets.deckScript)}"></script>` : '
 </body>
 </html>`;
 }
+
+/** What a discoverable deck's page adds to its head (M30). */
+export type DiscoverHead = { canonical: string; structuredData: string };
 
 /** What a shared link says about itself in previews: its title, words, picture and address. */
 export type ShareMeta = { title: string; description: string; image: string | null; url: string };
@@ -201,6 +207,8 @@ export type DeckPageOptions = {
   calendar?: CalendarOptions | null;
   /** Its manifest, icon and the iOS hint, for a deck at its own address; left out of demos. */
   install?: InstallLinks | null;
+  /** Set only for a discoverable deck (M30): search engines may index it. */
+  discover?: DiscoverHead | null;
   /** The bell (M24), for a deck shared by link; left out of demos and password decks. */
   reminders?: ReminderOptions | null;
 };
@@ -215,6 +223,7 @@ export function deckPage({
   calendar = null,
   share = null,
   install = null,
+  discover = null,
   reminders = null,
 }: DeckPageOptions) {
   const count = deck.events.length;
@@ -240,6 +249,7 @@ export function deckPage({
       fonts: deckFonts(deck),
       ...(opening ? { themeColor: opening.theme.ink } : {}),
       install,
+      discover,
     },
     body,
     assets,

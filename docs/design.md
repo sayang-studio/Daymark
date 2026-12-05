@@ -25,8 +25,9 @@ It has two pages:
   the moment list's “Covered until”; from M26, after the day: a moment shown as a memory in the
   deck (“40 days ago”, its note, hollow dots), the editor's “After the day” panel and deck
   settings' choice and archive section, the panel on a phone, and the Archive with its year in
-  review; and, from M24, “Your reminders” in deck settings and “Remind me of this moment” in the
-  editor.
+  review; from M24, “Your reminders” in deck settings and “Remind me of this moment” in the
+  editor; and, from M30, the share dialog's “Let search engines find this deck” switch (with its disabled
+  state) and the settings' “Decks in search results” switch.
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).

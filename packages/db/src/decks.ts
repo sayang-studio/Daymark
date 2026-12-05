@@ -14,7 +14,7 @@ import type {
   MemberDeck,
   ThemeOverride,
 } from '@daymark/core';
-import { and, asc, eq, inArray, max, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, max, or, sql } from 'drizzle-orm';
 
 import type { Db } from './client';
 import { deckRole, insertMember, memberDeckIds, memberships, reachDeck } from './members';
@@ -91,6 +91,7 @@ function toDeck(row: DeckRow, eventRows: EventRow[], imageRows: ImageRow[]): Dec
     enabled: row.enabled,
     showOnDashboard: row.showOnDashboard,
     access: row.access,
+    discoverable: row.discoverable,
     hasPassword: row.passwordHash !== null,
     order: row.order,
     afterDay: row.afterDay,
@@ -221,6 +222,31 @@ export function findDeckByRef(
 }
 
 /**
+ * The decks owners let search engines find (M30) that anyone with the link may open, whose
+ * maker's account isn't disabled, for the sitemap. No membership check: these are exactly the
+ * decks any visitor opens by their link; what the instance allows is the caller's to check.
+ */
+export function discoverableDecks(db: Db): Deck[] {
+  const rows = db
+    .select({ deck: decks })
+    .from(decks)
+    .innerJoin(users, eq(users.id, decks.ownerId))
+    .where(
+      and(
+        eq(decks.discoverable, true),
+        eq(decks.enabled, true),
+        eq(decks.access, 'link'),
+        // An archived deck (M26) is put away, even where its link still opens it.
+        isNull(decks.archivedAt),
+        or(isNull(users.banned), eq(users.banned, false)),
+      ),
+    )
+    .all()
+    .map((r) => r.deck);
+  return loadDecks(db, rows);
+}
+
+/**
  * A new deck, made by `ownerId` and last on their dashboard; it starts private, enabled,
  * chronological and with the default look.
  */
@@ -281,8 +307,16 @@ export function updateDeck(
     return db.transaction((tx) => {
       if (!reachDeck(tx, userId, deckId, 'editor')) return null;
       const { archive, ...fields } = patch;
+      // Only a deck shared by link without a password can be found (M30): sharing it any other
+      // way switches that off, so sharing it by link again doesn't list it unasked.
+      const unlisted = fields.access !== undefined && fields.access !== 'link';
       tx.update(decks)
-        .set({ ...fields, ...archiveColumns(archive), updatedAt: new Date() })
+        .set({
+          ...fields,
+          ...archiveColumns(archive),
+          ...(unlisted ? { discoverable: false } : {}),
+          updatedAt: new Date(),
+        })
         .where(eq(decks.id, deckId))
         .run();
       return memberDeck(tx, userId, reachDeck(tx, userId, deckId, 'viewer'));
@@ -326,6 +360,8 @@ export function duplicateDeck(db: Db, userId: string, deckId: string): MemberDec
         ownerId: userId,
         name: source.name.slice(0, 80 - suffix.length) + suffix,
         slug: null,
+        // A copy is found by search engines only once its owner chooses so again.
+        discoverable: false,
         ...(owner ? {} : { access: 'private' as const, passwordHash: null }),
         archivedAt: null,
         archiveLink: true,

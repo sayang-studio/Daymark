@@ -90,6 +90,8 @@ export {
   revealedOn,
   revealInstant,
 } from './reveal';
+export type { IndexedDeck, IndexedMoment } from './discover';
+export { canBeDiscoverable, indexedDeck, isDiscoverable, zonedIso } from './discover';
 export type { DueReminder, RemindedEvent, ReminderOffset } from './reminders';
 export {
   DEFAULT_REMINDER_OFFSETS,

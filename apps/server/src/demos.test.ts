@@ -43,6 +43,7 @@ const settings: InstanceSettings = {
   searchIndexing: false,
   updateCheck: false,
   embedCredit: true,
+  discoverableDecks: false,
 };
 
 describe('demo decks', () => {

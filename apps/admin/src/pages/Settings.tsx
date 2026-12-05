@@ -254,12 +254,22 @@ export function Settings({
               </Setting>
               <Setting
                 title="Search engines"
-                hint="Let search engines index the landing page. Decks stay out of search results either way."
+                hint="Let search engines index the landing page. Other decks stay out of search results either way."
               >
                 <Switch
                   on={settings.searchIndexing}
                   label="Let search engines index the landing page"
                   onChange={(on) => void save({ searchIndexing: on })}
+                />
+              </Setting>
+              <Setting
+                title="Decks in search results"
+                hint="Owners may let search engines find a deck shared by link. Off: every deck is out of search results again at once."
+              >
+                <Switch
+                  on={settings.discoverableDecks}
+                  label="Let owners open decks to search engines"
+                  onChange={(on) => void save({ discoverableDecks: on })}
                 />
               </Setting>
               <Setting

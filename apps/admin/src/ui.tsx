@@ -87,10 +87,12 @@ export function Switch({
   on,
   label,
   onChange,
+  disabled = false,
 }: {
   on: boolean;
   label: string;
   onChange: (on: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
     <button
@@ -98,6 +100,7 @@ export function Switch({
       className="switch"
       aria-label={label}
       aria-pressed={on}
+      disabled={disabled}
       onClick={() => onChange(!on)}
     />
   );

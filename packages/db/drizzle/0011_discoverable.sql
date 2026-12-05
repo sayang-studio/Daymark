@@ -1,0 +1,1 @@
+ALTER TABLE `decks` ADD `discoverable` integer DEFAULT false NOT NULL;

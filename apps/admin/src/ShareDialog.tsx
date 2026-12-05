@@ -1,8 +1,9 @@
 // Share and access: who can open the deck, its password, what to share (the deck or one moment,
 // M15) with its link, QR code and link preview, or a moment as a countdown for other websites
-// (M14), the short link, and whether the deck is enabled and on the dashboard. Every change saves
-// as it is made.
+// (M14), the short link, whether the deck is enabled and on the dashboard, and, while the instance
+// allows it, whether anyone may find it (M30). Every change saves as it is made.
 import {
+  canBeDiscoverable,
   DEFAULT_EMBED,
   DeckPasswordSchema,
   EMBED_SIZES,
@@ -14,7 +15,7 @@ import {
   type EmbedSize,
   type EmbedStyle,
 } from '@daymark/core';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { ApiError, api } from './api';
 import { download, qrPng, qrSvg } from './qr';
@@ -118,6 +119,14 @@ export function ShareDialog({
   const [embed, setEmbed] = useState<EmbedOptions>(DEFAULT_EMBED);
   const [code, setCode] = useState<EmbedCode>('iframe');
   const [codeCopied, setCodeCopied] = useState(false);
+  // Whether this Daymark lists decks publicly (M30); the switch shows only while it does.
+  const [discovery, setDiscovery] = useState(false);
+  useEffect(() => {
+    api.settings().then(
+      (s) => setDiscovery(s.discoverableDecks),
+      () => setDiscovery(false),
+    );
+  }, []);
   // Opening the dialog asks for a fresh card, so a picture the browser kept doesn't show old words.
   const [opened] = useState(() => Date.now());
 
@@ -526,6 +535,27 @@ export function ShareDialog({
               />
             </div>
             {err('switches')}
+            {discovery && (
+              <div className="field-group share-discover">
+                <div className="toggle-row">
+                  <div>
+                    <span className="lbl">Let search engines find this deck</span>
+                    <span className="hint">
+                      {canBeDiscoverable(current)
+                        ? 'Its page may show in search results, and it is in the sitemap.'
+                        : 'Only an enabled deck anyone with the link can open, without a password, can be found by search engines.'}
+                    </span>
+                  </div>
+                  <Switch
+                    on={!!current.discoverable && canBeDiscoverable(current)}
+                    label="Let search engines find this deck"
+                    disabled={busy || !canBeDiscoverable(current)}
+                    onChange={(on) => void save({ discoverable: on }, 'discover')}
+                  />
+                </div>
+                {err('discover')}
+              </div>
+            )}
           </div>
 
           <aside className="share-qr" aria-label="QR code">

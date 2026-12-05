@@ -150,7 +150,14 @@ A new instance keeps search engines out: `/robots.txt` disallows everything, the
 content pages (the use cases under `/countdown/` and `/self-hosting`), points to the sitemap that
 lists them, and `/llms.txt` describes Daymark for AI assistants, all built from
 `DAYMARK_BASE_URL`. Shared decks stay out of search results either
-way: they answer `noindex` whatever their access.
+way: they answer `noindex` whatever their access, unless their owner lets search engines find them.
+
+**Settings → Front page → Decks in search results** (off by default) lets owners open a deck
+shared by link to search engines, from **Share and access → Let search engines find this deck**.
+Such a deck drops `noindex` and gets schema.org `Event`s for its moments to come, and robots.txt
+and the sitemap open for those decks only, whatever the landing page's setting. Covered surprises
+never show there. Daymark has no public gallery: it never lists strangers' decks together. Turning
+the setting off takes every deck out of search results at once.
 
 ## Health, views and updates
 

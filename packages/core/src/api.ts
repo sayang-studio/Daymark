@@ -45,6 +45,7 @@ export const DeckPatchSchema = z
     enabled: z.boolean(),
     showOnDashboard: z.boolean(),
     access: DeckAccessSchema,
+    discoverable: z.boolean(),
     /** The visitors' password, sent only to set or change it; `null` removes it. */
     password: DeckPasswordSchema.nullable(),
     order: DeckOrderSchema,
@@ -241,6 +242,7 @@ export const SHARING_FIELDS = [
   'showOnDashboard',
   'access',
   'password',
+  'discoverable',
   // Archiving may close the deck's link (M26).
   'archive',
 ] as const;

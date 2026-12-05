@@ -10,8 +10,12 @@ import {
   SettingsPatchSchema,
   YearReviewSchema,
   canArchive,
+  canBeDiscoverable,
   countsAsView,
+  indexedDeck,
+  isDiscoverable,
   opensToVisitors,
+  type IndexedDeck,
   viewDay,
   viewDays,
 } from '@daymark/core';
@@ -25,6 +29,7 @@ import {
   deckViewDays,
   deleteDeck,
   deleteEvent,
+  discoverableDecks,
   duplicateDeck,
   duplicateEvent,
   findDeckByRef,
@@ -102,6 +107,7 @@ import type { UpdateStatus } from './update';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
 import { memberApi, requireRole } from './members';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
+import { deckEventsLd } from './discover';
 import { landingPage } from './landing';
 import { nextApi, type Asker } from './next';
 import { apiDocsPage, openApiDocument } from './openapi';
@@ -131,6 +137,7 @@ import {
   gatePage,
   imageUrl,
   missingPage,
+  type DiscoverHead,
   type InstallLinks,
   type PageAssets,
 } from './pages';
@@ -327,10 +334,26 @@ export function createApp({
   // What search engines may read follows the instance setting, read on every request.
   app.get('/robots.txt', (c) => {
     c.header('Cache-Control', 'no-cache');
-    return c.text(robotsTxt(baseUrl, getSettings(db)));
+    const settings = getSettings(db);
+    const decks = settings.discoverableDecks
+      ? discoverableDecks(db).map((deck) => deckPath(deck.slug ?? deck.id))
+      : [];
+    return c.text(robotsTxt(baseUrl, settings, decks));
   });
   app.get('/sitemap.xml', (c) => {
-    const xml = sitemapXml(baseUrl, getSettings(db));
+    const settings = getSettings(db);
+    const t = now();
+    const decks = settings.discoverableDecks
+      ? discoverable(t).map(({ ref, entry }) => ({
+          path: deckPath(ref),
+          image: paint
+            ? cardPath(ref, entry.next?.id ?? null)
+            : entry.image
+              ? imageUrl(entry.image.source)
+              : null,
+        }))
+      : [];
+    const xml = sitemapXml(baseUrl, settings, decks);
     if (!xml) return c.notFound();
     c.header('Cache-Control', 'no-cache');
     return c.body(xml, 200, { 'Content-Type': 'application/xml; charset=utf-8' });
@@ -355,7 +378,13 @@ export function createApp({
     c.header('Content-Security-Policy', PAGE_CSP);
     if (!indexed) c.header('X-Robots-Tag', 'noindex, nofollow');
     return c.html(
-      landingPage({ signUp: signUpState(db, mode), now: now(), assets, baseUrl, indexed }),
+      landingPage({
+        signUp: signUpState(db, mode),
+        now: now(),
+        assets,
+        baseUrl,
+        indexed,
+      }),
     );
   });
 
@@ -369,7 +398,12 @@ export function createApp({
     if (!indexed) c.header('X-Robots-Tag', 'noindex, nofollow');
     return {
       settings,
-      options: { canJoin: signUpState(db, mode) !== 'closed', baseUrl, indexed, assets },
+      options: {
+        canJoin: signUpState(db, mode) !== 'closed',
+        baseUrl,
+        indexed,
+        assets,
+      },
     };
   };
   const useCase = (c: Context) =>
@@ -490,6 +524,23 @@ export function createApp({
     return c.body(body);
   };
 
+  // Decks search engines may find (M30), as the sitemap lists them: built from the presented
+  // deck, so a covered moment never shows.
+  const discoverable = (t: number) => {
+    const settings = getSettings(db);
+    return discoverableDecks(db).map((deck) => ({
+      ref: deck.slug ?? deck.id,
+      entry: indexedDeck(presentDeck(deck, settings, t), t),
+    }));
+  };
+  const discoverHead = (deck: Deck, entry: IndexedDeck): DiscoverHead => {
+    const ref = deck.slug ?? deck.id;
+    return {
+      canonical: new URL(deckPath(ref), baseUrl).href,
+      structuredData: deckEventsLd(entry, ref, baseUrl, (id) => (paint ? cardPath(ref, id) : null)),
+    };
+  };
+
   /** A line only the deck's members see on its page, saying who else can open it. */
   const ownerNotice = (deck: Deck, isMember: boolean, t: number): string | null => {
     if (!isMember) return null;
@@ -577,12 +628,19 @@ export function createApp({
     if (gated) return gate(c, found, null, 200);
     const deck = found.deck;
     const t = now();
-    const presented = presentDeck(deck, getSettings(db), t);
+    const settings = getSettings(db);
+    const presented = presentDeck(deck, settings, t);
     const opening = presented.events[presented.opening] ?? null;
     const count = presented.events.length;
     countView(c, deck.id, isMember, t);
     markKeepable(c, deck);
+    // A discoverable deck (M30) may be indexed, under its short link when it has one.
+    const discover = isDiscoverable(deck, settings)
+      ? discoverHead(deck, indexedDeck(presented, t))
+      : null;
+    if (discover) c.header('X-Robots-Tag', undefined);
     const page = deckPage({
+      discover,
       deck: presented,
       now: t,
       url: new URL(c.req.path, baseUrl),
@@ -621,7 +679,10 @@ export function createApp({
       (deck.access === 'link' || (deck.access === 'password' && !!found?.passwordHash));
     if (!paint || !found || !deck || (!isMember && !shared)) return c.body(null, 404);
     const t = now();
-    const presented = presentDeck(deck, getSettings(db), t);
+    const settings = getSettings(db);
+    // A discoverable deck's cards are its pictures in search results (M30).
+    if (isDiscoverable(deck, settings)) c.header('X-Robots-Tag', undefined);
+    const presented = presentDeck(deck, settings, t);
     const event = eventId
       ? (presented.events.find((e) => e.id === eventId) ?? null)
       : (presented.events[presented.opening] ?? null);
@@ -1100,6 +1161,21 @@ export function createApp({
       throw new HTTPException(400, {
         message: 'A deck can be archived once every one of its moments has arrived',
       });
+    }
+    if (patch.discoverable === true) {
+      // Found by anyone (M30): only while the instance allows it, for a deck anyone may open.
+      if (!getSettings(db).discoverableDecks) {
+        throw new HTTPException(400, { message: 'This Daymark doesn’t list decks publicly' });
+      }
+      const next = {
+        enabled: patch.enabled ?? current.enabled,
+        access: patch.access ?? current.access,
+      };
+      if (!canBeDiscoverable(next)) {
+        throw new HTTPException(400, {
+          message: 'Only an enabled deck shared by link, without a password, can be discoverable',
+        });
+      }
     }
     const update: DeckUpdate = { ...patch };
     if (password !== undefined) {

@@ -326,11 +326,21 @@ textarea.field {
 .switch[aria-pressed='true']::after {
   left: 21px;
 }
+.switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 /* A 44 px target around the 26 px switch. */
 .switch::before {
   content: '';
   position: absolute;
   inset: -9px 0;
+}
+
+/* Letting search engines find a deck (M30): set apart from the switches above it. */
+.share-discover {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
 }
 
 .seg {

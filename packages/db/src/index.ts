@@ -13,6 +13,7 @@ export {
   createEvent,
   deleteDeck,
   deckById,
+  discoverableDecks,
   uploadsInUse,
   deleteEvent,
   duplicateDeck,
