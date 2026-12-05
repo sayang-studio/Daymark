@@ -65,6 +65,11 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   sign-in. Better Auth keeps its sessions, password hashes (`accounts`) and verification tokens
   (password links, as hashes) in tables of its own beside it. The first account is the admin;
   single-owner mode never allows another.
+- **Second step** (M31): `users.two_factor_enabled`; `two_factors` holds a person's
+  authenticator-app secret (encrypted by Better Auth with a key from `DAYMARK_SECRET`) and their
+  recovery codes (HMAC-SHA-256 hashes); `passkeys` holds each passkey's public key, credential id,
+  name and counter; `sessions.second_step` marks a session that signed in with a passkey or was
+  open when an admin started requiring a second step.
 - **Invite**: a one-time link an admin made: the SHA-256 of its token, an optional email, the
   role it gives, who made it, when it runs out (seven days) and when it was used. A deck's
   owner makes one too (M23): then it also names the deck and the deck role it gives.
@@ -222,6 +227,16 @@ through `/api/admin/*`, which answers 404 to anyone else and calls the admin plu
 `/api/invites/<token>` lets an invited visitor make their account; `/api/account/email` changes
 one's own email with the current password. Password links are Better Auth's reset tokens, stored
 hashed: an admin makes one for someone, or, with mail configured, people ask for one themselves.
+An admin's link for someone else also clears their second step (`clearSecondStep`).
+
+Passkeys and two-step sign-in (`auth.ts`, M31): Better Auth's `passkey` plugin (relying party: the
+hostname of `DAYMARK_BASE_URL`) and `twoFactor` plugin answer `/api/auth/passkey/*` and
+`/api/auth/two-factor/*`; Daymark's own `daymark-second-step` plugin hashes recovery codes and
+marks passkey sessions. When the `secondStep` setting requires one and a person has neither an app
+nor a passkey session, their session is pending: `/api` answers 403 (`code: 'second-step'`) to
+everything but `/api/me` and `/api/account/sign-in` until they add one, and `/api/auth/*` to
+everything but signing out, adding a first step and what acts on no session
+(`SECOND_STEP_AUTH_OPEN` in `app.ts`).
 Mail goes through a `Mailer` (`mail.ts`); on Node it is SMTP through nodemailer (`smtp.ts`).
 
 ## Deployment targets

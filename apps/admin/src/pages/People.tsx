@@ -1,7 +1,7 @@
 import type { UserRole } from '@daymark/core';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
-import { api, type Invitation, type Me, type Person } from '../api';
+import { api, type Invitation, type Me, type Person, type SecondStep } from '../api';
 import { Dialog, Dots, Icon, announce } from '../ui';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -20,6 +20,25 @@ export function lastSeen(iso: string | null, now = Date.now()): string {
 }
 
 const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
+
+/** What someone signs in with besides a password (M31), in words for the People list. */
+export function secondStepLabel({ app, passkeys }: SecondStep): string {
+  const keys = passkeys === 0 ? null : passkeys === 1 ? 'Passkey' : `${String(passkeys)} passkeys`;
+  if (keys && app) return `${keys} and app`;
+  if (keys) return keys;
+  return app ? 'App' : 'Password only';
+}
+
+/** What an admin's password link would turn off, for the confirmation to say; `null` for nothing. */
+export function clearedInWords({ app, passkeys }: SecondStep): string | null {
+  const keys =
+    passkeys === 0
+      ? null
+      : `removes their ${passkeys === 1 ? 'passkey' : `${String(passkeys)} passkeys`}`;
+  if (app && keys) return `turns off their authenticator app and ${keys}`;
+  if (app) return 'turns off their authenticator app';
+  return keys;
+}
 
 /** A read-only link with a Copy button; selecting the field is the fallback. */
 export function CopyLink({ id, label, link }: { id: string; label: string; link: string }) {
@@ -205,39 +224,77 @@ function InviteDialog({ onClose, onMade }: { onClose: () => void; onMade: () => 
   );
 }
 
-function PasswordLinkDialog({ person, onClose }: { person: Person; onClose: () => void }) {
+function PasswordLinkDialog({
+  person,
+  self,
+  onClose,
+  onMade,
+}: {
+  person: Person;
+  self: boolean;
+  onClose: () => void;
+  onMade: () => void;
+}) {
+  // A link for someone with a second step also clears it (M31), so the admin confirms that first.
+  const clears = self ? null : clearedInWords(person.secondStep);
+  const [confirmed, setConfirmed] = useState(clears === null);
   const [link, setLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const first = person.name.split(/\s+/)[0] ?? person.name;
   useEffect(() => {
+    if (!confirmed) return;
     api.passwordLink(person.id).then(
-      (made) => setLink(made.link),
+      (made) => {
+        setLink(made.link);
+        if (made.cleared) onMade();
+      },
       (err: unknown) => setError(message(err, 'Couldn’t make the link.')),
     );
-  }, [person.id]);
+    // Made once per confirmation; `onMade` only refreshes the list.
+  }, [person.id, confirmed]);
   return (
     <Dialog label={`New password for ${person.name}`} onClose={onClose}>
       <div className="dialog-body">
-        <h2>A new password for {person.name}</h2>
+        <h2>A new password for {confirmed ? person.name : `${first}?`}</h2>
+        {!confirmed && clears && (
+          <>
+            <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
+              {first} signs in with a second step. The link also <strong>{clears}</strong>, so a
+              lost phone or passkey can’t keep them out. They can add them again in their account.
+            </p>
+            <div className="dialog-actions">
+              <button type="button" className="btn btn-quiet" onClick={onClose}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => setConfirmed(true)}>
+                Make the link
+              </button>
+            </div>
+          </>
+        )}
         {error && (
           <p className="notice error" role="alert">
             {error}
           </p>
         )}
-        {!error && !link && <p className="loading">Making the link…</p>}
+        {confirmed && !error && !link && <p className="loading">Making the link…</p>}
         {link && (
           <>
             <CopyLink id="password-link" label="Password link" link={link} />
             <p className="hint" style={{ margin: 0 }}>
               Send it to {person.name} yourself. It works once, for a day; choosing a password signs
               them out everywhere. Their current password works until then.
+              {clears && ' Their second step is off now.'}
             </p>
           </>
         )}
-        <div className="dialog-actions">
-          <button type="button" className="btn btn-quiet" onClick={onClose}>
-            Done
-          </button>
-        </div>
+        {confirmed && (
+          <div className="dialog-actions">
+            <button type="button" className="btn btn-quiet" onClick={onClose}>
+              Done
+            </button>
+          </div>
+        )}
       </div>
     </Dialog>
   );
@@ -399,6 +456,7 @@ export function People({ me, single }: { me: Me; single: boolean }) {
               <tr>
                 <th scope="col">Name</th>
                 <th scope="col">Role</th>
+                <th scope="col">Second step</th>
                 <th scope="col" className="num wide-only">
                   Decks
                 </th>
@@ -428,6 +486,17 @@ export function People({ me, single }: { me: Me; single: boolean }) {
                         {p.role === 'admin' ? 'Admin' : 'Member'}
                       </span>
                       {p.disabled && <span className="chip off">Disabled</span>}
+                    </span>
+                  </td>
+                  <td>
+                    <span
+                      className={
+                        p.secondStep.app || p.secondStep.passkeys
+                          ? 'chip ok nowrap'
+                          : 'chip off nowrap'
+                      }
+                    >
+                      {secondStepLabel(p.secondStep)}
                     </span>
                   </td>
                   <td className="num wide-only">{p.decks}</td>
@@ -470,7 +539,12 @@ export function People({ me, single }: { me: Me; single: boolean }) {
         <InviteDialog onClose={() => setDialog(null)} onMade={() => void load()} />
       )}
       {dialog?.kind === 'password' && (
-        <PasswordLinkDialog person={dialog.person} onClose={() => setDialog(null)} />
+        <PasswordLinkDialog
+          person={dialog.person}
+          self={dialog.person.id === me.id}
+          onClose={() => setDialog(null)}
+          onMade={() => void load()}
+        />
       )}
       {dialog?.kind === 'delete' && (
         <DeleteDialog

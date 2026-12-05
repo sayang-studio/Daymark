@@ -21,6 +21,7 @@
     "sharp": "^0.35.5"
   },
   "devDependencies": {
+    "@better-auth/passkey": "1.7.28",
     "@daymark/admin": "workspace:*",
     "@daymark/core": "workspace:*",
     "@daymark/db": "workspace:*",

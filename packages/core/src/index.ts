@@ -110,3 +110,9 @@ export {
   reminderWhen,
   remindersBetween,
 } from './reminders';
+export {
+  RECOVERY_CODE_COUNT,
+  makeRecoveryCodes,
+  normalizeRecoveryCode,
+  secondStepRequired,
+} from './second-step';

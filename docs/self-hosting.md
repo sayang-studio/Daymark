@@ -127,6 +127,21 @@ None of this needs mail. With `DAYMARK_SMTP_HOST` and `DAYMARK_SMTP_FROM` set, t
 also offers **Forgot it?**, which mails such a link, and reminders go by mail as well. To try mail
 on your machine, run a mail catcher such as Mailpit and point `DAYMARK_SMTP_HOST` at it.
 
+### Passkeys and two-step sign-in
+
+Under **Your account → Signing in** everyone may add passkeys and turn on a code from an
+authenticator app, with ten recovery codes shown once. In **Settings → Signing in** an admin may
+require a second step for admins or for everyone; people without one are asked to add it after
+their next sign-in. Someone who lost their phone signs in with a recovery code, or an admin makes
+them a password link, which also turns off their app and removes their passkeys.
+
+Passkeys belong to the hostname in `DAYMARK_BASE_URL`: they need HTTPS (or `localhost`), stop
+working if you move Daymark to another hostname, and can't be used on a bare IP address. Changing
+`DAYMARK_SECRET` also makes the authenticator apps and recovery codes stop working; people then
+need a password link. An admin's own password link leaves their second step alone, so on a
+Daymark with one admin, keep the recovery codes somewhere safe: they are that admin's way back in.
+Personal access tokens made before a second step was required keep working.
+
 ## Reminders
 
 Every member of a deck chooses their own reminders in **Deck settings** (a month, a week, a day

@@ -13,6 +13,7 @@ import { discoverableDecks, getDeck, listDecks, updateDeck, updateEvent } from '
 import { listLibrary } from './library';
 import { claimInvite, createInvite, findOpenInvite } from './invites';
 import { getUser, listUsers } from './users';
+import { clearSecondStep, keepOpenSessions, recoveryCodesLeft, secondStepOf } from './second-step';
 import { deckViewDays, recordView, viewTotals } from './views';
 import { listWebhooks } from './webhooks';
 import { addVisitorReminder, memberReminders, setDeckReminders } from './reminders';
@@ -484,6 +485,55 @@ describe('0013_video', () => {
     });
     expect(saved?.images[0]?.video).toEqual(video);
     expect(saved?.images[1]?.video).toBeUndefined();
+    close();
+  });
+});
+
+describe('0014_passkeys', () => {
+  it('keeps the people and sessions made under 0013_video, none with a second step', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 14) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'admin', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into sessions (id, user_id, token, expires_at, created_at, updated_at)
+         values ('s1', 'u1', 'tok', ?, 1, 1)`,
+      )
+      .run(Date.now() + 3_600_000);
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    expect(getUser(db, 'u1')).toMatchObject({ email: 'ana@example.com' });
+    expect(secondStepOf(db, 'u1')).toEqual({ app: false, passkeys: 0 });
+    expect(recoveryCodesLeft(db, 'u1')).toBeNull();
+    expect(db.get<{ second_step: number }>(sql`select second_step from sessions`)).toEqual({
+      second_step: 0,
+    });
+    keepOpenSessions(db, new Date());
+    expect(db.get<{ second_step: number }>(sql`select second_step from sessions`)).toEqual({
+      second_step: 1,
+    });
+    db.run(sql`insert into passkeys (id, public_key, user_id, credential_id, counter, device_type,
+      backed_up) values ('p1', 'pk', 'u1', 'cred', 0, 'singleDevice', 0)`);
+    db.run(sql`insert into two_factors (id, user_id, secret, backup_codes)
+      values ('t1', 'u1', 'enc', '["h1:a","h1:b"]')`);
+    db.run(sql`update users set two_factor_enabled = 1`);
+    expect(secondStepOf(db, 'u1')).toEqual({ app: true, passkeys: 1 });
+    expect(recoveryCodesLeft(db, 'u1')).toBe(2);
+    expect(listUsers(db)[0]?.secondStep).toEqual({ app: true, passkeys: 1 });
+    expect(clearSecondStep(db, 'u1')).toEqual({ app: true, passkeys: 1 });
+    expect(secondStepOf(db, 'u1')).toEqual({ app: false, passkeys: 0 });
+    // Deleting the account takes its passkeys and app with it.
+    db.run(sql`insert into passkeys (id, public_key, user_id, credential_id, counter, device_type,
+      backed_up) values ('p2', 'pk', 'u1', 'cred2', 0, 'singleDevice', 0)`);
+    db.run(sql`delete from users`);
+    expect(db.get<{ n: number }>(sql`select count(*) as n from passkeys`)).toEqual({ n: 0 });
     close();
   });
 });

@@ -44,6 +44,7 @@ const settings: InstanceSettings = {
   updateCheck: false,
   embedCredit: true,
   discoverableDecks: false,
+  secondStep: 'off',
 };
 
 describe('demo decks', () => {
