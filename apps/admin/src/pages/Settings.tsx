@@ -212,7 +212,7 @@ export function Settings({
                 hint="Classic is Daymark’s own look. Accent and headlines below adjust whichever is chosen."
                 value={settings.defaultTheme.preset ?? 'inherit'}
                 inherited="classic"
-                inheritLabel="Daymark’s default"
+                compact
                 onChange={(choice) => {
                   // A new theme shows as designed: drop the colour and headline tweaks.
                   const { preset, accent: tweak, headline, ...keep } = settings.defaultTheme;

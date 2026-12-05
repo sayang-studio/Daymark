@@ -14,6 +14,7 @@ export function ThemePicker({
   value,
   inherited,
   inheritLabel,
+  compact = false,
   onChange,
 }: {
   /** The radio group's name, unique on the page. */
@@ -23,7 +24,10 @@ export function ThemePicker({
   value: ThemeChoice;
   /** The theme the first tile stands for. */
   inherited: ThemeId;
-  inheritLabel: string;
+  /** The first tile's name; without one there is no such tile and `inherit` shows `inherited`. */
+  inheritLabel?: string;
+  /** A field's label for a heading, inside a dialog or a panel with its own heading. */
+  compact?: boolean;
   onChange: (choice: ThemeChoice) => void;
 }) {
   useEffect(
@@ -37,20 +41,25 @@ export function ThemePicker({
     [],
   );
 
+  const checked = value === 'inherit' && !inheritLabel ? inherited : value;
   const options = [
-    {
-      id: 'inherit' as const,
-      label: inheritLabel,
-      hint: themePreset(inherited).name,
-      tokens: themePreset(inherited).tokens,
-    },
+    ...(inheritLabel
+      ? [
+          {
+            id: 'inherit' as const,
+            label: inheritLabel,
+            hint: themePreset(inherited).name,
+            tokens: themePreset(inherited).tokens,
+          },
+        ]
+      : []),
     ...THEMES.map((t) => ({ id: t.id, label: t.name, hint: t.hint, tokens: t.tokens })),
   ];
 
   return (
     <fieldset className="radios">
       <legend>
-        <h2 style={{ margin: 0 }}>{legend}</h2>
+        {compact ? <span className="lbl">{legend}</span> : <h2 style={{ margin: 0 }}>{legend}</h2>}
         <span className="hint">{hint}</span>
       </legend>
       <div className="theme-tiles">
@@ -64,7 +73,7 @@ export function ThemePicker({
                 type="radio"
                 name={name}
                 value={o.id}
-                checked={value === o.id}
+                checked={checked === o.id}
                 onChange={() => onChange(o.id)}
               />
               {/* The theme's own colours and faces, so each tile shows what it gives. */}

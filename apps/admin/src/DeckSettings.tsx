@@ -137,6 +137,7 @@ export function DeckSettings({
             value={preset}
             inherited={instanceTheme}
             inheritLabel="Default"
+            compact
             onChange={setPreset}
           />
         </div>
