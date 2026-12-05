@@ -11,13 +11,14 @@ import {
   getSettings,
   markSecondStep,
   markSignedIn,
+  secondStepOf,
   type Db,
   type User,
 } from '@daymark/db';
 import { passkey } from '@better-auth/passkey';
 import { APIError, betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { createAuthMiddleware } from 'better-auth/api';
+import { createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { admin } from 'better-auth/plugins/admin';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 
@@ -88,6 +89,34 @@ function secondStepPlugin(db: Db, hash: (code: string) => Promise<string | null>
     id: 'daymark-second-step',
     hooks: {
       before: [
+        {
+          // A session that owes a second step may add one, unless the account already has a
+          // passkey: then the password alone must not enrol a new factor; sign in with the passkey.
+          matcher: (ctx) =>
+            ctx.path === '/passkey/generate-register-options' || ctx.path === '/two-factor/enable',
+          handler: createAuthMiddleware(async (ctx) => {
+            const found = await getSessionFromCtx<{ twoFactorEnabled?: boolean; role?: string }>(
+              ctx,
+            );
+            if (!found) return;
+            const { user, session } = found as typeof found & {
+              session: { secondStep?: boolean };
+            };
+            const owing =
+              secondStepRequired(
+                getSettings(db).secondStep,
+                user.role === 'admin' ? 'admin' : 'user',
+              ) &&
+              !user.twoFactorEnabled &&
+              !session.secondStep;
+            if (owing && secondStepOf(db, user.id).passkeys > 0) {
+              throw new APIError('FORBIDDEN', {
+                message: 'Sign in with your passkey first.',
+                code: 'PASSKEY_FIRST',
+              });
+            }
+          }),
+        },
         {
           matcher: (ctx) => ctx.path === '/two-factor/verify-backup-code',
           handler: createAuthMiddleware(async (ctx) => {

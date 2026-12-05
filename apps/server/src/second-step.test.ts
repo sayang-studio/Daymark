@@ -222,6 +222,24 @@ describe('requiring a second step', () => {
     expect((await call(owing, 'GET', '/api/me')).body).toMatchObject({ secondStepNeeded: false });
   });
 
+  it('lets a password alone add no step to an account that has a passkey', async () => {
+    db.run(sql`insert into passkeys (id, public_key, user_id, credential_id, counter, device_type,
+      backed_up) values ('p1', 'pk', ${ana.id}, 'cred', 0, 'singleDevice', 0)`);
+    await call(admin, 'PATCH', '/api/settings', { secondStep: 'everyone' });
+    const fresh = sessionCookie((await signIn('ana@example.com')).res) ?? '';
+    expect((await call(fresh, 'GET', '/api/decks')).status).toBe(403);
+    const options = await call(fresh, 'GET', '/api/auth/passkey/generate-register-options');
+    expect(options.status).toBe(403);
+    const enable = await call(fresh, 'POST', '/api/auth/two-factor/enable', { password: PASSWORD });
+    expect(enable.status).toBe(403);
+    // Someone with no passkey still adds one, and a session that passed may add more.
+    const cy = sessionCookie((await signIn('cy@example.com')).res) ?? '';
+    expect((await call(cy, 'GET', '/api/auth/passkey/generate-register-options')).status).toBe(200);
+    expect((await call(ana, 'GET', '/api/auth/passkey/generate-register-options')).status).toBe(
+      200,
+    );
+  });
+
   it('asks admins alone when set to admins', async () => {
     await call(admin, 'PATCH', '/api/settings', { secondStep: 'admins' });
     const anaFresh = sessionCookie((await signIn('ana@example.com')).res) ?? '';

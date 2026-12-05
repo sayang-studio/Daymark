@@ -137,7 +137,9 @@ them a password link, which also turns off their app and removes their passkeys.
 Passkeys belong to the hostname in `DAYMARK_BASE_URL`: they need HTTPS (or `localhost`), stop
 working if you move Daymark to another hostname, and can't be used on a bare IP address. Changing
 `DAYMARK_SECRET` also makes the authenticator apps and recovery codes stop working; people then
-need a password link.
+need a password link. An admin's own password link leaves their second step alone, so on a
+Daymark with one admin, keep the recovery codes somewhere safe: they are that admin's way back in.
+Personal access tokens made before a second step was required keep working.
 
 ## Reminders
 

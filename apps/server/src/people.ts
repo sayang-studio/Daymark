@@ -229,8 +229,8 @@ export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions
   // who turns theirs off in their account, with their password.
   api.post('/users/:id/password-link', async (c) => {
     const user = target(c);
-    const cleared = user.id === c.get('user').id ? null : clearSecondStep(db, user.id);
     const link = await makePasswordLink(auth, baseUrl, user.id);
+    const cleared = user.id === c.get('user').id ? null : clearSecondStep(db, user.id);
     const expiresAt = new Date(Date.now() + PASSWORD_LINK_HOURS * 3600 * 1000);
     return c.json({ link, expiresAt, cleared }, 201);
   });

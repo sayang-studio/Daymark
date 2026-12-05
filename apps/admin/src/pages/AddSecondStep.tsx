@@ -33,6 +33,25 @@ export function AddSecondStep({
     }
   };
 
+  // A passkey is already there: the password alone adds nothing (the server refuses), so the way
+  // on is to sign in with it.
+  if (methods && methods.passkeys.length > 0) {
+    return (
+      <SignInShell>
+        <div className="field-group" style={{ gap: 10 }}>
+          <h1>Sign in with your passkey</h1>
+          <p className="muted" style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
+            This Daymark asks for more than a password, and your account has a passkey. Sign out,
+            then choose “Sign in with a passkey”. Lost it? Ask an admin for a password link.
+          </p>
+        </div>
+        <button type="button" className="btn btn-primary btn-wide btn-tall" onClick={onSignOut}>
+          Sign out
+        </button>
+      </SignInShell>
+    );
+  }
+
   return (
     <SignInShell>
       <div className="field-group" style={{ gap: 10 }}>
