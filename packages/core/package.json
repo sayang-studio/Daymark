@@ -7,7 +7,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./time": "./src/time.ts"
+    "./time": "./src/time.ts",
+    "./recurrence": "./src/recurrence.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",

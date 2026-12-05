@@ -1,17 +1,25 @@
 // What the dashboard and editor say about a deck and its moments. Pure: `now` comes in.
-import { displayOrder, eventInstant, type Deck, type DeckEvent } from '@daymark/core';
+import { displayOrder, fillYears, occurrence, type Deck, type DeckEvent } from '@daymark/core';
 import { formatDay } from '@daymark/presentation';
 
 const DAY = 86_400_000;
 
 export type Chip = { label: string; tone: '' | 'public' | 'lock' | 'off' };
 
-/** The moment a deck counts down to next, or `null` when every moment has arrived. */
-export function nextMoment(deck: Deck, now: number): { event: DeckEvent; at: number } | null {
-  let best: { event: DeckEvent; at: number } | null = null;
-  for (const event of displayOrder(deck)) {
-    const at = eventInstant(event);
-    if (at > now && (!best || at < best.at)) best = { event, at };
+/**
+ * The moment a deck counts down to next, or `null` when every moment has arrived. A repeating
+ * moment counts with its next time; `headline` has its years filled in.
+ */
+export function nextMoment(
+  deck: Deck,
+  now: number,
+): { event: DeckEvent; at: number; headline: string } | null {
+  let best: { event: DeckEvent; at: number; headline: string } | null = null;
+  for (const event of displayOrder(deck, now)) {
+    const { instant: at, years } = occurrence(event, now);
+    if (at > now && (!best || at < best.at)) {
+      best = { event, at, headline: fillYears(event.headline, years) };
+    }
   }
   return best;
 }
@@ -28,10 +36,10 @@ export function inDays(at: number, now: number): string {
 
 /** `4 moments · 1 arrived`, `3 moments · next 12 Jun`, `5 moments · all arrived`. */
 export function deckMeta(deck: Deck, now: number): string {
-  const shown = displayOrder(deck);
+  const shown = displayOrder(deck, now);
   const count = `${String(shown.length)} ${shown.length === 1 ? 'moment' : 'moments'}`;
   if (shown.length === 0) return 'No moments yet';
-  const arrived = shown.filter((e) => eventInstant(e) <= now).length;
+  const arrived = shown.filter((e) => occurrence(e, now).instant <= now).length;
   if (arrived === shown.length) return `${count} · all arrived`;
   if (arrived > 0) return `${count} · ${String(arrived)} arrived`;
   const next = nextMoment(deck, now);
@@ -51,17 +59,22 @@ export function deckChips(deck: Deck): Chip[] {
   return chips;
 }
 
-/** The line under a moment in the editor's list. */
+const EVERY = { year: 'every year', month: 'every month' } as const;
+
+/** The line under a moment in the editor's list; a repeating one says how often. */
 export function momentStatus(event: DeckEvent, now: number): string {
-  const at = eventInstant(event);
+  const at = occurrence(event, now).instant;
   if (!event.visible) return 'Hidden from the deck';
+  const every = event.repeat ? ` · ${EVERY[event.repeat.every]}` : '';
   const day = formatDay(at, event.timeZone);
   if (at <= now) {
     const ago = Math.floor((now - at) / DAY);
-    return ago === 0 ? 'Arrived today' : `Arrived ${String(ago)} ${ago === 1 ? 'day' : 'days'} ago`;
+    const arrived =
+      ago === 0 ? 'Arrived today' : `Arrived ${String(ago)} ${ago === 1 ? 'day' : 'days'} ago`;
+    return `${arrived}${every}`;
   }
   const days = daysUntil(at, now);
-  return `${days === 1 ? 'Tomorrow' : `In ${String(days)} days`} · ${day}`;
+  return `${days === 1 ? 'Tomorrow' : `In ${String(days)} days`} · ${day}${every}`;
 }
 
 /** The address a deck is presented at. */

@@ -87,8 +87,18 @@ variables are set by `compose.yml` itself.
 `docker/.env.example` also has `DAYMARK_PORT` (the port on the host), `DAYMARK_VERSION` (the
 image tag) and `STORAGE_ACCESS_KEY` and `STORAGE_SECRET_KEY` (the keys of the storage container).
 
-Which image sources are on, registration and the landing page are settings in the management app,
-not variables.
+Which image sources are on, registration, the landing page and search engines are settings in the
+management app, not variables.
+
+## Search engines
+
+A new instance keeps search engines out: `/robots.txt` disallows everything, there is no
+`/sitemap.xml`, and the landing page says `noindex`. To let your landing page be found, turn on
+**Settings → Front page → Search engines**; robots.txt then allows the landing page and the
+content pages (the use cases under `/countdown/` and `/self-hosting`), points to the sitemap that
+lists them, and `/llms.txt` describes Daymark for AI assistants, all built from
+`DAYMARK_BASE_URL`. Shared decks stay out of search results either
+way: they answer `noindex` whatever their access.
 
 ## Upgrade
 
@@ -172,6 +182,10 @@ To deploy from GitHub instead, create a `cloudflare` environment in the reposito
 the secret `CLOUDFLARE_API_TOKEN` (a token allowed to edit Workers, R2 and Durable Objects) and the
 variables `CLOUDFLARE_ACCOUNT_ID` and `DAYMARK_BASE_URL`, then run the **Deploy to Cloudflare**
 workflow.
+
+Daymark answers `/robots.txt` itself, following the search engine setting. If Cloudflare's
+managed robots.txt is on for your domain, Cloudflare adds its own lines to it (or answers alone
+where Daymark's is missing): open `/robots.txt` after deploying and check it says what you want.
 
 **Upgrade** by building and deploying a newer version; the Durable Object applies database
 migrations on its first request. **Back up** by exporting your decks from the dashboard: the

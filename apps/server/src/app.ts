@@ -20,6 +20,7 @@ import {
   getDeck,
   getSettings,
   listDecks,
+  listLibrary,
   ping,
   soleUserEmail,
   reorderDecks,
@@ -60,7 +61,11 @@ import {
 import type { Mode } from './config';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
 import { landingPage } from './landing';
+import { llmsTxt, selfHostingPage, useCasePage } from './content-pages';
+import { USE_CASES } from './content';
+import { demoDeck } from './demos';
 import { MAX_IMPORT_BYTES, transferApi } from './transfer';
+import { SITE_FILES, indexable, robotsTxt, sitemapXml } from './seo';
 import {
   DEFAULT_ASSETS,
   PAGE_CSP,
@@ -194,7 +199,20 @@ export function createApp({
     app.use('/assets/*', staticFiles);
     app.use('/fonts/*', staticFiles);
     app.use('/app/assets/*', staticFiles);
+    for (const path of SITE_FILES) app.use(path, staticFiles);
   }
+
+  // What search engines may read follows the instance setting, read on every request.
+  app.get('/robots.txt', (c) => {
+    c.header('Cache-Control', 'no-cache');
+    return c.text(robotsTxt(baseUrl, getSettings(db)));
+  });
+  app.get('/sitemap.xml', (c) => {
+    const xml = sitemapXml(baseUrl, getSettings(db));
+    if (!xml) return c.notFound();
+    c.header('Cache-Control', 'no-cache');
+    return c.body(xml, 200, { 'Content-Type': 'application/xml; charset=utf-8' });
+  });
 
   // The management app: one page for every /app address; it signs in and routes on its own.
   const adminPage = (c: Context) => {
@@ -208,10 +226,69 @@ export function createApp({
   app.get('/app/*', adminPage);
   // The front door: the landing page, or the management app when an admin switched it off.
   app.get('/', (c) => {
-    if (!getSettings(db).landingPage) return c.redirect('/app', 302);
+    const settings = getSettings(db);
+    if (!settings.landingPage) return c.redirect('/app', 302);
+    const indexed = indexable(settings);
     c.header('Cache-Control', 'no-cache');
     c.header('Content-Security-Policy', PAGE_CSP);
-    return c.html(landingPage({ signUp: signUpState(db, mode), now: Date.now(), assets }));
+    if (!indexed) c.header('X-Robots-Tag', 'noindex, nofollow');
+    return c.html(
+      landingPage({ signUp: signUpState(db, mode), now: now(), assets, baseUrl, indexed }),
+    );
+  });
+
+  // The content pages (M13) go with the landing page: off with it, and indexed only with it.
+  const sitePage = (c: Context) => {
+    const settings = getSettings(db);
+    if (!settings.landingPage) return null;
+    const indexed = indexable(settings);
+    c.header('Cache-Control', 'no-cache');
+    c.header('Content-Security-Policy', PAGE_CSP);
+    if (!indexed) c.header('X-Robots-Tag', 'noindex, nofollow');
+    return {
+      settings,
+      options: { canJoin: signUpState(db, mode) !== 'closed', baseUrl, indexed, assets },
+    };
+  };
+  const useCase = (c: Context) =>
+    Object.hasOwn(USE_CASES, c.req.param('kind') ?? '')
+      ? USE_CASES[c.req.param('kind') as keyof typeof USE_CASES]
+      : null;
+  app.get('/llms.txt', (c) => {
+    if (!indexable(getSettings(db))) return c.notFound();
+    c.header('Cache-Control', 'no-cache');
+    return c.body(llmsTxt(baseUrl), 200, { 'Content-Type': 'text/markdown; charset=utf-8' });
+  });
+  app.get('/self-hosting', (c) => {
+    const page = sitePage(c);
+    if (!page) return c.redirect('/app', 302);
+    return c.html(selfHostingPage(page.options));
+  });
+  app.get('/countdown/:kind', (c) => {
+    const kind = useCase(c);
+    if (!kind) return c.notFound();
+    const page = sitePage(c);
+    if (!page) return c.redirect('/app', 302);
+    const t = now();
+    const deck = presentDeck(demoDeck(kind, listLibrary(db), t), page.settings, t);
+    return c.html(useCasePage(kind, deck, t, page.options));
+  });
+  // The demo deck alone, for the use-case page's frame and its full-screen link.
+  app.get('/countdown/:kind/demo', (c) => {
+    const kind = useCase(c);
+    if (!kind) return c.notFound();
+    const settings = getSettings(db);
+    if (!settings.landingPage) return c.redirect('/app', 302);
+    pageHeaders(c);
+    const t = now();
+    return c.html(
+      deckPage({
+        deck: presentDeck(demoDeck(kind, listLibrary(db), t), settings, t),
+        now: t,
+        url: new URL(c.req.path, baseUrl),
+        assets,
+      }),
+    );
   });
 
   // A public deck. The owner always sees it. Visitors see it while it is enabled and shared by

@@ -4,34 +4,19 @@
 import { countdown, zonedToInstant } from '@daymark/core';
 import { esc } from '@daymark/presentation';
 
+import { FAQ } from './content';
 import type { PageAssets } from './pages';
+import { SOCIAL_CARD } from './seo';
+import { SOURCE, fontPreloads, jsonLd, siteFooter, siteHead, siteHeader } from './site';
 
-const SOURCE = 'https://github.com/KristofferK/Daymark';
-
-// The management look, as on the canvas; the admin app defines the same tokens in its own CSS.
+// The landing page's own look; the shared tokens and parts are in site.ts.
 const CSS = `
-:root{--paper:#f7f1ec;--surface:#fffcf9;--line:#e6d9d2;--line-strong:#d9cbc3;--wash:#efe6e0;--ink:#2e1f24;--muted:#4f3f45;--soft:#6b5960;--rose:#9e4f68;--rose-deep:#7d3a50;--brass:#c48a35;--earth:#8a5a3a;--cream:#fbf3ef;--blush:#f6d9d8;--gold-soft:#f0c896;--code:#f6e9e4;--code-muted:#b9a3a9;--white:#fff;--frame:#1c1216;--serif:'Cormorant Garamond',Georgia,serif;--sans:'Jost',system-ui,sans-serif}
-*{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;font-variant-numeric:lining-nums}
-a{color:var(--rose)}a:hover{color:var(--rose-deep)}
-a:focus-visible{outline:2px solid var(--rose);outline-offset:3px;border-radius:6px}
-.wrap{max-width:1240px;margin:0 auto;padding-left:32px;padding-right:32px}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 24px;border-radius:999px;font:500 15px var(--sans);text-decoration:none;white-space:nowrap}
-.btn-primary{background:var(--rose);color:var(--white)}.btn-primary:hover{background:var(--rose-deep);color:var(--white)}
-.btn-quiet{background:transparent;color:var(--ink);border:1px solid var(--line-strong)}.btn-quiet:hover{background:var(--wash);color:var(--ink)}
-.btn-light{background:var(--cream);color:var(--ink)}.btn-light:hover{background:var(--white);color:var(--ink)}
-.top{display:flex;flex-wrap:wrap;gap:20px;align-items:center;justify-content:space-between;padding-top:28px;padding-bottom:28px}
-.mark{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink)}
-.mark span{font:italic 500 28px var(--serif)}
-.top nav{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center}
-.navlink{color:var(--muted);text-decoration:none;font-size:15px;min-height:44px;display:inline-flex;align-items:center}.navlink:hover{color:var(--ink)}
-.eyebrow{margin:0;font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:var(--earth)}
 .hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:64px;align-items:center;padding-top:56px;padding-bottom:96px}
 .hero-text{display:flex;flex-direction:column;gap:28px}
-h1{margin:0;font:500 clamp(48px,6vw,84px)/1 var(--serif);letter-spacing:-.01em;text-wrap:balance}
-h1 em{color:var(--rose)}
-.lead{margin:0;font-size:19px;line-height:1.6;color:var(--muted);max-width:520px;text-wrap:pretty}
-.actions{display:flex;flex-wrap:wrap;gap:12px}
+h1{font-size:clamp(48px,6vw,84px)}
+.closing .wrap{padding-top:120px;padding-bottom:120px}.closing h2{font-size:clamp(40px,5vw,64px)}
+.faq{display:flex;flex-direction:column;gap:48px;padding-top:96px;padding-bottom:96px}
+.lead{max-width:520px}
 .show{position:relative;min-height:560px}
 .screen{position:absolute;overflow:hidden;background:var(--ink)}
 .screen-wide{inset:0 70px 40px 0;border-radius:20px;box-shadow:0 30px 80px rgba(46,31,36,.28)}
@@ -53,14 +38,11 @@ h1 em{color:var(--rose)}
 .unit span{font-size:9px;letter-spacing:.26em;text-transform:uppercase;color:var(--blush)}
 .phone-count{font:400 36px/1 var(--serif)}
 .phone-route{font-size:10px;letter-spacing:.24em;margin-top:12px}
-.band{background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .how{display:flex;flex-direction:column;gap:56px;padding-top:96px;padding-bottom:96px}
 .how-head{display:flex;flex-direction:column;gap:14px;max-width:640px}
-h2{margin:0;font:500 52px/1.05 var(--serif)}
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:40px}
 .step{display:flex;flex-direction:column;gap:14px}
 .step-number{font:400 56px/1 var(--serif);color:var(--earth)}
-h3{margin:0;font-size:21px;font-weight:500}
 .step p,.host p{margin:0;font-size:16px;line-height:1.65;color:var(--muted)}
 .host{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(460px,100%),1fr));gap:64px;align-items:center;padding-top:96px;padding-bottom:96px}
 .host-text{display:flex;flex-direction:column;gap:20px}
@@ -68,14 +50,7 @@ h3{margin:0;font-size:21px;font-weight:500}
 .host ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px;font-size:16px}
 .host li{display:flex;gap:12px;align-items:baseline}
 .host li::before{content:'—';color:var(--rose)}
-.terminal{background:var(--ink);color:var(--code);border-radius:18px;padding:28px 32px;font-size:14px;line-height:1.9;overflow-x:auto}
 .dots{display:flex;gap:8px;margin-bottom:18px}.dots i{width:10px;height:10px;border-radius:50%;background:var(--soft)}
-.terminal pre{margin:0;white-space:pre}
-.terminal code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-.terminal .c{color:var(--code-muted)}.terminal .u{color:var(--gold-soft)}
-.closing{position:relative;overflow:hidden;background:var(--ink);color:var(--cream)}
-.closing .wrap{position:relative;padding-top:120px;padding-bottom:120px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:28px}
-.closing h2{font:italic 500 clamp(40px,5vw,64px)/1.05 var(--serif);text-wrap:balance}
 .moments{display:flex;flex-direction:column;gap:48px;padding-bottom:112px}
 .moments-head{display:flex;flex-wrap:wrap;gap:24px 64px;align-items:flex-end;justify-content:space-between}
 .moments-head>div{display:flex;flex-direction:column;gap:14px;max-width:640px}
@@ -99,19 +74,19 @@ h3{margin:0;font-size:21px;font-weight:500}
 .more summary:focus-visible{outline:2px solid var(--rose);outline-offset:3px}
 .more .less,.more[open] .see{display:none}.more[open] .less{display:inline}
 .more .cards{margin-top:48px}
-footer{display:flex;flex-wrap:wrap;gap:20px;justify-content:space-between;align-items:center;padding-top:36px;padding-bottom:36px;font-size:14px;color:var(--soft)}
-footer nav{display:flex;gap:24px;flex-wrap:wrap}
 /* On a phone there is room for one picture: the wide one, full width. */
-@media (max-width:560px){.wrap{padding-left:20px;padding-right:20px}.show{min-height:440px}.screen-wide{inset:0}.screen-wide .moment{padding:0 24px 32px}.screen-phone{display:none}.unit b{font-size:40px}.units{gap:16px}h2{font-size:40px}}
+@media (max-width:560px){.show{min-height:440px}.screen-wide{inset:0}.screen-wide .moment{padding:0 24px 32px}.screen-phone{display:none}.unit b{font-size:40px}.units{gap:16px}}
 @media (prefers-reduced-motion:reduce){.scene{animation:none}.card-pic{transition:none}.card:hover .card-pic{transform:none}}`;
-
-const MARK = `<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M14 5v18M5 14h18" style="stroke:var(--brass)" stroke-width="1.2"/><circle cx="14" cy="14" r="3" style="fill:var(--rose)"/></svg>`;
 
 export type LandingOptions = {
   /** Whether a visitor may make an account: `setup` is the very first one. */
   signUp: 'setup' | 'open' | 'closed';
   now: number;
   assets: PageAssets;
+  /** The public origin, for the canonical address and the social card. */
+  baseUrl: URL;
+  /** Whether search engines may index the page (the instance setting). */
+  indexed: boolean;
 };
 
 const PICTURES = '/assets/landing';
@@ -167,7 +142,41 @@ function cards(moments: Moment[]): string {
   return `<ul class="cards">${items}</ul>`;
 }
 
-export function landingPage({ signUp, now, assets }: LandingOptions): string {
+const TITLE = 'Daymark · Self-hosted countdowns with photographs';
+const DESCRIPTION =
+  'Gather the trips, birthdays and reunions you are waiting for into full-screen photo countdowns to share by link or QR code. Free and self-hosted.';
+
+/** Structured data for search engines: what Daymark is, the site, and the questions below. */
+function structuredData(url: string, image: string): string {
+  return jsonLd([
+    {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'Daymark',
+      description: DESCRIPTION,
+      url,
+      image,
+      applicationCategory: 'LifestyleApplication',
+      operatingSystem: 'Docker, Cloudflare Workers',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      sameAs: SOURCE,
+    },
+    { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Daymark', url },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'FAQPage',
+      mainEntity: FAQ.map((f) => ({
+        '@type': 'Question',
+        name: f.q,
+        acceptedAnswer: { '@type': 'Answer', text: f.a },
+      })),
+    },
+  ]);
+}
+
+export function landingPage({ signUp, now, assets, baseUrl, indexed }: LandingOptions): string {
+  const url = new URL('/', baseUrl).href;
+  const image = new URL(SOCIAL_CARD.path, baseUrl).href;
   const canJoin = signUp !== 'closed';
   const cta = canJoin
     ? `<a class="btn btn-primary" href="/app">Create your first deck</a>`
@@ -175,35 +184,24 @@ export function landingPage({ signUp, now, assets }: LandingOptions): string {
   const units = christmasUnits(now)
     .map(([n, label]) => `<div class="unit"><b>${esc(n)}</b><span>${esc(label)}</span></div>`)
     .join('');
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#f7f1ec">
-<title>Daymark · For the things worth looking forward to</title>
-<meta name="description" content="Gather the trips, birthdays and reunions you are waiting for into a deck of full-screen moments with live countdowns.">
-<meta property="og:title" content="Daymark">
-<meta property="og:description" content="For the things worth looking forward to.">
-<meta property="og:type" content="website">
-<link rel="stylesheet" href="${esc(assets.fontsCss)}">
-<style>${CSS}</style>
-</head>
+  const faq = FAQ.map((f) => `<div><dt>${esc(f.q)}</dt><dd>${esc(f.a)}</dd></div>`).join('');
+  return `${siteHead({
+    path: '/',
+    title: TITLE,
+    ogTitle: 'Daymark · For the things worth looking forward to',
+    description: DESCRIPTION,
+    baseUrl,
+    indexed,
+    assets,
+    css: CSS,
+    head: `${fontPreloads(assets)}\n${structuredData(url, image)}`,
+  })}
 <body>
-<header class="wrap top">
-<a class="mark" href="/">${MARK}<span>Daymark</span></a>
-<nav aria-label="Main">
-<a class="navlink" href="#how">How it works</a>
-<a class="navlink" href="#self-host">Self-hosting</a>
-<a class="navlink" href="${SOURCE}">Source code</a>
-${canJoin ? `<a class="navlink" href="/app">Sign in</a><a class="btn btn-primary" href="/app">Create a deck</a>` : `<a class="btn btn-primary" href="/app">Sign in</a>`}
-</nav>
-</header>
+${siteHeader(canJoin, { how: '#how', selfHost: '#self-host' })}
 <main>
 <section class="wrap hero">
 <div class="hero-text">
-<p class="eyebrow">Countdowns, made to be looked at</p>
-<h1>For the things worth <em>looking forward to</em>.</h1>
+<h1><span class="eyebrow">Self-hosted photo countdowns</span> For the things worth <em>looking forward to</em>.</h1>
 <p class="lead">Gather the trips, birthdays and reunions you are waiting for into a deck. Each one gets its own full-screen photograph, its own words and a live countdown, ready to share with a link or a QR code.</p>
 <div class="actions">${cta}<a class="btn btn-quiet" href="#how">How it works</a></div>
 </div>
@@ -234,7 +232,7 @@ ${cards(MORE_MOMENTS)}
 <div class="host-text">
 <p class="eyebrow">Self-hosted from day one</p>
 <h2>Your photographs stay on your server.</h2>
-<p>Daymark runs as one container next to S3-compatible storage. No outside service is required.</p>
+<p>Daymark runs as one container next to S3-compatible storage. No outside service is required. <a href="/self-hosting">How to run your own</a>.</p>
 <ul>
 <li>Single-owner or multi-user, with registration on or off</li>
 <li>Uploads, a curated image library or external URLs: you choose which</li>
@@ -250,15 +248,16 @@ docker compose up -d
 <span class="c"># then open</span>
 <span class="u">http://localhost:3000</span></code></pre></div>
 </section>
+<section class="band"><div class="wrap faq" id="faq">
+<div class="how-head"><p class="eyebrow">Questions</p><h2>Asked often, answered plainly.</h2></div>
+<dl class="qa">${faq}</dl>
+</div></section>
 <section class="closing"><div class="scene scene-aurora pic" style="${pic('aurora-lake')}" aria-hidden="true"></div><div class="wrap">
 <h2>Less a countdown app, more a collection of things to look forward to.</h2>
 <a class="btn btn-light" href="/app">${canJoin ? 'Create your first deck' : 'Sign in'}</a>
 </div></section>
 </main>
-<footer class="wrap">
-<span>Daymark · self-hosted countdowns</span>
-<nav aria-label="Footer"><a href="${SOURCE}/blob/main/docs/self-hosting.md">Documentation</a><a href="${SOURCE}">Source code</a></nav>
-</footer>
+${siteFooter()}
 </body>
 </html>`;
 }

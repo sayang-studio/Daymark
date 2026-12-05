@@ -7,6 +7,7 @@ import {
   ImageSourceSchema,
   InstanceSettingsSchema,
   LocalDateTimeSchema,
+  RepeatSchema,
   RouteSchema,
   SlugSchema,
   ThemeOverrideSchema,
@@ -56,6 +57,7 @@ export const ImageInputSchema = z.object({
 const eventFields = {
   localDateTime: LocalDateTimeSchema,
   timeZone: TimeZoneSchema,
+  repeat: RepeatSchema.nullable(),
   eyebrow: text(80).nullable(),
   headline: text(140).min(1, 'Write a headline'),
   arrivalText: text(140).nullable(),

@@ -54,6 +54,7 @@ function toEvent(row: EventRow, imageRows: ImageRow[]): DeckEvent {
     id: row.id,
     localDateTime: row.localDateTime,
     timeZone: row.timeZone,
+    ...(row.repeat === null ? {} : { repeat: row.repeat }),
     ...(row.eyebrow === null ? {} : { eyebrow: row.eyebrow }),
     headline: row.headline,
     ...(row.arrivalText === null ? {} : { arrivalText: row.arrivalText }),
@@ -362,6 +363,7 @@ function insertEvent(tx: Tx, deckId: string, position: number, event: EventValue
       position,
       localDateTime: event.localDateTime,
       timeZone: event.timeZone,
+      repeat: event.repeat ?? null,
       eyebrow: event.eyebrow ?? null,
       headline: event.headline,
       arrivalText: event.arrivalText ?? null,
@@ -432,6 +434,7 @@ export function createEvent(
     const id = insertEvent(tx, deckId, (last?.p ?? -1) + 1, {
       localDateTime: input.localDateTime,
       timeZone: input.timeZone,
+      ...(input.repeat ? { repeat: input.repeat } : {}),
       ...(input.eyebrow ? { eyebrow: input.eyebrow } : {}),
       headline: input.headline,
       ...(input.arrivalText ? { arrivalText: input.arrivalText } : {}),

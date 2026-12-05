@@ -93,11 +93,28 @@ export const RouteSchema = z.object({
   to: PlaceSchema,
 });
 
+/**
+ * How a moment repeats (see `recurrence.ts`): every year or month from its first time. A start
+ * year, for counting years in the text, only goes with a yearly moment.
+ */
+export const RepeatSchema = z
+  .object({
+    every: z.enum(['year', 'month']),
+    startYear: z.number().int().min(1).max(9999).optional(),
+  })
+  .strict()
+  .refine((r) => r.every === 'year' || r.startYear === undefined, {
+    message: 'A start year only goes with a yearly moment',
+    path: ['startYear'],
+  });
+
 export const EventSchema = z.object({
   id: IdSchema,
   /** The wall-clock moment in `timeZone`; never stored as UTC or with an offset. */
   localDateTime: LocalDateTimeSchema,
   timeZone: TimeZoneSchema,
+  /** Left out for a moment that happens once. */
+  repeat: RepeatSchema.optional(),
   eyebrow: text(80).optional(),
   headline: text(140).min(1, 'Write a headline'),
   arrivalText: text(140).optional(),
@@ -150,6 +167,8 @@ export const InstanceSettingsSchema = z.object({
   imageSources: z.object({ uploads: z.boolean(), library: z.boolean(), urls: z.boolean() }),
   defaultTheme: ThemeOverrideSchema,
   landingPage: z.boolean(),
+  /** Search engines may index the landing page; public decks stay `noindex` either way. */
+  searchIndexing: z.boolean(),
 });
 
 export type Id = z.infer<typeof IdSchema>;
@@ -160,6 +179,7 @@ export type Theme = { [K in keyof ThemeOverride]-?: Exclude<ThemeOverride[K], un
 export type ImageSource = z.infer<typeof ImageSourceSchema>;
 export type Image = z.infer<typeof ImageSchema>;
 export type Route = z.infer<typeof RouteSchema>;
+export type RepeatRule = z.infer<typeof RepeatSchema>;
 export type DeckEvent = z.infer<typeof EventSchema>;
 export type DeckAccess = z.infer<typeof DeckAccessSchema>;
 export type DeckOrder = z.infer<typeof DeckOrderSchema>;
@@ -180,10 +200,14 @@ export const DEFAULT_THEME: Theme = {
   kenBurns: true,
 };
 
-/** A fresh instance: closed registration, every image source on, the landing page shown. */
+/**
+ * A fresh instance: closed registration, every image source on, the landing page shown and kept
+ * out of search engines.
+ */
 export const DEFAULT_SETTINGS: InstanceSettings = {
   registration: 'closed',
   imageSources: { uploads: true, library: true, urls: true },
   defaultTheme: {},
   landingPage: true,
+  searchIndexing: false,
 };
