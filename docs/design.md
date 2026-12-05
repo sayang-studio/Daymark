@@ -38,7 +38,11 @@ It has two pages:
   column with the password link's confirmation; and, from M43, the image library: the Library
   page by collection (cover, rename, order, add images, an image's menu, bulk selection), the
   collection combobox with “Create collection ‘…’”, deleting a collection that still holds
-  images, and the owners' “Choose from the library” picker by cover with search.
+  images, and the owners' “Choose from the library” picker by cover with search; and, from M35,
+  sign-in with Google, Facebook and GitHub, “Email me a sign-in link”, joining and “Check your
+  mail”, the sign-in errors (confirm first, waiting for an admin, invitation only, domain, sign
+  in another way first), the account's connected accounts (with and without a password, an
+  address to confirm) and Settings' registration with its domains and People's approval.
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).

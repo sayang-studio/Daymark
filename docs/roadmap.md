@@ -52,7 +52,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M32 Guest book and reactions](milestones/m32.md) | Planned |  | Signed-in people may leave a reaction or a short greeting on a moment, when the instance and the deck allow it; owners approve before anything shows |
 | [M33 Photos from guests](milestones/m33.md) | Planned |  | Signed-in people may add photographs to a moment through an upload page, when the instance and the deck allow it; owners approve before they show |
 | [M34 The day itself](milestones/m34.md) | Planned |  | On the day, a moment can turn from a countdown into its programme: what happens when, with “now” and “next” |
-| [M35 Social sign-in and verified sign-up](milestones/m35.md) | Planned |  | Optional Google, Facebook and GitHub sign-in, magic links, required email verification for self sign-up, and safer open sign-up |
+| [M35 Social sign-in and verified sign-up](milestones/m35.md) | In progress | 5 | Optional Google, Facebook and GitHub sign-in, magic links, required email verification for self sign-up, and safer open sign-up |
 | [M36 TV and kiosk mode](milestones/m36.md) | Done | 6 | A full-screen mode for a TV or a tablet on the wall that moves through a deck's moments by itself and stays readable for weeks |
 | [M37 Print kit](milestones/m37.md) | Planned |  | Printable posters, place cards and advent sheets as PDF with a QR code, drawn by the server itself |
 | [M38 Moderation and quotas](milestones/m38.md) | Planned |  | Storage limits per person, reports of public decks by signed-in people, and an admin queue to review and hide them |
