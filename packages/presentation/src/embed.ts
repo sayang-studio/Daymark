@@ -2,6 +2,7 @@
 // countdown in the moment's own layout and theme, with a link back to the deck. Rendered on the
 // server into a page made for an iframe; `mountEmbed` in browser.ts keeps the countdown running.
 import type { EmbedOptions, PresentedEvent } from '@daymark/core';
+import { revealedOn } from '@daymark/core/reveal';
 import { countdown } from '@daymark/core/time';
 
 import { arrivedAgo, formatDate, formatWhen } from './format';
@@ -36,26 +37,34 @@ export function renderEmbed(event: PresentedEvent, options: EmbedRenderOptions):
   const { now, size, style, href, creditHref, deckName } = options;
   const t = event.theme;
   const arrived = countdown(event.instant, now).arrived;
-  const eyebrow = event.eyebrow ? words(event, 'eyebrow') : esc(deckName);
+  // A covered moment (M25) shows when it opens; it carries nothing of its own to show.
+  const eyebrow = event.covered
+    ? esc(event.headline)
+    : event.eyebrow
+      ? words(event, 'eyebrow')
+      : esc(deckName);
+  const headline = event.covered
+    ? esc(revealedOn(event.instant, event.timeZone, now))
+    : words(event, 'headline');
   const credit = creditHref
     ? `<a class="dm-embed-credit" href="${esc(creditHref)}" target="_blank" rel="noopener">Daymark${NEW_TAB}</a>`
     : '';
   // The theme sits on a wrapper, so the light style can set its own colours over it.
-  return `<div class="dm-embed-theme" style="${themeStyle(t)}"><article class="dm-embed dm-embed-${size} dm-embed-${style} dm-cd-${t.countdown}${t.kenBurns ? ' dm-embed-drift' : ''}" data-daymark-embed data-instant="${String(event.instant)}"${repeatData(event)} data-state="${arrived ? 'arrived' : 'counting'}" aria-label="${esc(event.headline)}">
-${photo(event, options)}
+  return `<div class="dm-embed-theme" style="${themeStyle(t)}"><article class="dm-embed dm-embed-${size} dm-embed-${style} dm-cd-${t.countdown}${t.kenBurns ? ' dm-embed-drift' : ''}" data-daymark-embed data-instant="${String(event.instant)}"${repeatData(event)} data-state="${arrived ? 'arrived' : 'counting'}"${event.covered ? ' data-covered data-label="the reveal"' : ''} aria-label="${esc(event.headline)}">
+${event.covered ? '<div class="dm-embed-photo dm-embed-cover"></div>' : photo(event, options)}
 <div class="dm-embed-scrim"></div>
 <div class="dm-embed-body">
 <div class="dm-embed-text">
 <p class="dm-embed-eyebrow">${eyebrow}</p>
-<h1 class="dm-headline">${words(event, 'headline')}</h1>
+<h1 class="dm-headline">${headline}</h1>
 </div>
 <div class="dm-counting">
 ${counterHtml(event, now)}
 <p class="dm-when"><time datetime="${new Date(event.instant).toISOString()}">${esc(formatWhen(event.instant, event.timeZone))}</time></p>
 </div>
 <div class="dm-arrival">
-<p class="dm-arrived">${words(event, 'arrivalText', 'It’s here')}</p>
-<p class="dm-since"><span data-since>${esc(arrivedAgo(event.instant, now))}</span> · <span data-date>${esc(formatDate(event.instant, event.timeZone))}</span></p>
+<p class="dm-arrived">${event.covered ? 'Opening…' : words(event, 'arrivalText', 'It’s here')}</p>
+${event.covered ? '' : `<p class="dm-since"><span data-since>${esc(arrivedAgo(event.instant, now))}</span> · <span data-date>${esc(formatDate(event.instant, event.timeZone))}</span></p>`}
 </div>
 <p class="dm-embed-foot"><a class="dm-embed-open" href="${esc(href)}" target="_blank" rel="noopener">Open the countdown${NEW_TAB}</a>${credit}</p>
 </div>
@@ -85,6 +94,7 @@ html,body{margin:0;height:100%;background:transparent}
 .dm-embed-drift .dm-embed-photo img{animation:dm-embed-drift 20s ease-in-out infinite alternate;transform-origin:var(--fx,50%) var(--fy,50%)}
 @keyframes dm-embed-drift{from{transform:scale(1)}to{transform:scale(1.07)}}
 .dm-embed-fallback{background:radial-gradient(120% 90% at 20% 10%,var(--dm-glow1,#5a3442),transparent 60%),radial-gradient(100% 80% at 90% 90%,var(--dm-glow2,#7a4a52),transparent 60%),rgb(var(--dm-ink))}
+.dm-embed-cover{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--dm-accent) 9%,transparent) 0 1px,transparent 1px 14px),linear-gradient(90deg,transparent calc(50% - .5px),color-mix(in srgb,var(--dm-accent) 60%,transparent) calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px)),rgb(var(--dm-ink))}
 .dm-embed-scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgb(var(--dm-ink) / .35) 0%,rgb(var(--dm-ink) / .05) 30%,rgb(var(--dm-ink) / .4) 58%,rgb(var(--dm-ink) / var(--dm-scrim)) 100%)}
 .dm-embed-body{position:absolute;inset:0;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;gap:.55em;padding:1.2em 1.3em 1em}
 .dm-embed-text{display:flex;flex-direction:column;gap:.3em;min-width:0}

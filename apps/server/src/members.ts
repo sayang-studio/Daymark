@@ -5,6 +5,7 @@
 import { randomBytes } from 'node:crypto';
 
 import {
+  deckForMember,
   DeckInviteCreateSchema,
   MemberAddSchema,
   MemberRoleSchema,
@@ -135,7 +136,7 @@ export function memberApi({
     const joined = joinDeck(db, hashToken(c.req.param('token')), me, new Date(now()));
     const deck = joined ? getDeck(db, me, joined) : null;
     if (!deck) throw notFound();
-    return c.json(deck);
+    return c.json(deckForMember(deck, now()));
   });
 
   return api;

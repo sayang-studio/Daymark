@@ -533,11 +533,67 @@ export const DECK_CSS = `
   .dm-num { font-size: clamp(34px, 12.31cqw, 48px); }
 }
 
+/* Reveals (M25): a covered moment's doors in its theme, and the veil that opens them once. */
+.dm-cover { background: rgb(var(--dm-ink)); }
+.dm-door {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  background:
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--dm-accent) 9%, transparent) 0 1px, transparent 1px 14px),
+    linear-gradient(180deg, color-mix(in srgb, rgb(var(--dm-ink)) 88%, var(--dm-text)) 0%, rgb(var(--dm-ink)) 62%);
+}
+.dm-door-l { left: 0; }
+.dm-door-r { right: 0; }
+/* The seam where the doors meet, fading out before the words so it never runs behind them. */
+.dm-door::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--dm-accent) 60%, transparent) 0%, color-mix(in srgb, var(--dm-accent) 60%, transparent) 40%, transparent 58%);
+}
+.dm-door-l::after { right: 0; }
+.dm-door-r::after { left: 0; }
+.dm-seal {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  width: 72px;
+  height: 72px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px solid var(--dm-accent);
+  background: rgb(var(--dm-ink));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--dm-display);
+  font-weight: 500;
+  font-size: 34px;
+  color: var(--dm-accent-soft);
+}
+.dm-veil { position: absolute; inset: 0; z-index: 2; pointer-events: none; display: none; }
+.dm-unveil .dm-veil { display: block; }
+.dm-unveil .dm-door-l { animation: dm-open-l 1.2s cubic-bezier(0.6, 0, 0.3, 1) 0.15s forwards; }
+.dm-unveil .dm-door-r { animation: dm-open-r 1.2s cubic-bezier(0.6, 0, 0.3, 1) 0.15s forwards; }
+.dm-unveil .dm-content { animation: dm-unveil-rise 1s ease 0.6s both; }
+@keyframes dm-open-l { to { transform: translateX(-101%); } }
+@keyframes dm-open-r { to { transform: translateX(101%); } }
+@keyframes dm-unveil-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dm-kb .dm-slide.is-active img, .dm-moment.is-active .dm-plane, .dm-spark { animation: none; }
   .dm-spark { display: none; }
   .dm-slide, .dm-dot, .dm-tr-bloom .dm-slide { transition: none; }
   .dm-tr-bloom .dm-slide { transform: none; }
   .dm-track { scroll-behavior: auto; }
+  .dm-unveil .dm-veil { display: none; }
+  .dm-unveil .dm-content { animation: none; }
 }
 `;

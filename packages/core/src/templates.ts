@@ -20,12 +20,19 @@ export type TemplateMoment = {
   yearsAt?: number;
   /** A fixed day each year instead of `inDays`, as `MM-DD`. */
   everyYearOn?: string;
+  /**
+   * A fixed day once, as `MM-DD`, in the season that ends on `season` (`MM-DD`): this year's
+   * until that day is over, then next year's. An advent calendar's doors keep to one December.
+   */
+  onDate?: { date: string; season: string };
+  /** Covered until its own time (M25), as an advent calendar's doors are. */
+  surprise?: boolean;
   route?: Route;
   /** Words to find in the image library's descriptions, best first; none found shows a gradient. */
   pictures: string[];
 };
 
-export type TemplateId = 'trip' | 'birthday' | 'wedding' | 'holidays' | 'day';
+export type TemplateId = 'trip' | 'birthday' | 'wedding' | 'holidays' | 'advent' | 'day';
 
 export type DeckTemplate = {
   id: TemplateId;
@@ -40,6 +47,9 @@ export type DeckTemplate = {
   idea: string;
   moments: TemplateMoment[];
 };
+
+/** Library words for the advent doors, each door starting at a different one. */
+const ADVENT_PICTURES = ['christmas tree', 'candles glowing', 'snowy cabin', 'warm bulbs', 'misty'];
 
 export const TEMPLATES: readonly DeckTemplate[] = [
   {
@@ -178,6 +188,30 @@ export const TEMPLATES: readonly DeckTemplate[] = [
     ],
   },
   {
+    id: 'advent',
+    name: 'An advent calendar',
+    hint: 'Twenty-four covered doors; one opens each morning.',
+    deckName: 'Advent at home',
+    theme: 'winter',
+    countdown: 'split',
+    idea: 'A surprise every morning',
+    moments: Array.from({ length: 24 }, (_, i): TemplateMoment => {
+      const day = i + 1;
+      return {
+        headline: day === 24 ? 'Christmas Eve' : `Door ${String(day)}`,
+        eyebrow: `Advent · ${String(day)} December`,
+        arrivalText: day === 24 ? 'Merry Christmas' : 'Today’s surprise',
+        inDays: 0,
+        onDate: { date: `12-${String(day).padStart(2, '0')}`, season: '12-24' },
+        time: '07:00',
+        surprise: true,
+        pictures: ADVENT_PICTURES.slice(i % ADVENT_PICTURES.length).concat(
+          ADVENT_PICTURES.slice(0, i % ADVENT_PICTURES.length),
+        ),
+      };
+    }),
+  },
+  {
     id: 'day',
     name: 'One big day',
     hint: 'A single moment, the days in large numbers.',
@@ -225,6 +259,11 @@ export function momentStart(
   timeZone: string,
 ): Pick<DeckEvent, 'localDateTime' | 'repeat'> {
   const t = today(now, timeZone);
+  if (moment.onDate) {
+    const md = `${pad(t.m)}-${pad(t.d)}`;
+    const year = md > moment.onDate.season ? t.y + 1 : t.y;
+    return { localDateTime: `${String(year)}-${moment.onDate.date}T${moment.time}` };
+  }
   if (moment.everyYearOn) {
     // A past year: the yearly rule rolls it on to the coming time.
     return {
@@ -304,6 +343,9 @@ export function templateDeck(
       localDateTime: start.localDateTime,
       timeZone: zone,
       ...(start.repeat ? { repeat: start.repeat } : {}),
+      ...(moment.surprise
+        ? { reveal: { localDateTime: start.localDateTime, timeZone: zone } }
+        : {}),
       headline: moment.headline,
       ...(moment.eyebrow ? { eyebrow: moment.eyebrow } : {}),
       ...(moment.arrivalText ? { arrivalText: moment.arrivalText } : {}),

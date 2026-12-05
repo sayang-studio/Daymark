@@ -11,6 +11,8 @@ export type Moment = {
   arrivalText?: string;
   theme?: Record<string, unknown>;
   route?: { from: string; via?: string; to: string };
+  /** Covered for visitors until this local time in its zone (M25). */
+  reveal?: { localDateTime: string; timeZone: string };
 };
 
 export type Deck = {

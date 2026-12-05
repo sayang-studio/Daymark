@@ -67,6 +67,15 @@ describe('deck summaries', () => {
   });
 
   it('describes a moment in the list', () => {
+    expect(
+      momentStatus(
+        {
+          ...ev('s', '2027-02-14T09:40'),
+          reveal: { localDateTime: '2026-12-18T07:00', timeZone: 'Europe/Copenhagen' },
+        },
+        NOW,
+      ),
+    ).toMatch(/^Covered until 18 Dec · In \d+ days · 14 Feb$/);
     expect(momentStatus(ev('a', '2026-11-20T15:00'), NOW)).toBe('Arrived 13 days ago');
     expect(momentStatus(ev('c', '2027-01-01T00:00'), NOW)).toBe('In 28 days · 1 Jan');
     expect(momentStatus(ev('d', '2027-01-01T00:00', { visible: false }), NOW)).toBe(
