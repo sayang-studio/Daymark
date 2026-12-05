@@ -42,6 +42,7 @@ const settings: InstanceSettings = {
   landingPage: true,
   searchIndexing: false,
   updateCheck: false,
+  embedCredit: true,
 };
 
 describe('demo decks', () => {

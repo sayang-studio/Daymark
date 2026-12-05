@@ -4,6 +4,8 @@ import {
   cardPath,
   daysUntil,
   deckPath,
+  embedOptions,
+  embedPath,
   momentPath,
   momentTitle,
   nextDayStart,
@@ -21,6 +23,19 @@ describe('shared addresses', () => {
     expect(cardPath('winter')).toBe('/d/winter/card.jpg');
     expect(cardPath('winter', 'abc')).toBe('/d/winter/abc/card.jpg');
     expect(deckPath('a b/c')).toBe('/d/a%20b%2Fc');
+  });
+
+  it('names a moment’s embed, with its size and style', () => {
+    expect(embedPath('winter', 'abc')).toBe('/e/winter/abc?size=card&style=dark');
+    expect(embedPath('a b', 'c/d', { size: 'banner', style: 'light' })).toBe(
+      '/e/a%20b/c%2Fd?size=banner&style=light',
+    );
+  });
+
+  it('reads an embed’s size and style, falling back to a dark card', () => {
+    expect(embedOptions('square', 'light')).toEqual({ size: 'square', style: 'light' });
+    expect(embedOptions(undefined, undefined)).toEqual({ size: 'card', style: 'dark' });
+    expect(embedOptions('toString', 'neon')).toEqual({ size: 'card', style: 'dark' });
   });
 });
 

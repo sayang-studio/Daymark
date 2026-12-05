@@ -1,12 +1,23 @@
-import { BASE_FONTS, type FontId, type ImageSource, type PresentedDeck } from '@daymark/core';
+import {
+  BASE_FONTS,
+  themeFonts,
+  type EmbedOptions,
+  type FontId,
+  type ImageSource,
+  type PresentedDeck,
+  type PresentedEvent,
+} from '@daymark/core';
 import {
   CALENDAR_CSS,
   DECK_CSS,
+  EMBED_CSS,
   TOKENS,
   TOKENS_CSS,
   deckFonts,
   esc,
   renderDeck,
+  renderEmbed,
+  renderEmbedMissing,
   type CalendarOptions,
 } from '@daymark/presentation';
 import { WIDTHS } from '@daymark/storage';
@@ -32,6 +43,12 @@ export const PAGE_CSP = [
   "form-action 'self'",
   "frame-ancestors 'self'",
 ].join('; ');
+
+/**
+ * An embedded countdown (M14) is the one page another site may frame; everything else keeps
+ * `frame-ancestors 'self'` (docs/brief.md).
+ */
+export const EMBED_CSP = PAGE_CSP.replace("frame-ancestors 'self'", 'frame-ancestors *');
 
 const mediaPath = (key: string) => `/media/${key.split('/').map(encodeURIComponent).join('/')}`;
 
@@ -225,4 +242,47 @@ ${error ? `<p class="dm-gate-error" role="alert" id="gate-error">${esc(error)}</
     assets,
     false,
   );
+}
+
+export type EmbedPageOptions = EmbedOptions & {
+  /** The moment, or `null` when visitors may not see it: then the quiet “not available” card. */
+  event: PresentedEvent | null;
+  deckName: string;
+  now: number;
+  /** Absolute addresses: the page is shown inside another site. */
+  href: string;
+  creditHref: string | null;
+  assets?: PageAssets;
+};
+
+/** One moment's countdown, made for an iframe on another website. */
+export function embedPage({
+  event,
+  deckName,
+  now,
+  href,
+  creditHref,
+  size,
+  style,
+  assets = DEFAULT_ASSETS,
+}: EmbedPageOptions): string {
+  const body = event
+    ? renderEmbed(event, { now, size, style, imageUrl, imageSrcset, deckName, href, creditHref })
+    : renderEmbedMissing({ size, style });
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>${esc(event ? `${event.headline} · ${deckName}` : 'Not available · Daymark')}</title>
+<link rel="stylesheet" href="${esc(assets.fontsCss)}">
+${event ? themeFontLinks(themeFonts(event.theme), assets) : ''}
+<style>${TOKENS_CSS}${EMBED_CSS}</style>
+</head>
+<body>
+${body}
+${event ? `<script type="module" src="${esc(assets.deckScript)}"></script>` : ''}
+</body>
+</html>`;
 }

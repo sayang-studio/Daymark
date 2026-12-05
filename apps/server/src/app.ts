@@ -43,6 +43,7 @@ import {
   calendarIcs,
   cardPath,
   deckPath,
+  embedOptions,
   googleCalendarUrl,
   longDate,
   momentPath,
@@ -79,6 +80,7 @@ import {
 import type { Mode } from './config';
 import type { Mailer } from './mail';
 import { cardInput, cardMaxAge, cardPainter, cardVersion } from './cards';
+import { embedScript } from './embed-script';
 import type { UpdateStatus } from './update';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
@@ -90,7 +92,9 @@ import { MAX_IMPORT_BYTES, transferApi } from './transfer';
 import { SITE_FILES, indexable, robotsTxt, sitemapXml } from './seo';
 import {
   DEFAULT_ASSETS,
+  EMBED_CSP,
   PAGE_CSP,
+  embedPage,
   deckPage,
   gatePage,
   imageUrl,
@@ -165,6 +169,9 @@ async function body<S extends z.ZodType>(c: Context, schema: S): Promise<z.infer
   return parsed.data;
 }
 
+/** How long caches keep an embed and its script: a change of access shows within minutes. */
+const EMBED_MAX_AGE = 300;
+
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export function createApp({
@@ -196,7 +203,18 @@ export function createApp({
   // `same-origin`, not Hono's `no-referrer`: under `no-referrer` browsers send `Origin: null`
   // with the gate's form, which the cross-site check below must refuse. Other sites still get
   // no referrer.
-  app.use('*', secureHeaders({ referrerPolicy: 'same-origin' }));
+  // An embedded countdown (M14) may be framed and its script loaded by any site; nothing else.
+  const siteHeaders = secureHeaders({ referrerPolicy: 'same-origin' });
+  const embedHeaders = secureHeaders({
+    referrerPolicy: 'same-origin',
+    xFrameOptions: false,
+    crossOriginResourcePolicy: 'cross-origin',
+  });
+  app.use('*', (c, next) =>
+    c.req.path.startsWith('/e/') || c.req.path === '/embed.js'
+      ? embedHeaders(c, next)
+      : siteHeaders(c, next),
+  );
   // JSON bodies stay small; only image uploads may be large.
   const smallBody = bodyLimit({ maxSize: 1024 * 1024 });
   const uploadBody = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 64 * 1024 });
@@ -593,6 +611,55 @@ export function createApp({
       },
     });
     return c.html(page);
+  });
+
+  // One moment as a countdown for other websites (M14). It answers as to any visitor, whoever
+  // asks: only an enabled deck shared by link shows its moment; anything else, a password deck
+  // included, gets the same quiet card. Not counted as a view, and kept briefly by caches.
+  app.get('/e/:ref/:moment', (c) => {
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+    c.header('Content-Security-Policy', EMBED_CSP);
+    const options = embedOptions(c.req.query('size'), c.req.query('style'));
+    const found = findDeckByRef(db, c.req.param('ref'));
+    const deck = found?.deck;
+    const t = now();
+    const settings = getSettings(db);
+    const event =
+      deck?.enabled && deck.access === 'link'
+        ? presentDeck(deck, settings, t).events.find((e) => e.id === c.req.param('moment'))
+        : undefined;
+    if (!deck || !event) {
+      c.header('Cache-Control', 'public, max-age=60');
+      return c.html(
+        embedPage({
+          ...options,
+          event: null,
+          deckName: '',
+          now: t,
+          href: '',
+          creditHref: null,
+          assets,
+        }),
+        404,
+      );
+    }
+    c.header('Cache-Control', `public, max-age=${String(EMBED_MAX_AGE)}`);
+    return c.html(
+      embedPage({
+        ...options,
+        event,
+        deckName: deck.name,
+        now: t,
+        href: new URL(momentPath(c.req.param('ref'), event.id), baseUrl).href,
+        creditHref: settings.embedCredit ? new URL('/', baseUrl).href : null,
+        assets,
+      }),
+    );
+  });
+  app.get('/embed.js', (c) => {
+    c.header('Content-Type', 'text/javascript; charset=utf-8');
+    c.header('Cache-Control', `public, max-age=${String(EMBED_MAX_AGE)}`);
+    return c.body(embedScript(baseUrl.origin));
   });
 
   // The gate's form. Wrong passwords are counted per visitor and deck; the right one sets a
