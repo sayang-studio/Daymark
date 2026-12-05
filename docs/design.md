@@ -15,7 +15,10 @@ It has two pages:
   M18, the guided first deck, the New deck dialog with its templates, the empty dashboard, editor
   and library, and the editor's first-visit tips; and, from M19, the editor on a phone (one
   column with a bottom bar for the moments, save state and preview; the moments as a sheet; the
-  full-screen preview).
+  full-screen preview); and, from M23, shared decks: the members dialog (as an owner, making a
+  link, and as a member who may leave), the dashboard with shared decks and who shares them, the
+  “Someone else changed this moment” notice in the editor and on a phone, and the screen that
+  lets someone join a deck by its link.
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).

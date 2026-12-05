@@ -163,13 +163,13 @@ by default, so a fresh install calls no outside service.
 Daymark's API is described at `/api/docs` on your instance, with the OpenAPI document at
 `/api/openapi.json`. Scripts sign in with a **personal access token** made under **Your account →
 Access tokens**: give it a name, read-only or read-and-write access and an expiry, copy it (it is
-shown once) and send it as `Authorization: Bearer dmk_…`. A token sees only your own decks and can
-be revoked there at any time.
+shown once) and send it as `Authorization: Bearer dmk_…`. A token sees the decks you are a member of, with
+your role on each, and can be revoked there at any time.
 
 `/api/v1/next?deck=<id>` says what is next in a deck and how long until it, as JSON, plain text
 (`next.txt`) or a greyscale picture for e-ink frames (`next.png?width=800&height=480`). A deck
-shared by link answers without a token; any other deck needs its owner's token. Without `deck`, it
-answers with the token owner's next moment across all their decks. `/api/v1` only grows; a
+shared by link answers without a token; any other deck needs a member's token. Without `deck`, it
+answers with the next moment across every deck the token's person is a member of. `/api/v1` only grows; a
 breaking change would come as `/api/v2` beside it. `/api/docs` has a Home Assistant example (a REST
 sensor) and the code to check a webhook's signature.
 

@@ -24,7 +24,7 @@ Daymark must support different authentication and deployment configurations.
 - Support a single-user mode with a fixed owner account and no registration.
 - Allow the administrator to configure whether new users can register.
 - Users must authenticate to access their management panel.
-- Users can only manage their own decks, unless explicitly granted administrative permissions.
+- Users can only manage their own decks and the decks shared with them, unless explicitly granted administrative permissions.
 - The owner of a deck must always be able to access and edit it, regardless of its public visibility or password protection.
 
 Authentication and user management should be configurable rather than hardcoded into a particular deployment model.

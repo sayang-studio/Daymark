@@ -40,7 +40,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M20 End-to-end tests](milestones/m20.md) | Done | 2 | Playwright tests in CI with real mouse drags, real file choosers, an axe audit and visual snapshots of the deck layouts |
 | [M21 User management](milestones/m21.md) | Done | 6 | Admins invite, disable and delete users and reset passwords; password reset by mail as an optional integration |
 | [M22 Owner insights and backups](milestones/m22.md) | Done | 6 | View counts per deck without tracking, scheduled backups to S3, and a notice in the app when a new version is out |
-| [M23 Shared decks](milestones/m23.md) | Planned |  | Invite a co-owner or an editor to a deck, so couples, families and friends build it together |
+| [M23 Shared decks](milestones/m23.md) | Done | 4 | Invite a co-owner or an editor to a deck, so couples, families and friends build it together |
 | [M24 Reminders](milestones/m24.md) | Planned |  | Optional reminders such as “one week to go” by web push or mail, for owners and for visitors who subscribe to a deck |
 | [M25 Reveals](milestones/m25.md) | Planned |  | Moments that stay hidden until a chosen date, for advent calendars and surprise trips |
 | [M26 After the day](milestones/m26.md) | Planned |  | A moment that has arrived can become a memory with its own album and “40 days ago”; past decks can be archived |
