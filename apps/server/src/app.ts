@@ -230,7 +230,7 @@ export function createApp({
     c.header('Content-Security-Policy', PAGE_CSP);
     if (!indexed) c.header('X-Robots-Tag', 'noindex, nofollow');
     return c.html(
-      landingPage({ signUp: signUpState(db, mode), now: Date.now(), assets, baseUrl, indexed }),
+      landingPage({ signUp: signUpState(db, mode), now: now(), assets, baseUrl, indexed }),
     );
   });
 
