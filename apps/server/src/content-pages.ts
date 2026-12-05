@@ -54,12 +54,12 @@ const USE_CASE_CSS = `
 .in-demo>p:last-child{margin:0}
 .others{display:flex;flex-direction:column;gap:40px;padding-top:96px;padding-bottom:96px}
 .others h2{font-size:44px}
-.tiles{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:20px}
+.tiles{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:16px}
 .tile{position:relative;display:flex;align-items:flex-end;aspect-ratio:3/2;padding:18px 22px;border-radius:18px;overflow:hidden;background:var(--ink) center/cover;color:var(--cream);text-decoration:none;font:italic 500 26px var(--serif)}
 .tile::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(46,31,36,0) 35%,rgba(46,31,36,.82))}
 .tile span{position:relative}
 .tile:hover,.tile:focus-visible{color:var(--white)}
-@media (max-width:560px){.demo iframe{aspect-ratio:4/5}.others h2{font-size:36px}}`;
+@media (max-width:560px){.demo iframe{aspect-ratio:4/5}.others h2{font-size:36px}.tile{padding:14px 16px;font-size:22px}}`;
 
 function inDays(deck: PresentedDeck, now: number): string {
   return deck.events
