@@ -8,24 +8,38 @@ import {
   type Theme,
   type ThemeOverride,
 } from './schema';
-import { openingIndex, zonedToInstant } from './time';
+import { fillYears, occurrence, YEARS_TOKEN, type Repeat } from './recurrence';
+import { openingIndex } from './time';
 
-/** The instant an event counts down to, in epoch milliseconds. */
-export function eventInstant(event: Pick<DeckEvent, 'localDateTime' | 'timeZone'>): number {
-  return zonedToInstant(event.localDateTime, event.timeZone);
+/**
+ * The instant an event counts down to at `now`, in epoch milliseconds: its moment, or for a
+ * repeating one the time it shows then (today's on its arrival day, else the next).
+ */
+export function eventInstant(
+  event: Pick<DeckEvent, 'localDateTime' | 'timeZone' | 'repeat'>,
+  now: number,
+): number {
+  return occurrence(event, now).instant;
+}
+
+/** Sorts events by the time each shows at `now`; ties keep the given order. */
+export function byTime<T extends Pick<DeckEvent, 'localDateTime' | 'timeZone' | 'repeat'>>(
+  events: readonly T[],
+  now: number,
+): T[] {
+  return events
+    .map((event, i) => ({ event, i, at: eventInstant(event, now) }))
+    .sort((a, b) => a.at - b.at || a.i - b.i)
+    .map(({ event }) => event);
 }
 
 /**
- * The events a visitor sees, in the order they see them: hidden ones left out, and sorted by
- * their moment when the deck is chronological (ties keep the owner's order).
+ * The events a visitor sees at `now`, in the order they see them: hidden ones left out, and
+ * sorted by the time each shows when the deck is chronological (ties keep the owner's order).
  */
-export function displayOrder(deck: Pick<Deck, 'events' | 'order'>): DeckEvent[] {
+export function displayOrder(deck: Pick<Deck, 'events' | 'order'>, now: number): DeckEvent[] {
   const visible = deck.events.filter((event) => event.visible);
-  if (deck.order === 'manual') return visible;
-  return visible
-    .map((event, i) => ({ event, i, at: eventInstant(event) }))
-    .sort((a, b) => a.at - b.at || a.i - b.i)
-    .map(({ event }) => event);
+  return deck.order === 'manual' ? visible : byTime(visible, now);
 }
 
 /** Lays theme choices over `DEFAULT_THEME`, later layers winning; unset fields fall through. */
@@ -49,9 +63,18 @@ export type PresentedImage = {
 
 export type PresentedEvent = {
   id: string;
+  /** The time shown: the moment, or a repeating moment's time at `now`. */
   instant: number;
   localDateTime: string;
   timeZone: string;
+  /** For a repeating moment, when its arrival day ends and the next time takes over. */
+  until: number | null;
+  /** How the moment repeats, from its first time; null when it happens once. */
+  repeat: (Repeat & { first: string }) | null;
+  /** Years since the start year at this time, already filled into the text below. */
+  years: number | null;
+  /** The owner's words with `{years}` still in, when they hold it and a count fills it. */
+  template: { eyebrow: string; headline: string; arrivalText: string } | null;
   eyebrow: string;
   headline: string;
   arrivalText: string;
@@ -81,24 +104,37 @@ const sourceAllowed = (source: ImageSource, allowed: InstanceSettings['imageSour
  * left out, so turning off external URLs stops visitors' browsers from fetching them.
  */
 export function presentDeck(deck: Deck, settings: InstanceSettings, now: number): PresentedDeck {
-  const events = displayOrder(deck).map((event): PresentedEvent => ({
-    id: event.id,
-    instant: eventInstant(event),
-    localDateTime: event.localDateTime,
-    timeZone: event.timeZone,
-    eyebrow: event.eyebrow ?? '',
-    headline: event.headline,
-    arrivalText: event.arrivalText ?? '',
-    route: event.route ?? null,
-    images: event.images
-      .filter((image) => sourceAllowed(image.source, settings.imageSources))
-      .map((image) => ({
-        source: image.source,
-        focus: image.focus ?? { x: 0.5, y: 0.5 },
-        alt: image.alt ?? '',
-      })),
-    theme: resolveTheme(settings.defaultTheme, deck.theme, event.theme),
-  }));
+  const events = displayOrder(deck, now).map((event): PresentedEvent => {
+    const at = occurrence(event, now);
+    const words = {
+      eyebrow: event.eyebrow ?? '',
+      headline: event.headline,
+      arrivalText: event.arrivalText ?? '',
+    };
+    const counts = at.years !== null && Object.values(words).some((w) => w.includes(YEARS_TOKEN));
+    return {
+      id: event.id,
+      instant: at.instant,
+      localDateTime: at.localDateTime,
+      timeZone: event.timeZone,
+      until: at.until,
+      repeat: event.repeat ? { ...event.repeat, first: event.localDateTime } : null,
+      years: at.years,
+      template: counts ? words : null,
+      eyebrow: fillYears(words.eyebrow, at.years),
+      headline: fillYears(words.headline, at.years),
+      arrivalText: fillYears(words.arrivalText, at.years),
+      route: event.route ?? null,
+      images: event.images
+        .filter((image) => sourceAllowed(image.source, settings.imageSources))
+        .map((image) => ({
+          source: image.source,
+          focus: image.focus ?? { x: 0.5, y: 0.5 },
+          alt: image.alt ?? '',
+        })),
+      theme: resolveTheme(settings.defaultTheme, deck.theme, event.theme),
+    };
+  });
   return {
     name: deck.name,
     description: deck.description ?? '',

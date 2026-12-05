@@ -60,8 +60,9 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   `showOnDashboard`, `access` (`private` | `link` | `password`), `hasPassword`, `order` (`chronological` |
   `manual`), theme choices, events. The password hash lives only in the database, never in the
   shared schema.
-- **Event**: id, `localDateTime` (`YYYY-MM-DDTHH:mm[:ss]`), `timeZone` (IANA), eyebrow, headline,
-  arrival text, optional route (`from`, `via?`, `to`), `visible`, theme choices, images.
+- **Event**: id, `localDateTime` (`YYYY-MM-DDTHH:mm[:ss]`, its first time), `timeZone` (IANA),
+  optional `repeat` (`every`: `year` | `month`, `startYear?`), eyebrow, headline, arrival text,
+  optional route (`from`, `via?`, `to`), `visible`, theme choices, images.
 - **Image**: id, source (`upload` or `library` with a storage key, or `url` with an https
   address), focus point (0–1 each way, centred by default), alt text.
 - **Library image**: id, storage key, collection, position in it, alt text, focus point, width
@@ -72,13 +73,16 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
 
 **Themes** layer field by field: an event's choices over its deck's, over the instance's defaults,
 over `DEFAULT_THEME` (the design canvas's look). **Presenting** a deck (`presentDeck`) leaves out
-hidden events, sorts chronological decks by their instants, picks the opening event, resolves
-themes and drops images from sources an admin switched off; it carries nothing about access.
+hidden events, sorts chronological decks by the time each event shows at `now`, picks the opening
+event, resolves themes and drops images from sources an admin switched off; it carries nothing
+about access. **Repeating** events (`packages/core/src/recurrence.ts`, free of zod for the
+browser) show each time until the end of that day in their zone, then the next; a day a month
+lacks falls on its last day, and a start year fills `{years}` in the event's text.
 
 **Export** (`packages/core/src/export.ts`): a `deck.json` document with `format: "daymark.deck"`
 and a `version`, beside an `images/` folder for uploaded and library images; external images stay
 URLs. Ids and passwords are never exported. Every older version keeps importing (version 2 added
-the countdown layout to themes). The file is a ZIP
+the countdown layout to themes, version 3 an event's repeat rule). The file is a ZIP
 (`packages/core/src/zip.ts`, written stored, read stored or deflated); `apps/server/src/transfer.ts`
 exports the largest stored size of each photograph and imports them as the importer's uploads. An
 imported deck keeps its short link only when it is free, and a password deck arrives private.

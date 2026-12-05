@@ -74,6 +74,29 @@ describe('deck summaries', () => {
     );
   });
 
+  it('counts a yearly birthday in the past to its next time, with its years', () => {
+    const birthday = ev('r', '2020-11-20T00:00', {
+      repeat: { every: 'year', startYear: 1996 },
+      headline: 'Ana turns {years}',
+    });
+    const birthdays = deck([birthday, ev('c', '2027-01-01T00:00')]);
+    expect(nextMoment(birthdays, NOW)?.event.id).toBe('c');
+    const alone = nextMoment(deck([birthday]), NOW);
+    expect(alone?.at).toBe(Date.parse('2027-11-19T23:00:00Z'));
+    expect(alone?.headline).toBe('Ana turns 31');
+    expect(deckMeta(deck([birthday]), NOW)).toBe('1 moment · next 20 Nov');
+    expect(momentStatus(birthday, NOW)).toBe('In 351 days · 20 Nov · every year');
+  });
+
+  it('shows a repeating moment as arrived on its day only', () => {
+    const today = ev('t', '2025-12-04T08:00', { repeat: { every: 'month' } });
+    expect(momentStatus(today, NOW)).toBe('Arrived today · every month');
+    expect(deckMeta(deck([today]), NOW)).toBe('1 moment · all arrived');
+    expect(nextMoment(deck([today]), NOW)).toBeNull();
+    const tomorrow = NOW + 86_400_000;
+    expect(momentStatus(today, tomorrow)).toBe('In 30 days · 4 Jan · every month');
+  });
+
   it('builds addresses and splits local times', () => {
     expect(deckPath({ id: 'd1', slug: null })).toBe('/d/d1');
     expect(deckPath({ id: 'd1', slug: 'winter' })).toBe('/d/winter');

@@ -209,6 +209,18 @@ describe('events', () => {
     expect(updated?.eyebrow).toBe(newYear.eyebrow);
   });
 
+  it('keeps a repeat rule through creating, duplicating and clearing it', () => {
+    const deck = createDeck(db, ana.id, { name: 'Birthdays' });
+    const repeat = { every: 'year' as const, startYear: 1996 };
+    const event = createEvent(db, ana.id, deck.id, { ...newYear, repeat });
+    expect(event?.repeat).toEqual(repeat);
+    const copy = event && duplicateEvent(db, ana.id, deck.id, event.id);
+    expect(copy?.repeat).toEqual(repeat);
+    const cleared = event && updateEvent(db, ana.id, deck.id, event.id, { repeat: null });
+    expect(cleared && 'repeat' in cleared).toBe(false);
+    expect(createEvent(db, ana.id, deck.id, newYear)?.repeat).toBeUndefined();
+  });
+
   it('only touches events of the deck named', () => {
     const winter = createDeck(db, ana.id, { name: 'Winter' });
     const summer = createDeck(db, ana.id, { name: 'Summer' });

@@ -20,24 +20,27 @@ describe('displayOrder', () => {
         sampleEvent({ id: 'sin', localDateTime: '2027-01-01T00:00', timeZone: 'Asia/Singapore' }),
       ],
     });
-    expect(ids(displayOrder(deck))).toEqual(['sin', 'cph']);
+    expect(ids(displayOrder(deck, now))).toEqual(['sin', 'cph']);
   });
 
   it('keeps the owner order for a manual deck and for ties', () => {
     const deck = sampleDeck();
-    expect(ids(displayOrder({ ...deck, order: 'manual' }))).toEqual([
+    expect(ids(displayOrder({ ...deck, order: 'manual' }, now))).toEqual([
       'ev-lisbon',
       'ev-newyear',
       'ev-flat',
     ]);
     const tie = [sampleEvent({ id: 'b' }), sampleEvent({ id: 'a' })];
-    expect(ids(displayOrder({ order: 'chronological', events: tie }))).toEqual(['b', 'a']);
+    expect(ids(displayOrder({ order: 'chronological', events: tie }, now))).toEqual(['b', 'a']);
   });
 
   it('leaves hidden events out', () => {
     const deck = sampleDeck();
     const hidden = deck.events.map((e) => (e.id === 'ev-flat' ? { ...e, visible: false } : e));
-    expect(ids(displayOrder({ ...deck, events: hidden }))).toEqual(['ev-newyear', 'ev-lisbon']);
+    expect(ids(displayOrder({ ...deck, events: hidden }, now))).toEqual([
+      'ev-newyear',
+      'ev-lisbon',
+    ]);
   });
 });
 
@@ -102,5 +105,58 @@ describe('presentDeck', () => {
   it('never carries access details to visitors', () => {
     const presented = presentDeck(sampleDeck({ access: 'password' }), DEFAULT_SETTINGS, now);
     expect(Object.keys(presented).sort()).toEqual(['description', 'events', 'name', 'opening']);
+  });
+});
+
+describe('repeating moments', () => {
+  const birthday = sampleEvent({
+    id: 'ev-birthday',
+    localDateTime: '2020-06-14T00:00',
+    repeat: { every: 'year', startYear: 1996 },
+    eyebrow: 'Ana · {years}',
+    headline: 'Ana turns {years}',
+    arrivalText: 'Happy {years}th, Ana',
+  });
+
+  it('sorts by the next time, not the first', () => {
+    const deck = sampleDeck();
+    deck.events.push(birthday);
+    // Next 14 June comes after 14 February and 1 January 2027.
+    expect(ids(displayOrder(deck, now))).toEqual([
+      'ev-flat',
+      'ev-newyear',
+      'ev-lisbon',
+      'ev-birthday',
+    ]);
+  });
+
+  it('presents the next time and fills in the years', () => {
+    const presented = presentDeck(sampleDeck({ events: [birthday] }), DEFAULT_SETTINGS, now);
+    const shown = presented.events[0];
+    expect(shown).toMatchObject({
+      localDateTime: '2027-06-14T00:00',
+      instant: Date.parse('2027-06-13T22:00:00Z'),
+      until: Date.parse('2027-06-14T22:00:00Z'),
+      repeat: { every: 'year', startYear: 1996, first: '2020-06-14T00:00' },
+      years: 31,
+      eyebrow: 'Ana · 31',
+      headline: 'Ana turns 31',
+      arrivalText: 'Happy 31th, Ana',
+      template: {
+        eyebrow: 'Ana · {years}',
+        headline: 'Ana turns {years}',
+        arrivalText: 'Happy {years}th, Ana',
+      },
+    });
+    expect(presented.opening).toBe(0);
+  });
+
+  it('keeps no template when nothing counts', () => {
+    const plain = { ...birthday, repeat: { every: 'year' as const } };
+    const shown = presentDeck(sampleDeck({ events: [plain] }), DEFAULT_SETTINGS, now).events[0];
+    expect(shown?.template).toBeNull();
+    expect(shown?.headline).toBe('Ana turns {years}');
+    const once = presentDeck(sampleDeck(), DEFAULT_SETTINGS, now).events[0];
+    expect(once).toMatchObject({ repeat: null, until: null, years: null, template: null });
   });
 });

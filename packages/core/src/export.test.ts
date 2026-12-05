@@ -50,12 +50,45 @@ describe('parseDeckExport', () => {
     expect(doc.ok && doc.value.deck.events[0]?.theme?.countdown).toBe('days');
   });
 
-  it('still reads a version 1 file, as version 2 without layouts', () => {
+  it('keeps a moment’s repeat rule', () => {
+    const deck = sampleDeck();
+    const first = deck.events[0];
+    if (first) first.repeat = { every: 'year', startYear: 1996 };
+    const doc = parseDeckExport(JSON.parse(JSON.stringify(exportDeck(deck, fileFor, at))));
+    expect(doc.ok && doc.value.deck.events.map((e) => e.repeat)).toEqual([
+      { every: 'year', startYear: 1996 },
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('refuses a repeat rule it does not know', () => {
+    const doc = JSON.parse(JSON.stringify(exportDeck(sampleDeck(), fileFor, at))) as {
+      deck: { events: Record<string, unknown>[] };
+    };
+    const first = doc.deck.events[0];
+    if (first) first.repeat = { every: 'fortnight' };
+    expect(parseDeckExport(doc).ok).toBe(false);
+  });
+
+  it('still reads a version 2 file, as version 3 with moments that happen once', () => {
+    const { deck, ...head } = exportDeck(sampleDeck(), fileFor, at);
+    const v2 = { ...head, version: 2, deck };
+    const result = parseDeckExport(JSON.parse(JSON.stringify(v2)));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.version).toBe(3);
+      expect(result.value.deck.events).toHaveLength(3);
+      expect(result.value.deck.events.every((e) => e.repeat === undefined)).toBe(true);
+    }
+  });
+
+  it('still reads a version 1 file, as version 3 without layouts', () => {
     const v1 = { ...exportDeck(sampleDeck(), fileFor, at), version: 1 };
     const result = parseDeckExport(JSON.parse(JSON.stringify(v1)));
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.version).toBe(2);
+      expect(result.value.version).toBe(3);
       expect(result.value.deck.name).toBe(sampleDeck().name);
       expect(result.value.deck.events.every((e) => e.theme?.countdown === undefined)).toBe(true);
     }
