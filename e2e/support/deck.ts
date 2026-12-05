@@ -59,10 +59,13 @@ export const LAYOUT_MOMENTS: (Moment & { name: string })[] = [
 export async function openMoment(page: Page, ref: string, n: number): Promise<void> {
   await page.goto(`/d/${ref}#${String(n)}`);
   const moment = page.locator(`#moment-${String(n)}`);
-  await expect(moment).toHaveClass(/is-active/);
+  // Generous: emulated runners (the Linux snapshot image on Apple silicon) start slowly.
+  await expect(moment).toHaveClass(/is-active/, { timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
   // The scroll snapped to the moment: its top is the track's top.
   await expect
-    .poll(() => moment.evaluate((el) => Math.round(el.getBoundingClientRect().top)))
+    .poll(() => moment.evaluate((el) => Math.round(el.getBoundingClientRect().top)), {
+      timeout: 20_000,
+    })
     .toBe(0);
 }
