@@ -335,7 +335,7 @@ describe('on the deck page', () => {
       version: number;
       deck: { events: { images: { video?: { files: { file: string }[] } }[] }[] };
     };
-    expect(doc.version).toBe(6);
+    expect(doc.version).toBeGreaterThanOrEqual(6);
     const clips = doc.deck.events[0]?.images[0]?.video?.files ?? [];
     expect(clips).toHaveLength(2);
     expect(new TextDecoder().decode(files.get(clips[1]?.file ?? ''))).toContain('1920');

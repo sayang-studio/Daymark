@@ -6,7 +6,17 @@ import { revealedOn } from '@daymark/core/reveal';
 import { countdown } from '@daymark/core/time';
 
 import { arrivedAgo, formatDate, formatWhen } from './format';
-import { counterHtml, esc, repeatData, themeStyle, words, type RenderOptions } from './render';
+import {
+  counterHtml,
+  dayData,
+  dayHtml,
+  esc,
+  momentState,
+  repeatData,
+  themeStyle,
+  words,
+  type RenderOptions,
+} from './render';
 
 export type EmbedRenderOptions = EmbedOptions & {
   now: number;
@@ -36,7 +46,10 @@ function photo(event: PresentedEvent, options: EmbedRenderOptions): string {
 export function renderEmbed(event: PresentedEvent, options: EmbedRenderOptions): string {
   const { now, size, style, href, creditHref, deckName } = options;
   const t = event.theme;
-  const arrived = countdown(event.instant, now).arrived;
+  // On its day (M34) the card shows “now” and “next”; a covered moment carries no programme.
+  const shown = momentState(event, now);
+  const state =
+    shown === 'day' ? 'day' : countdown(event.instant, now).arrived ? 'arrived' : 'counting';
   // A covered moment (M25) shows when it opens; it carries nothing of its own to show.
   const eyebrow = event.covered
     ? esc(event.headline)
@@ -50,7 +63,7 @@ export function renderEmbed(event: PresentedEvent, options: EmbedRenderOptions):
     ? `<a class="dm-embed-credit" href="${esc(creditHref)}" target="_blank" rel="noopener">Daymark${NEW_TAB}</a>`
     : '';
   // The theme sits on a wrapper, so the light style can set its own colours over it.
-  return `<div class="dm-embed-theme" style="${themeStyle(t)}"><article class="dm-embed dm-embed-${size} dm-embed-${style} dm-cd-${t.countdown}${t.kenBurns ? ' dm-embed-drift' : ''}" data-daymark-embed data-instant="${String(event.instant)}"${repeatData(event)} data-state="${arrived ? 'arrived' : 'counting'}"${event.covered ? ' data-covered data-label="the reveal"' : ''} aria-label="${esc(event.headline)}">
+  return `<div class="dm-embed-theme" style="${themeStyle(t)}"><article class="dm-embed dm-embed-${size} dm-embed-${style} dm-cd-${t.countdown}${t.kenBurns ? ' dm-embed-drift' : ''}" data-daymark-embed data-instant="${String(event.instant)}"${repeatData(event)}${dayData(event)} data-state="${state}"${event.covered ? ' data-covered data-label="the reveal"' : ''} aria-label="${esc(event.headline)}">
 ${event.covered ? '<div class="dm-embed-photo dm-embed-cover"></div>' : photo(event, options)}
 <div class="dm-embed-scrim"></div>
 <div class="dm-embed-body">
@@ -66,6 +79,7 @@ ${counterHtml(event, now)}
 <p class="dm-arrived">${event.covered ? 'Opening…' : words(event, 'arrivalText', 'It’s here')}</p>
 ${event.covered ? '' : `<p class="dm-since"><span data-since>${esc(arrivedAgo(event.instant, now))}</span> · <span data-date>${esc(formatDate(event.instant, event.timeZone))}</span></p>`}
 </div>
+${dayHtml(event, now)}
 <p class="dm-embed-foot"><a class="dm-embed-open" href="${esc(href)}" target="_blank" rel="noopener">Open the countdown${NEW_TAB}</a>${credit}</p>
 </div>
 </article></div>`;
@@ -121,6 +135,22 @@ html,body{margin:0;height:100%;background:transparent}
 .dm-embed .dm-arrived{margin:0;font-family:var(--dm-display);font-style:var(--dm-flourish);font-size:1.6em;line-height:1.1;color:var(--dm-accent-soft,var(--dm-text))}
 .dm-embed[data-state='arrived'] .dm-counting{display:none}
 .dm-embed[data-state='arrived'] .dm-arrival{display:flex}
+/* On the day (M34): only what is happening and what comes next, one line each. */
+.dm-embed .dm-day{display:none;flex-direction:column;gap:.2em}
+.dm-embed[data-state='day'] .dm-day{display:flex}
+.dm-embed[data-state='day'] .dm-counting{display:none}
+.dm-embed .dm-day-label{display:none}
+.dm-embed .dm-items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.25em}
+.dm-embed .dm-item{display:none;grid-template-columns:auto minmax(0,1fr) auto;align-items:baseline;column-gap:.6em}
+.dm-embed .dm-item.is-now,.dm-embed .dm-item.is-next{display:grid}
+.dm-embed .dm-item-time{font-family:var(--dm-digits);font-weight:var(--dm-digits-weight);font-size:1.25em;font-variant-numeric:tabular-nums}
+.dm-embed .dm-item-body{min-width:0}
+.dm-embed .dm-item-title{display:block;font-size:1.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dm-embed .dm-item-place,.dm-embed .dm-item-text{display:none}
+.dm-embed .dm-item-tag{font-size:max(.66em,10px);letter-spacing:.2em;text-transform:uppercase;color:var(--dm-label);white-space:nowrap}
+.dm-embed .dm-item.is-now .dm-item-time,.dm-embed .dm-item.is-now .dm-item-tag{color:var(--dm-accent-soft,var(--dm-text))}
+.dm-embed-light .dm-item.is-now .dm-item-time,.dm-embed-light .dm-item.is-now .dm-item-tag{color:rgb(var(--dm-ink))}
+.dm-embed-banner .dm-day{grid-column:2;grid-row:1 / 3}
 .dm-embed-foot{margin:0;display:flex;justify-content:space-between;align-items:center;gap:1em;font-size:max(.76em,11px);letter-spacing:.1em}
 .dm-embed-foot a{color:inherit;text-decoration:none;position:relative;display:inline-flex;align-items:center;min-height:24px;white-space:nowrap;border-bottom:1px solid transparent}
 /* A 44 px target around a small link, without making the card taller. */

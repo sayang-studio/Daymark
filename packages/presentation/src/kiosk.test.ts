@@ -27,6 +27,7 @@ const event = (id: string, headline: string, iso: string): PresentedEvent => ({
   memory: null,
   covered: false,
   revealedAt: null,
+  programme: null,
 });
 
 const deck: PresentedDeck = {

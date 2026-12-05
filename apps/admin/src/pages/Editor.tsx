@@ -35,6 +35,7 @@ import {
 import { DeckSettings, MembersDialog, PhotoSearch, Preview, ShareDialog } from '../lazy';
 import { LibraryPicker } from '../LibraryPicker';
 import { MemoryPanel } from '../MemoryPanel';
+import { ProgrammePanel } from '../ProgrammePanel';
 import { mediaUrl, videoPick } from '../media';
 import { PhotoDialog } from '../PhotoDialog';
 import { ThemePicker, withTheme } from '../ThemePicker';
@@ -919,6 +920,8 @@ function MomentForm({
           </>
         )}
       </div>
+
+      <ProgrammePanel event={event} onChange={change} />
 
       <div className="panel form-panel">
         <ThemePicker

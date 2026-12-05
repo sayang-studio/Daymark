@@ -80,6 +80,7 @@ function toEvent(row: EventRow, imageRows: ImageRow[]): DeckEvent {
     ...(row.theme === null ? {} : { theme: row.theme }),
     version: row.version,
     ...(row.memory === null ? {} : { memory: { ...row.memory, images: album.map(toImage) } }),
+    ...(row.programme === null ? {} : { programme: row.programme }),
   };
 }
 
@@ -478,6 +479,7 @@ function eventValues(input: EventCreate): EventValues {
     ...(input.theme ? { theme: input.theme } : {}),
     images: input.images ?? [],
     ...(input.memory ? { memory: input.memory } : {}),
+    ...(input.programme ? { programme: input.programme } : {}),
   };
 }
 
@@ -499,6 +501,7 @@ function insertEvent(tx: Tx, deckId: string, position: number, event: EventValue
       visible: event.visible,
       theme: event.theme ?? null,
       memory: memoryColumn(event.memory),
+      programme: event.programme ?? null,
     })
     .run();
   insertImages(tx, id, event.images);

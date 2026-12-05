@@ -91,6 +91,7 @@ describe('a covered moment as visitors see it', () => {
       repeat: null,
       template: null,
       revealedAt: null,
+      programme: null,
     });
     expect(JSON.stringify(presented)).not.toMatch(/SECRET|2027-02-14/);
   });

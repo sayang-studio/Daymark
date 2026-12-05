@@ -57,6 +57,7 @@ import {
 import {
   calendarEvent,
   calendarIcs,
+  programmeCalendar,
   cardPath,
   deckForMember,
   isCovered,
@@ -543,6 +544,11 @@ export function createApp({
   const deckUrl = (c: Context) => new URL(`/d/${ref(c)}`, baseUrl).href;
   const toCalendar = (c: Context, event: PresentedEvent) =>
     calendarEvent(event, `${event.id}@${baseUrl.hostname}`, deckUrl(c));
+  // A moment and the items of its day (M34), each a calendar event of its own.
+  const withProgramme = (c: Context, event: PresentedEvent) => [
+    toCalendar(c, event),
+    ...programmeCalendar(event, `${event.id}@${baseUrl.hostname}`, deckUrl(c)),
+  ];
   const calendarFor = (c: Context, deck: Deck, t: number) => ({
     links: (event: PresentedEvent) => {
       const e = toCalendar(c, event);
@@ -839,7 +845,9 @@ export function createApp({
     const presented = presentDeck(deck, getSettings(db), t);
     // A covered moment (M25) stays out: a calendar keeps what it was given past the reveal.
     const body = calendarIcs({
-      events: presented.events.filter((e) => !e.covered).map((event) => toCalendar(c, event)),
+      events: presented.events
+        .filter((e) => !e.covered)
+        .flatMap((event) => withProgramme(c, event)),
       now: t,
       name: deck.name,
     });
@@ -863,7 +871,7 @@ export function createApp({
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-');
     const file = `${name.replace(/^-+|-+$/g, '').slice(0, 60) || 'moment'}.ics`;
-    return icsFile(c, calendarIcs({ events: [e], now: t }), file);
+    return icsFile(c, calendarIcs({ events: withProgramme(c, event), now: t }), file);
   });
 
   app.get('/d/:ref/:moment/card.jpg', (c) => card(c, c.req.param('moment')));

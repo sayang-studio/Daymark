@@ -15,6 +15,7 @@ import { fillYears, occurrence, YEARS_TOKEN, type Repeat } from './recurrence';
 import { COVERED_HEADLINE, revealInstant } from './reveal';
 import { openingIndex } from './time';
 import { afterDayShow, daysSince, isPast } from './after';
+import { eventProgramme, PROGRAMME_FROM, programmeState } from './programme';
 
 /**
  * The instant an event counts down to at `now`, in epoch milliseconds: its moment, or for a
@@ -98,6 +99,25 @@ export type PresentedMemory = {
   photos: number;
 };
 
+/**
+ * A moment's programme on the day it shows (M34). The browser works out “now” and “next” from the
+ * instants; `from` and each item's `time` let it lay the items on a repeating moment's next day.
+ */
+export type PresentedProgramme = {
+  from: string;
+  /** When the programme takes the countdown's place, and when the day is over. */
+  start: number;
+  end: number;
+  items: {
+    id: string;
+    time: string;
+    instant: number;
+    title: string;
+    place: string;
+    text: string;
+  }[];
+};
+
 export type PresentedEvent = {
   id: string;
   /** The time shown: the moment, or a repeating moment's time at `now`. */
@@ -127,6 +147,8 @@ export type PresentedEvent = {
   covered: boolean;
   /** When a moment that was covered opened, so the browser plays the reveal once; else null. */
   revealedAt: number | null;
+  /** The day's programme (M34); null without one, and for a covered moment or a memory. */
+  programme: PresentedProgramme | null;
 };
 
 /** What the presentation renders: only what a visitor may see, nothing about access. */
@@ -185,6 +207,7 @@ export function presentDeck(
             memory: null,
             covered: true,
             revealedAt: null,
+            programme: null,
           },
         };
       }
@@ -198,6 +221,7 @@ export function presentDeck(
         headline: event.headline,
         arrivalText: event.arrivalText ?? '',
       };
+      const day = asMemory ? null : eventProgramme(event, now);
       const counts = at.years !== null && Object.values(words).some((w) => w.includes(YEARS_TOKEN));
       return {
         past: isPast(event, now),
@@ -235,6 +259,19 @@ export function presentDeck(
             : null,
           covered: false,
           revealedAt: reveal !== null && reveal <= now ? reveal : null,
+          programme: day && {
+            from: event.programme?.from ?? PROGRAMME_FROM,
+            start: day.start,
+            end: day.end,
+            items: day.items.map((item) => ({
+              id: item.id,
+              time: item.time,
+              instant: item.instant,
+              title: item.title,
+              place: item.place ?? '',
+              text: item.text ?? '',
+            })),
+          },
         },
       };
     })
@@ -251,13 +288,18 @@ export function presentDeck(
               Number(a.past) - Number(b.past) || a.event.instant - b.event.instant || a.i - b.i,
           )
   ).map(({ event }) => event);
+  // A moment on its day (M34) is where everyone wants to be, even once its own time has passed.
+  const onDay = events.findIndex((e) => e.programme && programmeState(e.programme, now).on);
   return {
     name: deck.name,
     description: deck.description ?? '',
     events,
-    opening: openingIndex(
-      events.map((event) => event.instant),
-      now,
-    ),
+    opening:
+      onDay >= 0
+        ? onDay
+        : openingIndex(
+            events.map((event) => event.instant),
+            now,
+          ),
   };
 }
