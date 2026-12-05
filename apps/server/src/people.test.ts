@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
+import { joining } from './test-accounts';
 import type { Mode } from './config';
 import type { Mail } from './mail';
 import { countUploads, hashToken } from './people';
@@ -80,10 +81,11 @@ async function signIn(email: string, password = PASSWORD) {
 }
 
 async function signUp(email: string, name: string): Promise<Who> {
-  const res = await app.request('/api/auth/sign-up/email', {
+  const via = await joining(auth, db, email, name, PASSWORD);
+  const res = await app.request(via.path, {
     method: 'POST',
     headers: { 'content-type': 'application/json', origin: BASE.origin },
-    body: JSON.stringify({ email, name, password: PASSWORD }),
+    body: JSON.stringify(via.json),
   });
   const cookie = sessionCookie(res);
   const me = (await call(cookie, 'GET', '/api/me')).body as User;
@@ -93,11 +95,11 @@ async function signUp(email: string, name: string): Promise<Who> {
 async function people(mode: Mode = 'multi-user', withMail = false) {
   start(mode, withMail);
   admin = await signUp('cy@example.com', 'Cy');
+  // Setting up mails the first admin a link to confirm their address (M35); tests start after.
+  sent.length = 0;
   if (mode === 'single-owner') return;
-  await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
   ana = await signUp('ana@example.com', 'Ana');
   ben = await signUp('ben@example.com', 'Ben');
-  await call(admin, 'PATCH', '/api/settings', { registration: 'closed' });
 }
 
 beforeEach(async () => {
@@ -157,13 +159,18 @@ describe('the admin API', () => {
     // Nothing but the summary: no password hashes or sessions.
     expect(Object.keys(users[0] ?? {}).sort()).toEqual(
       [
+        'awaitingApproval',
         'createdAt',
         'decks',
         'disabled',
         'email',
+        'emailConfirmed',
         'id',
         'lastSignInAt',
+        'mustConfirmEmail',
         'name',
+        'password',
+        'providers',
         'role',
         'secondStep',
       ].sort(),

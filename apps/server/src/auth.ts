@@ -2,13 +2,22 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { makeRecoveryCodes, normalizeRecoveryCode, secondStepRequired } from '@daymark/core';
+import {
+  domainAllowed,
+  makeRecoveryCodes,
+  normalizeRecoveryCode,
+  secondStepRequired,
+} from '@daymark/core';
 import {
   authSchema,
   countAdmins,
   countUsers,
+  emailConfirmed,
+  findUserIdByEmail,
   getUser,
   getSettings,
+  hasPassword,
+  joinStateOf,
   markSecondStep,
   markSignedIn,
   secondStepOf,
@@ -19,11 +28,14 @@ import { passkey } from '@better-auth/passkey';
 import { APIError, betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
+import { deleteSessionCookie } from 'better-auth/cookies';
+import { generateRandomString } from 'better-auth/crypto';
 import { admin } from 'better-auth/plugins/admin';
+import { magicLink } from 'better-auth/plugins/magic-link';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 
-import type { Mode } from './config';
-import { passwordResetMail, type Mailer } from './mail';
+import { PROVIDERS, type Mode, type ProviderKeys } from './config';
+import { confirmEmailMail, magicLinkMail, passwordResetMail, type Mailer } from './mail';
 
 export type AuthOptions = {
   db: Db;
@@ -34,7 +46,30 @@ export type AuthOptions = {
   rateLimit?: boolean;
   /** Sends password links people ask for themselves; without it only admins make them. */
   mailer?: Mailer | null;
+  /** Google, Facebook and GitHub keys (M35); a provider without them is off. */
+  providers?: ProviderKeys;
 };
+
+/** How long a link that confirms an email works (M35). */
+export const CONFIRM_LINK_HOURS = 24;
+/** How long a sign-in link works (M35). */
+export const MAGIC_LINK_MINUTES = 15;
+
+/** Where a confirmed email, a sign-in link and a provider send people back to (M35). */
+export const SIGN_IN_PAGE = '/app/sign-in';
+/** The sign-in page's own state for “enter the code from your app”, after a provider or a link. */
+export const CODE_STEP = `${SIGN_IN_PAGE}?step=code`;
+
+/** Why an account can't sign in yet, as Better Auth's errors carry it to the sign-in screen. */
+export const JOIN_ERRORS = {
+  closed: 'REGISTRATION_CLOSED',
+  domain: 'DOMAIN_NOT_ALLOWED',
+  confirm: 'EMAIL_NOT_CONFIRMED',
+  approval: 'AWAITING_APPROVAL',
+} as const;
+
+/** The paths Better Auth makes accounts on for people who join on their own (M35). */
+const ADMIN_CREATE = '/admin/create-user';
 
 /** How long a password link works, whether an admin made it or it came by mail. */
 export const PASSWORD_LINK_HOURS = 24;
@@ -84,11 +119,25 @@ export function recoveryCodeHasher(secret: string) {
  * Daymark's part of two-step sign-in (M31): recovery codes are compared as hashes, and adding a
  * passkey counts the session it was added in as more than a password.
  */
-function secondStepPlugin(db: Db, hash: (code: string) => Promise<string | null>) {
+function secondStepPlugin(db: Db, hash: (code: string) => Promise<string | null>, baseUrl: URL) {
   return {
     id: 'daymark-second-step',
     hooks: {
       before: [
+        {
+          // Linking a provider (M35) needs a confirmed address here as well as there, so nobody
+          // joins their provider to an address they never proved was theirs.
+          matcher: (ctx) => ctx.path === '/link-social',
+          handler: createAuthMiddleware(async (ctx) => {
+            const found = await getSessionFromCtx(ctx);
+            if (found && !found.user.emailVerified) {
+              throw new APIError('FORBIDDEN', {
+                message: 'Confirm your email first.',
+                code: JOIN_ERRORS.confirm,
+              });
+            }
+          }),
+        },
         {
           // A session that owes a second step may add one, unless the account already has a
           // passkey: then the password alone must not enrol a new factor; sign in with the passkey.
@@ -129,6 +178,40 @@ function secondStepPlugin(db: Db, hash: (code: string) => Promise<string | null>
       ],
       after: [
         {
+          // Better Auth asks for the code from an authenticator app only after a password. A
+          // provider or a sign-in link (M35) must not skip it: end the session it just made and
+          // set the same challenge the password sign-in does, then show the code step.
+          matcher: (ctx) => ctx.path === '/callback/:id' || ctx.path === '/magic-link/verify',
+          handler: createAuthMiddleware(async (ctx) => {
+            const made = ctx.context.newSession;
+            if (!made?.user.twoFactorEnabled) return;
+            deleteSessionCookie(ctx, true);
+            await ctx.context.internalAdapter.deleteSession(made.session.token);
+            ctx.context.setNewSession(null);
+            const maxAge = 600;
+            const cookie = ctx.context.createAuthCookie('two_factor', { maxAge });
+            const identifier = `2fa-${generateRandomString(20)}`;
+            const expiresAt = new Date(Date.now() + maxAge * 1000);
+            await ctx.context.internalAdapter.createVerificationValue({
+              value: made.user.id,
+              identifier,
+              expiresAt,
+            });
+            await ctx.context.internalAdapter.createVerificationValue({
+              value: '0',
+              identifier: `2fa-attempts-${identifier}`,
+              expiresAt,
+            });
+            await ctx.setSignedCookie(
+              cookie.name,
+              identifier,
+              ctx.context.secret,
+              cookie.attributes,
+            );
+            throw ctx.redirect(new URL(CODE_STEP, baseUrl).href);
+          }),
+        },
+        {
           matcher: (ctx) => ctx.path === '/passkey/verify-registration',
           handler: createAuthMiddleware(async (ctx) => {
             const session = ctx.context.session?.session;
@@ -141,7 +224,32 @@ function secondStepPlugin(db: Db, hash: (code: string) => Promise<string | null>
   } satisfies BetterAuthPlugin;
 }
 
-/** Better Auth under `/api/auth`, with email and password and the admin plugin. */
+/** The provider settings Better Auth takes, for the providers whose keys are set. */
+function socialProviders(keys: ProviderKeys) {
+  const on = (provider: (typeof PROVIDERS)[number]) => keys[provider];
+  const google = on('google');
+  const facebook = on('facebook');
+  const github = on('github');
+  return {
+    ...(google ? { google: { ...google, prompt: 'select_account' as const } } : {}),
+    ...(facebook ? { facebook } : {}),
+    ...(github ? { github } : {}),
+  };
+}
+
+/** Daymark keeps no provider tokens (M35): it only signs people in, it never calls the providers. */
+const withoutTokens = <T extends Record<string, unknown>>(account: T): T => {
+  const copy: Record<string, unknown> = { ...account };
+  for (const key of ['accessToken', 'refreshToken', 'idToken'] as const) {
+    if (key in copy) copy[key] = null;
+  }
+  return copy as T;
+};
+
+/**
+ * Better Auth under `/api/auth`: email and password, the admin plugin, the second step (M31), and
+ * the optional providers, sign-in links and confirmed sign-up (M35).
+ */
 export function createAuth({
   db,
   baseUrl,
@@ -149,8 +257,14 @@ export function createAuth({
   mode,
   rateLimit = true,
   mailer = null,
+  providers = {},
 }: AuthOptions) {
   const hashRecoveryCode = recoveryCodeHasher(secret);
+  const send = (mail: Parameters<Mailer['send']>[0]) =>
+    // A failure is logged without the message, which holds a link; the answer never says.
+    mailer?.send(mail).catch((error: unknown) => {
+      console.error(`Mail failed: ${error instanceof Error ? error.name : 'error'}`);
+    });
   return betterAuth({
     appName: 'Daymark',
     baseURL: baseUrl.origin,
@@ -164,13 +278,52 @@ export function createAuth({
       maxPasswordLength: 256,
       resetPasswordTokenExpiresIn: PASSWORD_LINK_HOURS * 3600,
       revokeSessionsOnPasswordReset: true,
+      // Signing up never signs in (M35): the address is confirmed first. The very first account
+      // is signed in by the server's own sign-up route.
+      autoSignIn: false,
       sendResetPassword: async ({ user, token }) => {
-        if (!mailer) return;
-        const link = passwordLink(baseUrl, token);
-        // A failure is logged, never answered: the answer must not say whether the address exists.
-        await mailer
-          .send(passwordResetMail(user.email, user.name, link, baseUrl.host))
-          .catch((error: unknown) => console.error(`Mail failed: ${String(error)}`));
+        // Only to an address someone confirmed, and never to an account made without a password
+        // (M35), which signs in the way it was made.
+        if (!mailer || !user.emailVerified || !hasPassword(db, user.id)) return;
+        await send(
+          passwordResetMail(user.email, user.name, passwordLink(baseUrl, token), baseUrl.host),
+        );
+      },
+    },
+    ...(mailer
+      ? {
+          emailVerification: {
+            sendOnSignUp: true,
+            // Opening the link confirms the address and nothing more: a leaked link signs nobody in.
+            autoSignInAfterVerification: false,
+            expiresIn: CONFIRM_LINK_HOURS * 3600,
+            sendVerificationEmail: async ({
+              user,
+              url,
+            }: {
+              user: { email: string; name: string };
+              url: string;
+            }) => {
+              await send(confirmEmailMail(user.email, user.name, url, baseUrl.host));
+            },
+          },
+        }
+      : {}),
+    socialProviders: socialProviders(providers),
+    account: {
+      accountLinking: {
+        enabled: true,
+        // A provider joins an existing account only when both sides confirmed the same address.
+        requireLocalEmailVerified: true,
+        allowDifferentEmails: false,
+        allowUnlinkingAll: false,
+        trustedProviders: [],
+      },
+    },
+    user: {
+      additionalFields: {
+        mustConfirmEmail: { type: 'boolean', required: false, defaultValue: false, input: false },
+        awaitingApproval: { type: 'boolean', required: false, defaultValue: false, input: false },
       },
     },
     // Password links and other one-time tokens are kept as hashes, never as they are sent.
@@ -210,9 +363,38 @@ export function createAuth({
       }),
       // Passkeys (M31): the relying party is the public origin, never what a request claims.
       passkey({ rpID: baseUrl.hostname, rpName: 'Daymark', origin: baseUrl.origin }),
-      secondStepPlugin(db, hashRecoveryCode),
+      // Sign-in links (M35), only with mail. Kept as hashes. A link goes to an account whose
+      // address is confirmed or still waits for it (then it confirms it, and Better Auth drops any
+      // password nobody proved), or to a new address where people may join; otherwise no mail.
+      ...(mailer
+        ? [
+            magicLink({
+              expiresIn: MAGIC_LINK_MINUTES * 60,
+              storeToken: 'hashed',
+              sendMagicLink: async ({ email, url }) => {
+                const known = findUserIdByEmail(db, email);
+                if (known) {
+                  const join = joinStateOf(db, known);
+                  if (!join || (!join.emailConfirmed && !join.mustConfirmEmail)) return;
+                } else if (!mayJoin(db, mode, true, email)) {
+                  return;
+                }
+                await send(magicLinkMail(email, url, baseUrl.host, MAGIC_LINK_MINUTES));
+              },
+            }),
+          ]
+        : []),
+      secondStepPlugin(db, hashRecoveryCode, baseUrl),
     ],
-    rateLimit: { enabled: rateLimit },
+    rateLimit: {
+      enabled: rateLimit,
+      // Joining and mail, per address it comes from: enough for a person, not for a script.
+      customRules: {
+        '/sign-up/email': { window: 3600, max: 10 },
+        '/sign-in/magic-link': { window: 3600, max: 10 },
+        '/send-verification-email': { window: 3600, max: 5 },
+      },
+    },
     telemetry: { enabled: false },
     advanced: {
       cookiePrefix: 'daymark',
@@ -221,14 +403,30 @@ export function createAuth({
     databaseHooks: {
       session: {
         create: {
+          // Someone who joined on their own works once their address is confirmed and, where
+          // asked, an admin approved them (M35). Every way in makes a session, so this is the gate.
           // A passkey is a second step in itself.
-          before: (session, ctx) =>
-            Promise.resolve({
+          before: (session, ctx) => {
+            const join = joinStateOf(db, session.userId);
+            if (join?.mustConfirmEmail && !join.emailConfirmed) {
+              throw new APIError('FORBIDDEN', {
+                message: 'Confirm your email first: open the link we sent you.',
+                code: JOIN_ERRORS.confirm,
+              });
+            }
+            if (join?.awaitingApproval) {
+              throw new APIError('FORBIDDEN', {
+                message: 'An admin of this Daymark hasn’t approved your account yet.',
+                code: JOIN_ERRORS.approval,
+              });
+            }
+            return Promise.resolve({
               data: {
                 ...session,
                 secondStep: ctx?.path === '/passkey/verify-authentication',
               },
-            }),
+            });
+          },
           after: (session) => {
             markSignedIn(db, session.userId, new Date());
             return Promise.resolve();
@@ -238,16 +436,66 @@ export function createAuth({
       user: {
         create: {
           // The first account is the instance's admin; in single-owner mode it is the only one.
-          before: (user) => {
+          // Admins' accounts (the owner from the environment, invitations) are made through
+          // `createUser`; every other way is someone joining on their own (M35): it needs open
+          // registration and an allowed domain, waits for an unconfirmed address, and for an
+          // admin where registration asks for approval.
+          before: (user, ctx) => {
             const existing = countUsers(db);
             if (existing > 0 && mode === 'single-owner') {
-              throw new APIError('FORBIDDEN', { message: 'This Daymark has one owner' });
+              throw new APIError('FORBIDDEN', {
+                message: 'This Daymark has one owner',
+                code: JOIN_ERRORS.closed,
+              });
+            }
+            const name = user.name.trim() || user.email.slice(0, user.email.lastIndexOf('@'));
+            if (existing === 0 || ctx?.path === ADMIN_CREATE) {
+              return Promise.resolve({
+                data: {
+                  ...user,
+                  name,
+                  role: existing === 0 ? 'admin' : (user.role ?? 'user'),
+                  mustConfirmEmail: false,
+                  awaitingApproval: false,
+                },
+              });
+            }
+            const state = signUpState(db, mode, !!mailer);
+            if (state === 'closed') {
+              throw new APIError('FORBIDDEN', {
+                message: 'This Daymark takes new people by invitation only.',
+                code: JOIN_ERRORS.closed,
+              });
+            }
+            if (!domainAllowed(user.email, getSettings(db).signUpDomains)) {
+              throw new APIError('FORBIDDEN', {
+                message: 'This Daymark takes new people only from some email domains.',
+                code: JOIN_ERRORS.domain,
+              });
             }
             return Promise.resolve({
-              data: { ...user, role: existing === 0 ? 'admin' : (user.role ?? 'user') },
+              data: {
+                ...user,
+                name,
+                role: 'user',
+                mustConfirmEmail: !user.emailVerified,
+                awaitingApproval: state === 'approval',
+              },
             });
           },
         },
+        update: {
+          // However the address got confirmed (the mailed link, a sign-in link, a provider that
+          // vouches for it), the account no longer waits for it.
+          after: (user) => {
+            if (user.emailVerified) emailConfirmed(db, user.id);
+            return Promise.resolve();
+          },
+        },
+      },
+      account: {
+        create: { before: (account) => Promise.resolve({ data: withoutTokens(account) }) },
+        update: { before: (account) => Promise.resolve({ data: withoutTokens(account) }) },
       },
     },
   });
@@ -255,11 +503,25 @@ export function createAuth({
 
 export type Auth = ReturnType<typeof createAuth>;
 
-/** Who may create an account through sign-up right now. */
-export function signUpState(db: Db, mode: Mode): 'setup' | 'open' | 'closed' {
+/**
+ * Who may create an account on their own right now. Joining on one's own needs a confirmed
+ * address (M35), so without mail registration is closed whatever the setting says.
+ */
+export function signUpState(
+  db: Db,
+  mode: Mode,
+  mail: boolean,
+): 'setup' | 'open' | 'approval' | 'closed' {
   if (countUsers(db) === 0) return 'setup';
-  if (mode === 'single-owner') return 'closed';
+  if (mode === 'single-owner' || !mail) return 'closed';
   return getSettings(db).registration;
+}
+
+/** Whether an address with no account may join on its own now (M35). */
+export function mayJoin(db: Db, mode: Mode, mail: boolean, email: string): boolean {
+  const state = signUpState(db, mode, mail);
+  if (state === 'setup') return true;
+  return state !== 'closed' && domainAllowed(email, getSettings(db).signUpDomains);
 }
 
 /**
@@ -313,7 +575,14 @@ export async function ensureOwner(
 ): Promise<boolean> {
   if (!owner || countUsers(db) > 0) return false;
   await auth.api.createUser({
-    body: { email: owner.email, password: owner.password, name: owner.name, role: 'admin' },
+    // The operator named this address in the environment: it counts as confirmed (M35).
+    body: {
+      email: owner.email,
+      password: owner.password,
+      name: owner.name,
+      role: 'admin',
+      data: { emailVerified: true },
+    },
   });
   return true;
 }

@@ -40,6 +40,7 @@ const library: LibraryImage[] = [
 
 const settings: InstanceSettings = {
   registration: 'closed',
+  signUpDomains: [],
   imageSources: { uploads: true, library: true, urls: true },
   defaultTheme: {},
   landingPage: true,

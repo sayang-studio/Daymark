@@ -76,7 +76,15 @@ async function start(ctx: DurableObjectState, env: Env) {
     vapid = await makeVapidKeys();
     await ctx.storage.put('vapid', vapid);
   }
-  const auth = createAuth({ db, baseUrl: config.baseUrl, secret, mode: config.mode });
+  // Google, Facebook and GitHub work here as on Node (M35). Confirmed sign-up and sign-in links
+  // need mail, which the Worker doesn't send yet, so here people join by invitation.
+  const auth = createAuth({
+    db,
+    baseUrl: config.baseUrl,
+    secret,
+    mode: config.mode,
+    providers: config.providers,
+  });
   await ensureOwner(auth, db, config.owner);
   const files = await readAssets(env, config.baseUrl);
   const faces = woffFaces(async (file) => {
@@ -102,6 +110,7 @@ async function start(ctx: DurableObjectState, env: Env) {
     ),
     faces,
     photoKeys: config.photos,
+    providers: config.providers,
     renderIcon: imagesIconRenderer(env.IMAGES),
     secret,
     vapid,

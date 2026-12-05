@@ -74,6 +74,16 @@ const EnvSchema = z.object({
   /** Optional photo search in the editor (M29): an Unsplash access key and a Pexels API key. */
   DAYMARK_UNSPLASH_KEY: z.string().min(1).max(200).optional(),
   DAYMARK_PEXELS_KEY: z.string().min(1).max(200).optional(),
+  /**
+   * Optional sign-in with Google, Facebook and GitHub (M35): each provider is on only when both
+   * of its keys are set, here or as Workers secrets; there is no settings screen for them.
+   */
+  DAYMARK_GOOGLE_CLIENT_ID: z.string().min(1).max(300).optional(),
+  DAYMARK_GOOGLE_CLIENT_SECRET: z.string().min(1).max(300).optional(),
+  DAYMARK_FACEBOOK_APP_ID: z.string().min(1).max(300).optional(),
+  DAYMARK_FACEBOOK_APP_SECRET: z.string().min(1).max(300).optional(),
+  DAYMARK_GITHUB_CLIENT_ID: z.string().min(1).max(300).optional(),
+  DAYMARK_GITHUB_CLIENT_SECRET: z.string().min(1).max(300).optional(),
   /** The release this build is, such as `v1.2.0`; the Docker image sets it. */
   DAYMARK_RELEASE: z.string().max(40).optional(),
   /** Whom browsers' push services may write to about this Daymark (M24); its address otherwise. */
@@ -100,6 +110,11 @@ export type SmtpConfig = {
   password: string | undefined;
   from: string;
 };
+
+/** The sign-in providers (M35), in the order the sign-in screen shows them. */
+export const PROVIDERS = ['google', 'facebook', 'github'] as const;
+export type Provider = (typeof PROVIDERS)[number];
+export type ProviderKeys = Partial<Record<Provider, { clientId: string; clientSecret: string }>>;
 
 export type BackupConfig = {
   endpoint: string;
@@ -129,6 +144,8 @@ export type Config = {
   backup: BackupConfig | undefined;
   /** The running release, `undefined` for a build from source. */
   release: string | undefined;
+  /** Keys for sign-in providers; a provider without both is off. */
+  providers: ProviderKeys;
   /** Keys for photo search; a provider without one is off. */
   photos: { unsplash: string | undefined; pexels: string | undefined };
   /** The VAPID `sub` push services see: `mailto:` the contact, or the public address. */
@@ -236,10 +253,25 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       hour: e.DAYMARK_BACKUP_HOUR,
     };
   }
+  const providers: ProviderKeys = {};
+  const pairs = {
+    google: ['DAYMARK_GOOGLE_CLIENT_ID', 'DAYMARK_GOOGLE_CLIENT_SECRET'],
+    facebook: ['DAYMARK_FACEBOOK_APP_ID', 'DAYMARK_FACEBOOK_APP_SECRET'],
+    github: ['DAYMARK_GITHUB_CLIENT_ID', 'DAYMARK_GITHUB_CLIENT_SECRET'],
+  } as const;
+  for (const provider of PROVIDERS) {
+    const [idName, secretName] = pairs[provider];
+    const [clientId, clientSecret] = [e[idName], e[secretName]];
+    if (!clientId !== !clientSecret) {
+      throw new Error(`Daymark can’t start: set both ${idName} and ${secretName}, or neither.`);
+    }
+    if (clientId && clientSecret) providers[provider] = { clientId, clientSecret };
+  }
   return {
     baseUrl,
     dataDir,
     smtp,
+    providers,
     backup,
     release: e.DAYMARK_RELEASE,
     photos: { unsplash: e.DAYMARK_UNSPLASH_KEY, pexels: e.DAYMARK_PEXELS_KEY },

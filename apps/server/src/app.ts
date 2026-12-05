@@ -12,6 +12,7 @@ import {
   canArchive,
   canBeDiscoverable,
   countsAsView,
+  domainAllowed,
   indexedDeck,
   isDiscoverable,
   opensToVisitors,
@@ -94,7 +95,7 @@ import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 
-import { serially, sessionUser, signUpState, signedIn, type Auth } from './auth';
+import { SIGN_IN_PAGE, serially, sessionUser, signUpState, signedIn, type Auth } from './auth';
 import {
   UNLOCK_SECONDS,
   attemptLimiter,
@@ -104,7 +105,8 @@ import {
   validUnlock,
   verifyPassword,
 } from './access';
-import type { Mode } from './config';
+import { PROVIDERS, type Mode, type ProviderKeys } from './config';
+import { joinForms } from './join';
 import type { Mailer } from './mail';
 import { cardInput, cardMaxAge, cardPainter, cardVersion } from './cards';
 import { embedScript } from './embed-script';
@@ -177,8 +179,13 @@ export type AppOptions = {
    * Transformations binding on Workers. Without it, video uploads are off.
    */
   prepareVideo?: VideoPreparer | null;
-  /** Mail, when configured: then people may ask for a password link themselves. */
+  /**
+   * Mail, when configured: then people may ask for a password link themselves, sign up on their
+   * own (their address is confirmed by mail) and ask for a sign-in link (M35).
+   */
   mailer?: Mailer | null;
+  /** The sign-in providers whose keys are set (M35); only these show and answer. */
+  providers?: ProviderKeys;
   /**
    * Paints link preview cards: sharp on Node, Cloudflare Images on Workers. Without it, links
    * show the deck's first photograph and `/card.jpg` answers 404.
@@ -233,8 +240,28 @@ const SECOND_STEP_AUTH_OPEN = new Set(
     'two-factor/enable',
     'two-factor/verify-totp',
     'two-factor/verify-backup-code',
+    // Signing in again another way (M35) acts on no session: it makes a new one, which a provider
+    // or a link can't make complete without the code from an app (`auth.ts`). Linking and
+    // unlinking providers act on the session, so they stay closed.
+    'sign-in/social',
+    ...PROVIDERS.map((provider) => `callback/${provider}`),
+    'sign-in/magic-link',
+    'magic-link/verify',
+    'verify-email',
   ].map((path) => `/api/auth/${path}`),
 );
+
+const SignUpSchema = z
+  .object({
+    name: z.string().trim().min(1).max(80),
+    email: z.email().max(254),
+    password: z.string().min(10).max(256),
+    /** The bot guard's hidden field (M35): people leave it empty. */
+    website: z.string().max(500).optional(),
+    /** The bot guard's signed time, from `/api/join-form`. */
+    form: z.string().max(200).optional(),
+  })
+  .strict();
 
 const OwnerSignInSchema = z
   .object({ password: z.string().min(1).max(256), rememberMe: z.boolean().optional() })
@@ -294,6 +321,7 @@ export function createApp({
   fetcher = (request) => fetch(request),
   webhookFetcher = fetcher,
   vapid = null,
+  providers = {},
   secret = randomBytes(32).toString('base64url'),
 }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
@@ -418,7 +446,7 @@ export function createApp({
     if (!indexed) c.header('X-Robots-Tag', 'noindex, nofollow');
     return c.html(
       landingPage({
-        signUp: signUpState(db, mode),
+        signUp: signUpState(db, mode, !!mailer),
         now: now(),
         assets,
         baseUrl,
@@ -438,7 +466,7 @@ export function createApp({
     return {
       settings,
       options: {
-        canJoin: signUpState(db, mode) !== 'closed',
+        canJoin: signUpState(db, mode, !!mailer) !== 'closed',
         baseUrl,
         indexed,
         assets,
@@ -1053,9 +1081,13 @@ export function createApp({
   app.get('/api/instance', (c) =>
     c.json({
       mode,
-      signUp: signUpState(db, mode),
+      signUp: signUpState(db, mode, !!mailer),
       baseUrl: baseUrl.origin,
       mail: !!mailer,
+      // Sign-in providers with keys (M35), and sign-in links, which need mail.
+      providers: PROVIDERS.filter((p) => providers[p]),
+      magicLink: !!mailer,
+      signUpDomains: getSettings(db).signUpDomains.length > 0,
       photos: photoProviders(photoKeys),
       video: !!(store && prepareImage && prepareVideo),
     }),
@@ -1070,7 +1102,9 @@ export function createApp({
     c.header('Cache-Control', 'no-cache');
     c.header('Content-Security-Policy', PAGE_CSP);
     c.header('X-Robots-Tag', 'noindex, nofollow');
-    return c.html(apiDocsPage({ baseUrl, assets, canJoin: signUpState(db, mode) !== 'closed' }));
+    return c.html(
+      apiDocsPage({ baseUrl, assets, canJoin: signUpState(db, mode, !!mailer) !== 'closed' }),
+    );
   });
 
   /** Who sends a request: a token's owner, a signed-in person, or nobody. */
@@ -1112,6 +1146,7 @@ export function createApp({
     store,
     body,
     oneAtATime,
+    mailer,
     signIn: (c, email, password) =>
       forward(c, jsonRequest(c, '/api/auth/sign-in/email', { email, password })),
   };
@@ -1149,18 +1184,121 @@ export function createApp({
     return forward(c, jsonRequest(c, '/api/auth/sign-in/email', { email: owner, ...input }));
   });
 
-  // Sign-up is open to the very first account, then as the mode and the settings allow.
+  // Sign-up is open to the very first account, then as the mode and the settings allow, and
+  // only with mail: the address is confirmed before the account works (M35). The very first
+  // account is the one exception, signed in at once: it sets the instance up.
+  const forms = joinForms(secret);
+  app.get('/api/join-form', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json({ token: await forms.issue(now()) });
+  });
   app.post('/api/auth/sign-up/email', (c) =>
     oneAtATime(async () => {
-      if (signUpState(db, mode) === 'closed') {
+      const state = signUpState(db, mode, !!mailer);
+      if (state === 'closed') {
         return c.json({ error: 'Registration is closed', code: 'registration-closed' }, 403);
       }
-      return forward(c);
+      const input = await body(c, SignUpSchema);
+      if (state !== 'setup') {
+        // The bot guard (M35): a filled hidden field looks like it worked and does nothing.
+        if (input.website) return c.json({ token: null, user: null });
+        const check = await forms.check(input.form, now());
+        if (check !== 'ok') {
+          return c.json(
+            check === 'too-fast'
+              ? { error: 'That was quick. Check the form and send it again.', code: 'too-fast' }
+              : { error: 'This form is old. Reload the page and try again.', code: 'form-stale' },
+            400,
+          );
+        }
+        // Said here, as Better Auth answers a refused sign-up like one that went through.
+        if (!domainAllowed(input.email, getSettings(db).signUpDomains)) {
+          return c.json(
+            {
+              error: 'This Daymark takes new people only from some email domains.',
+              code: 'DOMAIN_NOT_ALLOWED',
+            },
+            403,
+          );
+        }
+      }
+      const { name, email, password } = input;
+      const res = await forward(
+        c,
+        jsonRequest(c, '/api/auth/sign-up/email', {
+          name,
+          email,
+          password,
+          callbackURL: `${SIGN_IN_PAGE}?confirmed=1`,
+        }),
+      );
+      if (state === 'setup' && res.ok) return people.signIn(c, email, password);
+      return res;
     }),
   );
+
+  // Sign-in links (M35), with mail only. Where they lead is fixed here, whatever a request says.
+  app.post('/api/auth/sign-in/magic-link', async (c) => {
+    if (!mailer) return c.json({ error: 'Not found' }, 404);
+    // Anything but the address is dropped: where the link leads is the server's to say.
+    const { email } = await body(c, z.object({ email: z.email().max(254) }));
+    return forward(
+      c,
+      jsonRequest(c, '/api/auth/sign-in/magic-link', {
+        email: email.trim().toLowerCase(),
+        callbackURL: '/app',
+        newUserCallbackURL: '/app/start',
+        errorCallbackURL: SIGN_IN_PAGE,
+      }),
+    );
+  });
+  // Another link to confirm an address, for someone who lost the first.
+  app.post('/api/auth/send-verification-email', async (c) => {
+    if (!mailer) return c.json({ error: 'Not found' }, 404);
+    const { email } = await body(c, z.object({ email: z.email().max(254) }));
+    return forward(
+      c,
+      jsonRequest(c, '/api/auth/send-verification-email', {
+        email: email.trim().toLowerCase(),
+        callbackURL: `${SIGN_IN_PAGE}?confirmed=1`,
+      }),
+    );
+  });
+
+  // Google, Facebook and GitHub (M35): only those with keys, and always back to the app.
+  const ProviderSchema = z.object({ provider: z.enum(PROVIDERS) }).strict();
+  app.post('/api/auth/sign-in/social', async (c) => {
+    const { provider } = await body(c, ProviderSchema);
+    if (!providers[provider]) return c.json({ error: 'Not found' }, 404);
+    return forward(
+      c,
+      jsonRequest(c, '/api/auth/sign-in/social', {
+        provider,
+        callbackURL: '/app',
+        newUserCallbackURL: '/app/start',
+        errorCallbackURL: SIGN_IN_PAGE,
+        disableRedirect: true,
+      }),
+    );
+  });
+  app.post('/api/auth/link-social', async (c) => {
+    const { provider } = await body(c, ProviderSchema);
+    if (!providers[provider]) return c.json({ error: 'Not found' }, 404);
+    return forward(
+      c,
+      jsonRequest(c, '/api/auth/link-social', {
+        provider,
+        callbackURL: `/app/account?linked=${provider}`,
+        errorCallbackURL: '/app/account',
+        disableRedirect: true,
+      }),
+    );
+  });
   // Better Auth's admin endpoints stay closed: admins use /api/admin, which keeps an admin, cleans
   // up uploads and never impersonates anyone.
   app.all('/api/auth/admin/*', (c) => c.json({ error: 'Not found' }, 404));
+  // Providers are unlinked through /api/account (M35), which keeps the password and a way in.
+  app.all('/api/auth/unlink-account', (c) => c.json({ error: 'Not found' }, 404));
   app.on(['GET', 'POST'], '/api/auth/*', (c) => forward(c));
 
   const api = new Hono<Env>();
@@ -1349,6 +1487,13 @@ export function createApp({
   api.patch('/settings', async (c) => {
     if (c.get('user').role !== 'admin') throw new HTTPException(403, { message: 'Admins only' });
     const patch = await body(c, SettingsPatchSchema);
+    // Joining on one's own needs a confirmed address, so mail (M35).
+    if (patch.registration && patch.registration !== 'closed' && !mailer) {
+      return c.json(
+        { error: 'Open sign-up needs mail. Set up SMTP first.', code: 'needs-mail' },
+        400,
+      );
+    }
     // Asking for a second step never signs anyone out: open sessions keep working (M31).
     if (patch.secondStep && patch.secondStep !== getSettings(db).secondStep) {
       keepOpenSessions(db, new Date(now()));

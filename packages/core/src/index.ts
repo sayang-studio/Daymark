@@ -116,3 +116,5 @@ export {
   normalizeRecoveryCode,
   secondStepRequired,
 } from './second-step';
+
+export { domainAllowed, emailDomain, parseDomainList } from './sign-up';

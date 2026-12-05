@@ -10,6 +10,7 @@ import { and, asc, count, eq, isNull, or, sql } from 'drizzle-orm';
 import type { Db } from './client';
 import { decks, settings, users } from './schema';
 import { secondSteps, type SecondStep } from './second-step';
+import { providersByUser } from './sign-up';
 
 export type User = { id: string; email: string; name: string; role: UserRole };
 
@@ -80,6 +81,13 @@ export type UserSummary = User & {
   disabled: boolean;
   /** What they sign in with besides a password (M31). */
   secondStep: SecondStep;
+  /** Whether the address is confirmed, and where a self sign-up stands (M35). */
+  emailConfirmed: boolean;
+  mustConfirmEmail: boolean;
+  awaitingApproval: boolean;
+  /** Whether it has a password, and the providers it signs in with (M35). */
+  password: boolean;
+  providers: string[];
   decks: number;
   lastSignInAt: Date | null;
   createdAt: Date;
@@ -93,6 +101,7 @@ export function listUsers(db: Db): UserSummary[] {
     .groupBy(decks.ownerId)
     .as('deck_count');
   const steps = secondSteps(db);
+  const ways = providersByUser(db);
   return db
     .select({
       id: users.id,
@@ -102,6 +111,9 @@ export function listUsers(db: Db): UserSummary[] {
       banned: users.banned,
       lastSignInAt: users.lastSignInAt,
       createdAt: users.createdAt,
+      emailConfirmed: users.emailVerified,
+      mustConfirmEmail: users.mustConfirmEmail,
+      awaitingApproval: users.awaitingApproval,
       decks: sql<number>`coalesce(${deckCount.n}, 0)`,
     })
     .from(users)
@@ -113,6 +125,8 @@ export function listUsers(db: Db): UserSummary[] {
       decks: Number(row.decks),
       disabled: !!banned,
       secondStep: steps.get(row.id) ?? { app: false, passkeys: 0 },
+      password: ways.get(row.id)?.password ?? false,
+      providers: ways.get(row.id)?.providers ?? [],
     }));
 }
 
@@ -124,6 +138,16 @@ export function getUserSummary(db: Db, id: string): UserSummary | null {
 /** Remembers when someone last started a session. */
 export function markSignedIn(db: Db, userId: string, at: Date): void {
   db.update(users).set({ lastSignInAt: at }).where(eq(users.id, userId)).run();
+}
+
+/** The account for an email, compared without case, or `null`. */
+export function findUserIdByEmail(db: Db, email: string): string | null {
+  const row = db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, email.trim().toLowerCase()))
+    .get();
+  return row?.id ?? null;
 }
 
 /** Whether an account exists for an email, compared without case. */

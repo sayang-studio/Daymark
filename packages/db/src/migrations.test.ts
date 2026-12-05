@@ -14,6 +14,7 @@ import { addLibraryImage, deleteCollection, listCollections, listLibrary } from 
 import { claimInvite, createInvite, findOpenInvite } from './invites';
 import { getUser, listUsers } from './users';
 import { clearSecondStep, keepOpenSessions, recoveryCodesLeft, secondStepOf } from './second-step';
+import { approveUser, emailConfirmed, joinStateOf, markJoining, signInAccounts } from './sign-up';
 import { deckViewDays, recordView, viewTotals } from './views';
 import { listWebhooks } from './webhooks';
 import { addVisitorReminder, memberReminders, setDeckReminders } from './reminders';
@@ -67,8 +68,9 @@ describe('migrations', () => {
     });
     expect(listDecks(db, 'u1').map((d) => d.name)).toEqual(['Winter']);
     expect(getDeck(db, 'u1', 'd1')?.name).toBe('Winter');
+    // 0016_social counts everyone who was already here as confirmed.
     const row = db.get(sql`select email_verified, updated_at from users where id = 'u1'`);
-    expect(row).toEqual({ email_verified: 0, updated_at: 1_700_000_000_000 });
+    expect(row).toEqual({ email_verified: 1, updated_at: 1_700_000_000_000 });
     close();
   });
 
@@ -534,6 +536,52 @@ describe('0014_passkeys', () => {
       backed_up) values ('p2', 'pk', 'u1', 'cred2', 0, 'singleDevice', 0)`);
     db.run(sql`delete from users`);
     expect(db.get<{ n: number }>(sql`select count(*) as n from passkeys`)).toEqual({ n: 0 });
+    close();
+  });
+});
+
+describe('0016_social', () => {
+  it('counts everyone made under 0015 as confirmed and lets them in, as before', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 16) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, email_verified, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'admin', 0, 1, 1),
+                ('u2', 'ben@example.com', 'Ben', 'user', 0, 2, 2)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into accounts (id, user_id, account_id, provider_id, password, created_at, updated_at)
+         values ('a1', 'u1', 'u1', 'credential', 'hash', 1, 1)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    for (const id of ['u1', 'u2']) {
+      expect(joinStateOf(db, id)).toEqual({
+        emailConfirmed: true,
+        mustConfirmEmail: false,
+        awaitingApproval: false,
+      });
+    }
+    expect(signInAccounts(db, 'u1')).toEqual({ password: true, providers: [] });
+    expect(listUsers(db).map((u) => [u.email, u.password, u.awaitingApproval])).toEqual([
+      ['ana@example.com', true, false],
+      ['ben@example.com', false, false],
+    ]);
+    // A later self sign-up waits for its link and an admin, each cleared once.
+    markJoining(db, 'u2', { mustConfirmEmail: true, awaitingApproval: true });
+    emailConfirmed(db, 'u2');
+    expect(joinStateOf(db, 'u2')).toMatchObject({
+      mustConfirmEmail: false,
+      awaitingApproval: true,
+    });
+    expect(approveUser(db, 'u2')).toBe(true);
+    expect(approveUser(db, 'u2')).toBe(false);
     close();
   });
 });

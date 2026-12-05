@@ -1,0 +1,663 @@
+// M35: confirmed sign-up, its bot guard, approval and the domain list; sign-in links; Google,
+// Facebook and GitHub (GitHub stands in for all three, its servers answered here); and how each
+// keeps to the second step (M31).
+import { createHmac } from 'node:crypto';
+
+import { getSettings, type Db, type User } from '@daymark/db';
+import { openDatabase } from '@daymark/db/sqlite';
+import { sql } from 'drizzle-orm';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createApp } from './app';
+import { createAuth, type Auth } from './auth';
+import { MIN_FORM_MS } from './join';
+import type { Mail } from './mail';
+import { joining } from './test-accounts';
+
+const BASE = new URL('http://localhost:3000');
+const SECRET = 'a test secret that is long enough to sign sessions';
+const PASSWORD = 'correct horse battery';
+
+type Who = User & { cookie: string };
+
+let db: Db;
+let close: () => void;
+let auth: Auth;
+let app: ReturnType<typeof createApp>;
+let sent: Mail[];
+let clock: number;
+let admin: Who;
+
+/** What GitHub says about whoever signs in there next. */
+let github: { id: number; email: string; verified: boolean };
+
+function cookies(res: Response): string[] {
+  return res.headers.getSetCookie().map((c) => c.split(';')[0] ?? '');
+}
+function sessionCookie(res: Response): string | null {
+  return cookies(res).find((c) => /^daymark\.session_token=./.test(c)) ?? null;
+}
+
+async function call(as: Who | string | null, method: string, path: string, json?: unknown) {
+  const headers: Record<string, string> = { origin: BASE.origin };
+  const cookie = typeof as === 'string' ? as : as?.cookie;
+  if (cookie) headers.cookie = cookie;
+  if (json !== undefined) headers['content-type'] = 'application/json';
+  const res = await app.request(path, {
+    method,
+    headers,
+    ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+  });
+  const text = await res.text();
+  const parse = (): Record<string, unknown> | null => {
+    try {
+      return text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  };
+  return { status: res.status, body: parse(), res };
+}
+
+const signIn = (email: string, password = PASSWORD) =>
+  call(null, 'POST', '/api/auth/sign-in/email', { email, password });
+
+/** The links in the mails sent to an address, newest last. */
+function linksTo(email: string): URL[] {
+  return sent
+    .filter((m) => m.to === email)
+    .flatMap((m) => /https?:\/\/\S+/.exec(m.text) ?? [])
+    .map((href) => new URL(href));
+}
+
+/** Opens a mailed link as a browser would, without following its redirect. */
+async function open(link: URL, cookie?: string) {
+  const res = await app.request(`${link.pathname}${link.search}`, {
+    headers: { origin: BASE.origin, ...(cookie ? { cookie } : {}) },
+  });
+  return { status: res.status, location: res.headers.get('location'), res };
+}
+
+/** Fills in the sign-up form as a person would: it waits a moment before sending. */
+async function signUp(email: string, extra: Record<string, unknown> = {}) {
+  const { token } = (await call(null, 'GET', '/api/join-form')).body as { token: string };
+  clock += MIN_FORM_MS;
+  return call(null, 'POST', '/api/auth/sign-up/email', {
+    name: 'Juno',
+    email,
+    password: PASSWORD,
+    form: token,
+    website: '',
+    ...extra,
+  });
+}
+
+/** Where a redirect goes on this server, without its origin. */
+const pathOf = (location: string | null) => {
+  const url = new URL(location ?? '', BASE);
+  return `${url.pathname}${url.search}`;
+};
+
+/** The error a redirect to the sign-in page carries, or `null` when it went elsewhere. */
+function errorOf(location: string): string | null {
+  const url = new URL(location, BASE);
+  return url.pathname === '/app/sign-in' ? url.searchParams.get('error') : null;
+}
+
+/** Signs in with GitHub: starts at Daymark, comes back from GitHub with a code. */
+async function withGithub(cookie: string | null = null, path = '/api/auth/sign-in/social') {
+  const begin = await call(cookie, 'POST', path, { provider: 'github' });
+  expect(begin.status).toBe(200);
+  const url = new URL(String(begin.body?.url));
+  expect(url.origin).toBe('https://github.com');
+  expect(url.searchParams.get('redirect_uri')).toBe(`${BASE.origin}/api/auth/callback/github`);
+  const state = url.searchParams.get('state') ?? '';
+  const jar = [cookie, ...cookies(begin.res)].filter(Boolean).join('; ');
+  const back = await app.request(`/api/auth/callback/github?code=fine&state=${state}`, {
+    headers: { cookie: jar },
+  });
+  return {
+    status: back.status,
+    location: back.headers.get('location') ?? '',
+    session: sessionCookie(back),
+    cookies: cookies(back),
+  };
+}
+
+function start({ mail = true }: { mail?: boolean } = {}) {
+  ({ db, close } = openDatabase({ path: ':memory:' }));
+  sent = [];
+  clock = Date.UTC(2031, 5, 1);
+  const mailer = mail
+    ? {
+        send: (m: Mail) => {
+          sent.push(m);
+          return Promise.resolve();
+        },
+      }
+    : null;
+  const providers = { github: { clientId: 'gh-id', clientSecret: 'gh-secret' } };
+  auth = createAuth({
+    db,
+    baseUrl: BASE,
+    secret: SECRET,
+    mode: 'multi-user',
+    rateLimit: false,
+    mailer,
+    providers,
+  });
+  app = createApp({
+    db,
+    auth,
+    baseUrl: BASE,
+    mode: 'multi-user',
+    mailer,
+    providers,
+    secret: SECRET,
+    now: () => clock,
+  });
+}
+
+/** GitHub's servers, as Better Auth asks them. */
+function stubGithub() {
+  vi.stubGlobal('fetch', (input: Request | string | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const json = (body: unknown) =>
+      Promise.resolve(
+        new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } }),
+      );
+    if (url.href === 'https://github.com/login/oauth/access_token') {
+      expect(init?.method ?? (input instanceof Request ? input.method : 'GET')).toBe('POST');
+      return json({ access_token: 'gho_secret', token_type: 'bearer', scope: 'read:user' });
+    }
+    if (url.href === 'https://api.github.com/user') {
+      return json({ id: github.id, login: 'juno', name: 'Juno Marsh', email: github.email });
+    }
+    if (url.href === 'https://api.github.com/user/emails') {
+      return json([{ email: github.email, primary: true, verified: github.verified }]);
+    }
+    return Promise.reject(new Error(`Unexpected fetch: ${url.href}`));
+  });
+}
+
+beforeEach(async () => {
+  start();
+  stubGithub();
+  github = { id: 4242, email: 'juno@example.com', verified: true };
+  const via = await joining(auth, db, 'cy@example.com', 'Cy', PASSWORD);
+  const res = await call(null, 'POST', via.path, via.json);
+  admin = { ...((await call(sessionCookie(res.res), 'GET', '/api/me')).body as User), cookie: '' };
+  admin.cookie = sessionCookie(res.res) ?? '';
+  sent = [];
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  close();
+});
+
+const userRow = (email: string) =>
+  db.get<{
+    id: string;
+    email_verified: number;
+    must_confirm_email: number;
+    awaiting_approval: number;
+  }>(
+    sql`select id, email_verified, must_confirm_email, awaiting_approval from users where email = ${email}`,
+  );
+
+describe('signing up on one’s own', () => {
+  it('needs mail: without it registration stays closed whatever is asked', async () => {
+    close();
+    start({ mail: false });
+    const via = await joining(auth, db, 'cy@example.com', 'Cy', PASSWORD);
+    const first = await call(null, 'POST', via.path, via.json);
+    const cy = sessionCookie(first.res) ?? '';
+    const refused = await call(cy, 'PATCH', '/api/settings', { registration: 'open' });
+    expect(refused).toMatchObject({ status: 400, body: { code: 'needs-mail' } });
+    expect((await call(null, 'GET', '/api/instance')).body).toMatchObject({
+      signUp: 'closed',
+      magicLink: false,
+    });
+    expect((await signUp('juno@example.com')).status).toBe(403);
+    expect(
+      (await call(null, 'POST', '/api/auth/sign-in/magic-link', { email: 'a@b.co' })).status,
+    ).toBe(404);
+  });
+
+  it('confirms the address before the account works, and signs nobody in by the link', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    expect((await call(null, 'GET', '/api/instance')).body).toMatchObject({ signUp: 'open' });
+
+    const res = await signUp('Juno@Example.com');
+    expect(res.status).toBe(200);
+    expect(sessionCookie(res.res)).toBeNull();
+    expect(userRow('juno@example.com')).toMatchObject({
+      email_verified: 0,
+      must_confirm_email: 1,
+      awaiting_approval: 0,
+    });
+    // Not before the address is confirmed.
+    expect(await signIn('juno@example.com')).toMatchObject({
+      status: 403,
+      body: { code: 'EMAIL_NOT_CONFIRMED' },
+    });
+
+    const [link] = linksTo('juno@example.com');
+    expect(link?.pathname).toBe('/api/auth/verify-email');
+    expect(sent[0]?.subject).toBe('Confirm your email for Daymark');
+    const opened = await open(link ?? BASE);
+    expect(opened.status).toBe(302);
+    expect(opened.location).toBe('/app/sign-in?confirmed=1');
+    expect(sessionCookie(opened.res)).toBeNull();
+    expect(userRow('juno@example.com')).toMatchObject({ email_verified: 1, must_confirm_email: 0 });
+
+    const now = await signIn('juno@example.com');
+    expect(now.status).toBe(200);
+    expect(sessionCookie(now.res)).not.toBeNull();
+  });
+
+  it('says the same for an address that already has an account, and changes nothing', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    const res = await signUp('cy@example.com');
+    expect(res.status).toBe(200);
+    expect(sessionCookie(res.res)).toBeNull();
+    expect((await signIn('cy@example.com')).status).toBe(200);
+    expect(linksTo('cy@example.com')).toEqual([]);
+  });
+
+  it('turns away a form sent too fast or by someone filling the hidden field', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    const { token } = (await call(null, 'GET', '/api/join-form')).body as { token: string };
+    const fast = await call(null, 'POST', '/api/auth/sign-up/email', {
+      name: 'Bot',
+      email: 'bot@example.com',
+      password: PASSWORD,
+      form: token,
+    });
+    expect(fast).toMatchObject({ status: 400, body: { code: 'too-fast' } });
+    const unsigned = await call(null, 'POST', '/api/auth/sign-up/email', {
+      name: 'Bot',
+      email: 'bot@example.com',
+      password: PASSWORD,
+    });
+    expect(unsigned).toMatchObject({ status: 400, body: { code: 'form-stale' } });
+    // The hidden field: it looks as if it worked, and nothing happens.
+    const honey = await signUp('bot@example.com', { website: 'https://spam.example' });
+    expect(honey.status).toBe(200);
+    expect(userRow('bot@example.com')).toBeUndefined();
+    expect(sent).toEqual([]);
+    // Better Auth's own fields can't be slipped in.
+    const sneaky = await signUp('bot@example.com', { role: 'admin' });
+    expect(sneaky.status).toBe(400);
+  });
+
+  it('keeps someone who asked for approval out until an admin gives it', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'approval' });
+    expect((await call(null, 'GET', '/api/instance')).body).toMatchObject({ signUp: 'approval' });
+    await signUp('juno@example.com');
+    const [link] = linksTo('juno@example.com');
+    await open(link ?? BASE);
+    expect(await signIn('juno@example.com')).toMatchObject({
+      status: 403,
+      body: { code: 'AWAITING_APPROVAL' },
+    });
+
+    const list = (await call(admin, 'GET', '/api/admin/users')).body as {
+      users: { id: string; email: string; awaitingApproval: boolean; password: boolean }[];
+    };
+    const juno = list.users.find((u) => u.email === 'juno@example.com');
+    expect(juno).toMatchObject({ awaitingApproval: true, password: true });
+    const id = juno?.id ?? '';
+    // Only admins approve; anyone else finds nothing there.
+    const ana = await joining(auth, db, 'ana@example.com', 'Ana', PASSWORD);
+    const anaCookie = sessionCookie((await call(null, 'POST', ana.path, ana.json)).res) ?? '';
+    expect((await call(anaCookie, 'POST', `/api/admin/users/${id}/approve`)).status).toBe(404);
+    const approved = await call(admin, 'POST', `/api/admin/users/${id}/approve`);
+    expect(approved).toMatchObject({ status: 200, body: { awaitingApproval: false } });
+    expect((await call(admin, 'POST', `/api/admin/users/${id}/approve`)).status).toBe(409);
+    expect((await signIn('juno@example.com')).status).toBe(200);
+  });
+
+  it('takes only the listed email domains, for every way of joining', async () => {
+    await call(admin, 'PATCH', '/api/settings', {
+      registration: 'open',
+      signUpDomains: ['family.example'],
+    });
+    expect(getSettings(db).signUpDomains).toEqual(['family.example']);
+    expect((await signUp('juno@example.com')).body).toMatchObject({ code: 'DOMAIN_NOT_ALLOWED' });
+    expect(userRow('juno@example.com')).toBeUndefined();
+    // A sign-in link to such an address answers the same, and sends nothing.
+    const link = await call(null, 'POST', '/api/auth/sign-in/magic-link', {
+      email: 'juno@example.com',
+    });
+    expect(link.status).toBe(200);
+    expect(sent).toEqual([]);
+    // GitHub can't make the account either.
+    const back = await withGithub();
+    expect(errorOf(back.location)).toBe('DOMAIN_NOT_ALLOWED');
+    expect(userRow('juno@example.com')).toBeUndefined();
+
+    expect((await signUp('rosa@family.example')).status).toBe(200);
+  });
+});
+
+describe('sign-in links', () => {
+  it('signs a confirmed account in once, and makes a new one only where people may join', async () => {
+    // The first account's address isn't confirmed yet: no link goes to it until it is.
+    const before = await call(null, 'POST', '/api/auth/sign-in/magic-link', {
+      email: 'cy@example.com',
+    });
+    expect(before.status).toBe(200);
+    expect(sent).toEqual([]);
+    db.run(sql`update users set email_verified = 1 where email = 'cy@example.com'`);
+    const asked = await call(null, 'POST', '/api/auth/sign-in/magic-link', {
+      email: 'Cy@example.com',
+      callbackURL: 'https://evil.example',
+    });
+    expect(asked).toMatchObject({ status: 200, body: { status: true } });
+    const [link] = linksTo('cy@example.com');
+    expect(link?.searchParams.get('callbackURL')).toBe('/app');
+    // The token is kept as a hash, never as it was sent.
+    const token = link?.searchParams.get('token') ?? '';
+    const stored = db.all<{ identifier: string }>(sql`select identifier from verifications`);
+    expect(stored.some((v) => v.identifier.includes(token))).toBe(false);
+    const opened = await open(link ?? BASE);
+    expect(pathOf(opened.location)).toBe('/app');
+    expect(sessionCookie(opened.res)).not.toBeNull();
+    expect(errorOf((await open(link ?? BASE)).location ?? '')).toBe('INVALID_TOKEN');
+
+    // Closed registration: no account and no mail for a new address, and the same answer.
+    const unknown = await call(null, 'POST', '/api/auth/sign-in/magic-link', {
+      email: 'new@example.com',
+    });
+    expect(unknown.body).toEqual(asked.body);
+    expect(linksTo('new@example.com')).toEqual([]);
+
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    await call(null, 'POST', '/api/auth/sign-in/magic-link', { email: 'new@example.com' });
+    const [welcome] = linksTo('new@example.com');
+    const made = await open(welcome ?? BASE);
+    expect(pathOf(made.location)).toBe('/app/start');
+    expect(userRow('new@example.com')).toMatchObject({ email_verified: 1, must_confirm_email: 0 });
+    // Made by a link: no password, and an admin's password link can't add one.
+    const me = (await call(sessionCookie(made.res), 'GET', '/api/account/sign-in')).body;
+    expect(me).toMatchObject({ password: false, providers: [], emailConfirmed: true });
+    const id = userRow('new@example.com')?.id ?? '';
+    expect(await call(admin, 'POST', `/api/admin/users/${id}/password-link`)).toMatchObject({
+      status: 409,
+      body: { code: 'no-password' },
+    });
+    sent = [];
+    await call(null, 'POST', '/api/auth/request-password-reset', { email: 'new@example.com' });
+    expect(sent).toEqual([]);
+  });
+
+  it('doesn’t skip the code from an authenticator app', async () => {
+    db.run(sql`update users set email_verified = 1 where email = 'cy@example.com'`);
+    const { codeFor } = await addApp(admin);
+    await call(null, 'POST', '/api/auth/sign-in/magic-link', { email: 'cy@example.com' });
+    const [link] = linksTo('cy@example.com');
+    const opened = await open(link ?? BASE);
+    expect(opened.location).toBe(`${BASE.origin}/app/sign-in?step=code`);
+    expect(sessionCookie(opened.res)).toBeNull();
+    // The session it made is gone, not only its cookie.
+    expect(db.all(sql`select id from sessions where user_id = ${admin.id}`)).toHaveLength(1);
+    const pending = cookies(opened.res).find((c) => c.startsWith('daymark.two_factor=')) ?? '';
+    expect(pending).not.toBe('');
+    const wrong = await call(pending, 'POST', '/api/auth/two-factor/verify-totp', {
+      code: '000000',
+    });
+    expect(wrong.status).toBe(401);
+    const right = await call(pending, 'POST', '/api/auth/two-factor/verify-totp', {
+      code: codeFor(),
+    });
+    expect(right.status).toBe(200);
+    expect(sessionCookie(right.res)).not.toBeNull();
+  });
+});
+
+/** The six digits an authenticator app shows for a secret now (RFC 6238, SHA-1, 30 s). */
+function totp(uri: string, at = Date.now()): string {
+  const secret = new URL(uri).searchParams.get('secret') ?? '';
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = '';
+  for (const char of secret.replace(/=+$/, '')) {
+    bits += alphabet.indexOf(char.toUpperCase()).toString(2).padStart(5, '0');
+  }
+  const key = Buffer.from(bits.match(/.{8}/g)?.map((b) => parseInt(b, 2)) ?? []);
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)));
+  const mac = createHmac('sha1', key).update(counter).digest();
+  const offset = (mac[mac.length - 1] ?? 0) & 0xf;
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+/** Turns on the authenticator app, as the account screen does. */
+async function addApp(who: Who) {
+  const enabled = await call(who, 'POST', '/api/auth/two-factor/enable', { password: PASSWORD });
+  expect(enabled.status).toBe(200);
+  const { totpURI } = enabled.body as { totpURI: string };
+  const verified = await call(who, 'POST', '/api/auth/two-factor/verify-totp', {
+    code: totp(totpURI),
+  });
+  expect(verified.status).toBe(200);
+  who.cookie = sessionCookie(verified.res) ?? who.cookie;
+  // The next code: the one just used is spent.
+  return { codeFor: () => totp(totpURI, Date.now() + 30_000) };
+}
+
+describe('Google, Facebook and GitHub', () => {
+  it('shows only providers with keys, and answers only for them', async () => {
+    expect((await call(null, 'GET', '/api/instance')).body).toMatchObject({
+      providers: ['github'],
+      magicLink: true,
+    });
+    const google = await call(null, 'POST', '/api/auth/sign-in/social', { provider: 'google' });
+    expect(google.status).toBe(404);
+    const apple = await call(null, 'POST', '/api/auth/sign-in/social', { provider: 'apple' });
+    expect(apple.status).toBe(400);
+  });
+
+  it('makes an account where people may join, with no password and no tokens kept', async () => {
+    const closed = await withGithub();
+    expect(errorOf(closed.location)).toBe('REGISTRATION_CLOSED');
+    expect(userRow('juno@example.com')).toBeUndefined();
+
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    const back = await withGithub();
+    expect(back.location).toBe('/app/start');
+    expect(back.session).not.toBeNull();
+    // GitHub vouched for the address: nothing to confirm.
+    expect(userRow('juno@example.com')).toMatchObject({ email_verified: 1, must_confirm_email: 0 });
+    expect(
+      db.get(
+        sql`select access_token, refresh_token, id_token, password from accounts where provider_id = 'github'`,
+      ),
+    ).toEqual({ access_token: null, refresh_token: null, id_token: null, password: null });
+    const ways = (await call(back.session, 'GET', '/api/account/sign-in')).body as {
+      providers: { id: string; providerId: string }[];
+    };
+    expect(ways).toMatchObject({ password: false, providers: [{ providerId: 'github' }] });
+    // The only way in can't be unlinked, here or through Better Auth's own route.
+    const id = ways.providers[0]?.id ?? '';
+    const unlink = await call(back.session, 'DELETE', `/api/account/providers/${id}`);
+    expect(unlink).toMatchObject({ status: 409, body: { code: 'last-way-in' } });
+    const direct = await call(back.session, 'POST', '/api/auth/unlink-account', { accountId: id });
+    expect(direct.status).toBe(404);
+    expect(db.all(sql`select id from accounts where provider_id = 'github'`)).toHaveLength(1);
+    // A second visit signs in to the same account.
+    const again = await withGithub();
+    expect(again.location).toBe('/app');
+  });
+
+  it('waits for the address when GitHub hasn’t confirmed it, and for approval when asked', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'approval' });
+    github.verified = false;
+    const back = await withGithub();
+    expect(back.session).toBeNull();
+    expect(errorOf(back.location)).toBe('EMAIL_NOT_CONFIRMED');
+    expect(userRow('juno@example.com')).toMatchObject({
+      email_verified: 0,
+      must_confirm_email: 1,
+      awaiting_approval: 1,
+    });
+    const [link] = linksTo('juno@example.com');
+    await open(link ?? BASE);
+    expect(errorOf((await withGithub()).location)).toBe('AWAITING_APPROVAL');
+  });
+
+  it('joins an account with the same confirmed address, and never an unconfirmed one', async () => {
+    // Cy's address is confirmed here, and GitHub confirms it there.
+    db.run(sql`update users set email_verified = 1 where email = 'cy@example.com'`);
+    github = { id: 1, email: 'cy@example.com', verified: true };
+    const joined = await withGithub();
+    expect(joined.location).toBe('/app');
+    expect(joined.session).not.toBeNull();
+    const ways = (await call(admin, 'GET', '/api/account/sign-in')).body;
+    expect(ways).toMatchObject({ password: true, providers: [{ providerId: 'github' }] });
+
+    // An address GitHub hasn't confirmed never reaches an existing account.
+    github = { id: 2, email: 'ana@example.com', verified: false };
+    const ana = await joining(auth, db, 'ana@example.com', 'Ana', PASSWORD);
+    await call(null, 'POST', ana.path, ana.json);
+    const takeover = await withGithub();
+    expect(takeover.session).toBeNull();
+    expect(errorOf(takeover.location)).toBe('account_not_linked');
+
+    // Nor does a confirmed one reach an account whose own address nobody confirmed.
+    db.run(sql`update users set email_verified = 0 where email = 'ana@example.com'`);
+    github = { id: 3, email: 'ana@example.com', verified: true };
+    const squat = await withGithub();
+    expect(squat.session).toBeNull();
+    expect(errorOf(squat.location)).toBe('account_not_linked');
+    const accounts = db.all(sql`select provider_id from accounts where provider_id = 'github'`);
+    expect(accounts).toHaveLength(1);
+  });
+
+  it('links from the account screen only with a confirmed address, and unlinks', async () => {
+    const ana = await joining(auth, db, 'ana@example.com', 'Ana', PASSWORD);
+    const anaCookie = sessionCookie((await call(null, 'POST', ana.path, ana.json)).res) ?? '';
+    db.run(sql`update users set email_verified = 0 where email = 'ana@example.com'`);
+    github = { id: 7, email: 'ana@example.com', verified: true };
+    const refused = await call(anaCookie, 'POST', '/api/auth/link-social', { provider: 'github' });
+    expect(refused).toMatchObject({ status: 403, body: { code: 'EMAIL_NOT_CONFIRMED' } });
+
+    db.run(sql`update users set email_verified = 1 where email = 'ana@example.com'`);
+    const linked = await withGithub(anaCookie, '/api/auth/link-social');
+    expect(linked.location).toBe('/app/account?linked=github');
+    const ways = (await call(anaCookie, 'GET', '/api/account/sign-in')).body as {
+      providers: { id: string; providerId: string }[];
+    };
+    expect(ways.providers).toHaveLength(1);
+
+    // A different address at GitHub never links.
+    github = { id: 8, email: 'someone@example.com', verified: true };
+    db.run(sql`delete from accounts where provider_id = 'github'`);
+    const other = await withGithub(anaCookie, '/api/auth/link-social');
+    expect(other.location).toContain('/app/account?error=');
+
+    // With the password still there, GitHub can go; the password itself can't.
+    github = { id: 7, email: 'ana@example.com', verified: true };
+    await withGithub(anaCookie, '/api/auth/link-social');
+    const linkId = (
+      (await call(anaCookie, 'GET', '/api/account/sign-in')).body as { providers: { id: string }[] }
+    ).providers[0]?.id;
+    const unlinked = await call(anaCookie, 'DELETE', `/api/account/providers/${linkId ?? ''}`);
+    expect(unlinked.status).toBe(204);
+    expect(db.all(sql`select id from accounts where provider_id = 'github'`)).toEqual([]);
+    // The password is no provider: it can't be unlinked, and someone else's link isn't found.
+    const password = db.get<{ id: string }>(
+      sql`select id from accounts where provider_id = 'credential' and user_id = ${userRow('ana@example.com')?.id ?? ''}`,
+    );
+    const keep = await call(anaCookie, 'DELETE', `/api/account/providers/${password?.id ?? ''}`);
+    expect(keep.status).toBe(404);
+    expect((await signIn('ana@example.com')).status).toBe(200);
+  });
+
+  it('asks for the code from an app after GitHub, as after a password', async () => {
+    db.run(sql`update users set email_verified = 1 where email = 'cy@example.com'`);
+    github = { id: 1, email: 'cy@example.com', verified: true };
+    await withGithub();
+    const before = db.all(sql`select id from sessions where user_id = ${admin.id}`).length;
+    const { codeFor } = await addApp(admin);
+    const back = await withGithub();
+    expect(back.session).toBeNull();
+    expect(back.location).toBe(`${BASE.origin}/app/sign-in?step=code`);
+    expect(db.all(sql`select id from sessions where user_id = ${admin.id}`)).toHaveLength(before);
+    const pending = back.cookies.find((c) => c.startsWith('daymark.two_factor=')) ?? '';
+    const right = await call(pending, 'POST', '/api/auth/two-factor/verify-totp', {
+      code: codeFor(),
+    });
+    expect(right.status).toBe(200);
+  });
+
+  it('leaves a session owing a second step owing it, with linking closed', async () => {
+    db.run(sql`update users set email_verified = 1 where email = 'cy@example.com'`);
+    await call(admin, 'PATCH', '/api/settings', { secondStep: 'admins' });
+    github = { id: 1, email: 'cy@example.com', verified: true };
+    const back = await withGithub();
+    expect(back.location).toBe('/app');
+    const me = await call(back.session, 'GET', '/api/me');
+    expect(me.body).toMatchObject({ secondStepNeeded: true });
+    expect((await call(back.session, 'GET', '/api/decks')).status).toBe(403);
+    const link = await call(back.session, 'POST', '/api/auth/link-social', { provider: 'github' });
+    expect(link).toMatchObject({ status: 403, body: { code: 'second-step' } });
+    expect((await call(back.session, 'DELETE', '/api/account/providers/x')).status).toBe(403);
+    expect((await call(back.session, 'GET', '/api/auth/list-accounts')).status).toBe(403);
+    // Signing in again another way stays open: it makes a new session, not this one.
+    const again = await call(back.session, 'POST', '/api/auth/sign-in/social', {
+      provider: 'github',
+    });
+    expect(again.status).toBe(200);
+    const mailed = await call(back.session, 'POST', '/api/auth/sign-in/magic-link', {
+      email: 'cy@example.com',
+    });
+    expect(mailed.status).toBe(200);
+  });
+});
+
+describe('invitations', () => {
+  async function invite(email: string | null) {
+    const made = await call(admin, 'POST', '/api/admin/invites', { email });
+    return new URL(String(made.body?.link)).pathname.split('/').pop() ?? '';
+  }
+
+  it('count as confirmed when they named the address, which the account must use', async () => {
+    const token = await invite('rosa@example.com');
+    const other = await call(null, 'POST', `/api/invites/${token}`, {
+      name: 'Rosa',
+      email: 'someone@example.com',
+      password: PASSWORD,
+    });
+    expect(other).toMatchObject({ status: 400, body: { code: 'invite-email' } });
+    const res = await call(null, 'POST', `/api/invites/${token}`, {
+      name: 'Rosa',
+      email: 'Rosa@Example.com',
+      password: PASSWORD,
+    });
+    expect(res.status).toBe(200);
+    expect(sessionCookie(res.res)).not.toBeNull();
+    expect(userRow('rosa@example.com')).toMatchObject({ email_verified: 1, must_confirm_email: 0 });
+    expect(sent).toEqual([]);
+  });
+
+  it('work at once without a named address, which is confirmed by mail for password links', async () => {
+    const token = await invite(null);
+    const res = await call(null, 'POST', `/api/invites/${token}`, {
+      name: 'Sam',
+      email: 'sam@example.com',
+      password: PASSWORD,
+    });
+    expect(sessionCookie(res.res)).not.toBeNull();
+    expect(userRow('sam@example.com')).toMatchObject({ email_verified: 0, must_confirm_email: 0 });
+    // No password link to an address nobody confirmed.
+    const [confirm] = linksTo('sam@example.com');
+    sent = [];
+    await call(null, 'POST', '/api/auth/request-password-reset', { email: 'sam@example.com' });
+    expect(sent).toEqual([]);
+    await open(confirm ?? BASE);
+    await call(null, 'POST', '/api/auth/request-password-reset', { email: 'sam@example.com' });
+    expect(sent.map((m) => m.subject)).toEqual(['Choose a new Daymark password']);
+    expect((await signIn('sam@example.com')).status).toBe(200);
+  });
+});

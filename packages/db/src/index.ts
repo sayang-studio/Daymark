@@ -34,6 +34,7 @@ export {
   countUsers,
   createUser,
   emailTaken,
+  findUserIdByEmail,
   getSettings,
   getUserSummary,
   listUsers,
@@ -43,6 +44,18 @@ export {
   updateSettings,
 } from './users';
 export { authSchema } from './schema';
+export {
+  type JoinState,
+  type LinkedProvider,
+  approveUser,
+  emailConfirmed,
+  forgetProviderTokens,
+  hasPassword,
+  joinStateOf,
+  markJoining,
+  signInAccounts,
+  unlinkProvider,
+} from './sign-up';
 export {
   type SecondStep,
   clearSecondStep,

@@ -48,6 +48,7 @@ const auth = createAuth({
   secret,
   mode: config.mode,
   mailer,
+  providers: config.providers,
 });
 if (await ensureOwner(auth, db, config.owner)) {
   console.log(`Created the owner account for ${config.owner?.email ?? ''}.`);
@@ -87,6 +88,7 @@ const app = createApp({
   store,
   secret,
   mailer,
+  providers: config.providers,
   updateStatus: updateChecker({ current: config.release }),
   ...(adminIndex ? { adminIndex } : {}),
   staticFiles: serveStatic({

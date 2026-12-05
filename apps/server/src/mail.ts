@@ -23,3 +23,37 @@ export function passwordResetMail(to: string, name: string, link: string, host: 
     ].join('\n'),
   };
 }
+
+/** The message that confirms an address (M35): after signing up, or a new address on an account. */
+export function confirmEmailMail(to: string, name: string, link: string, host: string): Mail {
+  return {
+    to,
+    subject: 'Confirm your email for Daymark',
+    text: [
+      `Hello${name ? ` ${name}` : ''},`,
+      '',
+      `Open this link to confirm that ${to} is yours, for Daymark on ${host}:`,
+      '',
+      link,
+      '',
+      'It works for a day. If you didn’t sign up, ignore this mail: nothing happens without it.',
+    ].join('\n'),
+  };
+}
+
+/** The message that carries a sign-in link (M35). */
+export function magicLinkMail(to: string, link: string, host: string, minutes: number): Mail {
+  return {
+    to,
+    subject: 'Your link to sign in to Daymark',
+    text: [
+      'Hello,',
+      '',
+      `Open this link to sign in to Daymark on ${host}:`,
+      '',
+      link,
+      '',
+      `It works once, for ${String(minutes)} minutes. If you didn’t ask for it, ignore this mail.`,
+    ].join('\n'),
+  };
+}

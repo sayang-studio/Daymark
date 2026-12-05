@@ -288,8 +288,30 @@ export const UserRoleSchema = z.enum(['admin', 'user']);
 export const DeckRoleSchema = z.enum(['owner', 'editor', 'viewer']);
 
 /** What admins change at runtime; how the instance is deployed stays in the environment. */
+/** An email domain on the sign-up list (M35), such as `example.com`: lower case, no `@`. */
+export const EmailDomainSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(253)
+  .regex(/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, {
+    error: 'Enter a domain such as example.com',
+  });
+
+/**
+ * Who may make an account on their own (M35): anyone (`open`), anyone an admin then approves
+ * (`approval`), or nobody but the invited (`closed`). Both open choices need mail.
+ */
+export const RegistrationSchema = z.enum(['open', 'approval', 'closed']);
+
+/** What admins change at runtime; how the instance is deployed stays in the environment. */
 export const InstanceSettingsSchema = z.object({
-  registration: z.enum(['open', 'closed']),
+  registration: RegistrationSchema,
+  /**
+   * The only email domains self sign-up, magic links and provider sign-in may make accounts for
+   * (M35); empty for any domain. Invitations aren't limited by it.
+   */
+  signUpDomains: z.array(EmailDomainSchema).max(50),
   imageSources: z.object({ uploads: z.boolean(), library: z.boolean(), urls: z.boolean() }),
   defaultTheme: ThemeOverrideSchema,
   landingPage: z.boolean(),
@@ -327,6 +349,7 @@ export type DeckAccess = z.infer<typeof DeckAccessSchema>;
 export type DeckOrder = z.infer<typeof DeckOrderSchema>;
 export type Deck = z.infer<typeof DeckSchema>;
 export type UserRole = z.infer<typeof UserRoleSchema>;
+export type Registration = z.infer<typeof RegistrationSchema>;
 export type DeckRole = z.infer<typeof DeckRoleSchema>;
 export type InstanceSettings = z.infer<typeof InstanceSettingsSchema>;
 
@@ -339,6 +362,7 @@ export { DEFAULT_THEME } from './theme-default';
  */
 export const DEFAULT_SETTINGS: InstanceSettings = {
   registration: 'closed',
+  signUpDomains: [],
   imageSources: { uploads: true, library: true, urls: true },
   defaultTheme: {},
   landingPage: true,

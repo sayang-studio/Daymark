@@ -53,6 +53,13 @@ export const users = sqliteTable('users', {
   lastSignInAt: integer('last_sign_in_at', { mode: 'timestamp_ms' }),
   /** Better Auth's two-factor plugin (M31): on once a code from an authenticator app is confirmed. */
   twoFactorEnabled: integer('two_factor_enabled', { mode: 'boolean' }).notNull().default(false),
+  /**
+   * Someone who signed up on their own with an address nobody has confirmed yet (M35): they can't
+   * sign in until they open the link mailed to it. Cleared once the address is confirmed.
+   */
+  mustConfirmEmail: integer('must_confirm_email', { mode: 'boolean' }).notNull().default(false),
+  /** Someone who signed up while registration asked for approval, until an admin gives it (M35). */
+  awaitingApproval: integer('awaiting_approval', { mode: 'boolean' }).notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

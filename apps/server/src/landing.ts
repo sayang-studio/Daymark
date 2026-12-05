@@ -80,7 +80,7 @@ h1{font-size:clamp(48px,6vw,84px)}
 
 export type LandingOptions = {
   /** Whether a visitor may make an account: `setup` is the very first one. */
-  signUp: 'setup' | 'open' | 'closed';
+  signUp: 'setup' | 'open' | 'approval' | 'closed';
   now: number;
   assets: PageAssets;
   /** The public origin, for the canonical address and the social card. */
