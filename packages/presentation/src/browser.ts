@@ -1,9 +1,10 @@
 // Brings a server-rendered deck to life: live countdowns, the slideshow of the moment in view,
 // and navigation by dots, buttons, the “All moments” list, keys and the hash in the address.
 
+import { programmeDay, programmeState } from '@daymark/core/programme';
 import { occurrence } from '@daymark/core/recurrence';
 
-import { arrivedAgo, formatDate, formatWhen, pad2 } from './format';
+import { arrivedAgo, formatDate, formatWhen, inShort, pad2 } from './format';
 import { startKiosk } from './kiosk';
 import { countdownLabel, countdownView, THEME_PROPERTIES, type CountdownView } from './render';
 import { videoControl } from './video';
@@ -114,6 +115,63 @@ function rollOver(moment: HTMLElement, t: number): boolean {
   if (next.years !== null) {
     for (const el of moment.querySelectorAll('[data-years]')) el.textContent = String(next.years);
   }
+  // Its programme (M34) moves to the next day with it, at the same wall-clock times.
+  const items = [...moment.querySelectorAll<HTMLElement>('.dm-item')];
+  if (moment.dataset.dayStart && items.length > 0) {
+    const day = programmeDay(next.localDateTime.slice(0, 10), zone, {
+      from: moment.dataset.dayFrom,
+      items: items.map((li, i) => ({ id: String(i), time: li.dataset.time ?? '00:00', title: '' })),
+    });
+    moment.dataset.dayStart = String(day.start);
+    moment.dataset.dayEnd = String(day.end);
+    // Matched by id: on a daylight saving day the same wall-clock times may sort differently.
+    for (const item of day.items) {
+      const li = items[Number(item.id)];
+      if (!li) continue;
+      li.dataset.at = String(item.instant);
+      li.querySelector('time')?.setAttribute('datetime', new Date(item.instant).toISOString());
+    }
+    const date = moment.querySelector('[data-day-date]');
+    if (date) date.textContent = formatDate(day.start, zone);
+  }
+  return true;
+}
+
+/**
+ * The day itself (M34): whether the moment's programme shows at `t`, and if so its marks brought
+ * up to `t`: the item happening, the next with its small countdown, the past ones faded.
+ */
+function tickDay(moment: HTMLElement, t: number): boolean {
+  const start = Number(moment.dataset.dayStart);
+  const end = Number(moment.dataset.dayEnd);
+  if (!start || !end) return false;
+  const items = [...moment.querySelectorAll<HTMLElement>('.dm-item')];
+  const state = programmeState(
+    { start, end, items: items.map((li) => ({ instant: Number(li.dataset.at) })) },
+    t,
+  );
+  if (!state.on) return false;
+  moment.dataset.state = 'day';
+  items.forEach((li, i) => {
+    const role = i === state.current ? 'now' : i === state.next ? 'next' : '';
+    li.classList.toggle('is-now', role === 'now');
+    li.classList.toggle('is-next', role === 'next');
+    li.classList.toggle('is-past', i < state.current);
+    if (role === 'now') li.setAttribute('aria-current', 'time');
+    else li.removeAttribute('aria-current');
+    const tag = li.querySelector('[data-tag]');
+    const text =
+      role === 'now' ? 'Now' : role === 'next' ? `Next · ${inShort(Number(li.dataset.at), t)}` : '';
+    if (tag && tag.textContent !== text) tag.textContent = text;
+  });
+  // When “now” moves on, the list shows it with the item before it: a TV can't scroll by hand.
+  const list = moment.querySelector<HTMLElement>('.dm-items');
+  const shownNow = String(state.current);
+  if (list && list.dataset.now !== shownNow) {
+    list.dataset.now = shownNow;
+    const before = items[Math.max(0, state.current - 1)];
+    if (before) list.scrollTop = state.current > 0 ? before.offsetTop : 0;
+  }
   return true;
 }
 
@@ -125,8 +183,14 @@ function tickMoment(moment: HTMLElement, t: number, onReveal?: () => void): void
   // A memory (M26) no longer counts; its “40 days ago” is as of the page.
   if (moment.dataset.state === 'memory') return;
   const until = Number(moment.dataset.until);
-  if (moment.dataset.state === 'arrived' && until && until <= t) rollOver(moment, t);
+  const shown = moment.dataset.state;
+  if ((shown === 'arrived' || shown === 'day') && until && until <= t) rollOver(moment, t);
+  if (tickDay(moment, t)) return;
   const instant = Number(moment.dataset.instant);
+  // The day is over (or not yet begun): back to the countdown's own states.
+  if (moment.dataset.state === 'day') {
+    moment.dataset.state = instant <= t ? 'arrived' : 'counting';
+  }
   if (moment.dataset.state === 'arrived') {
     const since = moment.querySelector<HTMLElement>('[data-since]');
     const text = arrivedAgo(instant, t);

@@ -3060,6 +3060,40 @@ textarea.field {
   padding: 0 0 4px;
 }
 
+/* The day itself (M34): the programme's items in the moment form, each a small card. */
+.programme-from .field {
+  max-width: 200px;
+}
+.programme-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.programme-item {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+}
+.programme-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 44px;
+  align-items: end;
+  gap: 12px;
+}
+@media (max-width: 480px) {
+  .programme-row {
+    grid-template-columns: 104px minmax(0, 1fr) 44px;
+    gap: 8px;
+  }
+}
+
 /* Moderation (M38): the admins' queue of reported decks, held decks and storage meters. */
 .with-chip {
   display: flex;

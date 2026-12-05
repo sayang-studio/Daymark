@@ -8,6 +8,7 @@ import type {
   Moderation,
   ReportReason,
   RepeatRule,
+  ProgrammeRule,
   RevealRule,
   Route,
   ThemeOverride,
@@ -251,6 +252,8 @@ export const events = sqliteTable(
      * marked `album`.
      */
     memory: text('memory', { mode: 'json' }).$type<{ note?: string }>(),
+    /** The day's programme (M34), null for a moment without one. */
+    programme: text('programme', { mode: 'json' }).$type<ProgrammeRule>(),
   },
   (t) => [index('events_deck').on(t.deckId, t.position)],
 );

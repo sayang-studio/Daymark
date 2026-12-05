@@ -17,6 +17,7 @@ import {
   type PhotoProvider,
   type Video,
   LocalDateTimeSchema,
+  ProgrammeSchema,
   MAX_ALBUM,
   RepeatSchema,
   RevealSchema,
@@ -97,6 +98,8 @@ const eventFields = {
   images: z.array(ImageInputSchema).max(20),
   /** Makes the moment a memory, or changes it (M26); `null` makes it a moment again. */
   memory: MemoryInputSchema.nullable(),
+  /** The day's programme (M34), whole; `null` removes it. */
+  programme: ProgrammeSchema.nullable(),
 };
 
 export const EventCreateSchema = z

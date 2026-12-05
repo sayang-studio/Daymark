@@ -11,7 +11,13 @@ export { BASE_FONTS, FONT_IDS, FONTS, fontStack, hasItalic } from './fonts';
 export type { ThemePreset, ThemeTokens } from './themes';
 export { blend, contrastRatio, LOOK_KEYS, THEMES, themeFonts, themePreset } from './themes';
 
-export type { PresentedDeck, PresentedEvent, PresentedImage, PresentedMemory } from './deck';
+export type {
+  PresentedDeck,
+  PresentedEvent,
+  PresentedImage,
+  PresentedMemory,
+  PresentedProgramme,
+} from './deck';
 export {
   afterDayShow,
   canArchive,
@@ -30,6 +36,7 @@ export {
   calendarIcs,
   googleCalendarUrl,
   outlookCalendarUrl,
+  programmeCalendar,
   rrule,
   withoutYears,
 } from './calendar';
@@ -97,7 +104,7 @@ export {
 } from './reveal';
 export type { IndexedDeck, IndexedMoment } from './discover';
 export { canBeDiscoverable, indexedDeck, isDiscoverable, zonedIso } from './discover';
-export type { DueReminder, RemindedEvent, ReminderOffset } from './reminders';
+export type { DueReminder, RemindedEvent, RemindedItem, ReminderOffset } from './reminders';
 export {
   DEFAULT_REMINDER_OFFSETS,
   DEFAULT_REMINDER_TIME,
@@ -138,3 +145,14 @@ export {
   quotaProblem,
   uploadUsage,
 } from './moderation';
+export type { DayItem, Programme, ProgrammeDay, ProgrammeItem, ProgrammeState } from './programme';
+export {
+  dateAfter,
+  eventProgramme,
+  isOnTheDay,
+  ITEM_REMINDER_MINUTES,
+  MAX_PROGRAMME,
+  PROGRAMME_FROM,
+  programmeDay,
+  programmeState,
+} from './programme';
