@@ -6,6 +6,7 @@ import {
   DeckOrderSchema,
   ImageCreditSchema,
   ImageUrlSchema,
+  KioskSecondsSchema,
   MAX_ALBUM,
   LocalDateTimeSchema,
   RepeatSchema,
@@ -147,10 +148,14 @@ const ExportEventV6Schema = ExportEventV5Schema.extend({
     .optional(),
 });
 
-/** Version 5 with a photograph's video (M27): its stored sizes beside the poster in `images/`. */
+/**
+ * Version 5 with a photograph's video (M27), its stored sizes beside the poster in `images/`,
+ * and the deck's pace on a TV or kiosk (M36).
+ */
 export const DeckExportV6Schema = DeckExportV5Schema.extend({
   version: z.literal(6),
   deck: DeckExportV5Schema.shape.deck.extend({
+    kioskSeconds: KioskSecondsSchema.optional(),
     events: z.array(ExportEventV6Schema).max(100),
   }),
 });
@@ -183,8 +188,7 @@ export function exportDeck(
       access: deck.access,
       order: deck.order,
       ...(deck.afterDay === undefined ? {} : { afterDay: deck.afterDay }),
-      // The kiosk's pace (M36) stays out until the format's next version (M27 raises it), so
-      // files keep importing on servers that don't know it; an imported deck gets the default.
+      ...(deck.kioskSeconds === undefined ? {} : { kioskSeconds: deck.kioskSeconds }),
       theme: deck.theme,
       events: deck.events.map((event) => {
         // The version only guards saves on this server (M23); it means nothing in a file.

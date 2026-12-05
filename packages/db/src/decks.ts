@@ -387,6 +387,8 @@ export type DeckImport = {
   access: DeckAccess;
   order: DeckOrder;
   afterDay?: AfterDay | undefined;
+  /** Absent (a file from before M36's pace reached the export): the default minute. */
+  kioskSeconds?: number | undefined;
   theme: ThemeOverride;
   events: EventValues[];
 };
@@ -414,6 +416,7 @@ export function importDeck(db: Db, ownerId: string, input: DeckImport): MemberDe
         access: input.access === 'password' ? 'private' : input.access,
         order: input.order,
         afterDay: input.afterDay ?? 'keep',
+        ...(input.kioskSeconds === undefined ? {} : { kioskSeconds: input.kioskSeconds }),
         theme: input.theme,
         createdAt: now,
         updatedAt: now,

@@ -208,6 +208,19 @@ describe('parseDeckExport', () => {
     }
   });
 
+  it('round-trips the pace on a TV (version 6); an older file leaves it to the default', () => {
+    const doc = exportDeck(sampleDeck({ kioskSeconds: 15 }), fileFor, at);
+    expect(doc.deck.kioskSeconds).toBe(15);
+    const back = parseDeckExport(JSON.parse(JSON.stringify(doc)));
+    expect(back.ok && back.value.deck.kioskSeconds).toBe(15);
+    const { kioskSeconds, ...deck } = doc.deck;
+    void kioskSeconds;
+    const v5 = parseDeckExport(JSON.parse(JSON.stringify({ ...doc, version: 5, deck })));
+    expect(v5.ok).toBe(true);
+    if (v5.ok) expect(v5.value.deck.kioskSeconds).toBeUndefined();
+    expect(parseDeckExport({ ...doc, deck: { ...doc.deck, kioskSeconds: 2 } }).ok).toBe(false);
+  });
+
   it('round-trips a video with its files and leaves out one whose files are gone (version 6)', () => {
     const video = { kind: 'loop' as const, seconds: 12, sizes: [960], formats: ['mp4'] } as const;
     const deck = sampleDeck({
