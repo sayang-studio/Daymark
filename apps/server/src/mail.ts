@@ -18,7 +18,7 @@ export function passwordResetMail(to: string, name: string, link: string, host: 
       '',
       link,
       '',
-      'It works once, for an hour. If you didn’t ask, ignore this mail: your password stays as it is.',
+      'It works once, for a day. If you didn’t ask, ignore this mail: your password stays as it is.',
     ].join('\n'),
   };
 }

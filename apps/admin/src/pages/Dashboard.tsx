@@ -82,6 +82,9 @@ export function TopBar({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
                 <span>{me.name}</span>
                 <span>{me.email}</span>
               </div>
+              <Link className="navlink" to="/account" onClick={() => setOpen(false)}>
+                Your account
+              </Link>
               <button className="navlink" onClick={onSignOut}>
                 Sign out
               </button>

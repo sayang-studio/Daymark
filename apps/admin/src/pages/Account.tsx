@@ -1,0 +1,301 @@
+import { useEffect, useState, type FormEvent } from 'react';
+
+import { ApiError, api, type Me } from '../api';
+import { announce } from '../ui';
+import { TopBar } from './Dashboard';
+
+const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
+
+type Status = { error?: string; done?: string } | null;
+
+function Status({ status, id }: { status: Status; id: string }) {
+  if (status?.error) {
+    return (
+      <p className="notice error" role="alert" id={id}>
+        {status.error}
+      </p>
+    );
+  }
+  if (status?.done) {
+    return (
+      <p className="notice" role="status" id={id}>
+        {status.done}
+      </p>
+    );
+  }
+  return null;
+}
+
+/** Everyone's own account: name, email, password and other devices (M21). */
+export function Account({
+  me,
+  onChanged,
+  onSignOut,
+}: {
+  me: Me;
+  onChanged: () => void;
+  onSignOut: () => void;
+}) {
+  const [name, setName] = useState(me.name);
+  const [email, setEmail] = useState(me.email);
+  const [emailPassword, setEmailPassword] = useState('');
+  const [profile, setProfile] = useState<Status>(null);
+
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [others, setOthers] = useState(true);
+  const [password, setPassword] = useState<Status>(null);
+
+  const [devices, setDevices] = useState<number | null>(null);
+  const [devicesStatus, setDevicesStatus] = useState<Status>(null);
+  const [busy, setBusy] = useState(false);
+
+  const countDevices = () =>
+    api.sessions().then(
+      (list) => setDevices(list.length),
+      () => setDevices(null),
+    );
+  useEffect(() => {
+    void countDevices();
+  }, []);
+
+  const emailChanged = email.trim().toLowerCase() !== me.email;
+
+  const saveProfile = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setProfile(null);
+    try {
+      if (name.trim() !== me.name) await api.updateName(name.trim());
+      if (emailChanged) {
+        await api.changeEmail(email.trim(), emailPassword);
+        setEmailPassword('');
+      }
+      setProfile({ done: 'Saved.' });
+      announce('Saved');
+      onChanged();
+    } catch (err) {
+      setProfile({ error: message(err, 'Couldn’t save.') });
+    }
+    setBusy(false);
+  };
+
+  const savePassword = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setPassword(null);
+    try {
+      await api.changePassword(current, next, others);
+      setCurrent('');
+      setNext('');
+      setPassword({
+        done: others ? 'Changed. Your other devices are signed out.' : 'Changed.',
+      });
+      announce('Password changed');
+      void countDevices();
+    } catch (err) {
+      const wrong = err instanceof ApiError && err.status === 400 && /password/i.test(err.message);
+      setPassword({
+        error: wrong ? 'Check your current password.' : message(err, 'Couldn’t change it.'),
+      });
+    }
+    setBusy(false);
+  };
+
+  const signOutOthers = async () => {
+    setBusy(true);
+    setDevicesStatus(null);
+    try {
+      await api.signOutOthers();
+      setDevicesStatus({ done: 'Your other devices are signed out.' });
+      announce('Signed out everywhere else');
+      void countDevices();
+    } catch (err) {
+      setDevicesStatus({ error: message(err, 'Couldn’t sign them out.') });
+    }
+    setBusy(false);
+  };
+
+  return (
+    <>
+      <TopBar me={me} onSignOut={onSignOut} />
+      <main className="page narrow">
+        <div className="page-head">
+          <div className="field-group">
+            <h1>Your account</h1>
+            <p className="muted" style={{ margin: 0, fontSize: 16 }}>
+              Signed in as {me.email}
+            </p>
+          </div>
+        </div>
+        <div className="form-col">
+          <form
+            className="panel form-panel"
+            aria-labelledby="profile"
+            onSubmit={(e) => void saveProfile(e)}
+          >
+            <h2 id="profile">Name and email</h2>
+            <div className="cols wide-cols">
+              <div className="field-group">
+                <label className="lbl" htmlFor="account-name">
+                  Name
+                </label>
+                <input
+                  className="field"
+                  id="account-name"
+                  autoComplete="name"
+                  required
+                  maxLength={80}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </div>
+              <div className="field-group">
+                <label className="lbl" htmlFor="account-email">
+                  Email
+                </label>
+                <input
+                  className="field"
+                  id="account-email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  aria-describedby="account-email-hint"
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+            </div>
+            <span className="hint" id="account-email-hint">
+              You sign in with this email.
+            </span>
+            {emailChanged && (
+              <div className="field-group">
+                <label className="lbl" htmlFor="email-password">
+                  Your password, to change the email
+                </label>
+                <input
+                  className="field"
+                  id="email-password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={emailPassword}
+                  onChange={(e) => setEmailPassword(e.target.value)}
+                />
+              </div>
+            )}
+            <Status status={profile} id="profile-status" />
+            <div>
+              <button className="btn btn-primary" type="submit" disabled={busy}>
+                Save
+              </button>
+            </div>
+          </form>
+
+          <form
+            className="panel form-panel"
+            aria-labelledby="password"
+            onSubmit={(e) => void savePassword(e)}
+          >
+            <h2 id="password">Password</h2>
+            <input
+              type="email"
+              autoComplete="username"
+              value={me.email}
+              readOnly
+              hidden
+              aria-hidden="true"
+            />
+            <div className="cols wide-cols">
+              <div className="field-group">
+                <label className="lbl" htmlFor="current-password">
+                  Current password
+                </label>
+                <input
+                  className="field"
+                  id="current-password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={current}
+                  onChange={(e) => setCurrent(e.target.value)}
+                />
+              </div>
+              <div className="field-group">
+                <label className="lbl" htmlFor="new-password">
+                  New password
+                </label>
+                <input
+                  className="field"
+                  id="new-password"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={10}
+                  maxLength={256}
+                  aria-describedby="new-password-hint"
+                  value={next}
+                  onChange={(e) => setNext(e.target.value)}
+                />
+                <span className="hint" id="new-password-hint">
+                  At least 10 characters.
+                </span>
+              </div>
+            </div>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={others}
+                onChange={(e) => setOthers(e.target.checked)}
+              />
+              Sign out my other devices too
+            </label>
+            <Status status={password} id="password-status" />
+            <div>
+              <button className="btn btn-primary" type="submit" disabled={busy}>
+                Change password
+              </button>
+            </div>
+          </form>
+
+          <section className="panel form-panel" aria-labelledby="devices">
+            <h2 id="devices">Devices</h2>
+            <p style={{ margin: 0, fontSize: 15 }}>
+              {devices === null ? (
+                'You may be signed in on other devices too.'
+              ) : devices <= 1 ? (
+                'You’re signed in on this device only.'
+              ) : (
+                <>
+                  You’re signed in on <strong>{devices} devices</strong>, this one included.
+                </>
+              )}
+            </p>
+            <Status status={devicesStatus} id="devices-status" />
+            <div>
+              <button
+                className="btn btn-quiet"
+                disabled={busy || devices === 1}
+                onClick={() => void signOutOthers()}
+              >
+                Sign out everywhere else
+              </button>
+            </div>
+          </section>
+
+          <div className="account-foot">
+            <span className="hint">
+              {me.role === 'admin'
+                ? 'Another admin can delete your account in Settings.'
+                : 'To delete your account, ask an admin of this Daymark.'}
+            </span>
+            <button className="btn btn-quiet" onClick={onSignOut}>
+              Sign out
+            </button>
+          </div>
+        </div>
+      </main>
+    </>
+  );
+}
