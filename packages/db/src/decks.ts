@@ -279,8 +279,7 @@ export function updateDeck(
 /** Deletes a deck, for its owners only. */
 export function deleteDeck(db: Db, userId: string, deckId: string): boolean {
   return db.transaction((tx) => {
-    // The maker alone: co-owners may leave a deck, never take it from the person who made it.
-    if (reachDeck(tx, userId, deckId, 'owner')?.ownerId !== userId) return false;
+    if (!reachDeck(tx, userId, deckId, 'owner')) return false;
     const removed = tx.delete(decks).where(eq(decks.id, deckId)).returning({ id: decks.id }).all();
     return removed.length > 0;
   });

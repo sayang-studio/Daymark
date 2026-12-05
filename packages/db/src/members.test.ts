@@ -122,7 +122,6 @@ describe('members', () => {
     expect(setMemberRole(db, deck.id, ben.id, 'owner')).toBe(true);
     expect(() => setMemberRole(db, deck.id, ana.id, 'viewer')).toThrow(MemberError);
     expect(() => removeMember(db, deck.id, ana.id)).toThrow(MemberError);
-    expect(deleteDeck(db, ben.id, deck.id)).toBe(false);
     expect(deckRole(db, ana.id, deck.id)).toBe('owner');
   });
 

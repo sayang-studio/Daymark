@@ -21,7 +21,6 @@ import {
   createEvent,
   deckViewDays,
   deleteDeck,
-  makerOf,
   deleteEvent,
   duplicateDeck,
   duplicateEvent,
@@ -1040,16 +1039,8 @@ export function createApp({
     if (!deck) throw notFound();
     return c.json(deck);
   });
-  // Only the deck's maker deletes it: other owners may leave, so nobody loses a deck to a co-owner.
   api.delete('/decks/:deck', (c) => {
     role(c, 'owner');
-    if (makerOf(db, c.req.param('deck')) !== c.get('user').id) {
-      const res = Response.json(
-        { error: 'Only the person who made this deck can delete it.', code: 'maker' },
-        { status: 403 },
-      );
-      throw new HTTPException(403, { res });
-    }
     if (!deleteDeck(db, c.get('user').id, c.req.param('deck'))) throw notFound();
     return c.body(null, 204);
   });

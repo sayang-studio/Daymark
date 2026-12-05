@@ -83,7 +83,6 @@ export {
   joinDeck,
   listDeckInvites,
   listMembers,
-  makerOf,
   memberIds,
   removeMember,
   roleAllows,

@@ -70,8 +70,7 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   deck's place on that person's dashboard, and when they joined. People see the decks they are
   members of; `packages/db/src/members.ts` answers a user's role on a deck, and every deck, event,
   image and view query goes through it.
-- **Deck**: id, owner (the person who made it: always one of its owner members, never removed,
-  and the only one who may delete it),
+- **Deck**: id, owner (the person who made it: always one of its owner members, never removed),
   name, description, `slug` (short link or `null`), `enabled`,
   `showOnDashboard`, `access` (`private` | `link` | `password`), `hasPassword`, `order` (`chronological` |
   `manual`), theme choices, events. The password hash lives only in the database, never in the

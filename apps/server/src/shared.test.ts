@@ -348,13 +348,9 @@ describe('roles', () => {
       ['Ben', 'owner', false],
       ['Cy', 'viewer', false],
     ]);
-    // Deleting is the maker's alone: a co-owner is refused and the deck stays.
-    const deleting = await as(d, { method: 'DELETE' });
-    expect(deleting.status).toBe(403);
-    expect(deleting.body).toMatchObject({ code: 'maker' });
-    expect((await call(d, { cookie: ana.cookie })).status).toBe(200);
-    expect((await call(d, { method: 'DELETE', cookie: ana.cookie })).status).toBe(204);
-    expect((await as(d)).status).toBe(404);
+    // Every owner may delete the deck, co-owners included (the owner's decision).
+    expect((await as(d, { method: 'DELETE' })).status).toBe(204);
+    expect((await call(d, { cookie: ana.cookie })).status).toBe(404);
   });
 
   it('let anyone but the maker leave in one request', async () => {
