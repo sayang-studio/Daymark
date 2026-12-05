@@ -42,8 +42,15 @@ const library = [
 ];
 
 describe('templates', () => {
-  it('offers trip, birthday, wedding, holidays and one big day, each with a theme', () => {
-    expect(TEMPLATES.map((t) => t.id)).toEqual(['trip', 'birthday', 'wedding', 'holidays', 'day']);
+  it('offers trip, birthday, wedding, holidays, advent and one big day, each with a theme', () => {
+    expect(TEMPLATES.map((t) => t.id)).toEqual([
+      'trip',
+      'birthday',
+      'wedding',
+      'holidays',
+      'advent',
+      'day',
+    ]);
     for (const t of TEMPLATES) {
       expect(ThemeIdSchema.options).toContain(t.theme);
       expect(t.moments.length).toBeGreaterThan(0);
@@ -64,7 +71,8 @@ describe('templates', () => {
 
   it('puts every moment of a template in the future, in the owner’s time zone', () => {
     for (const timeZone of ['Europe/Copenhagen', 'America/Los_Angeles', 'Pacific/Auckland']) {
-      for (const t of TEMPLATES) {
+      // An advent calendar made in December keeps its past doors, already open (reveal.test.ts).
+      for (const t of TEMPLATES.filter((t) => t.id !== 'advent')) {
         const deck = templateDeck(t, { now: NOW, timeZone, library: [] });
         for (const event of deck.events ?? []) {
           expect(event.timeZone).toBe(timeZone);

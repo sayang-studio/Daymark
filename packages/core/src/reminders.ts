@@ -58,6 +58,8 @@ const momentAt = (event: RemindedEvent, time: ReturnType<typeof occurrence>): Mo
   headline: fillYears(event.headline, time.years),
   instant: time.instant,
   localDateTime: time.localDateTime,
+  // Covered moments are left out before this (apps/server/src/reminders.ts), unless shown whole.
+  covered: false,
   timeZone: event.timeZone,
 });
 

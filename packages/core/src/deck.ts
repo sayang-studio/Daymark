@@ -11,6 +11,7 @@ import type {
   ThemeOverride,
 } from './schema';
 import { fillYears, occurrence, YEARS_TOKEN, type Repeat } from './recurrence';
+import { COVERED_HEADLINE, revealInstant } from './reveal';
 import { openingIndex } from './time';
 
 /**
@@ -90,6 +91,13 @@ export type PresentedEvent = {
   route: Route | null;
   images: PresentedImage[];
   theme: Theme;
+  /**
+   * Still covered (M25): the time above is the reveal's, the words are a placeholder, and the
+   * moment's own words, pictures, route and time are left out.
+   */
+  covered: boolean;
+  /** When a moment that was covered opened, so the browser plays the reveal once; else null. */
+  revealedAt: number | null;
 };
 
 /** What the presentation renders: only what a visitor may see, nothing about access. */
@@ -110,41 +118,82 @@ const sourceAllowed = (source: ImageSource, allowed: InstanceSettings['imageSour
 
 /**
  * The deck as a visitor sees it at `now`. Images from a source the admin has switched off are
- * left out, so turning off external URLs stops visitors' browsers from fetching them.
+ * left out, so turning off external URLs stops visitors' browsers from fetching them. A moment
+ * still covered (M25) carries nothing of its own but its theme, and counts down to its reveal;
+ * `uncover` shows it anyway, for the editor's preview only.
  */
-export function presentDeck(deck: Deck, settings: InstanceSettings, now: number): PresentedDeck {
-  const events = displayOrder(deck, now).map((event): PresentedEvent => {
-    const at = occurrence(event, now);
-    const words = {
-      eyebrow: event.eyebrow ?? '',
-      headline: event.headline,
-      arrivalText: event.arrivalText ?? '',
-    };
-    const counts = at.years !== null && Object.values(words).some((w) => w.includes(YEARS_TOKEN));
-    return {
-      id: event.id,
-      instant: at.instant,
-      localDateTime: at.localDateTime,
-      timeZone: event.timeZone,
-      until: at.until,
-      repeat: event.repeat ? { ...event.repeat, first: event.localDateTime } : null,
-      years: at.years,
-      template: counts ? words : null,
-      eyebrow: fillYears(words.eyebrow, at.years),
-      headline: fillYears(words.headline, at.years),
-      arrivalText: fillYears(words.arrivalText, at.years),
-      route: event.route ?? null,
-      images: event.images
-        .filter((image) => sourceAllowed(image.source, settings.imageSources))
-        .map((image) => ({
-          source: image.source,
-          focus: image.focus ?? { x: 0.5, y: 0.5 },
-          alt: image.alt ?? '',
-          credit: image.credit ?? null,
-        })),
-      theme: resolveTheme(settings.defaultTheme, deck.theme, event.theme),
-    };
-  });
+export function presentDeck(
+  deck: Deck,
+  settings: InstanceSettings,
+  now: number,
+  { uncover = false }: { uncover?: boolean } = {},
+): PresentedDeck {
+  const shown = deck.events
+    .filter((event) => event.visible)
+    .map((event): PresentedEvent => {
+      const theme = resolveTheme(settings.defaultTheme, deck.theme, event.theme);
+      const reveal = revealInstant(event);
+      if (event.reveal && reveal !== null && now < reveal && !uncover) {
+        return {
+          id: event.id,
+          instant: reveal,
+          localDateTime: event.reveal.localDateTime,
+          timeZone: event.reveal.timeZone,
+          until: null,
+          repeat: null,
+          years: null,
+          template: null,
+          eyebrow: '',
+          headline: COVERED_HEADLINE,
+          arrivalText: '',
+          route: null,
+          images: [],
+          theme,
+          covered: true,
+          revealedAt: null,
+        };
+      }
+      const at = occurrence(event, now);
+      const words = {
+        eyebrow: event.eyebrow ?? '',
+        headline: event.headline,
+        arrivalText: event.arrivalText ?? '',
+      };
+      const counts = at.years !== null && Object.values(words).some((w) => w.includes(YEARS_TOKEN));
+      return {
+        id: event.id,
+        instant: at.instant,
+        localDateTime: at.localDateTime,
+        timeZone: event.timeZone,
+        until: at.until,
+        repeat: event.repeat ? { ...event.repeat, first: event.localDateTime } : null,
+        years: at.years,
+        template: counts ? words : null,
+        eyebrow: fillYears(words.eyebrow, at.years),
+        headline: fillYears(words.headline, at.years),
+        arrivalText: fillYears(words.arrivalText, at.years),
+        route: event.route ?? null,
+        images: event.images
+          .filter((image) => sourceAllowed(image.source, settings.imageSources))
+          .map((image) => ({
+            source: image.source,
+            focus: image.focus ?? { x: 0.5, y: 0.5 },
+            alt: image.alt ?? '',
+            credit: image.credit ?? null,
+          })),
+        theme,
+        covered: false,
+        revealedAt: reveal !== null && reveal <= now ? reveal : null,
+      };
+    });
+  // A covered moment sorts by its reveal, so its place gives away nothing of its own time.
+  const events =
+    deck.order === 'manual'
+      ? shown
+      : shown
+          .map((event, i) => ({ event, i }))
+          .sort((a, b) => a.event.instant - b.event.instant || a.i - b.i)
+          .map(({ event }) => event);
   return {
     name: deck.name,
     description: deck.description ?? '',

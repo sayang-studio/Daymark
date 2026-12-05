@@ -1,5 +1,12 @@
 // What the dashboard and editor say about a deck and its moments. Pure: `now` comes in.
-import { displayOrder, fillYears, occurrence, type Deck, type DeckEvent } from '@daymark/core';
+import {
+  displayOrder,
+  fillYears,
+  occurrence,
+  revealInstant,
+  type Deck,
+  type DeckEvent,
+} from '@daymark/core';
 import { formatDay } from '@daymark/presentation';
 
 const DAY = 86_400_000;
@@ -61,10 +68,21 @@ export function deckChips(deck: Deck): Chip[] {
 
 const EVERY = { year: 'every year', month: 'every month' } as const;
 
-/** The line under a moment in the editor's list; a repeating one says how often. */
+/**
+ * The line under a moment in the editor's list; a repeating one says how often, and a surprise
+ * (M25) until when it stays covered.
+ */
 export function momentStatus(event: DeckEvent, now: number): string {
-  const at = occurrence(event, now).instant;
   if (!event.visible) return 'Hidden from the deck';
+  const reveal = revealInstant(event);
+  if (event.reveal && reveal !== null && now < reveal) {
+    return `Covered until ${formatDay(reveal, event.reveal.timeZone)} · ${plainStatus(event, now)}`;
+  }
+  return plainStatus(event, now);
+}
+
+function plainStatus(event: DeckEvent, now: number): string {
+  const at = occurrence(event, now).instant;
   const every = event.repeat ? ` · ${EVERY[event.repeat.every]}` : '';
   const day = formatDay(at, event.timeZone);
   if (at <= now) {

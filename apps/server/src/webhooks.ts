@@ -6,10 +6,10 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
   WebhookPutSchema,
-  arrivedBetween,
+  happenedBetween,
   deckPath,
   momentPath,
-  nextMoment,
+  nextHappeningAt,
   type Deck,
   type MomentTime,
 } from '@daymark/core';
@@ -141,7 +141,8 @@ export function webhookTargetProblem(url: string, role: User['role']): string | 
 }
 
 type Payload = {
-  type: 'moment.arrived' | 'ping';
+  /** `moment.revealed` (M25): a covered moment opened before its time came. */
+  type: 'moment.arrived' | 'moment.revealed' | 'ping';
   id: string;
   sentAt: string;
   deck: { id: string; name: string; url: string };
@@ -152,6 +153,8 @@ type Payload = {
     at: string;
     localDateTime: string;
     timeZone: string;
+    /** M25: still covered, so the words are the placeholder and the time is the reveal's. */
+    covered: boolean;
     url: string;
   } | null;
 };
@@ -161,10 +164,11 @@ export function webhookPayload(
   moment: MomentTime | null,
   baseUrl: URL,
   now: number,
+  type: Payload['type'] = moment ? 'moment.arrived' : 'ping',
 ): Payload {
   const ref = deck.slug ?? deck.id;
   return {
-    type: moment ? 'moment.arrived' : 'ping',
+    type,
     id: randomUUID(),
     sentAt: new Date(now).toISOString(),
     deck: { id: deck.id, name: deck.name, url: new URL(deckPath(ref), baseUrl).href },
@@ -175,6 +179,7 @@ export function webhookPayload(
       at: new Date(moment.instant).toISOString(),
       localDateTime: moment.localDateTime,
       timeZone: moment.timeZone,
+      covered: moment.covered,
       url: new URL(momentPath(ref, moment.id), baseUrl).href,
     },
   };
@@ -217,7 +222,8 @@ export async function deliver(
 }
 
 /**
- * Posts for every moment that arrived since each webhook last looked, at most a day back. The
+ * Posts for every moment that arrived or was revealed (M25) since each webhook last looked, at
+ * most a day back; a moment still covered when it arrives is sent under its placeholder. The
  * mark moves before the calls go out, so a moment is sent once even if a pass is cut short.
  * Returns how many calls were made.
  */
@@ -238,17 +244,17 @@ export async function sendDueWebhooks({
   for (const hook of listWebhooks(db)) {
     const from = Math.max(hook.checkedAt.getTime(), now - CATCH_UP_MS);
     if (from >= now) continue;
-    const all = arrivedBetween(hook.deck, from, now);
+    const all = happenedBetween(hook.deck, from, now);
     let arrived = all.slice(0, MAX_PER_PASS);
     let upTo = now;
     const over = all[MAX_PER_PASS];
     if (over) {
       // More than a pass sends: stop just before the first one left over, so the next pass
       // (in 30 seconds, or the alarm a minute on) sends the rest instead of skipping them.
-      const before = arrived.filter((m) => m.instant < over.instant);
+      const before = arrived.filter((m) => m.at < over.at);
       if (before.length > 0) {
         arrived = before;
-        upTo = over.instant - 1;
+        upTo = over.at - 1;
       }
     }
     markWebhookChecked(db, hook.deck.id, new Date(upTo));
@@ -260,8 +266,8 @@ export async function sendDueWebhooks({
       continue;
     }
     const publicOnly = hook.ownerRole !== 'admin';
-    for (const moment of arrived) {
-      const payload = webhookPayload(hook.deck, moment, baseUrl, now);
+    for (const { type, moment } of arrived) {
+      const payload = webhookPayload(hook.deck, moment, baseUrl, now, type);
       let result = await deliver(fetcher, hook.url, hook.secret, payload, now, publicOnly);
       // One more try for a server that is down or busy for a moment.
       if (result.status === null || result.status >= 500) {
@@ -275,12 +281,15 @@ export async function sendDueWebhooks({
   return calls;
 }
 
-/** When the next moment of any deck with a webhook arrives, for the Durable Object's alarm. */
+/**
+ * When the next moment of any deck with a webhook arrives or is revealed, for the Durable
+ * Object's alarm.
+ */
 export function nextWebhookAt(db: Db, now: number): number | null {
   let soonest: number | null = null;
   for (const hook of listWebhooks(db)) {
-    const next = nextMoment(hook.deck, now);
-    if (next && (soonest === null || next.instant < soonest)) soonest = next.instant;
+    const next = nextHappeningAt(hook.deck, now);
+    if (next !== null && (soonest === null || next < soonest)) soonest = next;
   }
   return soonest;
 }

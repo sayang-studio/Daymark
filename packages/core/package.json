@@ -13,7 +13,8 @@
     "./reminders": "./src/reminders.ts",
     "./fonts": "./src/fonts.ts",
     "./themes": "./src/themes.ts",
-    "./share": "./src/share.ts"
+    "./share": "./src/share.ts",
+    "./reveal": "./src/reveal.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",

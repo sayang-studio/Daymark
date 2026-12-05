@@ -48,6 +48,8 @@ import {
   calendarEvent,
   calendarIcs,
   cardPath,
+  deckForMember,
+  isCovered,
   deckPath,
   embedOptions,
   googleCalendarUrl,
@@ -57,6 +59,7 @@ import {
   outlookCalendarUrl,
   presentDeck,
   type Deck,
+  type MemberDeck,
   type PresentedDeck,
   type PresentedEvent,
 } from '@daymark/core';
@@ -483,12 +486,16 @@ export function createApp({
   };
 
   /** A line only the deck's members see on its page, saying who else can open it. */
-  const ownerNotice = (deck: Deck, isMember: boolean): string | null => {
+  const ownerNotice = (deck: Deck, isMember: boolean, t: number): string | null => {
     if (!isMember) return null;
     const who = memberIds(db, deck.id).length > 1 ? 'Only its members' : 'Only you';
     if (!deck.enabled) return `${who} can see this deck: it is disabled.`;
     if (deck.access === 'private') return `${who} can see this deck: it is private.`;
     if (deck.access === 'password') return 'Visitors need the password; you don’t.';
+    // Members see the cover too (M25), so this page shows what everyone else sees.
+    if (deck.events.some((e) => e.visible && isCovered(e, t))) {
+      return 'Surprises stay covered here until they are revealed, for you too.';
+    }
     return null;
   };
 
@@ -573,7 +580,7 @@ export function createApp({
       now: t,
       url: new URL(c.req.path, baseUrl),
       assets,
-      notice: ownerNotice(deck, isMember),
+      notice: ownerNotice(deck, isMember, t),
       calendar: calendarFor(c, deck, t),
       install: await installFor(c, presented),
       reminders: remindersFor(c, deck),
@@ -695,8 +702,9 @@ export function createApp({
     if (!deck || (!isMember && deck.access !== 'link')) return c.html(missingPage(assets), 404);
     const t = now();
     const presented = presentDeck(deck, getSettings(db), t);
+    // A covered moment (M25) stays out: a calendar keeps what it was given past the reveal.
     const body = calendarIcs({
-      events: presented.events.map((event) => toCalendar(c, event)),
+      events: presented.events.filter((e) => !e.covered).map((event) => toCalendar(c, event)),
       now: t,
       name: deck.name,
     });
@@ -713,7 +721,7 @@ export function createApp({
       found && !gated && id
         ? presentDeck(found.deck, getSettings(db), t).events.find((e) => e.id === id)
         : undefined;
-    if (!event) return c.html(missingPage(assets), 404);
+    if (!event || event.covered) return c.html(missingPage(assets), 404);
     const e = toCalendar(c, event);
     const name = e.title
       .normalize('NFKD')
@@ -750,7 +758,7 @@ export function createApp({
       now: t,
       url: new URL(c.req.path, baseUrl),
       assets,
-      notice: ownerNotice(deck, isMember),
+      notice: ownerNotice(deck, isMember, t),
       calendar: calendarFor(c, deck, t),
       install: await installFor(c, presented),
       reminders: remindersFor(c, deck),
@@ -1029,7 +1037,9 @@ export function createApp({
   // member whose role doesn't allow a change gets 403 (M23).
   const role = (c: Context<Env>, need: Parameters<typeof requireRole>[2]) =>
     requireRole(db, c, need);
-  api.get('/decks', (c) => c.json(listDecks(db, c.get('user').id)));
+  // A viewer (M23) gets covered moments (M25) as visitors do; owners and editors get them whole.
+  const forMember = <D extends MemberDeck>(deck: D): D => deckForMember(deck, now());
+  api.get('/decks', (c) => c.json(listDecks(db, c.get('user').id).map(forMember)));
   api.post('/decks', async (c) => {
     const input = await body(c, DeckCreateSchema);
     for (const event of input.events ?? []) checkImageSources(db, c.get('user'), event.images);
@@ -1045,7 +1055,7 @@ export function createApp({
   api.get('/decks/:deck', (c) => {
     const deck = getDeck(db, c.get('user').id, c.req.param('deck'));
     if (!deck) throw notFound();
-    return c.json(deck);
+    return c.json(forMember(deck));
   });
   api.patch('/decks/:deck', async (c) => {
     const input = await body(c, DeckPatchSchema);

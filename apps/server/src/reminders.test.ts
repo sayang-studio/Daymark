@@ -277,6 +277,48 @@ describe('members’ reminders', () => {
     expect(mails.some((m) => m.text.includes('Secret'))).toBe(false);
   });
 
+  it('leave a covered moment out for visitors until its reveal, not for its owners', async () => {
+    const made = await call('/api/decks', {
+      method: 'POST',
+      cookie: ana.cookie,
+      json: {
+        name: 'Winter',
+        events: [
+          { ...mira, reveal: { localDateTime: '2027-02-10T09:00', timeZone: 'Europe/Copenhagen' } },
+        ],
+      },
+    });
+    const d = made.body as Deck;
+    await call(`/api/decks/${d.id}`, {
+      method: 'PATCH',
+      cookie: ana.cookie,
+      json: { access: 'link' },
+    });
+    await call(`/api/decks/${d.id}/reminders`, {
+      method: 'PUT',
+      cookie: ana.cookie,
+      json: { offsets: ['week'], time: '09:00', mail: true, push: false },
+    });
+    await call(`/api/public/decks/${d.id}/reminders`, {
+      method: 'POST',
+      json: {
+        by: 'push',
+        subscription: await subscription(),
+        offsets: ['week', 'day'],
+        moment: null,
+      },
+    });
+    await send(Date.parse('2027-02-07T08:00:00Z'));
+    expect(mails.map((m) => m.subject)).toEqual(['A week until Mira turns 7']);
+    expect(pushes).toHaveLength(0);
+    // Revealed by the day before: the visitor's reminder goes, and then nothing is left.
+    await send(Date.parse('2027-02-13T08:00:00Z'));
+    expect(pushes).toHaveLength(1);
+    expect(
+      db.get<{ n: number }>(sql`select count(*) as n from reminders where user_id is null`)?.n,
+    ).toBe(0);
+  });
+
   it('aren’t sent for a pause longer than twelve hours, and only the latest of a moment', async () => {
     const d = await deck(ana);
     await call(`/api/decks/${d.id}/reminders`, {

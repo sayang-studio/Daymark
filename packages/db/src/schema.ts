@@ -4,6 +4,7 @@ import type {
   ImageSource,
   InstanceSettings,
   RepeatRule,
+  RevealRule,
   Route,
   ThemeOverride,
 } from '@daymark/core';
@@ -152,6 +153,8 @@ export const events = sqliteTable(
     timeZone: text('time_zone').notNull(),
     /** How the moment repeats, null for once; see `recurrence.ts` in `@daymark/core`. */
     repeat: text('repeat', { mode: 'json' }).$type<RepeatRule>(),
+    /** When a covered moment opens to visitors (M25), null for one never covered. */
+    reveal: text('reveal', { mode: 'json' }).$type<RevealRule>(),
     eyebrow: text('eyebrow'),
     headline: text('headline').notNull(),
     arrivalText: text('arrival_text'),

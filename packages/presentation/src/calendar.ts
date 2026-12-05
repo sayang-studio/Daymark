@@ -48,6 +48,13 @@ export function calendarSheet(
 ): string {
   const panels = events
     .map((event, i) => {
+      // A covered moment (M25) has nothing to add yet; a calendar would keep the placeholder.
+      if (event.covered) {
+        return `<div class="dm-cal-moment" data-cal-for="${String(i)}"${i === opening ? '' : ' hidden'}>
+<p class="dm-cal-headline">${esc(event.headline)}</p>
+<p class="dm-cal-note">It can go in a calendar once it is revealed.</p>
+</div>`;
+      }
       const links = options.links(event);
       const every = event.repeat ? ` · every ${event.repeat.every}` : '';
       return `<div class="dm-cal-moment" data-cal-for="${String(i)}"${i === opening ? '' : ' hidden'}>
@@ -78,6 +85,7 @@ export const CALENDAR_CSS = `
 .dm-cal-moment[hidden] { display: none; }
 .dm-cal-moment > .dm-cal-headline { margin: 0 8px; font-size: 18px; }
 .dm-cal-moment > .dm-cal-sub { margin: 0 8px 18px; }
+.dm-cal-note { margin: 0 8px 18px; font-size: 15px; line-height: 1.5; color: rgb(251 243 239 / 0.8); }
 .dm-cal-sub { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--dm-blush); }
 .dm-cal-opts { display: flex; flex-direction: column; gap: 4px; list-style: none; margin: 0; padding: 0; }
 .dm-cal-opt { display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 14px 16px; border-radius: 14px; color: inherit; text-decoration: none; }

@@ -8,6 +8,7 @@ import {
   MomentRemindersSchema,
   PushSubscriptionSchema,
   VisitorRemindersSchema,
+  isCovered,
   momentPath,
   nextReminder,
   reminderMessage,
@@ -26,6 +27,7 @@ import {
   confirmedVisitor,
   countVisitorReminders,
   deckById,
+  deckRole,
   deleteReminder,
   findDeckByRef,
   forgetEndpoint,
@@ -158,7 +160,24 @@ type Delivery = { at: string; mail: boolean; push: boolean };
 const DEFAULT_DELIVERY: Delivery = { at: DEFAULT_REMINDER_TIME, mail: true, push: true };
 
 /** Works out, for each subscription, the moments it covers and how its reminders go out. */
-function plan(rows: ReminderRow[], deckOf: (id: string) => Deck | null) {
+/** Whether a subscription's person sees covered moments: a deck's owners and editors do. */
+const coverSight = (db: Db) => (row: ReminderRow) => {
+  if (row.userId === null) return false;
+  const role = deckRole(db, row.userId, row.deckId);
+  return role === 'owner' || role === 'editor';
+};
+
+/**
+ * What each subscription reminds of, and how. A moment still covered (M25) is left out for
+ * visitors and viewers, as in the calendar feed: even a reminder's time would tell its own.
+ * `all` keeps it, for whether a visitor's subscription has anything left to send.
+ */
+function plan(
+  rows: ReminderRow[],
+  deckOf: (id: string) => Deck | null,
+  seesCovered: (row: ReminderRow) => boolean,
+  now: number,
+) {
   const memberKey = (r: ReminderRow) => `${r.deckId}|${r.userId ?? ''}`;
   const deckRows = new Map<string, ReminderRow>();
   const ownMoments = new Map<string, Set<string>>();
@@ -188,7 +207,9 @@ function plan(rows: ReminderRow[], deckOf: (id: string) => Deck | null) {
       const own = ownMoments.get(memberKey(row));
       if (own) events = events.filter((e) => !own.has(e.id));
     }
-    return [{ row, deck, events, delivery }];
+    const all = events;
+    if (!seesCovered(row)) events = events.filter((e) => !isCovered(e, now));
+    return [{ row, deck, events, all, delivery }];
   });
 }
 
@@ -207,7 +228,13 @@ export async function sendDueReminders(options: SendOptions): Promise<number> {
     return decks.get(id) ?? null;
   };
   let sent = 0;
-  for (const { row, deck, events, delivery } of plan(activeReminders(db), deckOf)) {
+  const seesCovered = coverSight(db);
+  for (const { row, deck, events, all, delivery } of plan(
+    activeReminders(db),
+    deckOf,
+    seesCovered,
+    now,
+  )) {
     const from = Math.max(row.checkedAt.getTime(), now - REMINDER_CATCH_UP_MS);
     let due: DueReminder[] = [];
     if (from < now) {
@@ -220,7 +247,6 @@ export async function sendDueReminders(options: SendOptions): Promise<number> {
     const ref = deck.slug ?? deck.id;
     const stopUrl = new URL(`/r/${await reminderLink(secret, row.id)}`, baseUrl).href;
     for (const reminder of [...latest.values()].slice(0, MAX_PER_PASS)) {
-      // M25: a moment still hidden by its reveal will pass `true` here, so it says “a surprise”.
       const message = reminderMessage(reminder, deck.name);
       const momentUrl = new URL(momentPath(ref, reminder.moment.id), baseUrl).href;
       const payload = {
@@ -265,7 +291,7 @@ export async function sendDueReminders(options: SendOptions): Promise<number> {
       sent += results.filter(Boolean).length;
     }
     // A visitor's address is kept no longer than their reminders need it.
-    if (row.userId === null && nextReminder(events, row.offsets, delivery.at, now) === null) {
+    if (row.userId === null && nextReminder(all, row.offsets, delivery.at, now) === null) {
       deleteReminder(db, row.id);
     }
   }
@@ -281,7 +307,7 @@ export function nextReminderAt(db: Db, now: number): number | null {
   };
   const seen = new Map<string, number | null>();
   let soonest: number | null = null;
-  for (const { row, events, delivery } of plan(activeReminders(db), deckOf)) {
+  for (const { row, events, delivery } of plan(activeReminders(db), deckOf, coverSight(db), now)) {
     const key = `${row.deckId}|${row.eventId ?? ''}|${row.userId ?? ''}|${row.offsets.join()}|${delivery.at}`;
     if (!seen.has(key)) seen.set(key, nextReminder(events, row.offsets, delivery.at, now));
     const next = seen.get(key) ?? null;
