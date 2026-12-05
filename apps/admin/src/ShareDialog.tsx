@@ -1,12 +1,18 @@
 // Share and access: who can open the deck, its password, what to share (the deck or one moment,
-// M15) with its link, QR code and link preview, the short link, and whether the deck is enabled
-// and on the dashboard. Every change saves as it is made.
+// M15) with its link, QR code and link preview, or a moment as a countdown for other websites
+// (M14), the short link, and whether the deck is enabled and on the dashboard. Every change saves
+// as it is made.
 import {
+  DEFAULT_EMBED,
   DeckPasswordSchema,
+  EMBED_SIZES,
   SlugSchema,
   type Deck,
   type DeckAccess,
   type DeckPatch,
+  type EmbedOptions,
+  type EmbedSize,
+  type EmbedStyle,
 } from '@daymark/core';
 import { useMemo, useState } from 'react';
 
@@ -14,13 +20,59 @@ import { ApiError, api } from './api';
 import { download, qrPng, qrSvg } from './qr';
 import {
   WHOLE_DECK,
+  embedSnippet,
+  embedUrl,
   qrFileName,
   shareCardUrl,
   shareUrl,
   shareableMoments,
+  type EmbedCode,
   type ShareTarget,
 } from './share-links';
 import { Dialog, Icon, Switch, announce } from './ui';
+
+const EMBED_STYLES: { value: EmbedStyle; name: string }[] = [
+  { value: 'dark', name: 'Dark' },
+  { value: 'light', name: 'Light' },
+];
+const EMBED_CODES: { value: EmbedCode; name: string }[] = [
+  { value: 'iframe', name: 'Iframe' },
+  { value: 'script', name: 'Script tag' },
+];
+
+/** A row of buttons that pick one of a few values. */
+function Choice<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: T; name: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const id = `choice-${label.toLowerCase().replace(/\W+/g, '-')}`;
+  return (
+    <div className="field-group">
+      <span className="lbl" id={id}>
+        {label}
+      </span>
+      <div className="seg seg-tall" role="group" aria-labelledby={id}>
+        {options.map((o) => (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={value === o.value}
+            onClick={() => onChange(o.value)}
+          >
+            {o.name}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 const LEVELS: { value: DeckAccess; title: string; desc: string }[] = [
   {
@@ -62,6 +114,10 @@ export function ShareDialog({
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const [target, setTarget] = useState<ShareTarget>(WHOLE_DECK);
+  const [embedding, setEmbedding] = useState(false);
+  const [embed, setEmbed] = useState<EmbedOptions>(DEFAULT_EMBED);
+  const [code, setCode] = useState<EmbedCode>('iframe');
+  const [codeCopied, setCodeCopied] = useState(false);
   // Opening the dialog asks for a fresh card, so a picture the browser kept doesn't show old words.
   const [opened] = useState(() => Date.now());
 
@@ -74,6 +130,11 @@ export function ShareDialog({
   const card = `${shareCardUrl(origin, current, chosen)}?t=${String(opened)}`;
   const fileName = qrFileName(current, chosen);
   const svg = useMemo(() => (shared ? qrSvg(url) : ''), [shared, url]);
+  // An embed is of one moment; the whole deck shares as a link.
+  const embedMoment = embedding ? moments.find((e) => e.id === chosen.moment) : undefined;
+  const embeddable = current.enabled && current.access === 'link';
+  const snippet = embedMoment ? embedSnippet(origin, current, embedMoment, embed, code) : '';
+  const size = EMBED_SIZES[embed.size];
 
   const save = async (patch: DeckPatch, field: string) => {
     setBusy(true);
@@ -144,6 +205,17 @@ export function ShareDialog({
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setErrors((e) => ({ ...e, link: 'Couldn’t copy. Select the link and copy it yourself.' }));
+    }
+  };
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(snippet);
+      setCodeCopied(true);
+      announce('Code copied');
+      window.setTimeout(() => setCodeCopied(false), 2000);
+    } catch {
+      setErrors((e) => ({ ...e, code: 'Couldn’t copy. Select the code and copy it yourself.' }));
     }
   };
 
@@ -252,6 +324,17 @@ export function ShareDialog({
                 ))}
               </select>
               {chosen.moment && (
+                <Choice
+                  label="Share as"
+                  options={[
+                    { value: 'link', name: 'Link' },
+                    { value: 'embed', name: 'Embed on a website' },
+                  ]}
+                  value={embedding ? 'embed' : 'link'}
+                  onChange={(v) => setEmbedding(v === 'embed')}
+                />
+              )}
+              {chosen.moment && !embedMoment && (
                 <div className="toggle-row">
                   <div>
                     <span className="lbl">Only this moment</span>
@@ -270,47 +353,114 @@ export function ShareDialog({
               )}
             </div>
 
-            <div className="field-group">
-              <label className="lbl" htmlFor="deck-link">
-                Link
-              </label>
-              <div className="url-row">
-                <input
-                  className="field"
-                  id="deck-link"
-                  readOnly
-                  value={url}
-                  onFocus={(e) => e.target.select()}
+            {embedMoment ? (
+              <>
+                <Choice
+                  label="Size"
+                  options={(Object.keys(EMBED_SIZES) as EmbedSize[]).map((id) => ({
+                    value: id,
+                    name: EMBED_SIZES[id].name,
+                  }))}
+                  value={embed.size}
+                  onChange={(s) => setEmbed((e) => ({ ...e, size: s }))}
                 />
-                <button type="button" className="btn btn-quiet" onClick={() => void copy()}>
-                  <Icon name={copied ? 'check' : 'copy'} />
-                  {copied ? 'Copied' : 'Copy link'}
-                </button>
-              </div>
-              {err('link')}
-              {!shared && (
-                <span className="hint">Only you can open this link until you share the deck.</span>
-              )}
-            </div>
+                <Choice
+                  label="Style"
+                  options={EMBED_STYLES}
+                  value={embed.style}
+                  onChange={(s) => setEmbed((e) => ({ ...e, style: s }))}
+                />
+                <Choice label="Code" options={EMBED_CODES} value={code} onChange={setCode} />
+                <div className="field-group">
+                  <label className="lbl" htmlFor="embed-code">
+                    Code to paste into your website
+                  </label>
+                  <textarea
+                    className="field embed-code"
+                    id="embed-code"
+                    readOnly
+                    rows={code === 'script' ? 4 : 3}
+                    value={snippet}
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <div className="actions">
+                    <button type="button" className="btn btn-quiet" onClick={() => void copyCode()}>
+                      <Icon name={codeCopied ? 'check' : 'copy'} />
+                      {codeCopied ? 'Copied' : 'Copy code'}
+                    </button>
+                  </div>
+                  {err('code')}
+                  {!embeddable && (
+                    <span className="hint">
+                      Only an enabled deck shared by link shows its countdown on other websites.
+                      Until then they show a quiet “not available” card, as below.
+                    </span>
+                  )}
+                </div>
+                <figure className="share-embed">
+                  <iframe
+                    // Changing who can open the deck shows at once, not after the cache's minutes.
+                    key={`${current.access}-${String(current.enabled)}`}
+                    src={`${embedUrl(origin, current, embedMoment.id, embed)}&t=${String(opened)}-${current.access}-${String(current.enabled)}`}
+                    title={`Preview of the embedded countdown to ${embedMoment.headline}`}
+                    style={{
+                      maxWidth: size.width,
+                      aspectRatio: `${String(size.width)} / ${String(size.height)}`,
+                      minHeight: Math.min(size.height, 96),
+                    }}
+                  />
+                  <figcaption className="hint">
+                    How the countdown looks on another website.
+                  </figcaption>
+                </figure>
+              </>
+            ) : (
+              <>
+                <div className="field-group">
+                  <label className="lbl" htmlFor="deck-link">
+                    Link
+                  </label>
+                  <div className="url-row">
+                    <input
+                      className="field"
+                      id="deck-link"
+                      readOnly
+                      value={url}
+                      onFocus={(e) => e.target.select()}
+                    />
+                    <button type="button" className="btn btn-quiet" onClick={() => void copy()}>
+                      <Icon name={copied ? 'check' : 'copy'} />
+                      {copied ? 'Copied' : 'Copy link'}
+                    </button>
+                  </div>
+                  {err('link')}
+                  {!shared && (
+                    <span className="hint">
+                      Only you can open this link until you share the deck.
+                    </span>
+                  )}
+                </div>
 
-            {shared && (
-              <figure className="share-card">
-                <img
-                  src={card}
-                  width={1200}
-                  height={630}
-                  alt={
-                    current.access === 'password'
-                      ? 'Link preview: a neutral card that says the deck is private'
-                      : 'Link preview: the photograph, title and days left'
-                  }
-                />
-                <figcaption className="hint">
-                  {current.access === 'password'
-                    ? 'How the link looks in messages. Password decks show no photograph or title.'
-                    : 'How the link looks in messages and on social media.'}
-                </figcaption>
-              </figure>
+                {shared && (
+                  <figure className="share-card">
+                    <img
+                      src={card}
+                      width={1200}
+                      height={630}
+                      alt={
+                        current.access === 'password'
+                          ? 'Link preview: a neutral card that says the deck is private'
+                          : 'Link preview: the photograph, title and days left'
+                      }
+                    />
+                    <figcaption className="hint">
+                      {current.access === 'password'
+                        ? 'How the link looks in messages. Password decks show no photograph or title.'
+                        : 'How the link looks in messages and on social media.'}
+                    </figcaption>
+                  </figure>
+                )}
+              </>
             )}
 
             <div className="field-group">

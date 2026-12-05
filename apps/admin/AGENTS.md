@@ -13,4 +13,4 @@ library and instance settings. React and Vite, served by
 - Real buttons and links, a label on every input, `aria-label` on icon buttons, 44 px targets.
   Drag and drop always has a keyboard way too (Alt + arrow keys on a row).
 - `pnpm --filter @daymark/admin dev` runs Vite on port 5173 and proxies `/api`, `/d`, `/fonts` and
-  `/media` to a server on port 3000.
+  `/media`, and the embeds (`/e`, `/embed.js`) to a server on port 3000.
