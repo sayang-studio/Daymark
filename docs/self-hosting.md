@@ -93,6 +93,7 @@ variables are set by `compose.yml` itself.
 | `DAYMARK_SMTP_SECURE`              | `true` on port 465      | TLS from the first byte; otherwise STARTTLS when the server offers it.                                          |
 | `DAYMARK_SMTP_USER`                | none                    | With `DAYMARK_SMTP_PASSWORD`: the account to send with, when the server wants one.                              |
 | `DAYMARK_SMTP_FROM`                | none                    | Needed with a host: the sender, such as `Daymark <daymark@example.com>`.                                        |
+| `DAYMARK_PUSH_CONTACT`             | none                    | Optional: an email address the browsers' push services may write to about your notifications.                   |
 | `DAYMARK_BACKUP_BUCKET`            | none                    | Optional nightly backups to this S3-compatible bucket; needs the three variables below. Unset, none are made.   |
 | `DAYMARK_BACKUP_ENDPOINT`          | none                    | The backup bucket's S3 service. Use another place than the images' own storage.                                 |
 | `DAYMARK_BACKUP_ACCESS_KEY_ID`     | none                    | Its access key; the key needs to list, write and delete in the bucket.                                          |
@@ -122,8 +123,24 @@ choose a new password. Everyone changes their own name, email and password under
 in the account menu.
 
 None of this needs mail. With `DAYMARK_SMTP_HOST` and `DAYMARK_SMTP_FROM` set, the sign-in screen
-also offers **Forgot it?**, which mails such a link. Daymark sends nothing else yet. To try mail on
-your machine, run a mail catcher such as Mailpit and point `DAYMARK_SMTP_HOST` at it.
+also offers **Forgot it?**, which mails such a link, and reminders go by mail as well. To try mail
+on your machine, run a mail catcher such as Mailpit and point `DAYMARK_SMTP_HOST` at it.
+
+## Reminders
+
+Every member of a deck chooses their own reminders in **Deck settings** (a month, a week, a day
+before or on the day, at a time in each moment's zone) and may change them for one moment in the
+editor. Visitors of a deck shared by link get a bell: notifications on their device without an
+account, or mail when mail is set up, which they confirm first. Every reminder has a link to stop
+it, and Daymark forgets a visitor once they stop, after the last reminder, or when the deck is no
+longer shared by link.
+
+Notifications are sent by Daymark itself to the browsers' own push services (Google, Mozilla, Apple
+and Microsoft), so the server needs to reach them over HTTPS; nothing else is called. The keys that
+sign them are made on first start in `<data dir>/vapid.json`: keep it with the database, or
+everyone's notifications stop after a restore. They need the public address on HTTPS
+(`DAYMARK_BASE_URL`). On an iPhone or iPad, notifications work only once the deck is added to the
+Home Screen.
 
 ## Search engines
 
@@ -243,8 +260,9 @@ With `DAYMARK_BACKUP_BUCKET` and its endpoint and keys set, Daymark writes a bac
 - `manifest.json`, written last: a folder without one is unfinished and is deleted.
 
 It keeps the newest `DAYMARK_BACKUP_KEEP` and deletes the rest; the log says each night what it
-wrote. The secret (`DAYMARK_SECRET` or `<data dir>/secret`) is not in it: keep it in your own
-notes, or everyone signs in again after a restore. An image uploaded during a backup may be
+wrote. The secret (`DAYMARK_SECRET` or `<data dir>/secret`) and the push keys
+(`<data dir>/vapid.json`) are not in it: keep them in your own notes, or everyone signs in again and
+notifications stop after a restore. An image uploaded during a backup may be
 copied without its deck; that does no harm.
 
 To restore one, stop Daymark, download the folder (with the AWS CLI, `rclone` or the bucket's own
@@ -312,7 +330,8 @@ in the Worker's settings in the Cloudflare dashboard, where they stay across dep
 and Cloudflare gives the visitor's address. The Worker sends no mail yet, so the `DAYMARK_SMTP_*`
 variables don't apply either: admins copy password links by hand. `DAYMARK_UNSPLASH_KEY` and
 `DAYMARK_PEXELS_KEY` work as in Docker; set them as secrets. Webhooks are sent from the Durable
-Object's alarm, which wakes for the next moment due.
+Object's alarm, which wakes for the next moment due, and so are reminders, by push only; the push
+keys are kept in its storage.
 
 To deploy from GitHub instead, create a `cloudflare` environment in the repository settings with
 the secret `CLOUDFLARE_API_TOKEN` (a token allowed to edit Workers, R2 and Durable Objects) and the

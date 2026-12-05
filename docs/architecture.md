@@ -93,6 +93,12 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
 - **Webhook** (`webhooks`, M29): one per deck: its address, signing secret, the time up to which
   arrived moments were sent (`checkedAt`), who set it (`setBy`: its calls keep that person's
   admin rights only while they are an owner of the deck) and the last call's time, status and error.
+- **Reminder** (`reminders`, M24): a deck, optionally one moment, and either a member (`userId`:
+  their choice for the deck, or for one moment, overriding it) or a visitor (an email address, or a
+  push address with its two keys, and whether a mailed one is confirmed); the offsets, the local time
+  and, for members, mail and push; and the time up to which reminders were sent (`checkedAt`).
+- **Push device** (`push_devices`, M24): a member's browser that takes notifications: its push
+  address and keys.
 - **Instance settings**: registration (`open` | `closed`), which image sources are on, default
   theme choices, whether `/` shows the landing page, whether search engines may index it, and
   whether admins see the update notice. Deployment configuration stays in the environment.
@@ -153,7 +159,20 @@ in a deck as JSON, text or an e-ink PNG painted by `packages/storage/src/eink.ts
 writes the OpenAPI document from the zod schemas and the `/api/docs` page. Webhooks (`webhooks.ts`)
 are sent by `sendDueWebhooks`, which `main.ts` runs every 30 seconds and the Worker's Durable
 Object runs from its alarm (set for the next moment due, `nextWebhookAt`); on Node the calls go through `webhook-node.ts`, which resolves the name and connects only to an address it checked; both find arrivals with
-`arrivedBetween` from `packages/core/src/next.ts`. Photo search (`photos.ts`) calls Unsplash and
+`arrivedBetween` from `packages/core/src/next.ts`.
+
+**Reminders (M24).** `packages/core/src/reminders.ts` works out which reminders fall between two
+instants (`remindersBetween`, `nextReminder`) from each moment's `localDateTime`, `timeZone` and
+repeat, and words them. `apps/server/src/reminders.ts` has the members' and visitors' routes, the
+signed `/r/<id>.<mac>` pages and `sendDueReminders`, which runs right after the webhooks on the same
+30-second timer and Durable Object alarm (`nextReminderAt` joins `nextWebhookAt`). Push is
+encrypted and signed in `push.ts` with Web Crypto and sent only to the browsers' push services; the
+VAPID keys live in `<data dir>/vapid.json` (`vapid-node.ts`) or the Durable Object's storage. In
+the browser the bell and its sheet are `packages/presentation/src/remind.ts` and
+`remind-browser.ts`, and `/deck-sw.js` shows the notifications; the management app subscribes
+through the same worker (`apps/admin/src/push.ts`).
+
+Photo search (`photos.ts`) calls Unsplash and
 Pexels only when their keys are set, and is offered to the editor through `/api/instance`.
 
 ## Authentication
