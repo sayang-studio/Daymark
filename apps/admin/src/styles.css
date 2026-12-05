@@ -272,8 +272,10 @@ textarea.field {
   align-items: stretch;
 }
 .prefixed span {
-  display: flex;
-  align-items: center;
+  /* A block, not a flex box, so a long host ends in an ellipsis instead of losing "/d/". */
+  display: block;
+  align-content: center;
+  flex-shrink: 0;
   padding: 0 12px;
   border: 1px solid var(--line-strong);
   border-right: 0;
@@ -288,6 +290,7 @@ textarea.field {
 }
 .prefixed .field {
   border-radius: 0 10px 10px 0;
+  min-width: 0;
 }
 
 /* Switch: a real button with aria-pressed */
@@ -621,7 +624,7 @@ textarea.field {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 18px;
-  overflow: hidden;
+  /* No overflow: hidden here, or the actions menu is cut off at the card's edge. */
   display: flex;
   flex-direction: column;
 }
@@ -636,6 +639,7 @@ textarea.field {
   display: block;
   height: 200px;
   overflow: hidden;
+  border-radius: 17px 17px 0 0;
   background: var(--ink);
   text-decoration: none;
   color: var(--cream);
