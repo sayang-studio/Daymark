@@ -13,6 +13,11 @@
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "daymark-media" }],
   "images": { "binding": "IMAGES" },
   "observability": { "enabled": true },
+  // One address only: Daymark builds links and cookies for DAYMARK_BASE_URL, so the Worker answers
+  // on your own domain, not also on workers.dev or preview addresses. Without a domain, set both
+  // to true and use the workers.dev address as DAYMARK_BASE_URL.
+  "workers_dev": false,
+  "preview_urls": false,
   // Variables set in the Cloudflare dashboard (DAYMARK_MODE, the first owner) survive a deploy.
   "keep_vars": true,
 }

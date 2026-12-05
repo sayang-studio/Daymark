@@ -46,7 +46,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M26 After the day](milestones/m26.md) | In progress | 4 | A moment that has arrived can become a memory with its own album and “40 days ago”; past decks can be archived |
 | [M27 Video and live backgrounds](milestones/m27.md) | Planned |  | Short video loops and Live Photos as moment backgrounds, with a still fallback and nothing moving under reduced motion |
 | [M28 Themes and fonts](milestones/m28.md) | Done | 4 | Six curated themes (colours, type pair, numerals, transitions) chosen per deck and per moment, fonts loaded only where used |
-| [M29 API and integrations](milestones/m29.md) | In progress | 6 | Personal access tokens, a documented API, webhooks and optional image providers, for home dashboards, e-ink frames and scripts |
+| [M29 API and integrations](milestones/m29.md) | Done | 6 | Personal access tokens, a documented API, webhooks and optional image providers, for home dashboards, e-ink frames and scripts |
 | [M30 Discoverable decks](milestones/m30.md) | Planned |  | Owners may make a deck discoverable (listed and indexable) when the instance allows it, with a public gallery of those decks |
 | [M31 Passkeys and two-step sign-in](milestones/m31.md) | Planned |  | Sign in with a passkey or a one-time code from an authenticator app, and let admins require a second step |
 | [M32 Guest book and reactions](milestones/m32.md) | Planned |  | Signed-in people may leave a reaction or a short greeting on a moment, when the instance and the deck allow it; owners approve before anything shows |
@@ -58,5 +58,6 @@ agent can run, `--you` for the ones that need the owner).
 | [M38 Moderation and quotas](milestones/m38.md) | Planned |  | Storage limits per person, reports of public decks by signed-in people, and an admin queue to review and hide them |
 | [M39 Import](milestones/m39.md) | Planned |  | Make moments from a calendar file, a Google Calendar export or a list of birthdays, choosing what to bring in |
 | [M40 Landing page refresh](milestones/m40.md) | Planned |  | Update the landing page, use-case pages and screenshots so they show Daymark as it is after M12 to M39 |
+| [M41 MCP endpoint](milestones/m41.md) | Planned |  | An optional /mcp endpoint so Claude Code, Claude Desktop and other MCP clients can read and edit decks with a personal access token |
 
 <!-- milestones:end -->
