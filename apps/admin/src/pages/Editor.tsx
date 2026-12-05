@@ -18,7 +18,16 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { api } from '../api';
-import { defaultLocal, deckPath, joinLocal, momentStatus, placeOf, splitLocal } from '../deck-info';
+import {
+  defaultLocal,
+  deckPath,
+  HERE,
+  joinLocal,
+  momentStatus,
+  placeOf,
+  splitLocal,
+  ZONES,
+} from '../deck-info';
 import { DeckSettings } from '../DeckSettings';
 import { ShareDialog } from '../ShareDialog';
 import { LibraryPicker } from '../LibraryPicker';
@@ -36,15 +45,6 @@ type Errors = Partial<Record<string, string>>;
 /** What the editor calls a countdown layout. */
 const layoutName = (id: CountdownLayout): string =>
   COUNTDOWN_LAYOUTS.find((l) => l.id === id)?.name ?? id;
-
-const ZONES = (() => {
-  try {
-    return Intl.supportedValuesOf('timeZone');
-  } catch {
-    return ['UTC'];
-  }
-})();
-const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** Applies a patch to an event the way the server will: `null` clears a field. */
 function applyPatch(event: DeckEvent, patch: EventPatch): DeckEvent {
@@ -720,6 +720,58 @@ function MomentForm({
   );
 }
 
+const TIPS_KEY = 'daymark.editor-tips';
+
+/** Whether this browser has put the editor's first-visit tips away. */
+function tipsSeen(): boolean {
+  try {
+    return localStorage.getItem(TIPS_KEY) === 'seen';
+  } catch {
+    return false;
+  }
+}
+
+/** The editor's first visit (M18): three tips, put away for good with one button. */
+function Tips({ onDone }: { onDone: () => void }) {
+  return (
+    <section className="panel tips" aria-label="Tips for the editor">
+      <ul>
+        <li>
+          <Icon name="list" size={20} />
+          <span>
+            <strong>Order:</strong> moments sort by date. Untick “Keep in date order” to drag them.
+          </span>
+        </li>
+        <li>
+          <Icon name="phone" size={20} />
+          <span>
+            <strong>Preview:</strong> shows the moment you edit, as visitors will see it.
+          </span>
+        </li>
+        <li>
+          <Icon name="link" size={20} />
+          <span>
+            <strong>Sharing:</strong> the deck is private until you choose Share.
+          </span>
+        </li>
+      </ul>
+      <button
+        className="btn btn-quiet"
+        onClick={() => {
+          try {
+            localStorage.setItem(TIPS_KEY, 'seen');
+          } catch {
+            // Private browsing without storage: the tips go for this visit only.
+          }
+          onDone();
+        }}
+      >
+        Got it
+      </button>
+    </section>
+  );
+}
+
 export function Editor({ deckId, origin }: { deckId: string; origin: string }) {
   const [deck, setDeck] = useState<Deck | null>(null);
   const [settings, setSettings] = useState<InstanceSettings | null>(null);
@@ -727,7 +779,25 @@ export function Editor({ deckId, origin }: { deckId: string; origin: string }) {
   const [error, setError] = useState<string | null>(null);
   const [editingSettings, setEditingSettings] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [showTips, setShowTips] = useState(() => !tipsSeen());
+  // Arriving from the first-deck guide (`?new`): say the deck is ready and show its preview.
+  const [arrived] = useState(() => new URLSearchParams(location.search).has('new'));
   const now = useMemo(() => Date.now(), [deck]);
+
+  useEffect(() => {
+    if (!arrived) return;
+    history.replaceState(null, '', location.pathname);
+  }, [arrived]);
+  const loaded = deck !== null && settings !== null;
+  useEffect(() => {
+    if (!arrived || !loaded) return;
+    const preview = document.querySelector('.preview');
+    if (preview && preview.getBoundingClientRect().top > window.innerHeight * 0.6) {
+      preview.scrollIntoView({
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      });
+    }
+  }, [arrived, loaded]);
 
   useEffect(() => {
     Promise.all([api.deck(deckId), api.settings()]).then(
@@ -938,6 +1008,13 @@ export function Editor({ deckId, origin }: { deckId: string; origin: string }) {
           {error}
         </p>
       )}
+      {arrived && (
+        <p className="notice" role="status" style={{ margin: '16px 28px 0' }}>
+          Your deck is ready, and private to you for now. The preview shows it as visitors will see
+          it; change anything here, and Share it when you like.
+        </p>
+      )}
+      {showTips && <Tips onDone={() => setShowTips(false)} />}
       <div className="editor">
         <section aria-label="Moments" className="panel moments">
           <div className="moments-head">

@@ -202,13 +202,19 @@ export function createDeck(db: Db, ownerId: string, input: DeckCreate): Deck {
         showOnDashboard: true,
         access: 'private',
         order: 'chronological',
-        theme: {},
+        theme: input.theme ?? {},
         createdAt: now,
         updatedAt: now,
       })
       .returning()
       .get();
-    return toDeck(row, [], []);
+    if (!input.events?.length) return toDeck(row, [], []);
+    input.events
+      .slice(0, MAX_EVENTS)
+      .forEach((event, position) => insertEvent(tx, row.id, position, eventValues(event)));
+    const deck = loadDecks(tx, [row])[0];
+    if (!deck) throw new Error('The new deck could not be read back');
+    return deck;
   });
 }
 
@@ -357,6 +363,22 @@ function sameSet(a: string[], b: string[]): boolean {
 
 export type EventValues = Omit<DeckEvent, 'id' | 'images'> & { images: (Image | ImageInput)[] };
 
+/** A new event as the API sends it, with the fields it left out at their defaults. */
+function eventValues(input: EventCreate): EventValues {
+  return {
+    localDateTime: input.localDateTime,
+    timeZone: input.timeZone,
+    ...(input.repeat ? { repeat: input.repeat } : {}),
+    ...(input.eyebrow ? { eyebrow: input.eyebrow } : {}),
+    headline: input.headline,
+    ...(input.arrivalText ? { arrivalText: input.arrivalText } : {}),
+    ...(input.route ? { route: input.route } : {}),
+    visible: input.visible ?? true,
+    ...(input.theme ? { theme: input.theme } : {}),
+    images: input.images ?? [],
+  };
+}
+
 function insertEvent(tx: Tx, deckId: string, position: number, event: EventValues): string {
   const id = newId();
   tx.insert(events)
@@ -434,18 +456,7 @@ export function createEvent(
       .from(events)
       .where(eq(events.deckId, deckId))
       .get();
-    const id = insertEvent(tx, deckId, (last?.p ?? -1) + 1, {
-      localDateTime: input.localDateTime,
-      timeZone: input.timeZone,
-      ...(input.repeat ? { repeat: input.repeat } : {}),
-      ...(input.eyebrow ? { eyebrow: input.eyebrow } : {}),
-      headline: input.headline,
-      ...(input.arrivalText ? { arrivalText: input.arrivalText } : {}),
-      ...(input.route ? { route: input.route } : {}),
-      visible: input.visible ?? true,
-      ...(input.theme ? { theme: input.theme } : {}),
-      images: input.images ?? [],
-    });
+    const id = insertEvent(tx, deckId, (last?.p ?? -1) + 1, eventValues(input));
     touch(tx, deckId);
     return getEvent(tx, deckId, id);
   });

@@ -27,11 +27,6 @@ export const DeckPasswordSchema = z
   .min(6, 'Use at least 6 characters')
   .max(128, 'Use at most 128 characters');
 
-export const DeckCreateSchema = z.object({
-  name: text(80).min(1, 'Name the deck'),
-  description: text(500).optional(),
-});
-
 export const DeckPatchSchema = z
   .object({
     name: text(80).min(1, 'Name the deck'),
@@ -75,6 +70,17 @@ export const EventCreateSchema = z
   .strict();
 
 export const EventPatchSchema = z.object(eventFields).partial().strict();
+
+/**
+ * A new deck. A template or the first-deck guide (M18) sends its look and moments along, so the
+ * deck is made whole in one request or not at all.
+ */
+export const DeckCreateSchema = z.object({
+  name: text(80).min(1, 'Name the deck'),
+  description: text(500).optional(),
+  theme: ThemeOverrideSchema.optional(),
+  events: z.array(EventCreateSchema).max(100).optional(),
+});
 
 /** A new order: every id of the collection exactly once. */
 export const ReorderSchema = z.object({ ids: z.array(IdSchema).max(500) }).strict();
