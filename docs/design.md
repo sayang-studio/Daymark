@@ -9,7 +9,8 @@ It has two pages:
   Screen; from M25, a covered moment (two theme-coloured doors with a seal for the day,
   “Revealed on …” and the countdown to the reveal) and the reveal mid-animation; and, from M24,
   the reminder bell in the deck's header, its “Remind me” sheet and the page a reminder's stop
-  link opens.
+  link opens; and, from M36, the deck on a TV (1920 × 1080: no controls, larger type in a 5% safe
+  area, with its Paused and Offline notes).
 - **Management**: landing page and its FAQ section, the content pages (a use-case page, shown
   for the birthday, and the self-hosting page, M13), sign in (with single-owner and
   closed-registration variants), dashboard, deck editor and share and access; and, from M21, the
@@ -26,8 +27,9 @@ It has two pages:
   deck (“40 days ago”, its note, hollow dots), the editor's “After the day” panel and deck
   settings' choice and archive section, the panel on a phone, and the Archive with its year in
   review; from M24, “Your reminders” in deck settings and “Remind me of this moment” in the
-  editor; and, from M30, the share dialog's “Let search engines find this deck” switch (with its disabled
-  state) and the settings' “Decks in search results” switch; and, from M27, a moment with a video
+  editor; from M30, the share dialog's “Let search engines find this deck” switch (with its disabled
+  state) and the settings' “Decks in search results” switch; and, from M36, the share dialog's
+  “On a TV or a wall” section with the kiosk link and its pace; and, from M27, a moment with a video
   loop playing (its pause button at the bottom left), the same moment as a still under reduced
   motion or Save-Data, and the editor's photographs with video and Live Photo tiles, “Preparing
   video…”, “Add a video or Live Photo” and the video details' “Plays: On a loop / Once”.

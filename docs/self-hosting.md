@@ -198,6 +198,13 @@ answers with the next moment across every deck the token's person is a member of
 breaking change would come as `/api/v2` beside it. `/api/docs` has a Home Assistant example (a REST
 sensor) and the code to check a webhook's signature.
 
+To keep a deck on a **TV or a tablet on the wall**, open its kiosk link, `/d/<deck>?kiosk` (Share and
+access → On a TV or a wall): full screen, no buttons, and it moves to the next moment by itself at
+the pace chosen there. Arrow keys and a TV remote move between moments, OK or Play pauses. It keeps
+the screen awake where the browser allows it, keeps counting offline, and reloads once a day and
+within a few minutes of a change to the deck. A private deck shows only where a member is signed
+in; a password deck asks for its password once.
+
 A deck can call a **webhook** when one of its moments arrives: set the address in the deck's
 settings, where its signing secret is shown. Each call is a JSON `POST` with a
 `Daymark-Signature` header to check against that secret; **Send a test** sends one now. A call that

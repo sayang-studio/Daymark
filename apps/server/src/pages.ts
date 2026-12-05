@@ -20,6 +20,7 @@ import {
   renderEmbed,
   renderEmbedMissing,
   type CalendarOptions,
+  type KioskOptions,
   type ReminderOptions,
 } from '@daymark/presentation';
 import { WIDTHS } from '@daymark/storage';
@@ -217,6 +218,8 @@ export type DeckPageOptions = {
   discover?: DiscoverHead | null;
   /** The bell (M24), for a deck shared by link; left out of demos and password decks. */
   reminders?: ReminderOptions | null;
+  /** TV and kiosk mode (M36): no controls, moving on by itself, reloading when the deck changes. */
+  kiosk?: KioskOptions | null;
 };
 
 /** A public deck: server-rendered, then enhanced by the presentation script. */
@@ -231,6 +234,7 @@ export function deckPage({
   install = null,
   discover = null,
   reminders = null,
+  kiosk = null,
 }: DeckPageOptions) {
   const count = deck.events.length;
   const opening = deck.events[Math.max(0, deck.opening)];
@@ -242,10 +246,10 @@ export function deckPage({
       ? 'One moment to look forward to.'
       : `${String(count)} moments to look forward to.`);
   const body =
-    renderDeck(deck, { now, imageUrl, imageSrcset, videoUrl, calendar, reminders }) +
+    renderDeck(deck, { now, imageUrl, imageSrcset, videoUrl, calendar, reminders, kiosk }) +
     (notice ? `<p class="dm-notice" role="status">${esc(notice)}</p>` : '') +
-    // The owner's notice sits where the hint would; they don't need the hint.
-    (install && !notice ? installHint(install) : '');
+    // The owner's notice sits where the hint would; they don't need the hint, nor does a TV.
+    (install && !notice && !kiosk ? installHint(install) : '');
   return document(
     {
       title: share?.title ?? deck.name,

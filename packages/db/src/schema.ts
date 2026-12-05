@@ -148,6 +148,8 @@ export const decks = sqliteTable(
     archivedAt: integer('archived_at', { mode: 'timestamp_ms' }),
     /** Whether an archived deck's link still opens it for visitors. */
     archiveLink: integer('archive_link', { mode: 'boolean' }).notNull().default(true),
+    /** How long a TV or kiosk shows each moment, in seconds (M36). */
+    kioskSeconds: integer('kiosk_seconds').notNull().default(60),
     theme: text('theme', { mode: 'json' }).$type<ThemeOverride>().notNull(),
     createdAt: createdAt(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),

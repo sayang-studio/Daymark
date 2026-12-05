@@ -76,7 +76,8 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   name, description, `slug` (short link or `null`), `enabled`,
   `showOnDashboard`, `access` (`private` | `link` | `password`), `hasPassword`, `discoverable`
   (M30, search engines may find it), `order` (`chronological` | `manual`), `afterDay` (`keep` | `hide` |
-  `memories`, M26), `archived` (when, and whether its link still opens it, M26), theme choices,
+  `memories`, M26), `archived` (when, and whether its link still opens it, M26), `kioskSeconds`
+  (how long a TV shows each moment, M36), theme choices,
   events. The password hash lives only in the database, never in the shared schema.
 - **Event**: id, `localDateTime` (`YYYY-MM-DDTHH:mm[:ss]`, its first time), `timeZone` (IANA),
   optional `repeat` (`every`: `year` | `month`, `startYear?`), optional `reveal`
@@ -242,6 +243,12 @@ Mail goes through a `Mailer` (`mail.ts`); on Node it is SMTP through nodemailer 
   `imagesIconRenderer`), kept as the latest 64. The service worker `/deck-sw.js` (scope `/d/`,
   built from `packages/presentation/src/sw.ts`) asks the server first and keeps a page only when it
   answers `X-Daymark-Offline: keep`; the rules are in `docs/brief.md`.
+  **On a TV or a wall** (M36): `/d/<deck>?kiosk` is the deck page drawn with `renderDeck`'s
+  `kiosk` option (no controls, larger type inside a 5% safe area) and enhanced by
+  `packages/presentation/src/kiosk.ts` (the pace, a remote's keys, the wake lock, a few pixels of
+  drift, the Offline and Paused notes). It asks `/d/<deck>/kiosk.json` (`apps/server/src/kiosk.ts`,
+  a hash of the deck and the instance settings) every three minutes and reloads when the answer
+  changes or is a 404, and once a day. Access is `deckAccess`, as for the deck page.
 
   **Embeds** (M14): `/e/<deck>/<moment>?size=card|banner|square&style=dark|light` renders one
   moment with `renderEmbed` (`packages/presentation/src/embed.ts`) into a page made for an iframe;

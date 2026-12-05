@@ -2527,3 +2527,29 @@ textarea.field {
 .link-button:hover {
   color: var(--rose-deep);
 }
+
+/* The deck on a TV or a wall (M36): its own block in the share dialog, under the link. */
+.share-kiosk {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.share-kiosk-head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.share-kiosk-head > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--rose);
+}
+.share-kiosk-head h3 {
+  margin: 0;
+}
+.share-kiosk-head .hint {
+  display: block;
+}
+.share-kiosk .kiosk-every {
+  width: auto;
+  min-width: 170px;
+}

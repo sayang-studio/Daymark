@@ -1,12 +1,15 @@
 // Share and access: who can open the deck, its password, what to share (the deck or one moment,
 // M15) with its link, QR code and link preview, or a moment as a countdown for other websites
 // (M14), the short link, whether the deck is enabled and on the dashboard, and, while the instance
-// allows it, whether anyone may find it (M30). Every change saves as it is made.
+// allows it, whether anyone may find it (M30); and the deck on a TV or a wall (M36). Every change
+// saves as it is made.
 import {
   canBeDiscoverable,
   DEFAULT_EMBED,
   DeckPasswordSchema,
   EMBED_SIZES,
+  KIOSK_DEFAULT,
+  KIOSK_INTERVALS,
   SlugSchema,
   type MemberDeck,
   type DeckAccess,
@@ -23,6 +26,8 @@ import {
   WHOLE_DECK,
   embedSnippet,
   embedUrl,
+  kioskIntervalName,
+  kioskUrl,
   qrFileName,
   shareCardUrl,
   shareUrl,
@@ -119,6 +124,7 @@ export function ShareDialog({
   const [embed, setEmbed] = useState<EmbedOptions>(DEFAULT_EMBED);
   const [code, setCode] = useState<EmbedCode>('iframe');
   const [codeCopied, setCodeCopied] = useState(false);
+  const [kioskCopied, setKioskCopied] = useState(false);
   // Whether this Daymark lists decks publicly (M30); the switch shows only while it does.
   const [discovery, setDiscovery] = useState(false);
   useEffect(() => {
@@ -214,6 +220,23 @@ export function ShareDialog({
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
       setErrors((e) => ({ ...e, link: 'Couldn’t copy. Select the link and copy it yourself.' }));
+    }
+  };
+
+  const tvUrl = kioskUrl(origin, current);
+  const kioskSeconds = current.kioskSeconds ?? KIOSK_DEFAULT;
+  // The deck's own pace, kept as a choice even when it isn't one of today's.
+  const paces = KIOSK_INTERVALS.some((s) => s === kioskSeconds)
+    ? [...KIOSK_INTERVALS]
+    : [...KIOSK_INTERVALS, kioskSeconds].sort((a, b) => a - b);
+  const copyKiosk = async () => {
+    try {
+      await navigator.clipboard.writeText(tvUrl);
+      setKioskCopied(true);
+      announce('Kiosk link copied');
+      window.setTimeout(() => setKioskCopied(false), 2000);
+    } catch {
+      setErrors((e) => ({ ...e, kiosk: 'Couldn’t copy. Select the link and copy it yourself.' }));
     }
   };
 
@@ -470,6 +493,68 @@ export function ShareDialog({
                   </figure>
                 )}
               </>
+            )}
+
+            {!chosen.moment && (
+              <section className="field-group share-kiosk" aria-labelledby="kiosk-title">
+                <div className="share-kiosk-head">
+                  <Icon name="tv" />
+                  <div>
+                    <h3 className="lbl" id="kiosk-title">
+                      On a TV or a wall
+                    </h3>
+                    <span className="hint">
+                      Full screen, no buttons, and it moves to the next moment by itself. Open it in
+                      a TV’s browser or on a tablet, or cast the tab.
+                    </span>
+                  </div>
+                </div>
+                <label className="lbl" htmlFor="kiosk-link">
+                  Kiosk link
+                </label>
+                <div className="url-row">
+                  <input
+                    className="field"
+                    id="kiosk-link"
+                    readOnly
+                    value={tvUrl}
+                    onFocus={(e) => e.target.select()}
+                  />
+                  <button type="button" className="btn btn-quiet" onClick={() => void copyKiosk()}>
+                    <Icon name={kioskCopied ? 'check' : 'copy'} />
+                    {kioskCopied ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+                {err('kiosk')}
+                <div className="toggle-row">
+                  <label className="lbl" htmlFor="kiosk-every">
+                    Next moment every
+                  </label>
+                  <select
+                    className="field kiosk-every"
+                    id="kiosk-every"
+                    value={kioskSeconds}
+                    disabled={busy}
+                    onChange={(e) =>
+                      void save({ kioskSeconds: Number(e.target.value) }, 'kioskSeconds')
+                    }
+                  >
+                    {paces.map((s) => (
+                      <option key={s} value={s}>
+                        {kioskIntervalName(s)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {err('kioskSeconds')}
+                <span className="hint">
+                  {current.access === 'link'
+                    ? 'Anyone with this link sees the deck. It keeps counting offline.'
+                    : current.access === 'password'
+                      ? 'The screen asks for the password once, then remembers it.'
+                      : 'Only shows where a member of this deck is signed in.'}
+                </span>
+              </section>
             )}
 
             <div className="field-group">

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "58b12549-a439-4c36-bb4e-6f5fe30ed888",
+  "id": "d484a0e3-83ae-4f5d-8462-25cab1bea4c7",
   "prevId": "75d662f6-d89f-48a6-91d3-ca1d2eeff3a7",
   "tables": {
     "accounts": {
@@ -441,6 +441,14 @@
           "autoincrement": false,
           "default": true
         },
+        "kiosk_seconds": {
+          "name": "kiosk_seconds",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 60
+        },
         "theme": {
           "name": "theme",
           "type": "text",
@@ -676,13 +684,6 @@
         },
         "credit": {
           "name": "credit",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "video": {
-          "name": "video",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
