@@ -40,11 +40,12 @@ function Setting({
 }
 
 /** The update notice (M22): off until an admin turns it on, as it asks GitHub once a day. */
-function Updates({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+function Updates({ on, onChange }: { on: boolean; onChange: (on: boolean) => Promise<void> }) {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
+  const load = () => api.updateStatus().then(setStatus, () => setStatus(null));
   useEffect(() => {
-    api.updateStatus().then(setStatus, () => setStatus(null));
-  }, [on]);
+    void load();
+  }, []);
   const running = status?.current ?? null;
   let line: ReactNode = null;
   if (on && status?.enabled) {
@@ -82,7 +83,12 @@ function Updates({ on, onChange }: { on: boolean; onChange: (on: boolean) => voi
         title="Tell me about new versions"
         hint="Once a day at most, Daymark asks GitHub for its newest release. Nothing about this Daymark is sent."
       >
-        <Switch on={on} label="Tell me about new versions" onChange={onChange} />
+        <Switch
+          on={on}
+          label="Tell me about new versions"
+          // Asked again once the server has the new setting, not before.
+          onChange={(next) => void onChange(next).then(load)}
+        />
       </Setting>
       {line}
       {status && (
@@ -372,7 +378,7 @@ export function Settings({
               )}
             </section>
 
-            <Updates on={settings.updateCheck} onChange={(on) => void save({ updateCheck: on })} />
+            <Updates on={settings.updateCheck} onChange={(on) => save({ updateCheck: on })} />
           </div>
         )}
       </main>

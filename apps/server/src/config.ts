@@ -63,6 +63,9 @@ const EnvSchema = z.object({
     .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$/, {
       error: 'DAYMARK_BACKUP_PREFIX must be one folder name of letters, digits, _ . or -',
     })
+    .refine((prefix) => prefix !== 'uploads' && prefix !== 'library', {
+      error: 'DAYMARK_BACKUP_PREFIX can’t be uploads or library, the images’ own folders',
+    })
     .default('daymark-backups'),
   /** How many backups to keep; older ones are deleted after a new one is made. */
   DAYMARK_BACKUP_KEEP: z.coerce.number().int().min(1).max(365).default(7),

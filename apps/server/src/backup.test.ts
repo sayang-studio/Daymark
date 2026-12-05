@@ -69,6 +69,8 @@ describe('backups', () => {
 
   it('keeps the newest complete backups and clears away unfinished ones', async () => {
     const snapshot = () => new Uint8Array([1, 2, 3]);
+    // Something else under the prefix, which isn't Daymark's to delete.
+    await target.put('b/notes/readme.txt', png, 'text/plain');
     // An unfinished backup from a night the server stopped halfway.
     await target.put(`b/${backupStamp(T0 - DAY / 2)}/daymark.db.gz`, png, 'application/gzip');
     const removed: string[][] = [];
@@ -84,7 +86,7 @@ describe('backups', () => {
       removed.push(r.removed);
     }
     const folders = [...new Set((await target.list('b')).map((k) => k.split('/')[1]))].sort();
-    expect(folders).toEqual(['20270107T030000Z', '20270108T030000Z']);
+    expect(folders).toEqual(['20270107T030000Z', '20270108T030000Z', 'notes']);
     expect(removed[0]).toEqual(['b/20270104T150000Z']);
     expect(removed[3]).toEqual(['b/20270106T030000Z']);
   });

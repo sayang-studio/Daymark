@@ -394,7 +394,14 @@ export function createApp({
       notice = 'Visitors need the password; you don’t.';
     const t = now();
     // A daily total, nothing about the visitor (docs/brief.md); the owner's own look isn't one.
-    if (!isOwner && countsAsView(c.req.header('user-agent'))) recordView(db, deck.id, viewDay(t));
+    // HEAD (monitors, prefetch checks) isn't a visit; a failed count never takes the page down.
+    if (c.req.method === 'GET' && !isOwner && countsAsView(c.req.header('user-agent'))) {
+      try {
+        recordView(db, deck.id, viewDay(t));
+      } catch (error) {
+        console.error('Couldn’t count a view:', error);
+      }
+    }
     const page = deckPage({
       deck: presentDeck(deck, getSettings(db), t),
       now: t,
@@ -488,6 +495,27 @@ export function createApp({
 
   // For uptime monitors: 503 only when the database fails, which a restart may fix; storage
   // that doesn't answer leaves Daymark up but `degraded`.
+  // The storage probe is remembered for 15 seconds, so polling the endpoint can't turn into a
+  // stream of requests to the bucket.
+  let probed: { at: number; ok: boolean } | null = null;
+  const storageAnswers = async (): Promise<boolean> => {
+    if (!store) return true;
+    if (probed && Date.now() - probed.at < 15_000) return probed.ok;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let ok = true;
+    try {
+      await Promise.race([
+        store.get('health/probe'),
+        new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('timeout')), 3000))),
+      ]);
+    } catch {
+      ok = false;
+    } finally {
+      clearTimeout(timer);
+    }
+    probed = { at: Date.now(), ok };
+    return ok;
+  };
   app.get('/api/health', async (c) => {
     let database: 'ok' | 'error' = 'ok';
     try {
@@ -495,22 +523,11 @@ export function createApp({
     } catch {
       database = 'error';
     }
-    let storage: 'ok' | 'error' | 'none' = store ? 'ok' : 'none';
-    if (store) {
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      try {
-        await Promise.race([
-          store.get('health/probe'),
-          new Promise(
-            (_, reject) => (timer = setTimeout(() => reject(new Error('timeout')), 3000)),
-          ),
-        ]);
-      } catch {
-        storage = 'error';
-      } finally {
-        clearTimeout(timer);
-      }
-    }
+    const storage: 'ok' | 'error' | 'none' = !store
+      ? 'none'
+      : (await storageAnswers())
+        ? 'ok'
+        : 'error';
     const status = database === 'error' ? 'error' : storage === 'error' ? 'degraded' : 'ok';
     c.header('Cache-Control', 'no-store');
     return c.json({ status, database, storage }, database === 'error' ? 503 : 200);

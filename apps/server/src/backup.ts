@@ -6,6 +6,8 @@ import type { ObjectStore } from '@daymark/storage';
 /** The folders of stored files a backup copies: owners' uploads and the image library. */
 const MEDIA_FOLDERS = ['uploads', 'library'] as const;
 const MANIFEST = 'manifest.json';
+/** A backup folder's name, as `backupStamp` makes it; prune touches nothing else. */
+const STAMP = /^\d{8}T\d{6}Z$/;
 
 export type BackupOptions = {
   /** A consistent copy of the whole database file. */
@@ -84,7 +86,8 @@ async function prune(
   const byFolder = new Map<string, string[]>();
   for (const key of await target.list(prefix)) {
     const stamp = key.slice(prefix.length + 1).split('/')[0];
-    if (!stamp) continue;
+    // Only folders Daymark named, so other files under the prefix are never deleted.
+    if (!stamp || !STAMP.test(stamp)) continue;
     const folder = `${prefix}/${stamp}`;
     byFolder.set(folder, [...(byFolder.get(folder) ?? []), key]);
   }

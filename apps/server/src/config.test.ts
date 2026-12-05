@@ -108,6 +108,9 @@ describe('loadConfig', () => {
     expect(() =>
       loadConfig({ DAYMARK_BACKUP_BUCKET: 'backups', DAYMARK_BACKUP_PREFIX: 'a/b' }),
     ).toThrow(/DAYMARK_BACKUP_PREFIX/);
+    expect(() =>
+      loadConfig({ DAYMARK_BACKUP_BUCKET: 'backups', DAYMARK_BACKUP_PREFIX: 'uploads' }),
+    ).toThrow(/images’ own folders/);
     expect(
       loadConfig({
         DAYMARK_BACKUP_BUCKET: 'backups',

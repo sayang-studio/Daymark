@@ -154,6 +154,7 @@ describe('view counts', () => {
     await visit(`/d/${deck.id}`, { cookie: ana.cookie });
     await visit(`/d/${deck.id}`, { 'user-agent': 'Slackbot-LinkExpanding 1.0' });
     await visit(`/d/${locked.id}`);
+    await app.request(`/d/${deck.id}`, { method: 'HEAD', headers: { 'user-agent': BROWSER } });
     t += 86_400_000;
     await visit(`/d/${deck.id}`);
 
