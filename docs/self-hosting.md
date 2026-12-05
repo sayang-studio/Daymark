@@ -301,8 +301,15 @@ npx wrangler secret put DAYMARK_SECRET
 one and keeps it in the Durable Object. Then deploy, with the address the Worker will answer on:
 
 ```bash
-npx wrangler deploy --var DAYMARK_BASE_URL:https://daymark.<your-subdomain>.workers.dev
+npx wrangler deploy --var DAYMARK_BASE_URL:https://daymark.example.com
 ```
+
+The Worker answers on one address only, since Daymark builds its links and cookies for
+`DAYMARK_BASE_URL`: `wrangler.jsonc` turns the `workers.dev` and preview addresses off. Add your
+domain (it must use Cloudflare's DNS) under **Workers & Pages → daymark → Settings → Domains &
+Routes → Add → Custom domain**. Without a domain of your own, set `workers_dev` and
+`preview_urls` to `true` in `wrangler.jsonc` and deploy with
+`https://daymark.<your-subdomain>.workers.dev` as the address.
 
 Open that address and create the first account. `DAYMARK_MODE` and the first owner
 (`DAYMARK_OWNER_EMAIL`, with `DAYMARK_OWNER_PASSWORD` as a secret) work as in Docker: set them
