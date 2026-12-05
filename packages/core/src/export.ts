@@ -7,6 +7,7 @@ import {
   ImageCreditSchema,
   ImageUrlSchema,
   KioskSecondsSchema,
+  ProgrammeSchema,
   MAX_ALBUM,
   LocalDateTimeSchema,
   RepeatSchema,
@@ -26,11 +27,12 @@ import {
  * Raise `EXPORT_VERSION` with every change to the shape, and keep reading every older version.
  * Version 2 added the countdown layout to themes, version 3 an event's repeat rule, version 4 a
  * theme's preset and tokens (fonts, ink, transition), version 5 memories, what a deck does after
- * a moment's day and a photograph's credit (M26), version 6 a photograph's video (M27); older
- * files read as the current version unchanged, their moments happening once in the default theme.
+ * a moment's day and a photograph's credit (M26), version 6 a photograph's video (M27), version 7
+ * a moment's programme for its day (M34); older files read as the current version unchanged, their
+ * moments happening once in the default theme.
  */
 export const EXPORT_FORMAT = 'daymark.deck';
-export const EXPORT_VERSION = 6;
+export const EXPORT_VERSION = 7;
 
 /** A file in the export's `images/` folder; a plain name, so it can't point outside it. */
 const ExportFileSchema = z
@@ -160,7 +162,15 @@ export const DeckExportV6Schema = DeckExportV5Schema.extend({
   }),
 });
 
-export type DeckExport = z.infer<typeof DeckExportV6Schema>;
+/** Version 6 with a moment's programme for its day (M34). */
+export const DeckExportV7Schema = DeckExportV6Schema.extend({
+  version: z.literal(7),
+  deck: DeckExportV6Schema.shape.deck.extend({
+    events: z.array(ExportEventV6Schema.extend({ programme: ProgrammeSchema.optional() })).max(100),
+  }),
+});
+
+export type DeckExport = z.infer<typeof DeckExportV7Schema>;
 export type ExportImage = z.infer<typeof ExportImageV6Schema>;
 export type ExportVideoFile = z.infer<typeof ExportVideoFileSchema>;
 
@@ -211,7 +221,7 @@ export function exportDeck(
     },
   };
   // Fails loudly on a bad file name from `fileFor` rather than writing an export nobody can read.
-  return DeckExportV6Schema.parse(doc);
+  return DeckExportV7Schema.parse(doc);
 
   function toFile(image: Image): ExportImage {
     const { id: imageId, source, video, ...details } = image;
@@ -248,10 +258,11 @@ export function parseDeckExport(input: unknown): ParsedExport {
     DeckExportV3Schema,
     DeckExportV4Schema,
     DeckExportV5Schema,
+    DeckExportV6Schema,
   ][head.data.version - 1];
   const parsed = older
     ? older.transform((doc): DeckExport => ({ ...doc, version: EXPORT_VERSION })).safeParse(input)
-    : DeckExportV6Schema.safeParse(input);
+    : DeckExportV7Schema.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const where = issue?.path.join('.') ?? '';

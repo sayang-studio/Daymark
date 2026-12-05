@@ -247,7 +247,7 @@ describe('the pace in an export', () => {
     const archive = new Uint8Array(await res.arrayBuffer());
     const json = new TextDecoder().decode((await unzip(archive)).get('deck.json'));
     const doc = JSON.parse(json) as { version: number; deck: { kioskSeconds?: number } };
-    expect(doc.version).toBe(6);
+    expect(doc.version).toBeGreaterThanOrEqual(6);
     expect(doc.deck.kioskSeconds).toBe(15);
 
     const copy = await importAs(ben, archive);

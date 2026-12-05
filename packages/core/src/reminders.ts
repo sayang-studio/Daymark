@@ -3,6 +3,7 @@
 // labels. Takes `now` (or a stretch of time), like all countdown math.
 import { isAllDay } from './calendar';
 import type { MomentTime } from './next';
+import { ITEM_REMINDER_MINUTES, programmeDay, type Programme } from './programme';
 import { fillYears, nthTime, occurrence, type Repeat } from './recurrence';
 import { zonedToInstant, type LocalDateTime } from './time';
 
@@ -31,16 +32,51 @@ export type RemindedEvent = {
   eyebrow?: string | undefined;
   headline: string;
   visible: boolean;
+  programme?: Programme | undefined;
 };
 
-/** One reminder: which moment, which time of it, and when the reminder itself goes out. */
-export type DueReminder = { moment: MomentTime; offset: ReminderOffset; instant: number };
+/** A programme item a reminder is about (M34). */
+export type RemindedItem = { id: string; time: string; title: string; place: string };
+
+/**
+ * One reminder: which moment, which time of it, and when the reminder itself goes out. With an
+ * `item`, it is about that item of the moment's day (M34), shortly before it starts.
+ */
+export type DueReminder = {
+  moment: MomentTime;
+  offset: ReminderOffset;
+  instant: number;
+  item?: RemindedItem;
+};
 
 const DAY = 86_400_000;
 /** Further back than the longest offset (a month, 31 days) plus a day of zone difference. */
 const LOOK_AHEAD = 33 * DAY;
 
 const pad = (n: number) => String(n).padStart(2, '0');
+const ITEM_LEAD = ITEM_REMINDER_MINUTES * 60_000;
+
+/**
+ * The reminders of a time of a moment's programme items that its owner marked (M34), for people
+ * who chose “On the day”: each goes out a little before its item.
+ */
+function itemReminders(
+  event: RemindedEvent,
+  time: ReturnType<typeof occurrence>,
+  offsets: readonly ReminderOffset[],
+): { item: RemindedItem; instant: number; starts: number }[] {
+  if (!event.programme || !offsets.includes('today')) return [];
+  const marked = event.programme.items.filter((item) => item.remind);
+  if (marked.length === 0) return [];
+  const day = programmeDay(time.localDateTime.slice(0, 10), event.timeZone, {
+    items: marked,
+  });
+  return day.items.map((item) => ({
+    item: { id: item.id, time: item.time, title: item.title, place: item.place ?? '' },
+    instant: item.instant - ITEM_LEAD,
+    starts: item.instant,
+  }));
+}
 
 /** The calendar date `offset` before a `YYYY-MM-DD` date; a month back keeps the day if it can. */
 export function reminderDate(date: string, offset: ReminderOffset): string {
@@ -85,6 +121,12 @@ export function remindersBetween(
         const instant = zonedToInstant(local, event.timeZone);
         if (instant > from && instant <= to) due.push({ moment, offset, instant });
       }
+      for (const { item, instant, starts } of itemReminders(event, time, offsets)) {
+        // After a pause, an item that has already begun is no longer worth a “soon”.
+        if (instant > from && instant <= to && starts > to) {
+          due.push({ moment, offset: 'today', instant, item });
+        }
+      }
       if (time.until === null) break;
       time = occurrence(event, time.until);
       if (time.instant - LOOK_AHEAD > to) break;
@@ -109,6 +151,9 @@ export function nextReminder(
       for (const offset of offsets) {
         const local = `${reminderDate(time.localDateTime.slice(0, 10), offset)}T${at}`;
         const instant = zonedToInstant(local, event.timeZone);
+        if (instant > now && (soonest === null || instant < soonest)) soonest = instant;
+      }
+      for (const { instant } of itemReminders(event, time, offsets)) {
         if (instant > now && (soonest === null || instant < soonest)) soonest = instant;
       }
       if (time.until === null) break;
@@ -148,11 +193,18 @@ export function reminderWhen(moment: Pick<MomentTime, 'instant' | 'timeZone' | '
 
 /** What a reminder says: its title and one line under it. `hidden` keeps the moment a surprise. */
 export function reminderMessage(
-  reminder: Pick<DueReminder, 'moment' | 'offset'>,
+  reminder: Pick<DueReminder, 'moment' | 'offset' | 'item'>,
   deckName: string,
   hidden = false,
 ): { title: string; body: string } {
-  const { moment, offset } = reminder;
+  const { moment, offset, item } = reminder;
+  // An item of the day (M34): “In 15 minutes: Ceremony”, then when, where and of which moment.
+  if (item && !hidden) {
+    return {
+      title: `In ${String(ITEM_REMINDER_MINUTES)} minutes: ${item.title}`,
+      body: [item.time, item.place, moment.headline, deckName].filter(Boolean).join(' · '),
+    };
+  }
   return {
     title: reminderTitle(hidden ? SURPRISE : moment.headline, offset),
     body: `${reminderWhen(moment)} · ${deckName}`,

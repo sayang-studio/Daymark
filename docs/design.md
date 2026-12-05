@@ -10,7 +10,8 @@ It has two pages:
   “Revealed on …” and the countdown to the reveal) and the reveal mid-animation; and, from M24,
   the reminder bell in the deck's header, its “Remind me” sheet and the page a reminder's stop
   link opens; and, from M36, the deck on a TV (1920 × 1080: no controls, larger type in a 5% safe
-  area, with its Paused and Offline notes).
+  area, with its Paused and Offline notes); and, from M34, the day itself: a moment's programme in
+  the countdown's place on a phone and on a TV, with “Now”, “Next · in …” and faded past items.
 - **Management**: landing page and its FAQ section, the content pages (a use-case page, shown
   for the birthday, and the self-hosting page, M13), sign in (with single-owner and
   closed-registration variants), dashboard, deck editor and share and access; and, from M21, the
@@ -38,11 +39,12 @@ It has two pages:
   column with the password link's confirmation; and, from M43, the image library: the Library
   page by collection (cover, rename, order, add images, an image's menu, bulk selection), the
   collection combobox with “Create collection ‘…’”, deleting a collection that still holds
-  images, and the owners' “Choose from the library” picker by cover with search; and, from M35,
-  sign-in with Google, Facebook and GitHub, “Email me a sign-in link”, joining and “Check your
-  mail”, the sign-in errors (confirm first, waiting for an admin, invitation only, domain, sign
-  in another way first), the account's connected accounts (with and without a password, an
-  address to confirm) and Settings' registration with its domains and People's approval.
+  images, and the owners' “Choose from the library” picker by cover with search; from M34, the
+  editor's “The day itself” panel with its items; and, from M35, sign-in with Google, Facebook
+  and GitHub, “Email me a sign-in link”, joining and “Check your mail”, the sign-in errors
+  (confirm first, waiting for an admin, invitation only, domain, sign in another way first), the
+  account's connected accounts (with and without a password, an address to confirm) and
+  Settings' registration with its domains and People's approval.
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).

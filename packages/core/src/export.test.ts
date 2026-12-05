@@ -256,6 +256,34 @@ describe('parseDeckExport', () => {
     expect(second?.video).toBeUndefined();
   });
 
+  it('round-trips a moment’s programme (version 7); a version 6 file reads without one', () => {
+    const programme = {
+      from: '10:00',
+      items: [
+        { id: 'p1', time: '14:00', title: 'Ceremony', place: 'Linden Chapel', remind: true },
+        { id: 'p2', time: '17:30', title: 'Dinner under the lindens' },
+      ],
+    };
+    const doc = exportDeck(sampleDeck({ events: [sampleEvent({ programme })] }), fileFor, at);
+    expect(doc.version).toBe(7);
+    expect(doc.deck.events[0]?.programme).toEqual(programme);
+    const back = parseDeckExport(JSON.parse(JSON.stringify(doc)));
+    expect(back.ok && back.value.deck.events[0]?.programme).toEqual(programme);
+
+    const v6 = parseDeckExport(JSON.parse(JSON.stringify({ ...doc, version: 6 })));
+    expect(v6.ok).toBe(true);
+    if (v6.ok) {
+      expect(v6.value.version).toBe(EXPORT_VERSION);
+      expect(v6.value.deck.events[0]?.programme).toBeUndefined();
+    }
+    const bad = { ...programme, items: [{ id: 'x', time: '25:00', title: 'Late' }] };
+    const broken = {
+      ...doc,
+      deck: { ...doc.deck, events: [{ ...doc.deck.events[0], programme: bad }] },
+    };
+    expect(parseDeckExport(JSON.parse(JSON.stringify(broken))).ok).toBe(false);
+  });
+
   it('refuses a video file outside images/ or of a size it does not know', () => {
     const doc = JSON.parse(JSON.stringify(exportDeck(sampleDeck(), fileFor, at))) as {
       deck: { events: { images: Record<string, unknown>[] }[] };
