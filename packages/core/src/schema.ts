@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 import { FONT_IDS } from './fonts';
-import { themePreset } from './themes';
 import { isLocalDateTime, isTimeZone } from './time';
 
 /** An opaque identifier, made by the server. */
@@ -209,6 +208,8 @@ export const InstanceSettingsSchema = z.object({
   searchIndexing: z.boolean(),
   /** Admins see when a newer release is out; off by default, as it asks GitHub (M22). */
   updateCheck: z.boolean(),
+  /** Embedded countdowns carry a small “Daymark” link (M14). */
+  embedCredit: z.boolean(),
 });
 
 export type Id = z.infer<typeof IdSchema>;
@@ -230,19 +231,12 @@ export type Deck = z.infer<typeof DeckSchema>;
 export type UserRole = z.infer<typeof UserRoleSchema>;
 export type InstanceSettings = z.infer<typeof InstanceSettingsSchema>;
 
-/** The look from the design canvas (`docs/design.md`). */
-export const DEFAULT_THEME: Theme = {
-  preset: 'classic',
-  ...themePreset('classic').tokens,
-  layout: 'cinematic',
-  countdown: 'full',
-  slideSeconds: 6,
-  kenBurns: true,
-};
+// Kept in its own module, so code that needs only the look doesn't load zod (M19).
+export { DEFAULT_THEME } from './theme-default';
 
 /**
  * A fresh instance: closed registration, every image source on, the landing page shown and kept
- * out of search engines.
+ * out of search engines, and embeds credited.
  */
 export const DEFAULT_SETTINGS: InstanceSettings = {
   registration: 'closed',
@@ -251,4 +245,5 @@ export const DEFAULT_SETTINGS: InstanceSettings = {
   landingPage: true,
   searchIndexing: false,
   updateCheck: false,
+  embedCredit: true,
 };

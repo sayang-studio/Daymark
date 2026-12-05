@@ -59,6 +59,11 @@ daymark.example.com {
 }
 ```
 
+Embedded countdowns (`/e/…` and `/embed.js`) are the only pages other websites may frame, so a
+proxy that adds its own `X-Frame-Options` or `frame-ancestors` to every response breaks them:
+leave those headers to Daymark. Browsers also refuse to let a public website frame an address on
+a private network, so embeds work only once Daymark is reachable on a public address.
+
 ## Configuration
 
 Everything comes from environment variables, checked at start: a mistake stops Daymark with the

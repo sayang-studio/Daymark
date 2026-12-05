@@ -89,3 +89,32 @@ export function nextDayStart(timeZone: string, now: number): number {
   while (dayNumber(t, timeZone) === today) t += QUARTER;
   return t;
 }
+
+/** The sizes an embedded countdown comes in (M14), with the iframe's width and height. */
+export const EMBED_SIZES = {
+  card: { name: 'Card', width: 400, height: 300 },
+  banner: { name: 'Banner', width: 728, height: 120 },
+  square: { name: 'Square', width: 320, height: 320 },
+} as const;
+
+export type EmbedSize = keyof typeof EMBED_SIZES;
+export type EmbedStyle = 'dark' | 'light';
+export type EmbedOptions = { size: EmbedSize; style: EmbedStyle };
+
+export const DEFAULT_EMBED: EmbedOptions = { size: 'card', style: 'dark' };
+
+/** An embed's size and style from its query; anything unknown falls back to the default. */
+export function embedOptions(size: string | undefined, style: string | undefined): EmbedOptions {
+  return {
+    size: size !== undefined && Object.hasOwn(EMBED_SIZES, size) ? (size as EmbedSize) : 'card',
+    style: style === 'light' ? 'light' : 'dark',
+  };
+}
+
+/** Where one moment's embeddable countdown lives: `/e/<deck>/<moment id>?size=…&style=…`. */
+export const embedPath = (
+  ref: string,
+  eventId: string,
+  { size, style }: EmbedOptions = DEFAULT_EMBED,
+): string =>
+  `/e/${encodeURIComponent(ref)}/${encodeURIComponent(eventId)}?size=${size}&style=${style}`;

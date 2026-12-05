@@ -8,7 +8,12 @@ import { DurableObject } from 'cloudflare:workers';
 
 import { createApp } from './app';
 import { createAuth, ensureOwner } from './auth';
-import { imagesCardRenderer, imagesPreparer, type ImagesBinding } from './cf-images';
+import {
+  imagesCardRenderer,
+  imagesIconRenderer,
+  imagesPreparer,
+  type ImagesBinding,
+} from './cf-images';
 import { loadConfig } from './config';
 import { DEFAULT_ASSETS } from './pages';
 import { nextWebhookAt, sendDueWebhooks } from './webhooks';
@@ -85,6 +90,7 @@ async function start(ctx: DurableObjectState, env: Env) {
     ),
     faces,
     photoKeys: config.photos,
+    renderIcon: imagesIconRenderer(env.IMAGES),
     secret,
     ...(files.adminIndex ? { adminIndex: files.adminIndex } : {}),
   });

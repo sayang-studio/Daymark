@@ -1,14 +1,14 @@
 import { themePreset } from './themes';
-import {
-  DEFAULT_THEME,
-  type Deck,
-  type DeckEvent,
-  type ImageCredit,
-  type ImageSource,
-  type InstanceSettings,
-  type Route,
-  type Theme,
-  type ThemeOverride,
+import { DEFAULT_THEME } from './theme-default';
+import type {
+  Deck,
+  DeckEvent,
+  ImageCredit,
+  ImageSource,
+  InstanceSettings,
+  Route,
+  Theme,
+  ThemeOverride,
 } from './schema';
 import { fillYears, occurrence, YEARS_TOKEN, type Repeat } from './recurrence';
 import { openingIndex } from './time';

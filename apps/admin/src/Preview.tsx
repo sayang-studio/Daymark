@@ -21,10 +21,13 @@ export function Preview({
   deck,
   settings,
   selectedId,
+  fill = false,
 }: {
   deck: Deck;
   settings: InstanceSettings;
   selectedId: string | null;
+  /** Fill the box it is in, without the size switch: the phone's full-screen preview (M19). */
+  fill?: boolean;
 }) {
   const [size, setSize] = useState<'phone' | 'desktop'>('phone');
   const host = useRef<HTMLDivElement>(null);
@@ -57,6 +60,14 @@ export function Preview({
   }, [deck, settings, selectedId, size]);
 
   const hidden = selectedId !== null && !deck.events.find((e) => e.id === selectedId)?.visible;
+
+  if (fill) {
+    return (
+      <div className="preview-fill">
+        <div className="frame" ref={host} />
+      </div>
+    );
+  }
 
   return (
     <aside className="preview" aria-label="Live preview">

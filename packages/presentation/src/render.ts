@@ -163,7 +163,7 @@ export function countdownLabel(target: number, now: number, headline: string): s
  * The owner's words as HTML. When a count fills `{years}`, each number gets its own element, so
  * the browser can count on when the moment moves to its next year.
  */
-function words(
+export function words(
   event: PresentedEvent,
   key: 'eyebrow' | 'headline' | 'arrivalText',
   fallback = '',
@@ -177,7 +177,7 @@ function words(
 }
 
 /** What the browser needs to move a repeating moment on to its next time. */
-function repeatData(event: PresentedEvent): string {
+export function repeatData(event: PresentedEvent): string {
   const { repeat, until } = event;
   if (!repeat || until === null) return '';
   return ` data-until="${String(until)}" data-first="${esc(repeat.first)}" data-zone="${esc(event.timeZone)}" data-every="${repeat.every}"${repeat.startYear === undefined ? '' : ` data-start-year="${String(repeat.startYear)}"`}`;
@@ -239,6 +239,30 @@ function route(event: PresentedEvent): string {
 </div>`;
 }
 
+/** The countdown in the moment's layout (M11), as the deck and an embed show it. */
+export function counterHtml(
+  event: PresentedEvent,
+  now: number,
+  view: CountdownView = countdownView(event.instant, now),
+): string {
+  const t = event.theme;
+  const units = UNITS.map(
+    (u, i) =>
+      `${i > 0 ? '<span class="dm-sep" aria-hidden="true">·</span>' : ''}<div class="dm-unit"><span class="dm-num" data-cd="${u.key}">${view[u.key]}</span><span class="dm-lbl"><span class="dm-long">${u.long}</span><span class="dm-short">${u.short}</span></span></div>`,
+  ).join('');
+  const layout = t.countdown;
+  const cd = (key: keyof CountdownView, cls: string) =>
+    `<span class="${cls}" data-cd="${key}">${esc(view[key])}</span>`;
+  const timer = `role="timer" aria-live="off" aria-label="${esc(countdownLabel(event.instant, now, event.headline))}"`;
+  return {
+    full: `<div class="dm-timer dm-count" ${timer}>${units}</div>`,
+    days: `<div class="dm-timer dm-big" ${timer}>${cd('big', 'dm-big-num')}${cd('bigUnit', 'dm-big-unit')}</div>`,
+    split: `<div class="dm-timer dm-split" ${timer}><div class="dm-split-days">${cd('d', 'dm-split-num')}${cd('dayWord', 'dm-split-word')}</div><div class="dm-clock"><span class="dm-clock-rule" aria-hidden="true"></span>${cd('clock', '')}<span class="dm-clock-rule" aria-hidden="true"></span></div></div>`,
+    words: `<p class="dm-timer dm-words" ${timer}>${cd('words', '')}</p>`,
+    quiet: `<div class="dm-timer dm-quiet" ${timer}>${cd('big', 'dm-quiet-num')}${cd('bigShort', 'dm-quiet-unit')}</div>`,
+  }[layout];
+}
+
 function moment(
   event: PresentedEvent,
   index: number,
@@ -261,21 +285,7 @@ function moment(
   const view = countdownView(event.instant, now);
   const t = event.theme;
   const style = themeStyle(t);
-  const units = UNITS.map(
-    (u, i) =>
-      `${i > 0 ? '<span class="dm-sep" aria-hidden="true">·</span>' : ''}<div class="dm-unit"><span class="dm-num" data-cd="${u.key}">${view[u.key]}</span><span class="dm-lbl"><span class="dm-long">${u.long}</span><span class="dm-short">${u.short}</span></span></div>`,
-  ).join('');
-  const layout = t.countdown;
-  const cd = (key: keyof CountdownView, cls: string) =>
-    `<span class="${cls}" data-cd="${key}">${esc(view[key])}</span>`;
-  const timer = `role="timer" aria-live="off" aria-label="${esc(countdownLabel(event.instant, now, event.headline))}"`;
-  const counter = {
-    full: `<div class="dm-timer dm-count" ${timer}>${units}</div>`,
-    days: `<div class="dm-timer dm-big" ${timer}>${cd('big', 'dm-big-num')}${cd('bigUnit', 'dm-big-unit')}</div>`,
-    split: `<div class="dm-timer dm-split" ${timer}><div class="dm-split-days">${cd('d', 'dm-split-num')}${cd('dayWord', 'dm-split-word')}</div><div class="dm-clock"><span class="dm-clock-rule" aria-hidden="true"></span>${cd('clock', '')}<span class="dm-clock-rule" aria-hidden="true"></span></div></div>`,
-    words: `<p class="dm-timer dm-words" ${timer}>${cd('words', '')}</p>`,
-    quiet: `<div class="dm-timer dm-quiet" ${timer}>${cd('big', 'dm-quiet-num')}${cd('bigShort', 'dm-quiet-unit')}</div>`,
-  }[layout];
+  const counter = counterHtml(event, now, view);
   const sparks = [
     [18, 120, 0],
     [34, 80, 1.4],
@@ -288,7 +298,7 @@ function moment(
         `<span class="dm-spark" style="left:${String(left)}%;bottom:${String(bottom)}px;animation-delay:${String(delay)}s"></span>`,
     )
     .join('');
-  return `<section class="dm-moment dm-cd-${layout} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)} data-state="${arrived ? 'arrived' : 'counting'}" data-slide-seconds="${String(t.slideSeconds)}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
+  return `<section class="dm-moment dm-cd-${t.countdown} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)} data-state="${arrived ? 'arrived' : 'counting'}" data-slide-seconds="${String(t.slideSeconds)}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
 <div class="dm-stage">${slides(event, eager, imageUrl, imageSrcset)}</div>
 <div class="dm-scrim"></div>
 <div class="dm-sparks" aria-hidden="true">${sparks}</div>

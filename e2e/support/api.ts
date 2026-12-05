@@ -73,6 +73,10 @@ export class Api {
     return this.call<Record<string, unknown>>('PATCH', '/api/settings', patch);
   }
 
+  updateDeck(id: string, patch: Record<string, unknown>) {
+    return this.call<Deck>('PATCH', `/api/decks/${id}`, patch);
+  }
+
   updateEvent(deck: string, event: string, patch: Record<string, unknown>) {
     return this.call('PATCH', `/api/decks/${deck}/events/${event}`, patch);
   }

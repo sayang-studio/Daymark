@@ -43,6 +43,7 @@ import {
   calendarIcs,
   cardPath,
   deckPath,
+  embedOptions,
   googleCalendarUrl,
   longDate,
   momentPath,
@@ -53,10 +54,13 @@ import {
   type PresentedDeck,
   type PresentedEvent,
 } from '@daymark/core';
+import { KEEP_HEADER, SAVE_HEADER, TOKENS } from '@daymark/presentation';
 import {
   MAX_UPLOAD_BYTES,
   type CardRenderer,
   type FaceLoader,
+  type IconRenderer,
+  type IconSize,
   type ImagePreparer,
   type ObjectStore,
 } from '@daymark/storage';
@@ -80,6 +84,7 @@ import {
 import type { Mode } from './config';
 import type { Mailer } from './mail';
 import { cardInput, cardMaxAge, cardPainter, cardVersion } from './cards';
+import { embedScript } from './embed-script';
 import type { UpdateStatus } from './update';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
@@ -103,13 +108,17 @@ import { MAX_IMPORT_BYTES, transferApi } from './transfer';
 import { SITE_FILES, indexable, robotsTxt, sitemapXml } from './seo';
 import {
   DEFAULT_ASSETS,
+  EMBED_CSP,
   PAGE_CSP,
+  embedPage,
   deckPage,
   gatePage,
   imageUrl,
   missingPage,
+  type InstallLinks,
   type PageAssets,
 } from './pages';
+import { deckIcons, deckManifest, iconPainter, iconSource } from './install';
 
 export type AppOptions = {
   db: Db;
@@ -141,6 +150,11 @@ export type AppOptions = {
    * show the deck's first photograph and `/card.jpg` answers 404.
    */
   renderCard?: CardRenderer | null;
+  /**
+   * Cuts a deck's Home Screen icon from its first photograph (M19): sharp on Node, Cloudflare
+   * Images on Workers. Without it, installed decks get Daymark's mark.
+   */
+  renderIcon?: IconRenderer | null;
   /** The update notice for admins; without it the check answers that it is off. */
   updateStatus?: ((enabled: boolean) => Promise<UpdateStatus>) | null;
   /** The deck fonts' outlines, for the e-ink picture (M29); without them it answers 503. */
@@ -184,6 +198,9 @@ async function body<S extends z.ZodType>(c: Context, schema: S): Promise<z.infer
   return parsed.data;
 }
 
+/** How long caches keep an embed and its script: a change of access shows within minutes. */
+const EMBED_MAX_AGE = 300;
+
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export function createApp({
@@ -200,6 +217,7 @@ export function createApp({
   prepareImage = null,
   mailer = null,
   renderCard = null,
+  renderIcon = null,
   updateStatus = null,
   faces = null,
   photoKeys = {},
@@ -218,7 +236,18 @@ export function createApp({
   // `same-origin`, not Hono's `no-referrer`: under `no-referrer` browsers send `Origin: null`
   // with the gate's form, which the cross-site check below must refuse. Other sites still get
   // no referrer.
-  app.use('*', secureHeaders({ referrerPolicy: 'same-origin' }));
+  // An embedded countdown (M14) may be framed and its script loaded by any site; nothing else.
+  const siteHeaders = secureHeaders({ referrerPolicy: 'same-origin' });
+  const embedHeaders = secureHeaders({
+    referrerPolicy: 'same-origin',
+    xFrameOptions: false,
+    crossOriginResourcePolicy: 'cross-origin',
+  });
+  app.use('*', (c, next) =>
+    /^\/e\/[^/]+\/[^/]+$/.test(c.req.path) || c.req.path === '/embed.js'
+      ? embedHeaders(c, next)
+      : siteHeaders(c, next),
+  );
   // JSON bodies stay small; only image uploads may be large.
   const smallBody = bodyLimit({ maxSize: 1024 * 1024 });
   const uploadBody = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 64 * 1024 });
@@ -460,11 +489,31 @@ export function createApp({
   // HEAD (monitors, prefetch checks) isn't a visit; a failed count never takes the page down.
   const countView = (c: Context, deckId: string, isOwner: boolean, t: number) => {
     if (c.req.method !== 'GET' || isOwner || !countsAsView(c.req.header('user-agent'))) return;
+    // The offline worker asking for a page the visitor already opened, to keep it.
+    if (c.req.header(SAVE_HEADER)) return;
     try {
       recordView(db, deckId, viewDay(t));
     } catch (error) {
       console.error('Couldn’t count a view:', error);
     }
+  };
+
+  // A deck on the Home Screen and offline (M19). Only a deck anyone with the link may open is
+  // marked for the offline worker to keep (docs/brief.md); every other answer makes it drop it.
+  const keepable = (deck: Deck) => deck.enabled && deck.access === 'link';
+  const markKeepable = (c: Context, deck: Deck) => {
+    if (keepable(deck)) c.header(KEEP_HEADER, 'keep');
+  };
+  const paintIcon = renderIcon && store ? iconPainter(renderIcon, store) : null;
+  const installFor = async (c: Context, presented: PresentedDeck): Promise<InstallLinks> => {
+    const path = deckPath(c.req.param('ref') ?? '');
+    const icons = paintIcon ? await deckIcons(path, iconSource(presented)) : null;
+    return {
+      deckPath: path,
+      manifest: `${path}/manifest.webmanifest`,
+      appleIcon: icons?.path(180) ?? '/apple-touch-icon.png',
+      title: presented.name,
+    };
   };
 
   app.get('/d/:ref', async (c) => {
@@ -478,6 +527,7 @@ export function createApp({
     const opening = presented.events[presented.opening] ?? null;
     const count = presented.events.length;
     countView(c, deck.id, isOwner, t);
+    markKeepable(c, deck);
     const page = deckPage({
       deck: presented,
       now: t,
@@ -485,6 +535,7 @@ export function createApp({
       assets,
       notice: ownerNotice(deck, isOwner),
       calendar: calendarFor(c, deck, t),
+      install: await installFor(c, presented),
       share: {
         title: deck.name,
         description:
@@ -544,6 +595,57 @@ export function createApp({
   };
   app.get('/d/:ref/card.jpg', (c) => card(c, null));
 
+  // The deck's web app manifest: “Add to Home Screen” opens it full screen under its own name.
+  app.get('/d/:ref/manifest.webmanifest', async (c) => {
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+    const { found, gate: gated } = await deckAccess(c);
+    if (!found || gated) return c.json({ error: 'Not found' }, 404);
+    const presented = presentDeck(found.deck, getSettings(db), now());
+    const path = deckPath(c.req.param('ref'));
+    const count = presented.events.length;
+    const opening = presented.events[presented.opening] ?? presented.events[0];
+    c.header('Cache-Control', 'private, no-cache');
+    c.header('Content-Type', 'application/manifest+json');
+    return c.body(
+      JSON.stringify(
+        deckManifest({
+          deckPath: path,
+          name: presented.name,
+          description:
+            presented.description ||
+            (count === 1
+              ? 'One moment to look forward to.'
+              : `${String(count)} moments to look forward to.`),
+          color: opening?.theme.ink ?? TOKENS.ink,
+          icons: paintIcon ? await deckIcons(path, iconSource(presented)) : null,
+        }),
+      ),
+    );
+  });
+
+  // Its icons, cut from its first photograph; Daymark's mark without one.
+  const icon = (size: IconSize) => async (c: Context) => {
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+    const { found, gate: gated } = await deckAccess(c);
+    if (!found || gated) return c.body(null, 404);
+    const source = iconSource(presentDeck(found.deck, getSettings(db), now()));
+    const bytes =
+      source && paintIcon
+        ? await paintIcon(source, size).catch((error: unknown) => {
+            console.error(error);
+            return null;
+          })
+        : null;
+    if (!bytes)
+      return c.redirect(size === 180 ? '/apple-touch-icon.png' : `/icon-${String(size)}.png`);
+    c.header('Cache-Control', keepable(found.deck) ? 'public, max-age=86400' : 'private, no-store');
+    c.header('Content-Type', 'image/png');
+    return c.body(bytes as Uint8Array<ArrayBuffer>);
+  };
+  app.get('/d/:ref/apple-touch-icon.png', icon(180));
+  app.get('/d/:ref/icon-192.png', icon(192));
+  app.get('/d/:ref/icon-512.png', icon(512));
+
   // A deck's moments as a calendar feed, for decks shared by link (and their owner).
   app.get('/d/:ref/calendar.ics', async (c) => {
     pageHeaders(c);
@@ -597,6 +699,7 @@ export function createApp({
     const event = presented.events[index];
     if (!event) return c.html(missingPage(assets), 404);
     countView(c, deck.id, isOwner, t);
+    markKeepable(c, deck);
     const alone = c.req.query('alone') !== undefined;
     const deckRef = c.req.param('ref');
     const page = deckPage({
@@ -608,6 +711,7 @@ export function createApp({
       assets,
       notice: ownerNotice(deck, isOwner),
       calendar: calendarFor(c, deck, t),
+      install: await installFor(c, presented),
       share: {
         title: momentTitle(event, t),
         description: `${longDate(event.instant, event.timeZone)} · ${deck.name}`,
@@ -616,6 +720,55 @@ export function createApp({
       },
     });
     return c.html(page);
+  });
+
+  // One moment as a countdown for other websites (M14). It answers as to any visitor, whoever
+  // asks: only an enabled deck shared by link shows its moment; anything else, a password deck
+  // included, gets the same quiet card. Not counted as a view, and kept briefly by caches.
+  app.get('/e/:ref/:moment', (c) => {
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+    c.header('Content-Security-Policy', EMBED_CSP);
+    const options = embedOptions(c.req.query('size'), c.req.query('style'));
+    const found = findDeckByRef(db, c.req.param('ref'));
+    const deck = found?.deck;
+    const t = now();
+    const settings = getSettings(db);
+    const event =
+      deck?.enabled && deck.access === 'link'
+        ? presentDeck(deck, settings, t).events.find((e) => e.id === c.req.param('moment'))
+        : undefined;
+    if (!deck || !event) {
+      c.header('Cache-Control', 'public, max-age=60');
+      return c.html(
+        embedPage({
+          ...options,
+          event: null,
+          deckName: '',
+          now: t,
+          href: '',
+          creditHref: null,
+          assets,
+        }),
+        404,
+      );
+    }
+    c.header('Cache-Control', `public, max-age=${String(EMBED_MAX_AGE)}`);
+    return c.html(
+      embedPage({
+        ...options,
+        event,
+        deckName: deck.name,
+        now: t,
+        href: new URL(momentPath(c.req.param('ref'), event.id), baseUrl).href,
+        creditHref: settings.embedCredit ? new URL('/', baseUrl).href : null,
+        assets,
+      }),
+    );
+  });
+  app.get('/embed.js', (c) => {
+    c.header('Content-Type', 'text/javascript; charset=utf-8');
+    c.header('Cache-Control', `public, max-age=${String(EMBED_MAX_AGE)}`);
+    return c.body(embedScript(baseUrl.origin));
   });
 
   // The gate's form. Wrong passwords are counted per visitor and deck; the right one sets a

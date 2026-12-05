@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { openDatabase } from '@daymark/db/sqlite';
 import { StorageRefused, folderStore, s3Store, woffFaces } from '@daymark/storage';
-import { prepareImage, sharpCardRenderer } from '@daymark/storage/sharp';
+import { prepareImage, sharpCardRenderer, sharpIconRenderer } from '@daymark/storage/sharp';
 import { serve } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
@@ -63,6 +63,7 @@ const app = createApp({
   renderCard,
   faces,
   photoKeys: config.photos,
+  renderIcon: sharpIconRenderer,
   db,
   auth,
   baseUrl: config.baseUrl,

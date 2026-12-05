@@ -29,17 +29,14 @@ import {
   splitLocal,
   ZONES,
 } from '../deck-info';
-import { DeckSettings } from '../DeckSettings';
-import { ShareDialog } from '../ShareDialog';
+import { DeckSettings, PhotoSearch, Preview, ShareDialog } from '../lazy';
 import { LibraryPicker } from '../LibraryPicker';
 import { mediaUrl } from '../media';
 import { PhotoDialog } from '../PhotoDialog';
-import { PhotoSearch } from '../PhotoSearch';
-import { Preview } from '../Preview';
 import { ThemePicker, withTheme } from '../ThemePicker';
 import { useReorder } from '../reorder';
 import { Link, navigate } from '../router';
-import { Grip, Icon, Photo, Switch, announce } from '../ui';
+import { Dialog, Grip, Icon, PHONE, Photo, Switch, announce, useMedia } from '../ui';
 
 type Save = 'saved' | 'saving' | 'error';
 type Errors = Partial<Record<string, string>>;
@@ -369,7 +366,7 @@ function MomentForm({
           />
           {err('headline')}
         </div>
-        <div className="cols">
+        <div className="cols when-cols">
           <div className="field-group">
             <label className="lbl" htmlFor="date">
               Date
@@ -396,7 +393,7 @@ function MomentForm({
               {...invalid('localDateTime')}
             />
           </div>
-          <div className="field-group">
+          <div className="field-group when-zone">
             <label className="lbl" htmlFor="tz">
               Time zone
             </label>
@@ -817,6 +814,10 @@ export function Editor({
   const [error, setError] = useState<string | null>(null);
   const [editingSettings, setEditingSettings] = useState(false);
   const [sharing, setSharing] = useState(false);
+  // On a phone (M19): the moment list as a sheet, and the preview full screen.
+  const phone = useMedia(PHONE);
+  const [listing, setListing] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const [showTips, setShowTips] = useState(() => !tipsSeen());
   // Arriving from the first-deck guide (`?new`): say the deck is ready and show its preview.
   const [arrived] = useState(() => new URLSearchParams(location.search).has('new'));
@@ -992,8 +993,124 @@ export function Editor({
     }
   };
 
-  return (
+  const saveStatus = (
     <>
+      <span
+        className={`save${save.status === 'saving' ? ' busy' : save.status === 'error' ? ' bad' : ''}`}
+        role="status"
+      >
+        {save.status === 'saved' && <Icon name="check" size={14} />}
+        {save.status === 'saved'
+          ? 'All changes saved'
+          : save.status === 'saving'
+            ? 'Saving…'
+            : phone
+              ? 'Couldn’t save.'
+              : 'Couldn’t save. Check your connection.'}
+      </span>
+      {save.status === 'error' && (
+        <button className="btn btn-quiet" onClick={() => void save.flush().catch(() => undefined)}>
+          Try again
+        </button>
+      )}
+    </>
+  );
+
+  const pick = (id: string) => {
+    void save.flush().catch(() => undefined);
+    setSelectedId(id);
+  };
+  const position = selected ? listed.findIndex((e) => e.id === selected.id) : -1;
+
+  /** The moments, in the side panel or, on a phone, the sheet (with buttons to move them). */
+  const momentList = (inSheet: boolean) => (
+    <>
+      {deck.events.length > 0 && (
+        <ol>
+          {listed.map((event, i) => {
+            const thumb = event.images[0]?.source;
+            return (
+              <li key={event.id} {...reorder.itemProps(event.id, manual && !inSheet)}>
+                <button
+                  className={`mrow${event.visible ? '' : ' hidden-moment'}`}
+                  aria-current={event.id === selectedId}
+                  aria-keyshortcuts={manual ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+                  onClick={() => {
+                    pick(event.id);
+                    if (inSheet) setListing(false);
+                  }}
+                  onKeyDown={(e) => {
+                    if (manual && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+                      e.preventDefault();
+                      reorder.move(event.id, e.key === 'ArrowUp' ? -1 : 1);
+                    }
+                  }}
+                >
+                  {manual && !inSheet && (
+                    <span className="grip">
+                      <Grip />
+                    </span>
+                  )}
+                  {thumb ? (
+                    <Photo className="thumb" src={mediaUrl(thumb, 640)} alt="" />
+                  ) : (
+                    <span className="thumb" style={{ background: 'var(--scene-dusk)' }} />
+                  )}
+                  <span className="text">
+                    <span>{event.headline}</span>
+                    <span>{momentStatus(event, now)}</span>
+                  </span>
+                </button>
+                {inSheet && manual && (
+                  <span className="move">
+                    {i > 0 && (
+                      <button
+                        className="icon"
+                        aria-label={`Move ${event.headline} up`}
+                        onClick={() => reorder.move(event.id, -1)}
+                      >
+                        <Icon name="up" size={20} />
+                      </button>
+                    )}
+                    {i < listed.length - 1 && (
+                      <button
+                        className="icon"
+                        aria-label={`Move ${event.headline} down`}
+                        onClick={() => reorder.move(event.id, 1)}
+                      >
+                        <Icon name="down" size={20} />
+                      </button>
+                    )}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <button
+        className="btn btn-quiet add-moment"
+        onClick={() => {
+          if (inSheet) setListing(false);
+          void addMoment();
+        }}
+      >
+        <Icon name="plus" />
+        Add a moment
+      </button>
+      <label className="check" style={{ padding: '10px 8px 0' }}>
+        <input
+          type="checkbox"
+          checked={!manual}
+          onChange={(e) => void setOrder(e.target.checked)}
+        />
+        Keep in date order
+      </label>
+    </>
+  );
+
+  return (
+    <div className={phone ? 'editor-page phone-editor' : 'editor-page'}>
       <header className="topbar">
         <div className="editor-bar">
           <div className="editor-title">
@@ -1001,40 +1118,36 @@ export function Editor({
               <Icon name="back" size={20} />
             </Link>
             <div className="field-group" style={{ gap: 2, minWidth: 0 }}>
-              <span className="crumb">
-                <Link to="/">Decks</Link> / Editing
-              </span>
+              {!phone && (
+                <span className="crumb">
+                  <Link to="/">Decks</Link> / Editing
+                </span>
+              )}
               <span className="name">{deck.name}</span>
             </div>
-            <span
-              className={`save${save.status === 'saving' ? ' busy' : save.status === 'error' ? ' bad' : ''}`}
-              role="status"
-            >
-              {save.status === 'saved' && <Icon name="check" size={14} />}
-              {save.status === 'saved'
-                ? 'All changes saved'
-                : save.status === 'saving'
-                  ? 'Saving…'
-                  : 'Couldn’t save. Check your connection.'}
-            </span>
-            {save.status === 'error' && (
-              <button
-                className="btn btn-quiet"
-                onClick={() => void save.flush().catch(() => undefined)}
-              >
-                Try again
-              </button>
-            )}
+            {!phone && saveStatus}
           </div>
           <div className="actions">
-            <button className="btn btn-quiet" onClick={() => setEditingSettings(true)}>
-              <Icon name="gear" />
-              Deck settings
-            </button>
-            <a className="btn btn-quiet" href={deckPath(deck)} target="_blank" rel="noopener">
-              <Icon name="play" />
-              Preview deck
-            </a>
+            {phone ? (
+              <button
+                className="icon"
+                aria-label="Deck settings"
+                onClick={() => setEditingSettings(true)}
+              >
+                <Icon name="gear" size={22} />
+              </button>
+            ) : (
+              <>
+                <button className="btn btn-quiet" onClick={() => setEditingSettings(true)}>
+                  <Icon name="gear" />
+                  Deck settings
+                </button>
+                <a className="btn btn-quiet" href={deckPath(deck)} target="_blank" rel="noopener">
+                  <Icon name="play" />
+                  Preview deck
+                </a>
+              </>
+            )}
             <button className="btn btn-primary" onClick={() => setSharing(true)}>
               Share
             </button>
@@ -1042,83 +1155,47 @@ export function Editor({
         </div>
       </header>
       {error && (
-        <p className="notice error" role="alert" style={{ margin: '16px 28px 0' }}>
+        <p className="notice error editor-notice" role="alert">
           {error}
         </p>
       )}
       {arrived && (
-        <p className="notice" role="status" style={{ margin: '16px 28px 0' }}>
+        <p className="notice editor-notice" role="status">
           Your deck is ready, and private to you for now. The preview shows it as visitors will see
           it; change anything here, and Share it when you like.
         </p>
       )}
       {showTips && <Tips onDone={() => setShowTips(false)} />}
       <div className="editor">
-        <section aria-label="Moments" className="panel moments">
-          <div className="moments-head">
-            <h2>
-              Moments <span className="hint">· {deck.events.length}</span>
-            </h2>
-            <span className="hint">{manual ? 'Drag to reorder' : 'In date order'}</span>
-          </div>
-          {deck.events.length > 0 && (
-            <ol>
-              {listed.map((event) => {
-                const thumb = event.images[0]?.source;
-                return (
-                  <li key={event.id} {...reorder.itemProps(event.id, manual)}>
-                    <button
-                      className={`mrow${event.visible ? '' : ' hidden-moment'}`}
-                      aria-current={event.id === selectedId}
-                      aria-keyshortcuts={manual ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
-                      onClick={() => {
-                        void save.flush().catch(() => undefined);
-                        setSelectedId(event.id);
-                      }}
-                      onKeyDown={(e) => {
-                        if (manual && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-                          e.preventDefault();
-                          reorder.move(event.id, e.key === 'ArrowUp' ? -1 : 1);
-                        }
-                      }}
-                    >
-                      {manual && (
-                        <span className="grip">
-                          <Grip />
-                        </span>
-                      )}
-                      {thumb ? (
-                        <Photo className="thumb" src={mediaUrl(thumb, 640)} alt="" />
-                      ) : (
-                        <span className="thumb" style={{ background: 'var(--scene-dusk)' }} />
-                      )}
-                      <span className="text">
-                        <span>{event.headline}</span>
-                        <span>{momentStatus(event, now)}</span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-          <button
-            className="btn btn-quiet"
-            style={{ margin: '6px 4px 0', borderStyle: 'dashed' }}
-            onClick={() => void addMoment()}
-          >
-            <Icon name="plus" />
-            Add a moment
-          </button>
-          <label className="check" style={{ padding: '10px 8px 0' }}>
-            <input
-              type="checkbox"
-              checked={!manual}
-              onChange={(e) => void setOrder(e.target.checked)}
-            />
-            Keep in date order
-          </label>
-        </section>
+        {phone ? (
+          selected && (
+            <button className="moment-pick" aria-haspopup="dialog" onClick={() => setListing(true)}>
+              {selected.images[0] ? (
+                <Photo className="thumb" src={mediaUrl(selected.images[0].source, 640)} alt="" />
+              ) : (
+                <span className="thumb" style={{ background: 'var(--scene-dusk)' }} />
+              )}
+              <span className="text">
+                <span>{selected.headline}</span>
+                <span>
+                  Moment {String(position + 1)} of {String(listed.length)} ·{' '}
+                  {momentStatus(selected, now)}
+                </span>
+              </span>
+              <Icon name="down" />
+            </button>
+          )
+        ) : (
+          <section aria-label="Moments" className="panel moments">
+            <div className="moments-head">
+              <h2>
+                Moments <span className="hint">· {deck.events.length}</span>
+              </h2>
+              <span className="hint">{manual ? 'Drag to reorder' : 'In date order'}</span>
+            </div>
+            {momentList(false)}
+          </section>
+        )}
 
         {selected ? (
           <MomentForm
@@ -1148,8 +1225,52 @@ export function Editor({
           </section>
         )}
 
-        <Preview deck={deck} settings={settings} selectedId={selectedId} />
+        {!phone && <Preview deck={deck} settings={settings} selectedId={selectedId} />}
       </div>
+      {phone && (
+        <nav className="editor-dock" aria-label="Editor">
+          <button className="dock-btn" aria-haspopup="dialog" onClick={() => setListing(true)}>
+            <Icon name="list" size={22} />
+            <span>Moments · {deck.events.length}</span>
+          </button>
+          <span className="dock-save">{saveStatus}</span>
+          <button className="dock-btn" aria-haspopup="dialog" onClick={() => setPreviewing(true)}>
+            <Icon name="play" size={22} />
+            <span>Preview</span>
+          </button>
+        </nav>
+      )}
+      {phone && listing && (
+        <Dialog label="Moments" className="sheet" onClose={() => setListing(false)}>
+          <div className="sheet-body moments">
+            <span className="sheet-grip" aria-hidden="true" />
+            <div className="moments-head">
+              <h2>
+                Moments <span className="hint">· {deck.events.length}</span>
+              </h2>
+              <button className="icon" aria-label="Close" onClick={() => setListing(false)}>
+                <Icon name="close" size={20} />
+              </button>
+            </div>
+            {momentList(true)}
+          </div>
+        </Dialog>
+      )}
+      {phone && previewing && (
+        <Dialog label="Preview" className="dialog-full" onClose={() => setPreviewing(false)}>
+          <div className="preview-bar">
+            <span>Preview</span>
+            <button
+              className="icon"
+              aria-label="Close preview"
+              onClick={() => setPreviewing(false)}
+            >
+              <Icon name="close" size={20} />
+            </button>
+          </div>
+          <Preview deck={deck} settings={settings} selectedId={selectedId} fill />
+        </Dialog>
+      )}
       {sharing && (
         <ShareDialog
           deck={deck}
@@ -1176,6 +1297,6 @@ export function Editor({
           }}
         />
       )}
-    </>
+    </div>
   );
 }

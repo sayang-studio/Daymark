@@ -17,6 +17,8 @@ milestone is in [`roadmap.md`](roadmap.md).
    │                                       packages/presentation)│
    │   /d/<slug>/calendar.ics and /calendar/<id>.ics  (M17)     │
    │   /d/<slug>/<moment>, /d/<slug>[/<moment>]/card.jpg  (M15)  │
+   │   /d/<slug>/manifest.webmanifest, icons, /deck-sw.js (M19) │
+   │   /e/<slug>/<moment>, /embed.js  embedded countdowns (M14) │
    │   /app/*       management app        (apps/admin build)    │
    │   /api/*       JSON API + auth       (Better Auth)         │
    │   /robots.txt, /sitemap.xml, /llms.txt, icons, manifest    │
@@ -37,7 +39,7 @@ milestone is in [`roadmap.md`](roadmap.md).
 | `apps/server`           | Hono app on Node: configuration from the environment, the JSON API, auth with Better Auth, public deck pages at `/d/<id or short link>` and their moments at `/d/<deck>/<moment>` with the deck script, their link preview cards (`cards.ts`), their calendar feed and `.ics` files and self-hosted fonts, the admin build, the landing page (its pictures in `landing/`), the content pages and their demo decks (`site.ts`, `content.ts`, `content-pages.ts`, `demos.ts`), robots.txt, the sitemap and llms.txt, the icons, manifest and social card (in `icons/`), deck export and import | Node (Docker), Workers |
 | `apps/admin`            | the management app: React and Vite; sign-in, the guided first deck and templates, dashboard, deck editor with a live preview, share and access, the image library, instance settings with the people on the instance, invitations, password links, everyone's own account, export and import                                                                                                                                                                                                                                                                                                 | browser                |
 | `docker/`               | the Dockerfile, `compose.yml` (Daymark + RustFS), `.env.example` and the smoke test CI runs against the image; install, upgrade and backup are in [`self-hosting.md`](self-hosting.md)                                                                                                                                                                                                                                                                                                                                                                                                       | —                      |
-| `e2e/`                  | Playwright tests in Chromium, Firefox and WebKit against the built server on a fresh data folder: sign-up, the first deck and templates, decks, real mouse drags, uploads, sharing and the gate, export and import, settings, axe, phone viewports and snapshots of the countdown layouts                                                                                                                                                                                                                                                                                                    | CI, locally            |
+| `e2e/`                  | Playwright tests in Chromium, Firefox and WebKit against the built server on a fresh data folder: sign-up, the first deck and templates, decks, real mouse drags, uploads, sharing and the gate, embeds on another origin, export and import, settings, axe, phone viewports and snapshots of the countdown layouts                                                                                                                                                                                                                                                                          | CI, locally            |
 | `legacy/`               | the old static page, a visual reference only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | —                      |
 
 ## Boundaries
@@ -47,7 +49,7 @@ milestone is in [`roadmap.md`](roadmap.md).
   event, validation) lives here.
 - `packages/presentation` imports `packages/core` and nothing from the admin app or server. It
   renders a deck from a plain JSON snapshot, so the same code serves public pages, previews in the
-  editor and, later, embeds.
+  editor and embeds (`embed.ts`, one moment as a small card for other websites).
 - `apps/admin` talks to the server only through `/api`; it never imports `packages/db`.
 - Storage keys, not URLs, are stored. Uploads live under `uploads/<owner id>/<random id>`, library
   images under `library/<random id>`, each as `<key>/<width>.webp`; the server serves them at
@@ -177,6 +179,19 @@ Mail goes through a `Mailer` (`mail.ts`); on Node it is SMTP through nodemailer 
   `imagesCardRenderer` in `cf-images.ts` on Workers), and the server keeps the latest 48 painted
   cards by version. Visitors' caches keep a card for at most an hour, never past the moment's
   midnight.
+  **On the Home Screen and offline** (M19, `apps/server/src/install.ts`,
+  `packages/presentation/src/offline.ts`): each deck page links `/d/<deck>/manifest.webmanifest`
+  and icons cut from its first photograph by an `IconRenderer` (`sharpIconRenderer`,
+  `imagesIconRenderer`), kept as the latest 64. The service worker `/deck-sw.js` (scope `/d/`,
+  built from `packages/presentation/src/sw.ts`) asks the server first and keeps a page only when it
+  answers `X-Daymark-Offline: keep`; the rules are in `docs/brief.md`.
+
+  **Embeds** (M14): `/e/<deck>/<moment>?size=card|banner|square&style=dark|light` renders one
+  moment with `renderEmbed` (`packages/presentation/src/embed.ts`) into a page made for an iframe;
+  the deck script (`mountAll`) keeps its countdown running. `/embed.js` (`embed-script.ts`) turns
+  `<div data-daymark="<deck>/<moment>">` placeholders into those iframes, sized by aspect ratio.
+  Both are the only addresses other sites may frame or load (the header middleware in `app.ts`);
+  an embed answers every request as a visitor's, so it is cached publicly for five minutes.
 
 - **Cloudflare Workers** (optional): `apps/server/src/worker.ts` with `wrangler.jsonc`. Static
   files come from the assets binding; every other request goes to one Durable Object, which opens

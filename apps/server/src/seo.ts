@@ -28,15 +28,22 @@ export const SITE_FILES: readonly string[] = [
   '/icon-512.png',
   '/manifest.webmanifest',
   '/social-card.png',
+  // The offline worker for decks (M19), built by build.mjs from packages/presentation/src/sw.ts.
+  '/deck-sw.js',
 ];
 
 /** The 1200 × 630 picture link previews show for the landing page. */
 export const SOCIAL_CARD = { path: '/social-card.png', width: 1200, height: 630 } as const;
 
-/** The icon and manifest links every Daymark page carries. */
-export const ICON_LINKS = [
+/** The tab icons every Daymark page carries. */
+export const FAVICON_LINKS = [
   '<link rel="icon" href="/favicon.ico" sizes="32x32">',
   '<link rel="icon" href="/icon.svg" type="image/svg+xml">',
+].join('\n');
+
+/** The icon and manifest links of every page but a deck's, which has its own (M19). */
+export const ICON_LINKS = [
+  FAVICON_LINKS,
   '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
   '<link rel="manifest" href="/manifest.webmanifest">',
 ].join('\n');
