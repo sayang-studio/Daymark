@@ -79,3 +79,11 @@ export {
   revealedOn,
   revealInstant,
 } from './reveal';
+export type { GalleryEntry, GalleryMoment } from './discover';
+export {
+  canBeDiscoverable,
+  compareGallery,
+  galleryEntry,
+  isDiscoverable,
+  zonedIso,
+} from './discover';

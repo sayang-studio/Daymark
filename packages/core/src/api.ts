@@ -42,6 +42,7 @@ export const DeckPatchSchema = z
     enabled: z.boolean(),
     showOnDashboard: z.boolean(),
     access: DeckAccessSchema,
+    discoverable: z.boolean(),
     /** The visitors' password, sent only to set or change it; `null` removes it. */
     password: DeckPasswordSchema.nullable(),
     order: DeckOrderSchema,
@@ -210,7 +211,14 @@ export type TokenCreate = z.infer<typeof TokenCreateSchema>;
 // Shared decks (M23).
 
 /** The deck fields only its owners may change: who can open it, and how. */
-export const SHARING_FIELDS = ['slug', 'enabled', 'showOnDashboard', 'access', 'password'] as const;
+export const SHARING_FIELDS = [
+  'slug',
+  'enabled',
+  'showOnDashboard',
+  'access',
+  'password',
+  'discoverable',
+] as const;
 
 /** Adds someone who has an account here to a deck, by their email. */
 export const MemberAddSchema = z

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { MIGRATIONS as BUNDLED } from './bundled-migrations';
 import { openDatabase } from './client';
-import { getDeck, listDecks, updateEvent } from './decks';
+import { discoverableDecks, getDeck, listDecks, updateDeck, updateEvent } from './decks';
 import { listLibrary } from './library';
 import { claimInvite, createInvite, findOpenInvite } from './invites';
 import { getUser, listUsers } from './users';
@@ -309,6 +309,47 @@ describe('0008_reveals', () => {
     expect(getDeck(db, 'u1', 'd1')?.events[0]?.reveal).toEqual(reveal);
     updateEvent(db, 'u1', 'd1', 'e1', { reveal: null });
     expect(getDeck(db, 'u1', 'd1')?.events[0]?.reveal).toBeUndefined();
+    close();
+  });
+});
+
+describe('0009_discoverable', () => {
+  it('keeps the decks made under 0008_reveals, none of them discoverable or hidden', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 9) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'admin', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into decks (id, owner_id, name, slug, enabled, show_on_dashboard, access,
+           order_mode, theme, created_at, updated_at)
+         values ('d1', 'u1', 'Harbour Lights', 'harbour', 1, 1, 'link', 'chronological', '{}', 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into deck_members (deck_id, user_id, role, position, created_at)
+         values ('d1', 'u1', 'owner', 0, 1)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    expect(getDeck(db, 'u1', 'd1')).toMatchObject({
+      name: 'Harbour Lights',
+      slug: 'harbour',
+      access: 'link',
+      discoverable: false,
+      galleryHidden: false,
+    });
+    expect(discoverableDecks(db)).toEqual([]);
+    updateDeck(db, 'u1', 'd1', { discoverable: true });
+    expect(discoverableDecks(db).map((d) => d.id)).toEqual(['d1']);
     close();
   });
 });

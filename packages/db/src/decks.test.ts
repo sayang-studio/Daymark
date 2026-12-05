@@ -8,6 +8,7 @@ import {
   type EventCreate,
   type InstanceSettings,
 } from '@daymark/core';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type Db } from './client';
@@ -18,6 +19,7 @@ import {
   createEvent,
   deleteDeck,
   deleteEvent,
+  discoverableDecks,
   duplicateDeck,
   duplicateEvent,
   findDeckByRef,
@@ -26,10 +28,11 @@ import {
   listDecks,
   reorderDecks,
   reorderEvents,
+  setGalleryHidden,
   updateDeck,
   updateEvent,
 } from './decks';
-import { settings } from './schema';
+import { settings, users } from './schema';
 import { createUser, getSettings, updateSettings, type User } from './users';
 
 let db: Db;
@@ -310,5 +313,61 @@ describe('openDatabase', () => {
     const again = openDatabase({ path });
     expect(listDecks(again.db, user.id).map((d) => d.name)).toEqual(['Kept']);
     again.close();
+  });
+});
+
+describe('discoverable decks (M30)', () => {
+  const linked = (name: string, owner: User = ana) => {
+    const deck = createDeck(db, owner.id, { name });
+    return updateDeck(db, owner.id, deck.id, { access: 'link', discoverable: true });
+  };
+
+  it('lists only enabled decks shared by link whose owner made them discoverable', () => {
+    const open = linked('Harbour Lights');
+    const off = linked('Bake sale');
+    const quiet = createDeck(db, ana.id, { name: 'Family' });
+    updateDeck(db, ana.id, quiet.id, { access: 'link' });
+    if (!open || !off) throw new Error('no deck');
+    updateDeck(db, ana.id, off.id, { enabled: false });
+    expect(discoverableDecks(db).map((d) => d.name)).toEqual(['Harbour Lights']);
+  });
+
+  it('leaves out password and private decks, and sharing another way switches it off', () => {
+    const deck = linked('Harbour Lights');
+    if (!deck) throw new Error('no deck');
+    updateDeck(db, ana.id, deck.id, { access: 'password', passwordHash: 'scrypt$a$b' });
+    expect(discoverableDecks(db)).toEqual([]);
+    expect(getDeck(db, ana.id, deck.id)?.discoverable).toBe(false);
+    updateDeck(db, ana.id, deck.id, { access: 'link' });
+    expect(discoverableDecks(db)).toEqual([]);
+  });
+
+  it('leaves out decks an admin hid, unless asked for them, and a disabled owner’s decks', () => {
+    const hidden = linked('Harbour Lights');
+    linked('Club season', ben);
+    if (!hidden) throw new Error('no deck');
+    expect(setGalleryHidden(db, hidden.id, true)).toBe(true);
+    expect(discoverableDecks(db).map((d) => d.name)).toEqual(['Club season']);
+    expect(
+      discoverableDecks(db, { withHidden: true })
+        .map((d) => [d.name, d.galleryHidden])
+        .sort(),
+    ).toEqual([
+      ['Club season', false],
+      ['Harbour Lights', true],
+    ]);
+    db.update(users).set({ banned: true }).where(eq(users.id, ben.id)).run();
+    expect(discoverableDecks(db, { withHidden: true }).map((d) => d.name)).toEqual([
+      'Harbour Lights',
+    ]);
+    expect(setGalleryHidden(db, 'missing', true)).toBe(false);
+  });
+
+  it('starts a copy undiscoverable, keeping an admin’s hiding', () => {
+    const deck = linked('Harbour Lights');
+    if (!deck) throw new Error('no deck');
+    setGalleryHidden(db, deck.id, true);
+    const copy = duplicateDeck(db, ana.id, deck.id);
+    expect(copy).toMatchObject({ access: 'link', discoverable: false, galleryHidden: true });
   });
 });

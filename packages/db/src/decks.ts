@@ -12,7 +12,7 @@ import type {
   MemberDeck,
   ThemeOverride,
 } from '@daymark/core';
-import { and, asc, eq, inArray, max, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, max, or, sql } from 'drizzle-orm';
 
 import type { Db } from './client';
 import { deckRole, insertMember, memberDeckIds, memberships, reachDeck } from './members';
@@ -87,6 +87,8 @@ function toDeck(row: DeckRow, eventRows: EventRow[], imageRows: ImageRow[]): Dec
     enabled: row.enabled,
     showOnDashboard: row.showOnDashboard,
     access: row.access,
+    discoverable: row.discoverable,
+    galleryHidden: row.galleryHidden,
     hasPassword: row.passwordHash !== null,
     order: row.order,
     theme: row.theme,
@@ -213,6 +215,42 @@ export function findDeckByRef(
 }
 
 /**
+ * The decks owners made discoverable (M30) that anyone with the link may open, whose maker's
+ * account isn't disabled: for the public gallery and sitemap, or with `withHidden` for the admins'
+ * list, which also has the decks an admin took out. No membership check: these are exactly the
+ * decks any visitor opens by their link; what the instance allows is the caller's to check.
+ */
+export function discoverableDecks(db: Db, { withHidden = false } = {}): Deck[] {
+  const rows = db
+    .select({ deck: decks })
+    .from(decks)
+    .innerJoin(users, eq(users.id, decks.ownerId))
+    .where(
+      and(
+        eq(decks.discoverable, true),
+        eq(decks.enabled, true),
+        eq(decks.access, 'link'),
+        or(isNull(users.banned), eq(users.banned, false)),
+        withHidden ? undefined : eq(decks.galleryHidden, false),
+      ),
+    )
+    .all()
+    .map((r) => r.deck);
+  return loadDecks(db, rows);
+}
+
+/** Takes a deck out of the gallery or puts it back, for an admin (M30); false when it's gone. */
+export function setGalleryHidden(db: Db, deckId: string, hidden: boolean): boolean {
+  const changed = db
+    .update(decks)
+    .set({ galleryHidden: hidden })
+    .where(eq(decks.id, deckId))
+    .returning({ id: decks.id })
+    .all();
+  return changed.length > 0;
+}
+
+/**
  * A new deck, made by `ownerId` and last on their dashboard; it starts private, enabled,
  * chronological and with the default look.
  */
@@ -263,8 +301,11 @@ export function updateDeck(
   try {
     return db.transaction((tx) => {
       if (!reachDeck(tx, userId, deckId, 'editor')) return null;
+      // Only a deck shared by link without a password can be found (M30): sharing it any other
+      // way switches that off, so sharing it by link again doesn't list it unasked.
+      const unlisted = patch.access !== undefined && patch.access !== 'link';
       tx.update(decks)
-        .set({ ...patch, updatedAt: new Date() })
+        .set({ ...patch, ...(unlisted ? { discoverable: false } : {}), updatedAt: new Date() })
         .where(eq(decks.id, deckId))
         .run();
       return memberDeck(tx, userId, reachDeck(tx, userId, deckId, 'viewer'));
@@ -308,6 +349,8 @@ export function duplicateDeck(db: Db, userId: string, deckId: string): MemberDec
         ownerId: userId,
         name: source.name.slice(0, 80 - suffix.length) + suffix,
         slug: null,
+        // A copy is found only once its owner chooses so again; an admin's hiding stays with it.
+        discoverable: false,
         ...(owner ? {} : { access: 'private' as const, passwordHash: null }),
         createdAt: now,
         updatedAt: now,

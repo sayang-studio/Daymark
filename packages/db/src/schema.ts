@@ -132,6 +132,10 @@ export const decks = sqliteTable(
     access: text('access', { enum: ['private', 'link', 'password'] }).notNull(),
     /** Set in M7; only ever a hash. */
     passwordHash: text('password_hash'),
+    /** The owner's choice to list it at `/explore` and open it to search engines (M30). */
+    discoverable: integer('discoverable', { mode: 'boolean' }).notNull().default(false),
+    /** An admin took it out of the gallery (M30); it still opens by its link. */
+    galleryHidden: integer('gallery_hidden', { mode: 'boolean' }).notNull().default(false),
     order: text('order_mode', { enum: ['chronological', 'manual'] }).notNull(),
     theme: text('theme', { mode: 'json' }).$type<ThemeOverride>().notNull(),
     createdAt: createdAt(),

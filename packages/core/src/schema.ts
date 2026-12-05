@@ -188,6 +188,13 @@ export const DeckSchema = z
     /** Only tidies the owner's dashboard; never changes who can open the deck. */
     showOnDashboard: z.boolean(),
     access: DeckAccessSchema,
+    /**
+     * Listed in the gallery and open to search engines (M30), as its owner chose; it counts only
+     * while the instance allows it and the deck is shared by link (`isDiscoverable`). Absent: off.
+     */
+    discoverable: z.boolean().optional(),
+    /** An admin took the deck out of the gallery and search results (M30). Absent: not hidden. */
+    galleryHidden: z.boolean().optional(),
     /** Whether a visitor's password is set; the password itself never leaves the server. */
     hasPassword: z.boolean().optional(),
     order: DeckOrderSchema,
@@ -228,6 +235,8 @@ export const InstanceSettingsSchema = z.object({
   updateCheck: z.boolean(),
   /** Embedded countdowns carry a small “Daymark” link (M14). */
   embedCredit: z.boolean(),
+  /** Owners may make decks shared by link discoverable: listed at `/explore`, indexable (M30). */
+  discoverableDecks: z.boolean(),
 });
 
 export type Id = z.infer<typeof IdSchema>;
@@ -266,4 +275,5 @@ export const DEFAULT_SETTINGS: InstanceSettings = {
   searchIndexing: false,
   updateCheck: false,
   embedCredit: true,
+  discoverableDecks: false,
 };

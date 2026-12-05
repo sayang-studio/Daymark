@@ -13,6 +13,8 @@ export {
   createEvent,
   deleteDeck,
   deckById,
+  discoverableDecks,
+  setGalleryHidden,
   uploadsInUse,
   deleteEvent,
   duplicateDeck,
