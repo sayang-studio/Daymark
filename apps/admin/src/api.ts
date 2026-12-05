@@ -44,20 +44,39 @@ export type Passkey = {
   createdAt: string | null;
   backedUp: boolean;
 };
+/** A Google, Facebook or GitHub account connected to yours (M35). */
+export type LinkedProvider = { id: string; providerId: Provider; linkedAt: string | null };
 export type SignInMethods = {
+  /** Whether this account has a password; one made with a provider or a link has none. */
+  password: boolean;
+  providers: LinkedProvider[];
+  emailConfirmed: boolean;
   app: boolean;
   recoveryCodesLeft: number | null;
   passkeys: Passkey[];
 };
 /** What signing in with a password answered: done, or a code is needed first (M31). */
 export type SignInResult = { twoFactorRedirect?: boolean };
+/** The sign-in providers a server can have keys for (M35). */
+export type Provider = 'google' | 'facebook' | 'github';
+export const PROVIDER_NAMES: Record<Provider, string> = {
+  google: 'Google',
+  facebook: 'Facebook',
+  github: 'GitHub',
+};
 export type Instance = {
   mode: 'multi-user' | 'single-owner';
-  signUp: 'setup' | 'open' | 'closed';
+  /** Who may make an account; `closed` also whenever mail isn't set up (M35). */
+  signUp: 'setup' | 'open' | 'approval' | 'closed';
   /** The public origin (`DAYMARK_BASE_URL`) that links and QR codes use. */
   baseUrl: string;
   /** Whether mail is configured, so people may ask for a password link themselves. */
   mail: boolean;
+  /** Sign-in providers with keys (M35), and whether sign-in links by mail work. */
+  providers: Provider[];
+  magicLink: boolean;
+  /** Whether only some email domains may join. */
+  signUpDomains: boolean;
   /** The photo providers the server has keys for (M29); empty when photo search is off. */
   photos: PhotoProvider[];
   /** Whether this server can prepare video backgrounds (M27): ffmpeg, or Cloudflare's binding. */
@@ -66,6 +85,12 @@ export type Instance = {
 /** One person on the admins' users list. Dates arrive as ISO strings. */
 export type Person = Me & {
   disabled: boolean;
+  /** Joining (M35): the address is confirmed, still to confirm, or waits for an admin. */
+  emailConfirmed: boolean;
+  mustConfirmEmail: boolean;
+  awaitingApproval: boolean;
+  password: boolean;
+  providers: Provider[];
   secondStep: SecondStep;
   decks: number;
   lastSignInAt: string | null;
@@ -164,8 +189,21 @@ export const api = {
     request<Record<string, unknown>>('GET', '/api/auth/passkey/generate-authenticate-options'),
   signInPasskey: (response: unknown) =>
     request('POST', '/api/auth/passkey/verify-authentication', { response }),
-  signUp: (name: string, email: string, password: string) =>
-    request('POST', '/api/auth/sign-up/email', { name, email, password }),
+  /** `form` is the bot guard's signed time; `website` the field only bots fill (M35). */
+  signUp: (input: {
+    name: string;
+    email: string;
+    password: string;
+    form?: string | undefined;
+    website?: string | undefined;
+  }) => request('POST', '/api/auth/sign-up/email', input),
+  joinForm: () => request<{ token: string }>('GET', '/api/join-form'),
+  signInLink: (email: string) => request('POST', '/api/auth/sign-in/magic-link', { email }),
+  sendConfirmation: (email: string) =>
+    request('POST', '/api/auth/send-verification-email', { email }),
+  /** Where to send the browser to sign in with a provider. */
+  signInWith: (provider: Provider) =>
+    request<{ url: string }>('POST', '/api/auth/sign-in/social', { provider }),
   signOut: () => request('POST', '/api/auth/sign-out', {}),
 
   // Invitations and password links, opened from a link without signing in.
@@ -195,6 +233,11 @@ export const api = {
       revokeOtherSessions,
     }),
   sessions: () => request<Session[]>('GET', '/api/auth/list-sessions'),
+  // Connected providers and the address (M35).
+  connect: (provider: Provider) =>
+    request<{ url: string }>('POST', '/api/auth/link-social', { provider }),
+  disconnect: (id: string) => request<null>('DELETE', `/api/account/providers/${id}`),
+  confirmEmail: () => request<null>('POST', '/api/account/confirm-email'),
   // Passkeys and the authenticator app (M31).
   signInMethods: () => request<SignInMethods>('GET', '/api/account/sign-in'),
   passkeyOptions: () =>
@@ -204,13 +247,14 @@ export const api = {
   renamePasskey: (id: string, name: string) =>
     request('POST', '/api/auth/passkey/update-passkey', { id, name }),
   removePasskey: (id: string) => request('POST', '/api/auth/passkey/delete-passkey', { id }),
-  startApp: (password: string) =>
+  // Without a password (an account made with a provider or a link, M35) these go without one.
+  startApp: (password?: string) =>
     request<{ totpURI: string; backupCodes: string[] }>('POST', '/api/auth/two-factor/enable', {
       password,
     }),
   confirmApp: (code: string) => request('POST', '/api/auth/two-factor/verify-totp', { code }),
-  turnOffApp: (password: string) => request('POST', '/api/auth/two-factor/disable', { password }),
-  newRecoveryCodes: (password: string) =>
+  turnOffApp: (password?: string) => request('POST', '/api/auth/two-factor/disable', { password }),
+  newRecoveryCodes: (password?: string) =>
     request<{ backupCodes: string[] }>('POST', '/api/auth/two-factor/generate-backup-codes', {
       password,
     }),
@@ -222,6 +266,7 @@ export const api = {
     request<{ invite: Invitation; link: string }>('POST', '/api/admin/invites', { email, role }),
   withdrawInvitation: (id: string) => request<null>('DELETE', `/api/admin/invites/${id}`),
   disable: (id: string) => request<Person>('POST', `/api/admin/users/${id}/disable`),
+  approve: (id: string) => request<Person>('POST', `/api/admin/users/${id}/approve`),
   enable: (id: string) => request<Person>('POST', `/api/admin/users/${id}/enable`),
   setRole: (id: string, role: UserRole) =>
     request<Person>('PUT', `/api/admin/users/${id}/role`, { role }),

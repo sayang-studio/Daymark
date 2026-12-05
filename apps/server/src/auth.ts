@@ -343,6 +343,9 @@ export function createAuth({
       // secret itself; the recovery codes are stored as our hashes, never as they are shown.
       twoFactor({
         issuer: `Daymark (${baseUrl.hostname})`,
+        // An account made with a provider or a link has no password to confirm with (M35); one
+        // that has a password still has to give it.
+        allowPasswordless: true,
         backupCodeOptions: {
           customBackupCodesGenerate: () =>
             makeRecoveryCodes((bytes) => crypto.getRandomValues(bytes)),

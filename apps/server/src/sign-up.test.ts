@@ -490,6 +490,17 @@ describe('Google, Facebook and GitHub', () => {
     expect(again.location).toBe('/app');
   });
 
+  it('turns on the code from an app without a password only for an account that has none', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    const back = await withGithub();
+    const enabled = await call(back.session, 'POST', '/api/auth/two-factor/enable', {});
+    expect(enabled.status).toBe(200);
+    expect(enabled.body).toMatchObject({ totpURI: expect.stringContaining('otpauth://') });
+    // An account with a password still has to give it.
+    const refused = await call(admin, 'POST', '/api/auth/two-factor/enable', {});
+    expect(refused.status).toBe(400);
+  });
+
   it('waits for the address when GitHub hasn’t confirmed it, and for approval when asked', async () => {
     await call(admin, 'PATCH', '/api/settings', { registration: 'approval' });
     github.verified = false;

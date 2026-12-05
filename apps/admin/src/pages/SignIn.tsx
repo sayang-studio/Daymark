@@ -1,6 +1,6 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
-import { ApiError, api, type Instance } from '../api';
+import { ApiError, PROVIDER_NAMES, api, type Instance, type Provider } from '../api';
 import { cancelled, passkeysWork, signInWithPasskey } from '../passkeys';
 import { Link, navigate } from '../router';
 import { Brand, Icon } from '../ui';
@@ -32,6 +32,36 @@ export function SignInShell({ children }: { children: ReactNode }) {
 
 type Mode = 'sign-in' | 'sign-up';
 
+/** What the sign-in page says after a provider, a link or a confirmation sent someone back (M35). */
+const RETURN_ERRORS: Record<string, string> = {
+  EMAIL_NOT_CONFIRMED:
+    'Confirm your email first: open the link we sent when you made the account, then sign in.',
+  AWAITING_APPROVAL:
+    'Your account is made. An admin of this Daymark lets you in; you can sign in once they have.',
+  REGISTRATION_CLOSED:
+    'This Daymark is invitation only. Ask someone who runs it for an invitation.',
+  DOMAIN_NOT_ALLOWED:
+    'That address can’t join here: this Daymark takes new people only from some email domains.',
+  account_not_linked:
+    'You already have an account with that address. Sign in with it, then connect the provider under Your account.',
+  "email_doesn't_match": 'That account uses another email address.',
+};
+const RETURN_FALLBACK = 'That didn’t work. Try again, or sign in another way.';
+const LINK_FALLBACK = 'That link has expired or was used before. Ask for a new one.';
+
+/** Reads what a redirect back to the sign-in page carries, and takes it out of the address. */
+function fromAddress(): { code: boolean; confirmed: boolean; error: string | null } {
+  const params = new URLSearchParams(location.search);
+  const code = params.get('step') === 'code';
+  const confirmed = params.get('confirmed') === '1';
+  const raw = params.get('error');
+  const error = raw
+    ? (RETURN_ERRORS[raw] ?? (/token|expired/i.test(raw) ? LINK_FALLBACK : RETURN_FALLBACK))
+    : null;
+  if (code || confirmed || raw) history.replaceState(null, '', location.pathname);
+  return { code, confirmed, error };
+}
+
 /** The sign-in screen and its variants from the canvas: set-up, sign-up, closed, single owner. */
 export function SignIn({
   instance,
@@ -45,17 +75,38 @@ export function SignIn({
 }) {
   const setup = instance.signUp === 'setup';
   const single = instance.mode === 'single-owner' && !setup;
+  const canJoin = instance.signUp === 'open' || instance.signUp === 'approval';
+  const [back] = useState(fromAddress);
   const [mode, setMode] = useState<Mode>(setup ? 'sign-up' : 'sign-in');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [website, setWebsite] = useState('');
+  const [form, setForm] = useState<string | undefined>(undefined);
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // After a right password, someone with an authenticator app is asked for its code (M31).
-  const [needsCode, setNeedsCode] = useState(false);
+  const [error, setError] = useState<string | null>(back.error);
+  // An address not confirmed yet can ask for the link again (M35).
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  // After a right password, someone with an authenticator app is asked for its code (M31); a
+  // provider or a sign-in link lands here with `?step=code` for the same (M35).
+  const [needsCode, setNeedsCode] = useState(back.code);
+  const [sent, setSent] = useState<'link' | 'joined' | null>(null);
 
   const signingUp = mode === 'sign-up';
+  // The bot guard's signed time (M35), fetched when the sign-up form opens.
+  useEffect(() => {
+    if (!signingUp || setup) return;
+    let live = true;
+    api
+      .joinForm()
+      .then(({ token }) => live && setForm(token))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [signingUp, setup]);
+
   const title = setup
     ? 'Welcome to Daymark'
     : signingUp
@@ -66,7 +117,9 @@ export function SignIn({
   const subtitle = setup
     ? 'Create the first account. It looks after this Daymark and its settings.'
     : signingUp
-      ? 'An account keeps your decks, photographs and links together.'
+      ? instance.signUp === 'approval'
+        ? 'An admin of this Daymark lets new people in.'
+        : 'An account keeps your decks, photographs and links together.'
       : single
         ? 'This Daymark belongs to one owner. Enter your password to continue.'
         : 'Sign in to manage your decks.';
@@ -75,25 +128,41 @@ export function SignIn({
     e.preventDefault();
     setBusy(true);
     setError(null);
+    setUnconfirmed(false);
     try {
-      // A new account starts with the guided first deck (M18).
       if (signingUp) {
-        await api.signUp(name.trim(), email.trim(), password);
-        navigate('/start', true);
-      } else {
-        const result = single
-          ? await api.signInOwner(password, remember)
-          : await api.signIn(email.trim(), password, remember);
-        if (result.twoFactorRedirect) {
-          setNeedsCode(true);
+        await api.signUp({
+          name: name.trim(),
+          email: email.trim(),
+          password,
+          ...(setup ? {} : { form, website }),
+        });
+        // The first account is signed in at once and starts with the guided first deck (M18);
+        // everyone else confirms their address by mail first (M35).
+        if (setup) {
+          navigate('/start', true);
+          onSignedIn();
+        } else {
+          setSent('joined');
           setBusy(false);
-          return;
         }
+        return;
+      }
+      const result = single
+        ? await api.signInOwner(password, remember)
+        : await api.signIn(email.trim(), password, remember);
+      if (result.twoFactorRedirect) {
+        setNeedsCode(true);
+        setBusy(false);
+        return;
       }
       onSignedIn();
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setError(single ? 'That password isn’t right.' : 'That email and password don’t match.');
+      } else if (err instanceof ApiError && err.code && RETURN_ERRORS[err.code]) {
+        setError(RETURN_ERRORS[err.code] ?? null);
+        setUnconfirmed(err.code === 'EMAIL_NOT_CONFIRMED' && instance.mail);
       } else {
         setError(err instanceof Error ? err.message : 'Something went wrong. Try again.');
       }
@@ -119,6 +188,47 @@ export function SignIn({
     }
   };
 
+  const provider = async (p: Provider) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { url } = await api.signInWith(p);
+      location.assign(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : RETURN_FALLBACK);
+      setBusy(false);
+    }
+  };
+
+  const signInLink = async () => {
+    if (!email.trim()) {
+      setError('Enter your email first, and we’ll send a link there.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await api.signInLink(email.trim());
+      setSent('link');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : RETURN_FALLBACK);
+    }
+    setBusy(false);
+  };
+
+  const confirmAgain = async () => {
+    setBusy(true);
+    try {
+      await api.sendConfirmation(email.trim());
+      setUnconfirmed(false);
+      setError(null);
+      setSent('joined');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : RETURN_FALLBACK);
+    }
+    setBusy(false);
+  };
+
   if (needsCode) {
     return (
       <SecondStepForm
@@ -131,7 +241,45 @@ export function SignIn({
     );
   }
 
+  if (sent) {
+    return (
+      <SignInShell>
+        <div className="field-group" style={{ gap: 10 }}>
+          <h1>Check your mail</h1>
+          <p className="muted" style={{ margin: 0, fontSize: 16 }}>
+            {sent === 'link'
+              ? `If ${email.trim()} may sign in here, a link is on its way. It works once, for 15 minutes.`
+              : `We sent a link to ${email.trim()}. Open it to confirm your address; it works for 24 hours.`}
+          </p>
+        </div>
+        <p className="notice" role="status">
+          {sent === 'link'
+            ? 'Open the link on this device to sign in.'
+            : instance.signUp === 'approval'
+              ? 'Once your address is confirmed, an admin lets you in.'
+              : 'Then sign in with your password.'}
+        </p>
+        <button
+          type="button"
+          className="linkish"
+          style={{ alignSelf: 'flex-start' }}
+          onClick={() => {
+            setSent(null);
+            setMode('sign-in');
+            setPassword('');
+          }}
+        >
+          Back to sign in
+        </button>
+      </SignInShell>
+    );
+  }
+
   const offerPasskey = !setup && !signingUp && passkeysWork();
+  // Providers sign people in, and make accounts where anyone may join (M35).
+  const offerProviders = !setup && !single && (!signingUp || canJoin);
+  const providers = offerProviders ? instance.providers : [];
+  const offerLink = !setup && !single && !signingUp && instance.magicLink;
 
   return (
     <SignInShell>
@@ -141,23 +289,38 @@ export function SignIn({
           {subtitle}
         </p>
       </div>
-      {notice && (
+      {(notice || back.confirmed) && (
         <p className="notice" role="status">
-          {notice}
+          {notice ?? 'Your address is confirmed. Sign in to continue.'}
         </p>
       )}
-      {offerPasskey && (
+      {(providers.length > 0 || offerPasskey) && (
         <>
-          <button
-            type="button"
-            className="btn btn-quiet btn-wide btn-tall"
-            disabled={busy}
-            onClick={() => void passkey()}
-          >
-            <Icon name="key" size={20} />
-            Sign in with a passkey
-          </button>
-          <div className="or">or with your password</div>
+          <div className="field-group" style={{ gap: 10 }}>
+            {providers.map((p) => (
+              <button
+                key={p}
+                type="button"
+                className="btn btn-quiet btn-wide btn-tall"
+                disabled={busy}
+                onClick={() => void provider(p)}
+              >
+                Continue with {PROVIDER_NAMES[p]}
+              </button>
+            ))}
+            {offerPasskey && (
+              <button
+                type="button"
+                className="btn btn-quiet btn-wide btn-tall"
+                disabled={busy}
+                onClick={() => void passkey()}
+              >
+                <Icon name="key" size={20} />
+                Sign in with a passkey
+              </button>
+            )}
+          </div>
+          <div className="or">{signingUp ? 'or with a password' : 'or with your email'}</div>
         </>
       )}
       <form onSubmit={(e) => void submit(e)}>
@@ -190,6 +353,20 @@ export function SignIn({
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+        )}
+        {signingUp && !setup && (
+          // Only bots fill this in (M35); people never see it, and screen readers skip it.
+          <div className="honeypot" aria-hidden="true">
+            <label htmlFor="website">Website</label>
+            <input
+              id="website"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              value={website}
+              onChange={(e) => setWebsite(e.target.value)}
             />
           </div>
         )}
@@ -232,15 +409,38 @@ export function SignIn({
           </label>
         )}
         {error && (
-          <p className="notice error" role="alert">
+          <div className="notice error" role="alert">
             {error}
-          </p>
+            {unconfirmed && (
+              <>
+                {' '}
+                <button
+                  type="button"
+                  className="linkish"
+                  disabled={busy}
+                  onClick={() => void confirmAgain()}
+                >
+                  Send the confirmation again
+                </button>
+              </>
+            )}
+          </div>
         )}
         <button className="btn btn-primary btn-wide" type="submit" disabled={busy}>
           {busy ? 'One moment…' : signingUp ? 'Create account' : 'Sign in'}
         </button>
+        {offerLink && (
+          <button
+            type="button"
+            className="btn btn-quiet btn-wide"
+            disabled={busy}
+            onClick={() => void signInLink()}
+          >
+            Email me a sign-in link instead
+          </button>
+        )}
       </form>
-      {!setup && instance.signUp === 'open' && (
+      {!setup && canJoin && (
         <p className="muted" style={{ margin: 0, fontSize: 15 }}>
           {signingUp ? 'Already have an account? ' : 'New here? '}
           <button
@@ -249,6 +449,7 @@ export function SignIn({
             onClick={() => {
               setMode(signingUp ? 'sign-in' : 'sign-up');
               setError(null);
+              setUnconfirmed(false);
             }}
           >
             {signingUp ? 'Sign in' : 'Create an account'}
@@ -257,7 +458,7 @@ export function SignIn({
       )}
       {!setup && !single && instance.signUp === 'closed' && (
         <p className="notice">
-          New accounts are switched off on this server. Ask its administrator for an invitation.
+          New accounts are by invitation on this server. Ask its administrator for one.
         </p>
       )}
     </SignInShell>
