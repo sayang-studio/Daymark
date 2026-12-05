@@ -126,10 +126,10 @@ export function ProgrammePanel({
   };
 
   return (
-    <div className="panel form-panel" aria-labelledby={`programme-${event.id}`}>
+    <section className="panel form-panel" aria-label="The day itself">
       <div className="panel-head">
         <div>
-          <h2 id={`programme-${event.id}`}>The day itself</h2>
+          <h2>The day itself</h2>
           <span className="hint">
             On the day, the deck shows what happens when, with “now” and “next”, instead of the
             countdown.
@@ -251,6 +251,6 @@ export function ProgrammePanel({
           <Icon name="plus" /> {items.length === 0 ? 'Add a programme' : 'Add an item'}
         </button>
       </div>
-    </div>
+    </section>
   );
 }
