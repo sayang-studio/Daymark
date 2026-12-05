@@ -1,11 +1,31 @@
 // Choosing a theme: a tile per theme with a small preview in its own colours and type, as on the
 // themes canvas (docs/design.md). The first tile follows the deck's or the instance's choice.
-import { fontStack, THEMES, themePreset, type ThemeId } from '@daymark/core';
+import {
+  fontStack,
+  LOOK_KEYS,
+  THEMES,
+  themePreset,
+  type ThemeId,
+  type ThemeOverride,
+} from '@daymark/core';
 import { useEffect } from 'react';
 
 import { loadFonts } from './fonts';
 
 export type ThemeChoice = ThemeId | 'inherit';
+
+/**
+ * A theme layer with `choice` picked: the layer's own colour, font and motion tweaks go, so the
+ * theme shows as designed; its countdown layout, slides and Ken Burns switch stay.
+ */
+export function withTheme(layer: ThemeOverride, choice: ThemeChoice): ThemeOverride {
+  const keep = Object.fromEntries(
+    Object.entries(layer).filter(
+      ([key]) => key !== 'preset' && !(LOOK_KEYS as readonly string[]).includes(key),
+    ),
+  );
+  return choice === 'inherit' ? keep : { ...keep, preset: choice };
+}
 
 export function ThemePicker({
   name,

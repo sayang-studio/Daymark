@@ -16,6 +16,7 @@ import {
   renderDeck,
   themeStyle,
 } from './render';
+import { DECK_CSS } from './styles';
 
 const at = (iso: string) => Date.parse(iso);
 const NOW = at('2026-12-04T12:00:00Z');
@@ -187,6 +188,14 @@ describe('themes', () => {
     expect(themeStyle(winter)).toContain('--dm-flourish:italic');
     expect(themeStyle(resolveTheme({ preset: 'quiet' }))).toContain(
       '--dm-digits:&#39;Inter&#39;, system-ui, -apple-system, &#39;Segoe UI&#39;, sans-serif;--dm-digits-weight:300',
+    );
+  });
+
+  it('stops the bloom transition under reduced motion', () => {
+    const reduced = DECK_CSS.slice(DECK_CSS.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduced).toContain('.dm-tr-bloom .dm-slide { transform: none; }');
+    expect(reduced).toMatch(
+      /\.dm-tr-bloom \.dm-slide \{ transition: none; \}|\.dm-tr-bloom \.dm-slide[^{]*\{ transition: none; \}/,
     );
   });
 

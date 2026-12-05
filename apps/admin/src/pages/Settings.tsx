@@ -8,7 +8,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { api, type Instance, type Me } from '../api';
-import { ThemePicker } from '../ThemePicker';
+import { ThemePicker, withTheme } from '../ThemePicker';
 import { Switch, announce } from '../ui';
 import { TopBar } from './Dashboard';
 
@@ -213,16 +213,9 @@ export function Settings({
                 value={settings.defaultTheme.preset ?? 'inherit'}
                 inherited="classic"
                 compact
-                onChange={(choice) => {
-                  // A new theme shows as designed: drop the colour and headline tweaks.
-                  const { preset, accent: tweak, headline, ...keep } = settings.defaultTheme;
-                  void preset;
-                  void tweak;
-                  void headline;
-                  void save({
-                    defaultTheme: choice === 'inherit' ? keep : { ...keep, preset: choice },
-                  });
-                }}
+                onChange={(choice) =>
+                  void save({ defaultTheme: withTheme(settings.defaultTheme, choice) })
+                }
               />
               <div className="cols">
                 <div className="field-group">

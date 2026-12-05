@@ -521,7 +521,8 @@ export const DECK_CSS = `
 @media (prefers-reduced-motion: reduce) {
   .dm-kb .dm-slide.is-active img, .dm-moment.is-active .dm-plane, .dm-spark { animation: none; }
   .dm-spark { display: none; }
-  .dm-slide, .dm-dot { transition: none; }
+  .dm-slide, .dm-dot, .dm-tr-bloom .dm-slide { transition: none; }
+  .dm-tr-bloom .dm-slide { transform: none; }
   .dm-track { scroll-behavior: auto; }
 }
 `;

@@ -9,7 +9,7 @@ import {
 import { useState, type FormEvent } from 'react';
 
 import { ApiError, api } from './api';
-import { ThemePicker, type ThemeChoice } from './ThemePicker';
+import { ThemePicker, withTheme, type ThemeChoice } from './ThemePicker';
 import { Dialog } from './ui';
 
 export function DeckSettings({
@@ -43,11 +43,13 @@ export function DeckSettings({
     e.preventDefault();
     const { countdown, preset: saved, ...rest } = deck.theme;
     // Only a changed choice sends the theme, so an older tab can't undo other theme changes.
-    const changed = layout !== (countdown ?? 'inherit') || preset !== (saved ?? 'inherit');
+    const themeChanged = preset !== (saved ?? 'inherit');
+    const changed = layout !== (countdown ?? 'inherit') || themeChanged;
     const theme = {
-      ...rest,
+      ...(themeChanged
+        ? withTheme(rest, preset)
+        : { ...rest, ...(saved ? { preset: saved } : {}) }),
       ...(layout === 'inherit' ? {} : { countdown: layout }),
-      ...(preset === 'inherit' ? {} : { preset }),
     };
     const patch = {
       name: name.trim(),

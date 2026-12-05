@@ -25,7 +25,7 @@ import { LibraryPicker } from '../LibraryPicker';
 import { mediaUrl } from '../media';
 import { PhotoDialog } from '../PhotoDialog';
 import { Preview } from '../Preview';
-import { ThemePicker } from '../ThemePicker';
+import { ThemePicker, withTheme } from '../ThemePicker';
 import { useReorder } from '../reorder';
 import { Link, navigate } from '../router';
 import { Grip, Icon, Photo, Switch, announce } from '../ui';
@@ -659,11 +659,7 @@ function MomentForm({
           value={event.theme?.preset ?? 'inherit'}
           inherited={inheritedTheme}
           inheritLabel="Deck’s theme"
-          onChange={(choice) => {
-            const { preset, ...rest } = event.theme ?? {};
-            void preset;
-            change({ theme: choice === 'inherit' ? rest : { ...rest, preset: choice } });
-          }}
+          onChange={(choice) => change({ theme: withTheme(event.theme ?? {}, choice) })}
         />
       </div>
 
