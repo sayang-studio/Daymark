@@ -749,7 +749,7 @@ describe('search engines', () => {
   });
 
   it('keeps the landing page under its size budget', async () => {
-    // About 26.2 KB (6.7 KB gzipped) with M13's FAQ, whose answers FAQPage must repeat; raise
+    // About 26.1 KB (6.7 KB gzipped) with M13's FAQ, whose answers FAQPage must repeat; raise
     // the budget only on purpose: it is the first paint.
     const BUDGET = 28 * 1024;
     const bytes = (await (await app.request('/')).arrayBuffer()).byteLength;
