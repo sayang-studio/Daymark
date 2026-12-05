@@ -132,6 +132,8 @@ export class Daymark extends DurableObject<Env> {
   override async alarm(): Promise<void> {
     const { db, baseUrl } = await this.#started();
     try {
+      // Plain `fetch`: a Worker can't reach a private network, so the name check in
+      // `webhookTargetProblem` is all a local address needs here.
       await sendDueWebhooks({ db, baseUrl, now: Date.now(), fetcher: (r) => fetch(r) });
     } finally {
       await this.#schedule(db, null);

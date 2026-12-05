@@ -163,6 +163,11 @@ export type AppOptions = {
   photoKeys?: PhotoKeys;
   /** Calls to other servers (photo search, webhook tests); tests pass their own. */
   fetcher?: Fetcher;
+  /**
+   * Webhook calls, `fetcher` by default. Node passes `pinnedFetcher`, which refuses local
+   * addresses for owners who aren't admins; a Worker can't reach a private network anyway.
+   */
+  webhookFetcher?: Fetcher;
 };
 
 type Env = { Variables: { user: User } };
@@ -222,6 +227,7 @@ export function createApp({
   faces = null,
   photoKeys = {},
   fetcher = (request) => fetch(request),
+  webhookFetcher = fetcher,
   secret = randomBytes(32).toString('base64url'),
 }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
@@ -1103,7 +1109,7 @@ export function createApp({
   api.route('/', transferApi(db, store, images.bulk));
   api.route('/', accountApi(people));
   api.route('/', tokenApi({ db, body, now }));
-  api.route('/', webhookApi({ db, baseUrl, now, fetcher, body }));
+  api.route('/', webhookApi({ db, baseUrl, now, fetcher: webhookFetcher, body }));
   api.route('/', photoApi({ keys: photoKeys, fetcher }));
   api.route('/admin', adminApi(people));
   app.route('/api', api);

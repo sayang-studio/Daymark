@@ -30,7 +30,21 @@ import { HTTPException } from 'hono/http-exception';
 import type { z } from 'zod';
 
 type Env = { Variables: { user: User } };
-export type Fetcher = (input: Request) => Promise<Response>;
+/**
+ * Makes a call. `publicOnly` asks it to refuse an address on a local network as it connects: the
+ * Node fetcher (`webhook-node.ts`) resolves the name, checks every address and connects to the one
+ * it checked. Workers' `fetch` ignores it, as a Worker can't reach a private network at all.
+ */
+export type Fetcher = (input: Request, options?: { publicOnly: boolean }) => Promise<Response>;
+
+/** Thrown by a fetcher that refused an address on a local network. */
+export class LocalAddressError extends Error {
+  constructor() {
+    super(LOCAL_ONLY_ADMIN);
+    this.name = 'LocalAddressError';
+  }
+}
+const LOCAL_ONLY_ADMIN = 'Only an admin can send webhooks to a local network address';
 
 /** A moment that arrived while the server was off longer than this isn't sent any more. */
 export const CATCH_UP_MS = 24 * 3_600_000;
@@ -78,6 +92,22 @@ function privateV4(host: string): boolean {
 }
 
 /**
+ * Whether an IP address (v4, or v6 without brackets) is loopback, private, link-local, unique
+ * local, or one of the forms that wrap a v4 address (mapped, compatible, NAT64).
+ */
+export function localAddress(ip: string): boolean {
+  const host = ip.toLowerCase();
+  if (!host.includes(':')) return privateV4(host);
+  return (
+    host.startsWith('::') ||
+    /^f[cd]/.test(host) ||
+    /^fe[89ab]/.test(host) ||
+    host.startsWith('64:ff9b:') ||
+    host.startsWith('ff')
+  );
+}
+
+/**
  * Why an address can't take a webhook, or `null` when it can. Only admins may point one at their
  * own network (a Home Assistant at `homeassistant.local`, say): for anyone else the server would
  * otherwise call machines beside it that the internet can't reach.
@@ -99,18 +129,13 @@ export function webhookTargetProblem(url: string, role: User['role']): string | 
     .toLowerCase()
     .replace(/^\[|\]$/g, '')
     .replace(/\.+$/, '');
+  // A name that only resolves to a local address is caught when the call is made (`publicOnly`).
   const local =
     host === 'localhost' ||
     /\.(localhost|local|internal|lan|home\.arpa)$/.test(host) ||
-    !host.includes('.') ||
-    privateV4(host) ||
-    (host.includes(':') &&
-      (host === '::' ||
-        host === '::1' ||
-        /^f[cd]/.test(host) ||
-        /^fe[89ab]/.test(host) ||
-        /^::ffff:/.test(host)));
-  return local ? 'Only an admin can send webhooks to a local network address' : null;
+    (!host.includes('.') && !host.includes(':')) ||
+    localAddress(host);
+  return local ? LOCAL_ONLY_ADMIN : null;
 }
 
 type Payload = {
@@ -160,6 +185,7 @@ export async function deliver(
   secret: string,
   payload: Payload,
   now: number,
+  publicOnly: boolean,
 ): Promise<{ status: number | null; error: string | null }> {
   const body = JSON.stringify(payload);
   const request = new Request(url, {
@@ -177,12 +203,13 @@ export async function deliver(
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   try {
-    const res = await fetcher(request);
+    const res = await fetcher(request, { publicOnly });
     await res.body?.cancel();
     if (res.ok) return { status: res.status, error: null };
     return { status: res.status, error: `The server answered ${String(res.status)}` };
   } catch (error) {
-    const timedOut = error instanceof Error && error.name === 'TimeoutError';
+    if (error instanceof LocalAddressError) return { status: null, error: error.message };
+    const timedOut = request.signal.aborted;
     return { status: null, error: timedOut ? 'No answer within 10 seconds' : 'Couldn’t reach it' };
   }
 }
@@ -230,13 +257,14 @@ export async function sendDueWebhooks({
       recordWebhookCall(db, hook.deck.id, { at: new Date(now), status: null, error: problem });
       continue;
     }
+    const publicOnly = hook.ownerRole !== 'admin';
     for (const moment of arrived) {
       const payload = webhookPayload(hook.deck, moment, baseUrl, now);
-      let result = await deliver(fetcher, hook.url, hook.secret, payload, now);
+      let result = await deliver(fetcher, hook.url, hook.secret, payload, now, publicOnly);
       // One more try for a server that is down or busy for a moment.
       if (result.status === null || result.status >= 500) {
         await new Promise((resolve) => setTimeout(resolve, retryAfterMs));
-        result = await deliver(fetcher, hook.url, hook.secret, payload, now);
+        result = await deliver(fetcher, hook.url, hook.secret, payload, now, publicOnly);
       }
       recordWebhookCall(db, hook.deck.id, { at: new Date(now), ...result });
       calls++;
@@ -321,6 +349,7 @@ export function webhookApi({
       hook.secret,
       webhookPayload(deck, null, baseUrl, t),
       t,
+      c.get('user').role !== 'admin',
     );
     recordWebhookCall(db, deck.id, { at: new Date(t), ...result });
     return c.json(result);

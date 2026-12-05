@@ -17,6 +17,7 @@ import { loadConfig } from './config';
 import { DEFAULT_ASSETS } from './pages';
 import { smtpMailer } from './smtp';
 import { updateChecker } from './update';
+import { pinnedFetcher } from './webhook-node';
 import { sendDueWebhooks } from './webhooks';
 
 const config = loadConfig(process.env);
@@ -58,7 +59,9 @@ const faces = woffFaces((file) =>
   ),
 );
 const renderCard = sharpCardRenderer(faces);
+const webhookFetcher = pinnedFetcher();
 const app = createApp({
+  webhookFetcher,
   prepareImage,
   renderCard,
   faces,
@@ -138,7 +141,7 @@ let sending = false;
 const webhookTimer = setInterval(() => {
   if (sending) return;
   sending = true;
-  sendDueWebhooks({ db, baseUrl: config.baseUrl, now: Date.now(), fetcher: (r) => fetch(r) })
+  sendDueWebhooks({ db, baseUrl: config.baseUrl, now: Date.now(), fetcher: webhookFetcher })
     .catch((error: unknown) => console.error('Webhooks:', error))
     .finally(() => (sending = false));
 }, 30_000);

@@ -144,7 +144,7 @@ variables. The update notice (`update.ts`) reads GitHub's tags for Daymark only 
 in a deck as JSON, text or an e-ink PNG painted by `packages/storage/src/eink.ts`; `openapi.ts`
 writes the OpenAPI document from the zod schemas and the `/api/docs` page. Webhooks (`webhooks.ts`)
 are sent by `sendDueWebhooks`, which `main.ts` runs every 30 seconds and the Worker's Durable
-Object runs from its alarm (set for the next moment due, `nextWebhookAt`); both find arrivals with
+Object runs from its alarm (set for the next moment due, `nextWebhookAt`); on Node the calls go through `webhook-node.ts`, which resolves the name and connects only to an address it checked; both find arrivals with
 `arrivedBetween` from `packages/core/src/next.ts`. Photo search (`photos.ts`) calls Unsplash and
 Pexels only when their keys are set, and is offered to the editor through `/api/instance`.
 
