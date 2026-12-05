@@ -1,4 +1,5 @@
 import type {
+  ImageCredit,
   ImageSource,
   InstanceSettings,
   RepeatRule,
@@ -169,6 +170,8 @@ export const images = sqliteTable(
     focusX: real('focus_x'),
     focusY: real('focus_y'),
     alt: text('alt'),
+    /** The photographer and provider, for a photograph found through Unsplash or Pexels (M29). */
+    credit: text('credit', { mode: 'json' }).$type<ImageCredit>(),
   },
   (t) => [index('images_event').on(t.eventId, t.position)],
 );
@@ -237,3 +240,46 @@ export const deckViews = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.deckId, t.day] })],
 );
+
+/**
+ * Personal access tokens (M29): a person's scripts and dashboards use one instead of a session.
+ * Only a SHA-256 of the token is kept; `prefix` is its first characters, to tell tokens apart.
+ */
+export const apiTokens = sqliteTable(
+  'api_tokens',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    scope: text('scope', { enum: ['read', 'write'] }).notNull(),
+    tokenHash: text('token_hash').notNull(),
+    prefix: text('prefix').notNull(),
+    createdAt: createdAt(),
+    /** Null: until revoked. */
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+    lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [
+    uniqueIndex('api_tokens_token_hash').on(t.tokenHash),
+    index('api_tokens_user').on(t.userId),
+  ],
+);
+
+/**
+ * A deck's webhook (M29): Daymark posts to `url` when one of its moments arrives, signed with
+ * `secret` (kept as is: signing needs it). `checkedAt` is how far moments have been looked at.
+ */
+export const webhooks = sqliteTable('webhooks', {
+  deckId: text('deck_id')
+    .primaryKey()
+    .references(() => decks.id, { onDelete: 'cascade' }),
+  url: text('url').notNull(),
+  secret: text('secret').notNull(),
+  createdAt: createdAt(),
+  checkedAt: integer('checked_at', { mode: 'timestamp_ms' }).notNull(),
+  lastSentAt: integer('last_sent_at', { mode: 'timestamp_ms' }),
+  lastStatus: integer('last_status'),
+  lastError: text('last_error'),
+});

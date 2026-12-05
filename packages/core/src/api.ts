@@ -4,8 +4,11 @@ import {
   DeckAccessSchema,
   DeckOrderSchema,
   IdSchema,
+  ImageCreditSchema,
   ImageSourceSchema,
   InstanceSettingsSchema,
+  type ImageCredit,
+  type PhotoProvider,
   LocalDateTimeSchema,
   RepeatSchema,
   RouteSchema,
@@ -47,6 +50,7 @@ export const ImageInputSchema = z.object({
   source: ImageSourceSchema,
   focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
   alt: text(200).optional(),
+  credit: ImageCreditSchema.optional(),
 });
 
 const eventFields = {
@@ -126,3 +130,64 @@ export type UploadedImage = {
 };
 
 export type LibraryPatch = z.infer<typeof LibraryPatchSchema>;
+
+// Integrations (M29): personal access tokens, a deck's webhook, and photo search.
+
+/** `read` only looks; `write` may also change decks, as the management app does. */
+export const TokenScopeSchema = z.enum(['read', 'write']);
+
+export const TokenCreateSchema = z
+  .object({
+    name: text(60).min(1, 'Name the token'),
+    scope: TokenScopeSchema,
+    /** Days until it stops working; `null` keeps it until it is revoked. */
+    expiresInDays: z.number().int().min(1).max(366).nullable(),
+  })
+  .strict();
+
+/** A token as the account screen lists it: never the token itself, only how it starts. */
+export type ApiToken = {
+  id: string;
+  name: string;
+  scope: TokenScope;
+  /** The first characters, so the owner can tell tokens apart. */
+  prefix: string;
+  createdAt: string;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+};
+
+/** Where a deck's webhook posts; http is allowed for a server on the owner's own network. */
+export const WebhookUrlSchema = z
+  .url({ protocol: /^https?$/, error: 'Use an address that starts with https:// or http://' })
+  .max(500, 'Use a shorter address');
+
+export const WebhookPutSchema = z.object({ url: WebhookUrlSchema }).strict();
+
+/** A deck's webhook as the owner sees it, with the secret its calls are signed with. */
+export type Webhook = {
+  url: string;
+  secret: string;
+  createdAt: string;
+  /** The last call: when, the HTTP status (null when it never answered) and what went wrong. */
+  lastSentAt: string | null;
+  lastStatus: number | null;
+  lastError: string | null;
+};
+
+/** One photograph in a provider's search results, ready to add to a moment. */
+export type PhotoResult = {
+  id: string;
+  provider: PhotoProvider;
+  /** A small picture for the results grid. */
+  thumb: string;
+  /** The picture to show on the moment. */
+  url: string;
+  width: number;
+  height: number;
+  alt: string;
+  credit: ImageCredit;
+};
+
+export type TokenScope = z.infer<typeof TokenScopeSchema>;
+export type TokenCreate = z.infer<typeof TokenCreateSchema>;
