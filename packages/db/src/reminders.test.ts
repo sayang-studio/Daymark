@@ -9,6 +9,7 @@ import {
   addVisitorReminder,
   cleanUpReminders,
   confirmReminder,
+  confirmedVisitor,
   countVisitorReminders,
   forgetEndpoint,
   getReminder,
@@ -79,6 +80,18 @@ describe('members’ reminders', () => {
     expect(memberReminders(db, ana.id, deckId)?.deck).toBeNull();
   });
 
+  it('keep their mark when changed, so a reminder due before the next pass still goes', () => {
+    setDeckReminders(db, ana.id, deckId, prefs, T);
+    const later = new Date(T.getTime() + 60_000);
+    setDeckReminders(db, ana.id, deckId, { ...prefs, offsets: ['day'] }, later);
+    expect(activeReminders(db).map((r) => r.checkedAt)).toEqual([T]);
+    const muchLater = new Date(T.getTime() + 86_400_000);
+    setDeckReminders(db, ana.id, deckId, prefs, muchLater);
+    expect(activeReminders(db).map((r) => r.checkedAt)).toEqual([
+      new Date(muchLater.getTime() - 10 * 60_000),
+    ]);
+  });
+
   it('lets a moment choose its own, never, or follow the deck again', () => {
     expect(setMomentReminders(db, ana.id, deckId, eventId, ['month'], T)).toBe(true);
     expect(memberReminders(db, ana.id, deckId)?.moments).toEqual({ [eventId]: ['month'] });
@@ -116,6 +129,15 @@ describe('push devices', () => {
     expect(pushDevicesOf(db, ana.id)).toEqual([]);
   });
 
+  it('stay with the member who kept them first', () => {
+    addOrRaise(db, deckId, ben.id, 'viewer');
+    const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', keys };
+    addPushDevice(db, ana.id, sub);
+    addPushDevice(db, ben.id, sub);
+    expect(pushDevicesOf(db, ana.id)).toHaveLength(1);
+    expect(pushDevicesOf(db, ben.id)).toHaveLength(0);
+  });
+
   it('are forgotten with every subscription when the push service says they’re gone', () => {
     addPushDevice(db, ana.id, { endpoint: 'https://push.example/1', keys });
     visitor({ target: { endpoint: 'https://push.example/1', ...keys } });
@@ -126,11 +148,20 @@ describe('push devices', () => {
 });
 
 describe('visitors’ subscriptions', () => {
-  it('replace an older one for the same address and moments', () => {
+  it('replace an older one for the same address on the deck, so nothing comes twice', () => {
     visitor();
     visitor({ offsets: ['week'] });
     visitor({ eventId });
+    expect(countVisitorReminders(db, deckId)).toBe(1);
+    visitor({ target: { email: 'other@example.com' } });
     expect(countVisitorReminders(db, deckId)).toBe(2);
+  });
+
+  it('say when an address is already confirmed', () => {
+    visitor({ confirmed: false });
+    expect(confirmedVisitor(db, deckId, 'guest@example.com')).toBe(false);
+    visitor();
+    expect(confirmedVisitor(db, deckId, 'guest@example.com')).toBe(true);
   });
 
   it('wait for mail to be confirmed', () => {

@@ -23,6 +23,7 @@ import {
   addVisitorReminder,
   cleanUpReminders,
   confirmReminder,
+  confirmedVisitor,
   countVisitorReminders,
   deckById,
   deleteReminder,
@@ -398,6 +399,10 @@ export function visitorReminderApi({
     tries.fail(ip);
     const t = new Date(now());
     const offsets: ReminderOffset[] = input.offsets;
+    const chosen = input.moment ? deck.events.filter((e) => e.id === input.moment) : deck.events;
+    if (nextReminder(chosen, offsets, DEFAULT_REMINDER_TIME, t.getTime()) === null) {
+      return c.json({ error: 'Those reminders have passed. Choose a sooner one.' }, 422);
+    }
     if (input.by === 'push') {
       if (!knownPushService(input.subscription.endpoint)) {
         return c.json({ error: 'This browser’s push service isn’t supported' }, 400);
@@ -421,12 +426,15 @@ export function visitorReminderApi({
     if (!mailer) return c.json({ error: 'Not found' }, 404);
     if (mails.blocked(ip)) return c.json({ error: 'Too many tries. Wait a little.' }, 429);
     mails.fail(ip);
+    const email = input.email.toLowerCase();
+    // Someone else typing a subscribed address must not swap its reminders for a pending ask.
+    if (confirmedVisitor(db, deck.id, email)) return c.json({ sent: true }, 202);
     const row = addVisitorReminder(db, {
       deckId: deck.id,
       eventId: input.moment,
       offsets,
       atTime: DEFAULT_REMINDER_TIME,
-      target: { email: input.email.toLowerCase() },
+      target: { email },
       confirmed: false,
       now: t,
     });

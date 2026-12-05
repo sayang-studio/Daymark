@@ -56,6 +56,15 @@ const memberRow = (userId: string, deckId: string, eventId: string | null) =>
     eventId === null ? isNull(reminders.eventId) : eq(reminders.eventId, eventId),
   );
 
+// A changed choice keeps its row's mark (at most ten minutes back), so a reminder due but not yet
+// sent when someone saves still goes out, and nothing older is sent again.
+const REMARK_MS = 10 * 60 * 1000;
+function keptMark(db: Db, where: ReturnType<typeof memberRow>, now: Date): Date {
+  const old = db.select({ at: reminders.checkedAt }).from(reminders).where(where).get();
+  if (!old) return now;
+  return new Date(Math.min(now.getTime(), Math.max(old.at.getTime(), now.getTime() - REMARK_MS)));
+}
+
 /**
  * Sets a member's reminders for every moment of a deck; no reminders chosen removes them. A new
  * choice starts from `now`, so nothing already past is sent. `false` when they aren't a member.
@@ -68,6 +77,7 @@ export function setDeckReminders(
   now: Date,
 ): boolean {
   if (!reachDeck(db, userId, deckId, 'viewer')) return false;
+  const mark = keptMark(db, memberRow(userId, deckId, null), now);
   db.transaction((tx) => {
     tx.delete(reminders)
       .where(memberRow(userId, deckId, null))
@@ -84,7 +94,7 @@ export function setDeckReminders(
         byMail: prefs.mail,
         byPush: prefs.push,
         confirmed: true,
-        checkedAt: now,
+        checkedAt: mark,
       })
       .run();
   });
@@ -110,6 +120,7 @@ export function setMomentReminders(
     .where(and(eq(events.id, eventId), eq(events.deckId, deckId)))
     .get();
   if (!event) return false;
+  const mark = keptMark(db, memberRow(userId, deckId, eventId), now);
   db.transaction((tx) => {
     tx.delete(reminders)
       .where(memberRow(userId, deckId, eventId))
@@ -127,7 +138,7 @@ export function setMomentReminders(
         byMail: false,
         byPush: false,
         confirmed: true,
-        checkedAt: now,
+        checkedAt: mark,
       })
       .run();
   });
@@ -146,7 +157,9 @@ export function addPushDevice(db: Db, userId: string, sub: PushSubscriptionInput
     })
     .onConflictDoUpdate({
       target: pushDevices.endpoint,
-      set: { userId, p256dh: sub.keys.p256dh, auth: sub.keys.auth },
+      set: { p256dh: sub.keys.p256dh, auth: sub.keys.auth },
+      // A browser already kept for someone else stays theirs.
+      setWhere: eq(pushDevices.userId, userId),
     })
     .run();
 }
@@ -182,11 +195,27 @@ export function countVisitorReminders(db: Db, deckId: string): number {
   );
 }
 
+/** Whether this address already gets reminders of this deck, confirmed. */
+export function confirmedVisitor(db: Db, deckId: string, email: string): boolean {
+  return !!db
+    .select({ id: reminders.id })
+    .from(reminders)
+    .where(
+      and(
+        eq(reminders.deckId, deckId),
+        isNull(reminders.userId),
+        eq(reminders.email, email),
+        eq(reminders.confirmed, true),
+      ),
+    )
+    .get();
+}
+
 export type VisitorTarget = { email: string } | { endpoint: string; p256dh: string; auth: string };
 
 /**
- * A visitor's subscription. The same browser or address for the same moments replaces its older
- * one. `null` when the deck already has as many as it may.
+ * A visitor's subscription. The same browser or address on the same deck replaces its older one,
+ * so a moment is never reminded twice. `null` when the deck already has as many as it may.
  */
 export function addVisitorReminder(
   db: Db,
@@ -205,7 +234,6 @@ export function addVisitorReminder(
     const same = and(
       eq(reminders.deckId, input.deckId),
       isNull(reminders.userId),
-      input.eventId === null ? isNull(reminders.eventId) : eq(reminders.eventId, input.eventId),
       'email' in target
         ? eq(reminders.email, target.email)
         : eq(reminders.endpoint, target.endpoint),

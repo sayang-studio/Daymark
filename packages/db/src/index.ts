@@ -99,6 +99,7 @@ export {
   addVisitorReminder,
   cleanUpReminders,
   confirmReminder,
+  confirmedVisitor,
   countVisitorReminders,
   deleteReminder,
   forgetEndpoint,

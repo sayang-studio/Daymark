@@ -432,6 +432,40 @@ describe('the bell', () => {
     expect(db.get<{ n: number }>(sql`select count(*) as n from reminders`)?.n).toBe(0);
   });
 
+  it('keeps a confirmed address’s reminders when someone types it again', async () => {
+    const d = await deck(ana);
+    const ask = () =>
+      call(`/api/public/decks/${d.id}/reminders`, {
+        method: 'POST',
+        json: { by: 'mail', email: 'guest@example.com', offsets: ['week'], moment: null },
+      });
+    await ask();
+    const link = /\/r\/(\S+)/.exec(mails[0]?.text ?? '')?.[1] ?? '';
+    await request(`/r/${link}`, { method: 'POST', form: 'do=confirm' });
+    // The same answer as a first ask, but no mail and nothing changed.
+    expect(await ask()).toEqual({ status: 202, body: { sent: true } });
+    expect(mails).toHaveLength(1);
+    expect(
+      db.get<{ n: number }>(sql`select count(*) as n from reminders where confirmed = 1`)?.n,
+    ).toBe(1);
+  });
+
+  it('refuses reminders that have all passed', async () => {
+    const d = await deck(ana);
+    clock = Date.parse('2027-02-10T12:00:00Z');
+    const res = await call(`/api/public/decks/${d.id}/reminders`, {
+      method: 'POST',
+      json: {
+        by: 'push',
+        subscription: await subscription(),
+        offsets: ['month', 'week'],
+        moment: null,
+      },
+    });
+    expect(res.status).toBe(422);
+    expect(db.get<{ n: number }>(sql`select count(*) as n from reminders`)?.n).toBe(0);
+  });
+
   it('forgets a visitor’s mail never confirmed within two days', async () => {
     const d = await deck(ana);
     await call(`/api/public/decks/${d.id}/reminders`, {
