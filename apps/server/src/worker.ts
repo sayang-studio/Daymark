@@ -16,6 +16,8 @@ import {
 } from './cf-images';
 import { loadConfig } from './config';
 import { DEFAULT_ASSETS } from './pages';
+import { makeVapidKeys, validVapidKeys } from './push';
+import { nextReminderAt, sendDueReminders } from './reminders';
 import { nextWebhookAt, sendDueWebhooks } from './webhooks';
 
 type Env = {
@@ -65,6 +67,12 @@ async function start(ctx: DurableObjectState, env: Env) {
     secret = btoa(String.fromCharCode(...bytes));
     await ctx.storage.put('secret', secret);
   }
+  // Web push keys (M24), made once and kept beside the secret.
+  let vapid = await ctx.storage.get<unknown>('vapid');
+  if (!validVapidKeys(vapid)) {
+    vapid = await makeVapidKeys();
+    await ctx.storage.put('vapid', vapid);
+  }
   const auth = createAuth({ db, baseUrl: config.baseUrl, secret, mode: config.mode });
   await ensureOwner(auth, db, config.owner);
   const files = await readAssets(env, config.baseUrl);
@@ -92,9 +100,10 @@ async function start(ctx: DurableObjectState, env: Env) {
     photoKeys: config.photos,
     renderIcon: imagesIconRenderer(env.IMAGES),
     secret,
+    vapid,
     ...(files.adminIndex ? { adminIndex: files.adminIndex } : {}),
   });
-  return { app, db, baseUrl: config.baseUrl };
+  return { app, db, baseUrl: config.baseUrl, vapid, secret, subject: config.pushSubject };
 }
 
 /** A minute: soon after a change, the alarm looks for moments the change made due. */
@@ -121,28 +130,35 @@ export class Daymark extends DurableObject<Env> {
     if (request.method !== 'GET' && request.method !== 'HEAD' && response.ok) {
       // The write has happened: a failure to set the alarm mustn't turn it into an error.
       await this.#schedule(db, Date.now() + SOON).catch((err: unknown) => {
-        console.error('Couldn’t set the webhook alarm', err);
+        console.error('Couldn’t set the alarm', err);
       });
     }
     return response;
   }
 
-  // Webhooks (M29): the alarm wakes the object when the next moment of a deck with a webhook
-  // is due, sends what arrived, and sets itself for the one after.
+  // Webhooks (M29) and reminders (M24): the alarm wakes the object when the next moment of a
+  // deck with a webhook or the next reminder is due, sends them, and sets itself again.
   override async alarm(): Promise<void> {
-    const { db, baseUrl } = await this.#started();
+    const { db, baseUrl, vapid, secret, subject } = await this.#started();
     try {
       // Plain `fetch`: a Worker can't reach a private network, so the name check in
       // `webhookTargetProblem` is all a local address needs here.
-      await sendDueWebhooks({ db, baseUrl, now: Date.now(), fetcher: (r) => fetch(r) });
+      const fetcher = (r: Request) => fetch(r);
+      const now = Date.now();
+      await sendDueWebhooks({ db, baseUrl, now, fetcher }).catch((error: unknown) => {
+        console.error('Webhooks:', error);
+      });
+      // Reminders (M24) go by push only here: the Worker has no mailer yet.
+      await sendDueReminders({ db, baseUrl, now, fetcher, mailer: null, vapid, secret, subject });
     } finally {
       await this.#schedule(db, null);
     }
   }
 
   async #schedule(db: Awaited<ReturnType<typeof start>>['db'], soon: number | null) {
-    const next = nextWebhookAt(db, Date.now());
-    const at = Math.min(next ?? Infinity, soon ?? Infinity);
+    const t = Date.now();
+    const next = Math.min(nextWebhookAt(db, t) ?? Infinity, nextReminderAt(db, t) ?? Infinity);
+    const at = Math.min(next, soon ?? Infinity);
     if (at === Infinity) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(at);
   }

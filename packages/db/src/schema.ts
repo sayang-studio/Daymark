@@ -1,6 +1,7 @@
 import type {
   AfterDay,
   ImageCredit,
+  ReminderOffset,
   ImageSource,
   InstanceSettings,
   RepeatRule,
@@ -342,3 +343,55 @@ export const webhooks = sqliteTable('webhooks', {
    */
   setBy: text('set_by').references(() => users.id, { onDelete: 'set null' }),
 });
+
+/**
+ * Reminders (M24). A member's row (`userId` set) holds their choice for every moment of a deck
+ * (`eventId` null) or for one moment; a visitor's row (`userId` null) is one subscription by
+ * mail (`email`) or by this device's notifications (`endpoint`, `p256dh`, `auth`), and holds no
+ * more than that. `checkedAt` is how far reminders have been sent.
+ */
+export const reminders = sqliteTable(
+  'reminders',
+  {
+    id: text('id').primaryKey(),
+    deckId: text('deck_id')
+      .notNull()
+      .references(() => decks.id, { onDelete: 'cascade' }),
+    eventId: text('event_id').references(() => events.id, { onDelete: 'cascade' }),
+    userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    offsets: text('offsets', { mode: 'json' }).$type<ReminderOffset[]>().notNull(),
+    /** The local time of day, `HH:mm`, in each moment's own zone. */
+    atTime: text('at_time').notNull(),
+    /** A member's: by mail to their account's address, and to their devices (`push_devices`). */
+    byMail: integer('by_mail', { mode: 'boolean' }).notNull(),
+    byPush: integer('by_push', { mode: 'boolean' }).notNull(),
+    email: text('email'),
+    endpoint: text('endpoint'),
+    p256dh: text('p256dh'),
+    auth: text('auth'),
+    /** A visitor's mail starts only once they open the link sent to it. */
+    confirmed: integer('confirmed', { mode: 'boolean' }).notNull(),
+    createdAt: createdAt(),
+    checkedAt: integer('checked_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('reminders_deck').on(t.deckId), index('reminders_user').on(t.userId)],
+);
+
+/** A member's browsers that take reminders as notifications (M24), by their push subscription. */
+export const pushDevices = sqliteTable(
+  'push_devices',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    endpoint: text('endpoint').notNull(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('push_devices_endpoint').on(t.endpoint),
+    index('push_devices_user').on(t.userId),
+  ],
+);

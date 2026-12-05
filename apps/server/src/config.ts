@@ -76,6 +76,10 @@ const EnvSchema = z.object({
   DAYMARK_PEXELS_KEY: z.string().min(1).max(200).optional(),
   /** The release this build is, such as `v1.2.0`; the Docker image sets it. */
   DAYMARK_RELEASE: z.string().max(40).optional(),
+  /** Whom browsers' push services may write to about this Daymark (M24); its address otherwise. */
+  DAYMARK_PUSH_CONTACT: z
+    .email({ error: 'DAYMARK_PUSH_CONTACT must be an email address' })
+    .optional(),
 });
 
 export type Mode = 'multi-user' | 'single-owner';
@@ -119,6 +123,8 @@ export type Config = {
   release: string | undefined;
   /** Keys for photo search; a provider without one is off. */
   photos: { unsplash: string | undefined; pexels: string | undefined };
+  /** The VAPID `sub` push services see: `mailto:` the contact, or the public address. */
+  pushSubject: string;
   storage:
     | { kind: 'folder'; dir: string }
     | {
@@ -227,6 +233,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     backup,
     release: e.DAYMARK_RELEASE,
     photos: { unsplash: e.DAYMARK_UNSPLASH_KEY, pexels: e.DAYMARK_PEXELS_KEY },
+    pushSubject: e.DAYMARK_PUSH_CONTACT ? `mailto:${e.DAYMARK_PUSH_CONTACT}` : baseUrl.origin,
     databasePath: join(dataDir, 'daymark.db'),
     mode: e.DAYMARK_MODE,
     secret: e.DAYMARK_SECRET,

@@ -12,6 +12,9 @@ import type {
   LibraryImage,
   LibraryPatch,
   MemberDeck,
+  MemberReminders,
+  DeckReminders,
+  ReminderOffset,
   ApiToken,
   PhotoProvider,
   PhotoResult,
@@ -270,6 +273,16 @@ export const api = {
       'GET',
       `/api/photos/search?${new URLSearchParams({ provider, q, page: String(page) }).toString()}`,
     ),
+  // Reminders (M24): a member's own, and this browser for notifications.
+  reminders: (deck: string) => request<MemberReminders>('GET', `/api/decks/${deck}/reminders`),
+  setReminders: (deck: string, prefs: DeckReminders) =>
+    request<MemberReminders>('PUT', `/api/decks/${deck}/reminders`, prefs),
+  setMomentReminders: (deck: string, event: string, offsets: ReminderOffset[] | null) =>
+    request<MemberReminders>('PUT', `/api/decks/${deck}/reminders/${event}`, { offsets }),
+  addPushDevice: (subscription: PushSubscriptionJSON) =>
+    request<null>('PUT', '/api/push-devices', subscription),
+  removePushDevice: (endpoint: string) =>
+    request<null>('POST', '/api/push-devices/remove', { endpoint }),
   photoChosen: (id: string) =>
     request<null>('POST', `/api/photos/unsplash/${encodeURIComponent(id)}/download`),
 };

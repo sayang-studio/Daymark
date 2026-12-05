@@ -71,6 +71,13 @@
       "when": 1796496621596,
       "tag": "0009_after",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796497327260,
+      "tag": "0010_reminders",
+      "breakpoints": true
     }
   ]
 }

@@ -15,3 +15,5 @@ export { CALENDAR_CSS } from './calendar';
 export { KEEP_HEADER, SAVE_HEADER, SW_PATH, SW_SCOPE } from './names';
 export type { EmbedRenderOptions } from './embed';
 export { EMBED_CSS, renderEmbed, renderEmbedMissing } from './embed';
+export type { ReminderOptions } from './remind';
+export { REMIND_CSS } from './remind';

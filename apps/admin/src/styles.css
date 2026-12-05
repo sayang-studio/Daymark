@@ -10,6 +10,7 @@
   --soft: #6b5960;
   --rose: #9e4f68;
   --rose-deep: #863f57;
+  --rose-wash: #f7e9ed;
   --brass: #c48a35;
   --white: #ffffff;
   --ok: #2f5d3b;
@@ -2424,4 +2425,80 @@ textarea.field {
   width: 18px;
   height: 18px;
   accent-color: var(--rose);
+}
+
+/* Reminders (M24): deck settings and the moment form. */
+.reminder-chips,
+.reminder-ways {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.reminder-chips legend,
+.reminder-ways legend {
+  padding: 0 0 8px;
+}
+.reminder-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reminder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--white);
+  font: 400 15px var(--sans);
+  color: var(--ink);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.reminder-chip input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--rose);
+}
+.reminder-chip.on {
+  border-color: var(--rose);
+  background: var(--rose-wash);
+}
+.reminder-chip:has(input:focus-visible) {
+  outline: 2px solid var(--rose);
+  outline-offset: 2px;
+}
+.reminder-time {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.reminder-time .field {
+  width: 130px;
+}
+.reminder-devices {
+  margin: 0 0 0 28px;
+}
+.reminder-visitors {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.link-button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--rose);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.link-button:hover {
+  color: var(--rose-deep);
 }
