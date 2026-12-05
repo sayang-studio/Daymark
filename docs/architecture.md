@@ -87,8 +87,13 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
 - **Image**: id, source (`upload` or `library` with a storage key, or `url` with an https
   address), focus point (0–1 each way, centred by default), alt text, and for a photograph found
   through Unsplash or Pexels the photographer's credit (`credit`: provider, name, links).
-- **Library image**: id, storage key, collection, position in it, alt text, focus point, width
-  and height. Admins fill the library; every owner picks from it while that source is on.
+- **Library collection** (M43): id, name (unique whatever its letter case), an optional short
+  description, position in the library and an optional cover (one of its own images; without one
+  the first stands in). Made before its images; renaming it renames it for all of them at once.
+- **Library image**: id, storage key, its collection (`collection_id`, a foreign key that keeps a
+  collection holding images from being deleted), position in it, alt text, focus point, width
+  and height. Admins fill the library; every owner picks from it while that source is on. Moments
+  point at an image's storage key, never at its collection.
 - **Deck views**: per deck and UTC day (`YYYY-MM-DD`), how many times visitors opened it; one
   number and nothing about who (`deck_views`, M22). `/d/<ref>` adds one when the viewer isn't the
   member, got past any gate and doesn't name itself a crawler or link preview; the views go with a
