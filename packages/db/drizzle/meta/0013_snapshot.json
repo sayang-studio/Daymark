@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "8e2ddb45-9cdd-4206-9f98-10ebe5bea5a2",
+  "id": "4a430c12-6ada-4dd7-a354-6ef6e2518313",
   "prevId": "d484a0e3-83ae-4f5d-8462-25cab1bea4c7",
   "tables": {
     "accounts": {
@@ -606,13 +606,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "programme": {
-          "name": "programme",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -691,6 +684,13 @@
         },
         "credit": {
           "name": "credit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "video": {
+          "name": "video",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

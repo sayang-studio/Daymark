@@ -23,6 +23,9 @@ export function PhotoDialog({
 }) {
   const [focus, setFocus] = useState<Focus>(image.focus ?? CENTRE);
   const [alt, setAlt] = useState(image.alt ?? '');
+  // A video (M27) plays on a loop or once, like a Live Photo.
+  const [plays, setPlays] = useState(image.video?.kind ?? 'loop');
+  const what = image.video ? 'Video' : 'Photograph';
   const src = mediaUrl(image.source, 1280);
   const position = `${String(focus.x * 100)}% ${String(focus.y * 100)}%`;
 
@@ -30,16 +33,17 @@ export function PhotoDialog({
     onSave({
       source: image.source,
       ...(image.credit ? { credit: image.credit } : {}),
+      ...(image.video ? { video: { ...image.video, kind: plays } } : {}),
       ...(focus.x === 0.5 && focus.y === 0.5 ? {} : { focus }),
       ...(alt.trim() ? { alt: alt.trim() } : {}),
     });
   };
 
   return (
-    <Dialog label="Photograph details" onClose={onClose} wide>
+    <Dialog label={`${what} details`} onClose={onClose} wide>
       <div className="dialog-body">
         <div className="dialog-head">
-          <h2>Photograph details</h2>
+          <h2>{what} details</h2>
           <button className="icon" aria-label="Close" onClick={onClose}>
             <Icon name="close" />
           </button>
@@ -102,6 +106,33 @@ export function PhotoDialog({
             </span>
           </div>
         </div>
+        {image.video && (
+          <div className="field-group">
+            <span className="lbl" id="plays-label">
+              Plays
+            </span>
+            <div className="seg" role="group" aria-labelledby="plays-label">
+              <button
+                type="button"
+                aria-pressed={plays === 'loop'}
+                onClick={() => setPlays('loop')}
+              >
+                On a loop
+              </button>
+              <button
+                type="button"
+                aria-pressed={plays === 'live'}
+                onClick={() => setPlays('live')}
+              >
+                Once
+              </button>
+            </div>
+            <span className="hint">
+              Muted, after its first frame. Visitors who prefer less motion or save data see the
+              still.
+            </span>
+          </div>
+        )}
         <div className="field-group">
           <label className="lbl" htmlFor="photo-alt">
             Description
@@ -114,7 +145,9 @@ export function PhotoDialog({
             value={alt}
             onChange={(e) => setAlt(e.target.value)}
           />
-          <span className="hint">Read aloud to people who can’t see the photograph.</span>
+          <span className="hint">
+            Read aloud to people who can’t see the {image.video ? 'video' : 'photograph'}.
+          </span>
         </div>
         <div className="actions" style={{ justifyContent: 'flex-end' }}>
           <button className="btn btn-quiet" onClick={onClose}>

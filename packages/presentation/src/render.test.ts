@@ -67,12 +67,14 @@ const deck: PresentedDeck = {
             name: 'Ola <Nord>',
             url: 'https://unsplash.com/@olanord?utm_source=daymark&utm_medium=referral',
           },
+          video: null,
         },
         {
           source: { kind: 'upload', key: 'u/x.jpg' },
           focus: { x: 0.5, y: 0.5 },
           alt: '',
           credit: null,
+          video: null,
         },
       ],
     }),
@@ -235,6 +237,74 @@ describe('image sizes', () => {
     });
     expect(sized).toMatch(/srcset="\/media\/[^"]+\?w=640 640w" sizes="100vw"/);
     expect(html).not.toContain('srcset');
+  });
+});
+
+describe('video backgrounds (M27)', () => {
+  const withVideo = (kind: 'loop' | 'live', formats: ('mp4' | 'webm')[]): PresentedDeck => ({
+    ...deck,
+    opening: 0,
+    events: [
+      event({
+        id: 'v',
+        images: [
+          {
+            source: { kind: 'upload', key: 'uploads/u/clip' },
+            focus: { x: 0.3, y: 0.7 },
+            alt: 'Waves at the pier',
+            credit: null,
+            video: { kind, seconds: 12, sizes: [960, 1920], formats },
+          },
+        ],
+      }),
+    ],
+  });
+  const options = {
+    now: NOW,
+    imageUrl: (s: { kind: string; key?: string; url?: string }) =>
+      s.kind === 'url' ? (s.url ?? null) : `/media/${s.key ?? ''}`,
+    videoUrl: (s: { kind: string; key?: string }, format: string, size: number) =>
+      `/media/${s.key ?? ''}?f=${format}&w=${String(size)}`,
+  };
+
+  it('lays a muted, inline video over its poster that loads nothing by itself', () => {
+    const out = renderDeck(withVideo('loop', ['mp4', 'webm']), options);
+    expect(out).toContain(
+      '<div class="dm-slide is-active" data-video="loop"><img src="/media/uploads/u/clip"',
+    );
+    expect(out).toMatch(
+      /<video class="dm-video" muted playsinline [^>]*preload="none" aria-hidden="true"/,
+    );
+    expect(out).not.toMatch(/<video[^>]* autoplay/);
+    expect(out).not.toMatch(/<source src=/);
+    // WebM first, each with its small and large size.
+    expect(out).toContain(
+      '<source data-src="/media/uploads/u/clip?f=webm&amp;w=960" data-src-large="/media/uploads/u/clip?f=webm&amp;w=1920" type="video/webm"><source data-src="/media/uploads/u/clip?f=mp4&amp;w=960"',
+    );
+    expect(out).toMatch(/<video [^>]*style="--fx:30%;--fy:70%"><source/);
+    expect(out).toContain(
+      'data-pause-video aria-pressed="false" aria-label="Pause the background video" hidden',
+    );
+  });
+
+  it('marks a Live Photo to play once', () => {
+    expect(renderDeck(withVideo('live', ['mp4']), options)).toContain('data-video="live"');
+  });
+
+  it('shows the still alone where the page offers no video, as in embeds and previews', () => {
+    const { videoUrl, ...stills } = options;
+    void videoUrl;
+    const out = renderDeck(withVideo('loop', ['mp4']), stills);
+    expect(out).not.toContain('<video');
+    expect(out).not.toContain('data-video');
+    expect(out).not.toContain('data-pause-video');
+    expect(html).not.toContain('data-pause-video');
+  });
+
+  it('hides every video and the pause button under reduced motion', () => {
+    expect(DECK_CSS).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{\s*\.dm-video, \.dm-pausevideo \{ display: none; \}/,
+    );
   });
 });
 

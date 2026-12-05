@@ -4,6 +4,7 @@ import type {
   Deck,
   DeckEvent,
   ImageCredit,
+  Video,
   ImageSource,
   InstanceSettings,
   Route,
@@ -85,6 +86,8 @@ export type PresentedImage = {
   alt: string;
   /** The photographer, for a photograph from Unsplash or Pexels (M29). */
   credit: ImageCredit | null;
+  /** The clip this image is the poster of (M27), for an upload; null for a still. */
+  video: Video | null;
 };
 
 /** A moment shown as a memory (M26), its arrival words replaced by how long ago it was. */
@@ -243,6 +246,7 @@ export function presentDeck(
               focus: image.focus ?? { x: 0.5, y: 0.5 },
               alt: image.alt ?? '',
               credit: image.credit ?? null,
+              video: (image.source.kind === 'upload' && image.video) || null,
             })),
           theme,
           memory: asMemory

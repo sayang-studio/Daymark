@@ -66,6 +66,12 @@ export function imageSrcset(source: ImageSource): string | null {
   return WIDTHS.map((w) => `${mediaPath(source.key)}?w=${String(w)} ${String(w)}w`).join(', ');
 }
 
+/** Where the browser loads a stored size of an upload's video (M27); `null` for other images. */
+export function videoUrl(source: ImageSource, format: 'mp4' | 'webm', size: number): string | null {
+  if (source.kind === 'url') return null;
+  return `${mediaPath(source.key)}?f=${format}&w=${String(size)}`;
+}
+
 /**
  * Stylesheets for the fonts a deck's themes use beyond the default two in `fonts.css`, which
  * every page links; each sits beside it as `<font id>.css` (written by build.mjs).
@@ -240,7 +246,7 @@ export function deckPage({
       ? 'One moment to look forward to.'
       : `${String(count)} moments to look forward to.`);
   const body =
-    renderDeck(deck, { now, imageUrl, imageSrcset, calendar, reminders, kiosk }) +
+    renderDeck(deck, { now, imageUrl, imageSrcset, videoUrl, calendar, reminders, kiosk }) +
     (notice ? `<p class="dm-notice" role="status">${esc(notice)}</p>` : '') +
     // The owner's notice sits where the hint would; they don't need the hint, nor does a TV.
     (install && !notice && !kiosk ? installHint(install) : '');

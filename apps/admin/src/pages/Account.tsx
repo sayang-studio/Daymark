@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
 import { ApiError, api, type Me } from '../api';
+import { SignInPanel } from '../SignInPanel';
 import { TokensPanel } from '../TokensPanel';
 import { announce } from '../ui';
 import { TopBar } from './Dashboard';
@@ -27,7 +28,10 @@ function Status({ status, id }: { status: Status; id: string }) {
   return null;
 }
 
-/** Everyone's own account: name, email, password, other devices (M21) and access tokens (M29). */
+/**
+ * Everyone's own account: name, email, password, other devices (M21), passkeys and two-step
+ * sign-in (M31) and access tokens (M29).
+ */
 export function Account({
   me,
   onChanged,
@@ -259,6 +263,8 @@ export function Account({
               </button>
             </div>
           </form>
+
+          <SignInPanel />
 
           <section className="panel form-panel" aria-labelledby="devices">
             <h2 id="devices">Devices</h2>

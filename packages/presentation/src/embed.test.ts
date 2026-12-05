@@ -32,6 +32,7 @@ const event: PresentedEvent = {
       focus: { x: 0.25, y: 0.6 },
       alt: 'Rooftops of Alfama',
       credit: null,
+      video: null,
     },
   ],
   theme: DEFAULT_THEME,

@@ -91,7 +91,7 @@ jobs:
       - run: docker compose -f docker/compose.yml up -d --no-build --wait --wait-timeout 120
         env:
           DAYMARK_VERSION: ci
-      - run: docker/smoke.sh http://localhost:3000
+      - run: EXPECT_VIDEO=1 docker/smoke.sh http://localhost:3000
       - if: failure()
         run: docker compose -f docker/compose.yml logs
         env:

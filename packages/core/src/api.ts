@@ -9,11 +9,13 @@ import {
   IdSchema,
   ImageCreditSchema,
   ImageSourceSchema,
+  VideoSchema,
   InstanceSettingsSchema,
   type Deck,
   type DeckRole,
   type ImageCredit,
   type PhotoProvider,
+  type Video,
   LocalDateTimeSchema,
   ProgrammeSchema,
   MAX_ALBUM,
@@ -70,6 +72,7 @@ export const ImageInputSchema = z.object({
   focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
   alt: text(200).optional(),
   credit: ImageCreditSchema.optional(),
+  video: VideoSchema.optional(),
 });
 
 /** A memory as the editor sends it (M26): the note and the whole album, in order. */
@@ -174,6 +177,8 @@ export type UploadedImage = {
   source: { kind: 'upload'; key: string };
   width: number;
   height: number;
+  /** For a video (M27): the clip the image is the poster of. */
+  video?: Video;
 };
 
 export type LibraryPatch = z.infer<typeof LibraryPatchSchema>;

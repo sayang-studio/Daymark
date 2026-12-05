@@ -25,7 +25,29 @@ import type {
   UserRole,
 } from '@daymark/core';
 
-export type Me = { id: string; email: string; name: string; role: UserRole };
+export type Me = {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  /** This Daymark asks for a second step and this session hasn't one yet (M31). */
+  secondStepNeeded?: boolean;
+};
+/** What someone signs in with besides a password (M31). */
+export type SecondStep = { app: boolean; passkeys: number };
+export type Passkey = {
+  id: string;
+  name: string | null;
+  createdAt: string | null;
+  backedUp: boolean;
+};
+export type SignInMethods = {
+  app: boolean;
+  recoveryCodesLeft: number | null;
+  passkeys: Passkey[];
+};
+/** What signing in with a password answered: done, or a code is needed first (M31). */
+export type SignInResult = { twoFactorRedirect?: boolean };
 export type Instance = {
   mode: 'multi-user' | 'single-owner';
   signUp: 'setup' | 'open' | 'closed';
@@ -35,10 +57,13 @@ export type Instance = {
   mail: boolean;
   /** The photo providers the server has keys for (M29); empty when photo search is off. */
   photos: PhotoProvider[];
+  /** Whether this server can prepare video backgrounds (M27): ffmpeg, or Cloudflare's binding. */
+  video: boolean;
 };
 /** One person on the admins' users list. Dates arrive as ISO strings. */
 export type Person = Me & {
   disabled: boolean;
+  secondStep: SecondStep;
   decks: number;
   lastSignInAt: string | null;
   createdAt: string;
@@ -124,9 +149,18 @@ export const api = {
   instance: () => request<Instance>('GET', '/api/instance'),
   me: () => request<Me>('GET', '/api/me'),
   signIn: (email: string, password: string, rememberMe: boolean) =>
-    request('POST', '/api/auth/sign-in/email', { email, password, rememberMe }),
+    request<SignInResult>('POST', '/api/auth/sign-in/email', { email, password, rememberMe }),
   signInOwner: (password: string, rememberMe: boolean) =>
-    request('POST', '/api/owner/sign-in', { password, rememberMe }),
+    request<SignInResult>('POST', '/api/owner/sign-in', { password, rememberMe }),
+  // The second step at sign-in (M31): a code from the app, or a recovery code.
+  signInCode: (code: string, trustDevice: boolean) =>
+    request('POST', '/api/auth/two-factor/verify-totp', { code, trustDevice }),
+  signInRecoveryCode: (code: string, trustDevice: boolean) =>
+    request('POST', '/api/auth/two-factor/verify-backup-code', { code, trustDevice }),
+  passkeyChallenge: () =>
+    request<Record<string, unknown>>('GET', '/api/auth/passkey/generate-authenticate-options'),
+  signInPasskey: (response: unknown) =>
+    request('POST', '/api/auth/passkey/verify-authentication', { response }),
   signUp: (name: string, email: string, password: string) =>
     request('POST', '/api/auth/sign-up/email', { name, email, password }),
   signOut: () => request('POST', '/api/auth/sign-out', {}),
@@ -158,6 +192,25 @@ export const api = {
       revokeOtherSessions,
     }),
   sessions: () => request<Session[]>('GET', '/api/auth/list-sessions'),
+  // Passkeys and the authenticator app (M31).
+  signInMethods: () => request<SignInMethods>('GET', '/api/account/sign-in'),
+  passkeyOptions: () =>
+    request<Record<string, unknown>>('GET', '/api/auth/passkey/generate-register-options'),
+  addPasskey: (response: unknown, name: string) =>
+    request('POST', '/api/auth/passkey/verify-registration', { response, name }),
+  renamePasskey: (id: string, name: string) =>
+    request('POST', '/api/auth/passkey/update-passkey', { id, name }),
+  removePasskey: (id: string) => request('POST', '/api/auth/passkey/delete-passkey', { id }),
+  startApp: (password: string) =>
+    request<{ totpURI: string; backupCodes: string[] }>('POST', '/api/auth/two-factor/enable', {
+      password,
+    }),
+  confirmApp: (code: string) => request('POST', '/api/auth/two-factor/verify-totp', { code }),
+  turnOffApp: (password: string) => request('POST', '/api/auth/two-factor/disable', { password }),
+  newRecoveryCodes: (password: string) =>
+    request<{ backupCodes: string[] }>('POST', '/api/auth/two-factor/generate-backup-codes', {
+      password,
+    }),
   signOutOthers: () => request('POST', '/api/auth/revoke-other-sessions', {}),
 
   // People, for admins.
@@ -170,7 +223,10 @@ export const api = {
   setRole: (id: string, role: UserRole) =>
     request<Person>('PUT', `/api/admin/users/${id}/role`, { role }),
   passwordLink: (id: string) =>
-    request<{ link: string; expiresAt: string }>('POST', `/api/admin/users/${id}/password-link`),
+    request<{ link: string; expiresAt: string; cleared: SecondStep | null }>(
+      'POST',
+      `/api/admin/users/${id}/password-link`,
+    ),
   removal: (id: string) =>
     request<{ decks: number; uploads: number }>('GET', `/api/admin/users/${id}/removal`),
   deletePerson: (id: string) => request<null>('DELETE', `/api/admin/users/${id}`),
@@ -219,6 +275,12 @@ export const api = {
 
   uploadImage: (file: File) =>
     request<UploadedImage>('POST', '/api/images', undefined, formWith(file)),
+  /** A clip as a moving background (M27); with a still, a Live Photo that plays once. */
+  uploadVideo: (file: File, still?: File) => {
+    const form = formWith(file);
+    if (still) form.set('still', still);
+    return request<UploadedImage>('POST', '/api/videos', undefined, form);
+  },
   library: () => request<LibraryImage[]>('GET', '/api/library'),
   addToLibrary: (file: File, collection: string, alt: string) =>
     request<LibraryImage>('POST', '/api/library', undefined, formWith(file, { collection, alt })),

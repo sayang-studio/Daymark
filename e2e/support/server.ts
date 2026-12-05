@@ -55,11 +55,18 @@ async function waitUntilHealthy(url: string, child: ChildProcess, log: () => str
  * A fresh Daymark. With `owner`, the first account is made on start from the environment, as
  * `DAYMARK_OWNER_EMAIL` does in production; without it the instance waits for its first sign-up.
  */
-export async function startDaymark({ owner = true } = {}): Promise<Daymark> {
+export async function startDaymark({
+  owner = true,
+  hostname = '127.0.0.1',
+}: {
+  owner?: boolean;
+  /** `localhost` for passkeys (M31), which a bare IP address can't hold. */
+  hostname?: '127.0.0.1' | 'localhost';
+} = {}): Promise<Daymark> {
   if (!existsSync(MAIN)) throw new Error('Build the server first: pnpm build');
   const dataDir = await mkdtemp(join(tmpdir(), 'daymark-e2e-'));
   const port = await freePort();
-  const url = `http://127.0.0.1:${String(port)}`;
+  const url = `http://${hostname}:${String(port)}`;
   const child = spawn(process.execPath, [MAIN], {
     env: {
       PATH: process.env.PATH ?? '',

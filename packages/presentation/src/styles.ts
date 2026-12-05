@@ -94,6 +94,22 @@ export const DECK_CSS = `
   transform-origin: var(--fx, 50%) var(--fy, 50%);
 }
 .dm-kb .dm-slide.is-active img { animation: dm-kenburns 16s ease-in-out infinite alternate; }
+/* A video (M27) lies over its poster, unseen until it plays, and fades back when it ends. */
+.dm-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--fx, 50%) var(--fy, 50%);
+  opacity: 0;
+  transition: opacity 0.8s ease;
+  pointer-events: none;
+}
+.dm-slide.is-playing .dm-video { opacity: 1; }
+.dm-pausevideo { position: absolute; left: clamp(24px, 3.9cqw, 56px); bottom: 96px; z-index: 10; color: var(--dm-text); }
+.dm-pausevideo[aria-pressed='true'] { color: var(--dm-accent); border-color: var(--dm-accent); }
+.dm-pausevideo[hidden] { display: none; }
 @keyframes dm-kenburns {
   0% { transform: scale(1) translate(0, 0); }
   100% { transform: scale(1.12) translate(-1.5%, -1.5%); }
@@ -608,6 +624,7 @@ export const DECK_CSS = `
   .dm-long { display: none; }
   .dm-short { display: inline; }
   .dm-arrows, .dm-made { display: none; }
+  .dm-pausevideo { left: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 20px); }
   .dm-moment[data-state='arrived']:not(:last-child) .dm-next,
   .dm-moment[data-state='memory']:not(:last-child) .dm-next { display: flex; }
   .dm-ghost { padding: 0 14px; }
@@ -735,6 +752,7 @@ export const DECK_CSS = `
 .dm-kiosk .dm-item-tag { font-size: clamp(11px, 1cqw, 36px); }
 
 @media (prefers-reduced-motion: reduce) {
+  .dm-video, .dm-pausevideo { display: none; }
   .dm-kb .dm-slide.is-active img, .dm-moment.is-active .dm-plane, .dm-spark { animation: none; }
   .dm-spark { display: none; }
   .dm-slide, .dm-dot, .dm-tr-bloom .dm-slide { transition: none; }

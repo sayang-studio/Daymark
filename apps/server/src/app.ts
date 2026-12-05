@@ -49,6 +49,7 @@ import {
   updateDeck,
   updateEvent,
   updateSettings,
+  keepOpenSessions,
   type DeckUpdate,
   type Db,
   type User,
@@ -84,6 +85,8 @@ import {
   type IconSize,
   type ImagePreparer,
   type ObjectStore,
+  type VideoPreparer,
+  MAX_VIDEO_BYTES,
 } from '@daymark/storage';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
@@ -92,7 +95,7 @@ import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 
-import { serially, sessionUser, signUpState, type Auth } from './auth';
+import { serially, sessionUser, signUpState, signedIn, type Auth } from './auth';
 import {
   UNLOCK_SECONDS,
   attemptLimiter,
@@ -170,6 +173,11 @@ export type AppOptions = {
   store?: ObjectStore | null;
   /** Resizes uploads: sharp on Node, Cloudflare Images on Workers. Without it uploads answer 503. */
   prepareImage?: ImagePreparer | null;
+  /**
+   * Makes a video's sizes and poster (M27): ffmpeg on Node when it is installed, the Media
+   * Transformations binding on Workers. Without it, video uploads are off.
+   */
+  prepareVideo?: VideoPreparer | null;
   /** Mail, when configured: then people may ask for a password link themselves. */
   mailer?: Mailer | null;
   /**
@@ -202,7 +210,32 @@ export type AppOptions = {
   vapid?: VapidKeys | null;
 };
 
-type Env = { Variables: { user: User } };
+type Env = { Variables: { user: User; pending?: boolean } };
+
+/** What a session that still owes a second step (M31) may reach: itself, and its sign-in methods. */
+const SECOND_STEP_OPEN = new Set(['/api/me', '/api/account/sign-in']);
+/**
+ * What a session that owes a second step may ask Better Auth (M31): signing out, adding a first
+ * step, and what acts on no session (signing in, password links). Anything else, and any route a
+ * later Better Auth adds, is refused, so a password alone can't remove or replace a step.
+ */
+const SECOND_STEP_AUTH_OPEN = new Set(
+  [
+    'get-session',
+    'sign-out',
+    'sign-in/email',
+    'sign-up/email',
+    'request-password-reset',
+    'reset-password',
+    'passkey/generate-register-options',
+    'passkey/verify-registration',
+    'passkey/generate-authenticate-options',
+    'passkey/verify-authentication',
+    'two-factor/enable',
+    'two-factor/verify-totp',
+    'two-factor/verify-backup-code',
+  ].map((path) => `/api/auth/${path}`),
+);
 
 const OwnerSignInSchema = z
   .object({ password: z.string().min(1).max(256), rememberMe: z.boolean().optional() })
@@ -252,6 +285,7 @@ export function createApp({
   now = () => Date.now(),
   store = null,
   prepareImage = null,
+  prepareVideo = null,
   mailer = null,
   renderCard = null,
   renderIcon = null,
@@ -291,9 +325,11 @@ export function createApp({
   const smallBody = bodyLimit({ maxSize: 1024 * 1024 });
   const uploadBody = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 64 * 1024 });
   const importBody = bodyLimit({ maxSize: MAX_IMPORT_BYTES });
+  const videoBody = bodyLimit({ maxSize: MAX_VIDEO_BYTES + MAX_UPLOAD_BYTES + 64 * 1024 });
   app.use('/api/*', (c, next) => {
     if (c.req.method !== 'POST') return smallBody(c, next);
     if (/^\/api\/(images|library)$/.test(c.req.path)) return uploadBody(c, next);
+    if (c.req.path === '/api/videos') return videoBody(c, next);
     if (c.req.path === '/api/decks/import') return importBody(c, next);
     return smallBody(c, next);
   });
@@ -462,7 +498,7 @@ export function createApp({
   const visitorView = async (c: Context) => {
     const found = findDeckByRef(db, c.req.param('ref') ?? '');
     if (!found) return { found: null, isMember: false };
-    const user = await sessionUser(auth, c.req.raw);
+    const user = await sessionUser(auth, db, c.req.raw);
     return { found, isMember: !!user && deckRole(db, user.id, found.deck.id) !== null };
   };
   const unlocked = (c: Context, deckId: string, passwordHash: string) =>
@@ -1029,6 +1065,7 @@ export function createApp({
       baseUrl: baseUrl.origin,
       mail: !!mailer,
       photos: photoProviders(photoKeys),
+      video: !!(store && prepareImage && prepareVideo),
     }),
   );
 
@@ -1051,7 +1088,7 @@ export function createApp({
       const found = tokenUser(db, token, new Date(now()));
       return found ? { user: found.user } : 'invalid-token';
     }
-    return { user: await sessionUser(auth, c.req.raw) };
+    return { user: await sessionUser(auth, db, c.req.raw) };
   };
   app.route('/api/v1', nextApi({ db, baseUrl, now, asker, faces }));
 
@@ -1094,6 +1131,15 @@ export function createApp({
     app.route('/api/public', visitorReminderApi({ ...reminderOptions, visitorIp }));
     app.route('/', reminderPages({ db, baseUrl, now, secret, assets }));
   }
+
+  app.use('/api/auth/*', async (c, next) => {
+    if (SECOND_STEP_AUTH_OPEN.has(c.req.path)) return next();
+    const found = await signedIn(auth, db, c.req.raw);
+    if (found?.pending) {
+      return c.json({ error: 'Add a second step to continue', code: 'second-step' }, 403);
+    }
+    return next();
+  });
 
   // Asking for a password link by mail works only when mail is configured; the link always opens
   // the management app, whatever the request names.
@@ -1138,13 +1184,18 @@ export function createApp({
       c.set('user', found.user);
       return next();
     }
-    const user = await sessionUser(auth, c.req.raw);
-    if (!user) return c.json({ error: 'Sign in first' }, 401);
-    c.set('user', user);
+    const found = await signedIn(auth, db, c.req.raw);
+    if (!found) return c.json({ error: 'Sign in first' }, 401);
+    // Someone who owes a second step (M31) reaches only what adding one needs.
+    if (found.pending && !SECOND_STEP_OPEN.has(c.req.path)) {
+      return c.json({ error: 'Add a second step to continue', code: 'second-step' }, 403);
+    }
+    c.set('user', found.user);
+    c.set('pending', found.pending);
     await next();
   });
 
-  api.get('/me', (c) => c.json(c.get('user')));
+  api.get('/me', (c) => c.json({ ...c.get('user'), secondStepNeeded: !!c.get('pending') }));
 
   // Decks. A deck the asker isn't a member of is answered exactly like a missing one: 404. A
   // member whose role doesn't allow a change gets 403 (M23).
@@ -1306,6 +1357,10 @@ export function createApp({
   api.patch('/settings', async (c) => {
     if (c.get('user').role !== 'admin') throw new HTTPException(403, { message: 'Admins only' });
     const patch = await body(c, SettingsPatchSchema);
+    // Asking for a second step never signs anyone out: open sessions keep working (M31).
+    if (patch.secondStep && patch.secondStep !== getSettings(db).secondStep) {
+      keepOpenSessions(db, new Date(now()));
+    }
     return c.json(updateSettings(db, patch));
   });
 
@@ -1320,8 +1375,8 @@ export function createApp({
     );
   });
 
-  const images = imageSaver(store, prepareImage);
-  api.route('/', imageApi(db, store, images.save));
+  const images = imageSaver(store, prepareImage, prepareVideo);
+  api.route('/', imageApi(db, store, images.save, images.video));
   api.route('/', transferApi(db, store, images.bulk));
   api.route('/', accountApi(people));
   api.route('/', tokenApi({ db, body, now }));

@@ -1,6 +1,6 @@
 // M36: TV and kiosk mode. `/d/<deck>?kiosk` is the deck page without controls, behind exactly the
 // deck's own access; `/d/<deck>/kiosk.json` tells a screen when its deck changed or closed.
-import type { Deck } from '@daymark/core';
+import { unzip, zip, type Deck } from '@daymark/core';
 import type { Db, User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -232,5 +232,38 @@ describe('the kiosk’s version', () => {
     await patch({ access: 'private' });
     expect((await version()).status).toBe(404);
     expect((await version(ana.cookie)).status).toBe(200);
+  });
+});
+
+describe('the pace in an export', () => {
+  const importAs = (who: Who, body: Uint8Array) =>
+    app.request('/api/decks/import', {
+      method: 'POST',
+      headers: { origin: BASE.origin, cookie: who.cookie, 'content-type': 'application/zip' },
+      body: body as Uint8Array<ArrayBuffer>,
+    });
+
+  it('travels with the deck (version 6); a file from before it imports at a minute', async () => {
+    await patch({ kioskSeconds: 15 });
+    const res = await request(`/api/decks/${deck.id}/export`, { cookie: ana.cookie });
+    const archive = new Uint8Array(await res.arrayBuffer());
+    const json = new TextDecoder().decode((await unzip(archive)).get('deck.json'));
+    const doc = JSON.parse(json) as { version: number; deck: { kioskSeconds?: number } };
+    expect(doc.version).toBe(6);
+    expect(doc.deck.kioskSeconds).toBe(15);
+
+    const copy = await importAs(ben, archive);
+    expect(copy.status).toBe(201);
+    expect(((await copy.json()) as Deck).kioskSeconds).toBe(15);
+
+    const { kioskSeconds, ...older } = doc.deck;
+    void kioskSeconds;
+    const v5 = JSON.stringify({ ...doc, version: 5, deck: older });
+    const old = await importAs(
+      ben,
+      zip([{ name: 'deck.json', data: new TextEncoder().encode(v5) }]),
+    );
+    expect(old.status).toBe(201);
+    expect(((await old.json()) as Deck).kioskSeconds).toBe(60);
   });
 });

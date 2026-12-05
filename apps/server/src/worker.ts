@@ -14,6 +14,7 @@ import {
   imagesPreparer,
   type ImagesBinding,
 } from './cf-images';
+import { mediaPreparer, type MediaBinding } from './cf-media';
 import { loadConfig } from './config';
 import { DEFAULT_ASSETS } from './pages';
 import { makeVapidKeys, validVapidKeys } from './push';
@@ -24,6 +25,8 @@ type Env = {
   DAYMARK: DurableObjectNamespace;
   MEDIA: R2BucketLike;
   IMAGES: ImagesBinding;
+  /** The Media Transformations binding, when wrangler.jsonc adds it: video backgrounds (M27). */
+  VIDEO?: MediaBinding;
   ASSETS: Fetcher;
 } & Record<string, unknown>;
 
@@ -89,6 +92,7 @@ async function start(ctx: DurableObjectState, env: Env) {
     assets: files.assets,
     store: r2Store(env.MEDIA),
     prepareImage: imagesPreparer(env.IMAGES),
+    prepareVideo: env.VIDEO && config.ffmpeg ? mediaPreparer(env.VIDEO) : null,
     // Cards are measured with the WOFF files and drawn by the binding with the WOFF2 ones, which
     // Cloudflare fetches from the public address.
     renderCard: imagesCardRenderer(

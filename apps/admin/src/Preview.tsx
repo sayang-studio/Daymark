@@ -7,6 +7,8 @@ import { mediaUrl } from './media';
 import { useEffect, useRef, useState } from 'react';
 
 const imageUrl = (source: ImageSource) => mediaUrl(source, 1280);
+const videoUrl = (source: ImageSource, format: 'mp4' | 'webm', size: number) =>
+  source.kind === 'url' ? null : mediaUrl(source, size).replace('?w=', `?f=${format}&w=`);
 
 let styled = false;
 function addDeckStyles() {
@@ -46,7 +48,13 @@ export function Preview({
       const presented = presentDeck(deck, settings, now, { uncover });
       loadFonts(deckFonts(presented));
       const index = presented.events.findIndex((e) => e.id === selectedId);
-      el.innerHTML = renderDeck(presented, { now, imageUrl, embedded: true, homeHref: null });
+      el.innerHTML = renderDeck(presented, {
+        now,
+        imageUrl,
+        videoUrl,
+        embedded: true,
+        homeHref: null,
+      });
       const root = el.firstElementChild;
       if (root instanceof HTMLElement) {
         stop = mountDeck(root, {

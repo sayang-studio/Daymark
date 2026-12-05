@@ -13,6 +13,7 @@ import { discoverableDecks, getDeck, listDecks, updateDeck, updateEvent } from '
 import { listLibrary } from './library';
 import { claimInvite, createInvite, findOpenInvite } from './invites';
 import { getUser, listUsers } from './users';
+import { clearSecondStep, keepOpenSessions, recoveryCodesLeft, secondStepOf } from './second-step';
 import { deckViewDays, recordView, viewTotals } from './views';
 import { listWebhooks } from './webhooks';
 import { addVisitorReminder, memberReminders, setDeckReminders } from './reminders';
@@ -442,10 +443,105 @@ describe('0012_kiosk', () => {
   });
 });
 
-describe('0013_programme', () => {
-  it('keeps the moments made under 0012_kiosk without a programme, and stores one', () => {
+describe('0013_video', () => {
+  it('keeps the photographs saved under 0012_kiosk as stills, and can save a video', () => {
     const path = join(dir, 'daymark.db');
     openDatabase({ path, migrationsFolder: firstMigrations(dir, 13) }).close();
+    const raw = new Database(path);
+    for (const statement of [
+      `insert into users (id, email, name, role, banned, created_at, updated_at)
+       values ('u1', 'ana@example.com', 'Ana', 'admin', 0, 1, 1)`,
+      `insert into decks (id, owner_id, name, slug, enabled, show_on_dashboard, access,
+         order_mode, theme, created_at, updated_at)
+       values ('d1', 'u1', 'Summer', null, 1, 1, 'link', 'chronological', '{}', 1, 1)`,
+      `insert into deck_members (deck_id, user_id, role, position, created_at)
+       values ('d1', 'u1', 'owner', 0, 1)`,
+      `insert into events (id, deck_id, position, local_date_time, time_zone, headline, visible)
+       values ('e1', 'd1', 0, '2027-07-01T09:00', 'Europe/Copenhagen', 'Ferry', 1)`,
+      `insert into images (id, event_id, position, source)
+       values ('i1', 'e1', 0, '{"kind":"upload","key":"uploads/u1/a"}')`,
+    ]) {
+      raw.prepare(statement).run();
+    }
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    const [still] = getDeck(db, 'u1', 'd1')?.events[0]?.images ?? [];
+    expect(still?.source).toEqual({ kind: 'upload', key: 'uploads/u1/a' });
+    expect(still?.video).toBeUndefined();
+    const video = { kind: 'loop', seconds: 8, sizes: [960], formats: ['mp4'] } as const;
+    const saved = updateEvent(db, 'u1', 'd1', 'e1', {
+      images: [
+        {
+          source: { kind: 'upload', key: 'uploads/u1/a' },
+          video: { ...video, sizes: [960], formats: ['mp4'] },
+        },
+        // Only an upload has a clip beside it.
+        {
+          source: { kind: 'url', url: 'https://images.example.com/b.jpg' },
+          video: { ...video, sizes: [960], formats: ['mp4'] },
+        },
+      ],
+    });
+    expect(saved?.images[0]?.video).toEqual(video);
+    expect(saved?.images[1]?.video).toBeUndefined();
+    close();
+  });
+});
+
+describe('0014_passkeys', () => {
+  it('keeps the people and sessions made under 0013_video, none with a second step', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 14) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'admin', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into sessions (id, user_id, token, expires_at, created_at, updated_at)
+         values ('s1', 'u1', 'tok', ?, 1, 1)`,
+      )
+      .run(Date.now() + 3_600_000);
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    expect(getUser(db, 'u1')).toMatchObject({ email: 'ana@example.com' });
+    expect(secondStepOf(db, 'u1')).toEqual({ app: false, passkeys: 0 });
+    expect(recoveryCodesLeft(db, 'u1')).toBeNull();
+    expect(db.get<{ second_step: number }>(sql`select second_step from sessions`)).toEqual({
+      second_step: 0,
+    });
+    keepOpenSessions(db, new Date());
+    expect(db.get<{ second_step: number }>(sql`select second_step from sessions`)).toEqual({
+      second_step: 1,
+    });
+    db.run(sql`insert into passkeys (id, public_key, user_id, credential_id, counter, device_type,
+      backed_up) values ('p1', 'pk', 'u1', 'cred', 0, 'singleDevice', 0)`);
+    db.run(sql`insert into two_factors (id, user_id, secret, backup_codes)
+      values ('t1', 'u1', 'enc', '["h1:a","h1:b"]')`);
+    db.run(sql`update users set two_factor_enabled = 1`);
+    expect(secondStepOf(db, 'u1')).toEqual({ app: true, passkeys: 1 });
+    expect(recoveryCodesLeft(db, 'u1')).toBe(2);
+    expect(listUsers(db)[0]?.secondStep).toEqual({ app: true, passkeys: 1 });
+    expect(clearSecondStep(db, 'u1')).toEqual({ app: true, passkeys: 1 });
+    expect(secondStepOf(db, 'u1')).toEqual({ app: false, passkeys: 0 });
+    // Deleting the account takes its passkeys and app with it.
+    db.run(sql`insert into passkeys (id, public_key, user_id, credential_id, counter, device_type,
+      backed_up) values ('p2', 'pk', 'u1', 'cred2', 0, 'singleDevice', 0)`);
+    db.run(sql`delete from users`);
+    expect(db.get<{ n: number }>(sql`select count(*) as n from passkeys`)).toEqual({ n: 0 });
+    close();
+  });
+});
+
+describe('0015_programme', () => {
+  it('keeps the moments made under 0014_passkeys without a programme, and stores one', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 15) }).close();
     const raw = new Database(path);
     raw
       .prepare(
