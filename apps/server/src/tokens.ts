@@ -62,6 +62,9 @@ const SESSION_ONLY = [
   /^\/api\/account(\/|$)/,
   /^\/api\/tokens(\/|$)/,
   /^\/api\/decks\/[^/]+\/webhook(\/|$)/,
+  // Who is on a deck, and joining one (M23): sharing is done by a person, not a script.
+  /^\/api\/decks\/[^/]+\/(members|invites)(\/|$)/,
+  /^\/api\/join(\/|$)/,
 ];
 
 /** Whether a token of `scope` may make this request; `read` only looks. */

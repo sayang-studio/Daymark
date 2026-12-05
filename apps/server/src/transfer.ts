@@ -25,6 +25,7 @@ import { WIDTHS, variantKey, type ObjectStore } from '@daymark/storage';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 
+import { requireRole } from './members';
 import { uploadFolder, type ImageSaver } from './media';
 
 type Env = { Variables: { user: User } };
@@ -89,7 +90,9 @@ export async function exportArchive(
 export function transferApi(db: Db, store: ObjectStore | null, save: ImageSaver): Hono<Env> {
   const api = new Hono<Env>();
 
+  // Editors and owners may take a copy away; an export carries no members (M23).
   api.get('/decks/:deck/export', async (c) => {
+    requireRole(db, c, 'editor');
     const deck = getDeck(db, c.get('user').id, c.req.param('deck'));
     if (!deck) throw new HTTPException(404, { message: 'Not found' });
     const archive = await exportArchive(deck, store, new Date());

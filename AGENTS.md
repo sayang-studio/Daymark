@@ -45,8 +45,9 @@ before its pull request (on a smaller model; it changes nothing).
 
 - **Owners never lose access.** Visibility, passwords, disabling and hiding a deck apply to
   visitors only; the owner always reaches and edits their deck through the management app.
-- **Owners see only their own decks.** Every query for decks, events and images is scoped to the
-  signed-in user unless that user is an admin acting through an admin screen.
+- **People see the decks they are members of.** Every query for decks, events and images checks
+  the signed-in user's membership and role on the deck (`packages/db/src/members.ts`), unless that
+  user is an admin acting through an admin screen; someone who isn't a member gets 404.
 - **Time is local plus a zone.** Store an event's moment as `localDateTime` and an IANA `timeZone`,
   never a fixed offset or a bare `Date`. Countdown math lives in `packages/core` and takes `now`
   as an argument.
@@ -69,7 +70,7 @@ apps/server            Hono: configuration, the JSON API, auth, public decks, th
                        main.ts runs it on Node, worker.ts on Cloudflare Workers
 apps/admin             management app, React and Vite, served at /app → its AGENTS.md
 packages/core          domain types, zod schemas (also the API's input), countdown math, export
-packages/db            Drizzle schema, migrations (drizzle/) and owner-scoped queries on SQLite
+packages/db            Drizzle schema, migrations (drizzle/) and member-scoped queries on SQLite
                        (better-sqlite3 through /sqlite, a Durable Object through /durable)
 packages/storage       image storage (a folder, S3-compatible or R2) and resizing (sharp in /sharp)
 packages/presentation  the deck renderer, framework-free TypeScript → its AGENTS.md

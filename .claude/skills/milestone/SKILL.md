@@ -66,7 +66,7 @@ What it brings (planned), or what shipped and where it lives (done).
 | change the export format               | Raise its version and keep importing every older version, with a test per version.                                             |
 | add logic shared by server and browser | Put it in `packages/core` with Vitest tests; take `now` as an argument.                                                        |
 | touch dates or countdowns              | Store `localDateTime` plus an IANA `timeZone`; test across a daylight saving change and in another `TZ`.                       |
-| query decks, events or images          | Scope it to the signed-in owner; add a test that another user gets nothing.                                                    |
+| query decks, events or images          | Check the signed-in user's membership and role; add a test that a stranger and a removed member get 404.                       |
 | touch access or visibility             | Check the owner still gets in through the management app, whatever the deck's settings.                                        |
 | add UI                                 | Follow the design canvas and the tokens in `docs/design.md`; real buttons and labels, 44 px targets, `prefers-reduced-motion`. |
 | add a user-visible flow                | Cover it in `e2e/` (Playwright) in the same pull request; see `e2e/AGENTS.md`.                                                 |

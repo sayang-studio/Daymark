@@ -9,12 +9,14 @@ import type {
   EventPatch,
   Image,
   ImageInput,
+  MemberDeck,
   ThemeOverride,
 } from '@daymark/core';
-import { and, asc, eq, inArray, max } from 'drizzle-orm';
+import { and, asc, eq, inArray, max, sql } from 'drizzle-orm';
 
 import type { Db } from './client';
-import { decks, events, images, users } from './schema';
+import { deckRole, insertMember, memberDeckIds, memberships, reachDeck } from './members';
+import { deckMembers, decks, events, images, users } from './schema';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type DeckRow = typeof decks.$inferSelect;
@@ -33,10 +35,18 @@ export class ConflictError extends Error {
   }
 }
 
+/** A save based on an older version of a moment (M23); the API answers 409 with the newer one. */
+export class StaleError extends Error {
+  constructor(readonly event: DeckEvent) {
+    super('Someone else changed this moment');
+  }
+}
+
 const newId = () => crypto.randomUUID();
 
-// Every query below takes the owner's id and never returns or touches another owner's rows: a
-// deck someone else owns looks exactly like one that doesn't exist.
+// Every query below takes the asking person's id and reaches only decks they are a member of
+// (M23), with a role that allows what it does: a deck they aren't on looks exactly like one that
+// doesn't exist.
 
 function toImage(row: ImageRow): Image {
   return {
@@ -63,6 +73,7 @@ function toEvent(row: EventRow, imageRows: ImageRow[]): DeckEvent {
     visible: row.visible,
     images: imageRows.map(toImage),
     ...(row.theme === null ? {} : { theme: row.theme }),
+    version: row.version,
   };
 }
 
@@ -87,12 +98,23 @@ function toDeck(row: DeckRow, eventRows: EventRow[], imageRows: ImageRow[]): Dec
   };
 }
 
-function ownedDeck(tx: Tx | Db, ownerId: string, deckId: string): DeckRow | undefined {
-  return tx
-    .select()
-    .from(decks)
-    .where(and(eq(decks.id, deckId), eq(decks.ownerId, ownerId)))
-    .get();
+/** Decks with how `userId` reaches each one, for the management API. */
+function withMemberships(tx: Tx | Db, userId: string, list: Deck[]): MemberDeck[] {
+  const found = memberships(
+    tx,
+    userId,
+    list.map((d) => d.id),
+  );
+  return list.flatMap((deck) => {
+    const membership = found.get(deck.id);
+    return membership ? [{ ...deck, membership }] : [];
+  });
+}
+
+/** One deck as `userId` reaches it, or `null`. */
+function memberDeck(tx: Tx | Db, userId: string, row: DeckRow | undefined): MemberDeck | null {
+  if (!row) return null;
+  return withMemberships(tx, userId, loadDecks(tx, [row]))[0] ?? null;
 }
 
 function loadDecks(tx: Tx | Db, rows: DeckRow[]): Deck[] {
@@ -143,27 +165,35 @@ function isUniqueViolation(error: unknown): boolean {
   );
 }
 
-/** The owner's decks, in their order, with events and images. */
-export function listDecks(db: Db, ownerId: string): Deck[] {
+/** Every deck someone is a member of, in their dashboard's order, with events and images. */
+export function listDecks(db: Db, userId: string): MemberDeck[] {
   const rows = db
-    .select()
-    .from(decks)
-    .where(eq(decks.ownerId, ownerId))
-    .orderBy(asc(decks.position))
-    .all();
-  return loadDecks(db, rows);
+    .select({ deck: decks })
+    .from(deckMembers)
+    .innerJoin(decks, eq(decks.id, deckMembers.deckId))
+    .where(eq(deckMembers.userId, userId))
+    .orderBy(asc(deckMembers.position))
+    .all()
+    .map((r) => r.deck);
+  return withMemberships(db, userId, loadDecks(db, rows));
 }
 
-export function getDeck(db: Db, ownerId: string, deckId: string): Deck | null {
-  const row = ownedDeck(db, ownerId, deckId);
+/** A deck someone is a member of, in any role; `null` otherwise. */
+export function getDeck(db: Db, userId: string, deckId: string): MemberDeck | null {
+  return memberDeck(db, userId, reachDeck(db, userId, deckId, 'viewer'));
+}
+
+/** A deck by id for Daymark's own work (the webhook sender), never for a request: unscoped. */
+export function deckById(db: Db, deckId: string): Deck | null {
+  const row = db.select().from(decks).where(eq(decks.id, deckId)).get();
   return row ? (loadDecks(db, [row])[0] ?? null) : null;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * The deck behind a public address, `/d/<ref>`: a deck id or a short link. Not scoped to an owner:
- * the caller decides who may see it (the owner always; visitors as its access allows).
+ * The deck behind a public address, `/d/<ref>`: a deck id or a short link. Not scoped to a person:
+ * the caller decides who may see it (its members always; visitors as its access allows).
  */
 export function findDeckByRef(
   db: Db,
@@ -181,21 +211,18 @@ export function findDeckByRef(
   return row && deck ? { deck, ownerId: row.ownerId, passwordHash: row.passwordHash } : null;
 }
 
-/** A new deck goes last; it starts private, enabled, chronological and with the default look. */
-export function createDeck(db: Db, ownerId: string, input: DeckCreate): Deck {
+/**
+ * A new deck, made by `ownerId` and last on their dashboard; it starts private, enabled,
+ * chronological and with the default look.
+ */
+export function createDeck(db: Db, ownerId: string, input: DeckCreate): MemberDeck {
   return db.transaction((tx) => {
-    const last = tx
-      .select({ p: max(decks.position) })
-      .from(decks)
-      .where(eq(decks.ownerId, ownerId))
-      .get();
     const now = new Date();
     const row = tx
       .insert(decks)
       .values({
         id: newId(),
         ownerId,
-        position: (last?.p ?? -1) + 1,
         name: input.name,
         description: input.description ?? null,
         slug: null,
@@ -209,11 +236,11 @@ export function createDeck(db: Db, ownerId: string, input: DeckCreate): Deck {
       })
       .returning()
       .get();
-    if (!input.events?.length) return toDeck(row, [], []);
+    insertMember(tx, row.id, ownerId, 'owner');
     input.events
-      .slice(0, MAX_EVENTS)
+      ?.slice(0, MAX_EVENTS)
       .forEach((event, position) => insertEvent(tx, row.id, position, eventValues(event)));
-    const deck = loadDecks(tx, [row])[0];
+    const deck = memberDeck(tx, ownerId, row);
     if (!deck) throw new Error('The new deck could not be read back');
     return deck;
   });
@@ -222,21 +249,24 @@ export function createDeck(db: Db, ownerId: string, input: DeckCreate): Deck {
 /** A deck change as stored: the password arrives already hashed, never in plain text. */
 export type DeckUpdate = Omit<DeckPatch, 'password'> & { passwordHash?: string | null };
 
+/**
+ * Changes a deck for an editor or owner; `null` for anyone else. Which fields an editor may send
+ * is the API's to check: only owners change who can open the deck.
+ */
 export function updateDeck(
   db: Db,
-  ownerId: string,
+  userId: string,
   deckId: string,
   patch: DeckUpdate,
-): Deck | null {
+): MemberDeck | null {
   try {
     return db.transaction((tx) => {
-      if (!ownedDeck(tx, ownerId, deckId)) return null;
+      if (!reachDeck(tx, userId, deckId, 'editor')) return null;
       tx.update(decks)
         .set({ ...patch, updatedAt: new Date() })
         .where(eq(decks.id, deckId))
         .run();
-      const row = ownedDeck(tx, ownerId, deckId);
-      return row ? (loadDecks(tx, [row])[0] ?? null) : null;
+      return memberDeck(tx, userId, reachDeck(tx, userId, deckId, 'viewer'));
     });
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -246,27 +276,27 @@ export function updateDeck(
   }
 }
 
-export function deleteDeck(db: Db, ownerId: string, deckId: string): boolean {
-  const removed = db
-    .delete(decks)
-    .where(and(eq(decks.id, deckId), eq(decks.ownerId, ownerId)))
-    .returning({ id: decks.id })
-    .all();
-  return removed.length > 0;
+/** Deletes a deck, for its owners only. */
+export function deleteDeck(db: Db, userId: string, deckId: string): boolean {
+  return db.transaction((tx) => {
+    if (!reachDeck(tx, userId, deckId, 'owner')) return false;
+    const removed = tx.delete(decks).where(eq(decks.id, deckId)).returning({ id: decks.id }).all();
+    return removed.length > 0;
+  });
 }
 
-/** A copy with new ids, placed last, named “… (copy)”, without the short link. */
-export function duplicateDeck(db: Db, ownerId: string, deckId: string): Deck | null {
+/**
+ * A copy with new ids for an editor or owner of the deck, made by them alone and placed last on
+ * their dashboard, named “… (copy)”, without the short link.
+ */
+export function duplicateDeck(db: Db, userId: string, deckId: string): MemberDeck | null {
   return db.transaction((tx) => {
-    const source = ownedDeck(tx, ownerId, deckId);
+    const source = reachDeck(tx, userId, deckId, 'editor');
     if (!source) return null;
+    // Only owners decide who opens a deck; an editor's copy starts private, without its password.
+    const owner = deckRole(tx, userId, deckId) === 'owner';
     const [deck] = loadDecks(tx, [source]);
     if (!deck) return null;
-    const last = tx
-      .select({ p: max(decks.position) })
-      .from(decks)
-      .where(eq(decks.ownerId, ownerId))
-      .get();
     const now = new Date();
     const copyId = newId();
     const suffix = ' (copy)';
@@ -274,16 +304,17 @@ export function duplicateDeck(db: Db, ownerId: string, deckId: string): Deck | n
       .values({
         ...source,
         id: copyId,
-        position: (last?.p ?? -1) + 1,
+        ownerId: userId,
         name: source.name.slice(0, 80 - suffix.length) + suffix,
         slug: null,
+        ...(owner ? {} : { access: 'private' as const, passwordHash: null }),
         createdAt: now,
         updatedAt: now,
       })
       .run();
+    insertMember(tx, copyId, userId, 'owner');
     deck.events.forEach((event, position) => insertEvent(tx, copyId, position, event));
-    const row = ownedDeck(tx, ownerId, copyId);
-    return row ? (loadDecks(tx, [row])[0] ?? null) : null;
+    return memberDeck(tx, userId, reachDeck(tx, userId, copyId, 'owner'));
   });
 }
 
@@ -304,13 +335,8 @@ export type DeckImport = {
  * Adds an imported deck last. Its short link is kept only while no deck uses it, and a password
  * deck arrives private: the password never travels in an export.
  */
-export function importDeck(db: Db, ownerId: string, input: DeckImport): Deck {
+export function importDeck(db: Db, ownerId: string, input: DeckImport): MemberDeck {
   return db.transaction((tx) => {
-    const last = tx
-      .select({ p: max(decks.position) })
-      .from(decks)
-      .where(eq(decks.ownerId, ownerId))
-      .get();
     const taken =
       input.slug !== null &&
       tx.select({ id: decks.id }).from(decks).where(eq(decks.slug, input.slug)).get() !== undefined;
@@ -320,7 +346,6 @@ export function importDeck(db: Db, ownerId: string, input: DeckImport): Deck {
       .values({
         id,
         ownerId,
-        position: (last?.p ?? -1) + 1,
         name: input.name,
         description: input.description ?? null,
         slug: taken ? null : input.slug,
@@ -333,27 +358,30 @@ export function importDeck(db: Db, ownerId: string, input: DeckImport): Deck {
         updatedAt: now,
       })
       .run();
+    insertMember(tx, id, ownerId, 'owner');
     input.events
       .slice(0, MAX_EVENTS)
       .forEach((event, position) => insertEvent(tx, id, position, event));
-    const row = ownedDeck(tx, ownerId, id);
-    const deck = row ? loadDecks(tx, [row])[0] : undefined;
+    const deck = memberDeck(tx, ownerId, reachDeck(tx, ownerId, id, 'owner'));
     if (!deck) throw new Error('The imported deck could not be read back');
     return deck;
   });
 }
 
-/** Puts the owner's decks in the given order; false unless `ids` is exactly their decks. */
-export function reorderDecks(db: Db, ownerId: string, ids: string[]): boolean {
+/**
+ * Puts someone's decks (every deck they are a member of) in the given order on their dashboard;
+ * false unless `ids` is exactly those decks.
+ */
+export function reorderDecks(db: Db, userId: string, ids: string[]): boolean {
   return db.transaction((tx) => {
-    const owned = tx
-      .select({ id: decks.id })
-      .from(decks)
-      .where(eq(decks.ownerId, ownerId))
-      .all()
-      .map((r) => r.id);
-    if (!sameSet(owned, ids)) return false;
-    ids.forEach((id, position) => tx.update(decks).set({ position }).where(eq(decks.id, id)).run());
+    if (!sameSet(memberDeckIds(tx, userId), ids)) return false;
+    ids.forEach((id, position) =>
+      tx
+        .update(deckMembers)
+        .set({ position })
+        .where(and(eq(deckMembers.deckId, id), eq(deckMembers.userId, userId)))
+        .run(),
+    );
     return true;
   });
 }
@@ -440,15 +468,15 @@ function eventCount(tx: Tx, deckId: string): number {
   return tx.select({ id: events.id }).from(events).where(eq(events.deckId, deckId)).all().length;
 }
 
-/** Adds an event last in the deck; null when the deck isn't the owner's. */
+/** Adds an event last in the deck, for its editors and owners; null for anyone else. */
 export function createEvent(
   db: Db,
-  ownerId: string,
+  userId: string,
   deckId: string,
   input: EventCreate,
 ): DeckEvent | null {
   return db.transaction((tx) => {
-    if (!ownedDeck(tx, ownerId, deckId)) return null;
+    if (!reachDeck(tx, userId, deckId, 'editor')) return null;
     const count = eventCount(tx, deckId);
     if (count >= MAX_EVENTS) {
       throw new ConflictError('too-many-events', `A deck holds at most ${MAX_EVENTS} events.`);
@@ -464,19 +492,27 @@ export function createEvent(
   });
 }
 
+/**
+ * Changes an event, for the deck's editors and owners. A patch that names the version it started
+ * from is refused with `StaleError` when someone saved the event since; every save raises it.
+ */
 export function updateEvent(
   db: Db,
-  ownerId: string,
+  userId: string,
   deckId: string,
   eventId: string,
   patch: EventPatch,
 ): DeckEvent | null {
   return db.transaction((tx) => {
-    if (!ownedDeck(tx, ownerId, deckId) || !getEvent(tx, deckId, eventId)) return null;
-    const { images: list, ...fields } = patch;
-    if (Object.keys(fields).length > 0) {
-      tx.update(events).set(fields).where(eq(events.id, eventId)).run();
-    }
+    if (!reachDeck(tx, userId, deckId, 'editor')) return null;
+    const current = getEvent(tx, deckId, eventId);
+    if (!current) return null;
+    const { images: list, version: base, ...fields } = patch;
+    if (base !== undefined && base !== current.version) throw new StaleError(current);
+    tx.update(events)
+      .set({ ...fields, version: sql`${events.version} + 1` })
+      .where(eq(events.id, eventId))
+      .run();
     if (list) {
       tx.delete(images).where(eq(images.eventId, eventId)).run();
       insertImages(tx, eventId, list);
@@ -486,9 +522,9 @@ export function updateEvent(
   });
 }
 
-export function deleteEvent(db: Db, ownerId: string, deckId: string, eventId: string): boolean {
+export function deleteEvent(db: Db, userId: string, deckId: string, eventId: string): boolean {
   return db.transaction((tx) => {
-    if (!ownedDeck(tx, ownerId, deckId)) return false;
+    if (!reachDeck(tx, userId, deckId, 'editor')) return false;
     const removed = tx
       .delete(events)
       .where(and(eq(events.id, eventId), eq(events.deckId, deckId)))
@@ -502,12 +538,12 @@ export function deleteEvent(db: Db, ownerId: string, deckId: string, eventId: st
 /** A copy with new ids, placed right after the original. */
 export function duplicateEvent(
   db: Db,
-  ownerId: string,
+  userId: string,
   deckId: string,
   eventId: string,
 ): DeckEvent | null {
   return db.transaction((tx) => {
-    if (!ownedDeck(tx, ownerId, deckId)) return null;
+    if (!reachDeck(tx, userId, deckId, 'editor')) return null;
     const source = getEvent(tx, deckId, eventId);
     if (!source) return null;
     if (eventCount(tx, deckId) >= MAX_EVENTS) {
@@ -521,8 +557,9 @@ export function duplicateEvent(
       .all()
       .map((r) => r.id);
     const at = order.indexOf(eventId) + 1;
-    const { id: _ignored, ...values } = source;
+    const { id: _ignored, version: _version, ...values } = source;
     void _ignored;
+    void _version;
     const copyId = insertEvent(tx, deckId, at, values);
     order.splice(at, 0, copyId);
     order.forEach((id, position) =>
@@ -534,9 +571,9 @@ export function duplicateEvent(
 }
 
 /** Puts a deck's events in the given order; false unless `ids` is exactly its events. */
-export function reorderEvents(db: Db, ownerId: string, deckId: string, ids: string[]): boolean {
+export function reorderEvents(db: Db, userId: string, deckId: string, ids: string[]): boolean {
   return db.transaction((tx) => {
-    if (!ownedDeck(tx, ownerId, deckId)) return false;
+    if (!reachDeck(tx, userId, deckId, 'editor')) return false;
     const current = tx
       .select({ id: events.id })
       .from(events)
@@ -550,4 +587,22 @@ export function reorderEvents(db: Db, ownerId: string, deckId: string, ids: stri
     touch(tx, deckId);
     return true;
   });
+}
+
+/**
+ * The uploads under `folder` that some moment still shows (`uploads/<owner>/<id>` keys): when an
+ * account goes, the decks it shared with others may still use its pictures (M23).
+ */
+export function uploadsInUse(db: Db, folder: string): Set<string> {
+  const rows = db
+    .select({ key: sql<string>`json_extract(${images.source}, '$.key')` })
+    .from(images)
+    .where(
+      and(
+        sql`json_extract(${images.source}, '$.kind') = 'upload'`,
+        sql`json_extract(${images.source}, '$.key') LIKE ${`${folder}/%`}`,
+      ),
+    )
+    .all();
+  return new Set(rows.map((r) => r.key));
 }

@@ -3,12 +3,16 @@
 import { Suspense, lazy, type ComponentProps } from 'react';
 
 import type { DeckSettings as DeckSettingsNow } from './DeckSettings';
+import type { MembersDialog as MembersDialogNow } from './MembersDialog';
 import type { PhotoSearch as PhotoSearchNow } from './PhotoSearch';
 import type { Preview as PreviewNow } from './Preview';
 import type { ShareDialog as ShareDialogNow } from './ShareDialog';
 
 const DeckSettingsChunk = lazy(() =>
   import('./DeckSettings').then((m) => ({ default: m.DeckSettings })),
+);
+const MembersDialogChunk = lazy(() =>
+  import('./MembersDialog').then((m) => ({ default: m.MembersDialog })),
 );
 const PhotoSearchChunk = lazy(() =>
   import('./PhotoSearch').then((m) => ({ default: m.PhotoSearch })),
@@ -46,6 +50,14 @@ export function PhotoSearch(props: ComponentProps<typeof PhotoSearchNow>) {
   return (
     <Suspense fallback={null}>
       <PhotoSearchChunk {...props} />
+    </Suspense>
+  );
+}
+
+export function MembersDialog(props: ComponentProps<typeof MembersDialogNow>) {
+  return (
+    <Suspense fallback={null}>
+      <MembersDialogChunk {...props} />
     </Suspense>
   );
 }

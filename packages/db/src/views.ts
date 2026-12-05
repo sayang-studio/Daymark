@@ -1,7 +1,8 @@
 import { and, eq, gte, inArray, lte, sql, sum } from 'drizzle-orm';
 
 import type { Db } from './db';
-import { deckViews, decks } from './schema';
+import { memberDeckIds, reachDeck } from './members';
+import { deckViews } from './schema';
 
 /** Counts one visit to a deck on a UTC day (`YYYY-MM-DD`). Only totals are kept. */
 export function recordView(db: Db, deckId: string, day: string): void {
@@ -14,39 +15,38 @@ export function recordView(db: Db, deckId: string, day: string): void {
     .run();
 }
 
-/** Visits to each of an owner's decks between two days, both included; decks with none are left out. */
+/**
+ * Visits between two days, both included, to each deck someone edits or owns (viewers don't see
+ * counts, M23); decks with none are left out.
+ */
 export function viewTotals(
   db: Db,
-  ownerId: string,
+  userId: string,
   from: string,
   to: string,
 ): Record<string, number> {
+  const ids = memberDeckIds(db, userId, 'editor');
+  if (ids.length === 0) return {};
   const rows = db
     .select({ deckId: deckViews.deckId, views: sum(deckViews.views).mapWith(Number) })
     .from(deckViews)
-    .innerJoin(decks, eq(decks.id, deckViews.deckId))
-    .where(and(eq(decks.ownerId, ownerId), gte(deckViews.day, from), lte(deckViews.day, to)))
+    .where(and(inArray(deckViews.deckId, ids), gte(deckViews.day, from), lte(deckViews.day, to)))
     .groupBy(deckViews.deckId)
     .all();
   return Object.fromEntries(rows.map((r) => [r.deckId, r.views]));
 }
 
 /**
- * Visits per day to one of an owner's decks, for the given days in their order (0 for a day
- * nobody came); `null` when the deck isn't theirs.
+ * Visits per day to a deck someone edits or owns, for the given days in their order (0 for a day
+ * nobody came); `null` for anyone else.
  */
 export function deckViewDays(
   db: Db,
-  ownerId: string,
+  userId: string,
   deckId: string,
   days: readonly string[],
 ): { day: string; views: number }[] | null {
-  const owned = db
-    .select({ id: decks.id })
-    .from(decks)
-    .where(and(eq(decks.id, deckId), eq(decks.ownerId, ownerId)))
-    .get();
-  if (!owned) return null;
+  if (!reachDeck(db, userId, deckId, 'editor')) return null;
   const rows =
     days.length === 0
       ? []

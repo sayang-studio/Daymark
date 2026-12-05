@@ -33,7 +33,7 @@ milestone is in [`roadmap.md`](roadmap.md).
 | Folder                  | What it holds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Runs in                |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | `packages/core`         | Domain types and zod schemas (decks, events, images, themes, settings), display order, the visitor snapshot, the export format, time-zone-aware countdown math, iCalendar and calendar links (`calendar.ts`), deck templates (`templates.ts`), shared addresses and the words of a link preview (`share.ts`)                                                                                                                                                                                                                                                                                 | everywhere             |
-| `packages/db`           | Drizzle schema, migrations in `drizzle/`, owner-scoped queries; SQLite through `better-sqlite3` (`/sqlite`) or a Durable Object (`/durable`)                                                                                                                                                                                                                                                                                                                                                                                                                                                 | server                 |
+| `packages/db`           | Drizzle schema, migrations in `drizzle/`, member-scoped queries; SQLite through `better-sqlite3` (`/sqlite`) or a Durable Object (`/durable`)                                                                                                                                                                                                                                                                                                                                                                                                                                                | server                 |
 | `packages/storage`      | object stores (a folder, S3-compatible over signed `fetch`, or an R2 binding), resizing uploads with `sharp` (`/sharp`), and link preview cards: text as outlines from WOFF fonts (`font.ts`), the card's layout (`card.ts`), its backdrop as a PNG for Workers (`backdrop.ts`) and sharp's painter                                                                                                                                                                                                                                                                                          | server                 |
 | `packages/presentation` | the deck renderer (`renderDeck` on the server, `mountDeck` in the browser): full-screen sections, scroll snapping, Ken Burns slideshow, countdown in five layouts, route arc, arrival state, navigation, “Add to calendar” (`calendar.ts`)                                                                                                                                                                                                                                                                                                                                                   | browser (and SSR)      |
 | `apps/server`           | Hono app on Node: configuration from the environment, the JSON API, auth with Better Auth, public deck pages at `/d/<id or short link>` and their moments at `/d/<deck>/<moment>` with the deck script, their link preview cards (`cards.ts`), their calendar feed and `.ics` files and self-hosted fonts, the admin build, the landing page (its pictures in `landing/`), the content pages and their demo decks (`site.ts`, `content.ts`, `content-pages.ts`, `demos.ts`), robots.txt, the sitemap and llms.txt, the icons, manifest and social card (in `icons/`), deck export and import | Node (Docker), Workers |
@@ -57,21 +57,28 @@ milestone is in [`roadmap.md`](roadmap.md).
 
 ## Data model
 
-The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same shapes. A deck holds its events in the owner's order, and each event its images in order.
+The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same shapes. A deck holds its events in the order its editors chose, and each event its images in order.
 
 - **User**: id, name, email, role (`admin` | `user`), disabled (Better Auth's `banned`), last
   sign-in. Better Auth keeps its sessions, password hashes (`accounts`) and verification tokens
   (password links, as hashes) in tables of its own beside it. The first account is the admin;
   single-owner mode never allows another.
 - **Invite**: a one-time link an admin made: the SHA-256 of its token, an optional email, the
-  role it gives, who made it, when it runs out (seven days) and when it was used.
-- **Deck**: id, owner, name, description, `slug` (short link or `null`), `enabled`,
+  role it gives, who made it, when it runs out (seven days) and when it was used. A deck's
+  owner makes one too (M23): then it also names the deck and the deck role it gives.
+- **Deck member** (`deck_members`, M23): deck, user, role (`owner` | `editor` | `viewer`), the
+  deck's place on that person's dashboard, and when they joined. People see the decks they are
+  members of; `packages/db/src/members.ts` answers a user's role on a deck, and every deck, event,
+  image and view query goes through it.
+- **Deck**: id, owner (the person who made it: always one of its owner members, never removed),
+  name, description, `slug` (short link or `null`), `enabled`,
   `showOnDashboard`, `access` (`private` | `link` | `password`), `hasPassword`, `order` (`chronological` |
   `manual`), theme choices, events. The password hash lives only in the database, never in the
   shared schema.
 - **Event**: id, `localDateTime` (`YYYY-MM-DDTHH:mm[:ss]`, its first time), `timeZone` (IANA),
   optional `repeat` (`every`: `year` | `month`, `startYear?`), eyebrow, headline, arrival text,
-  optional route (`from`, `via?`, `to`), `visible`, theme choices, images.
+  optional route (`from`, `via?`, `to`), `visible`, theme choices, images, and `version`, raised
+  by every save: a save based on an older version is refused (409 `stale`) with the newer one.
 - **Image**: id, source (`upload` or `library` with a storage key, or `url` with an https
   address), focus point (0–1 each way, centred by default), alt text, and for a photograph found
   through Unsplash or Pexels the photographer's credit (`credit`: provider, name, links).
@@ -79,12 +86,13 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   and height. Admins fill the library; every owner picks from it while that source is on.
 - **Deck views**: per deck and UTC day (`YYYY-MM-DD`), how many times visitors opened it; one
   number and nothing about who (`deck_views`, M22). `/d/<ref>` adds one when the viewer isn't the
-  owner, got past any gate and doesn't name itself a crawler or link preview; the views go with a
+  member, got past any gate and doesn't name itself a crawler or link preview; the views go with a
   deleted deck and a copy starts at none.
 - **Access token** (`api_tokens`, M29): owner, name, scope (`read` | `write`), the SHA-256 of
   the token, its first characters to recognise it by, when it runs out and when it was last used.
 - **Webhook** (`webhooks`, M29): one per deck: its address, signing secret, the time up to which
-  arrived moments were sent (`checkedAt`) and the last call's time, status and error.
+  arrived moments were sent (`checkedAt`), who set it (`setBy`: its calls keep that person's
+  admin rights only while they are an owner of the deck) and the last call's time, status and error.
 - **Instance settings**: registration (`open` | `closed`), which image sources are on, default
   theme choices, whether `/` shows the landing page, whether search engines may index it, and
   whether admins see the update notice. Deployment configuration stays in the environment.
@@ -155,9 +163,15 @@ password links); its admin plugin's own endpoints (`/api/auth/admin/*`) stay clo
 `daymark.*` cookies on the one origin, so the API refuses unsafe requests whose `Origin` is another
 site, and takes only JSON bodies. Every other `/api` route reads the session and passes the
 user's id to the queries. A request may instead carry a personal access token
-(`Authorization: Bearer dmk_…`, `tokens.ts`): it acts as its owner with the role `user`, a read
-token only GETs, it skips the Origin check (browsers never send it on their own), and it can't
-reach the account, tokens or webhooks.
+(`Authorization: Bearer dmk_…`, `tokens.ts`): it acts as its user, with their deck memberships and the role `user`, a
+read token only GETs, it skips the Origin check (browsers never send it on their own), and it can't
+reach the account, tokens, webhooks or a deck's members and invitations.
+
+Shared decks (`apps/server/src/members.ts`, M23): `requireRole` answers 404 to someone who isn't
+on the deck and 403 (`code: 'role'`) to a member whose role is too low. `/api/decks/<id>/members`
+lists, adds by email, changes and removes members (anyone may remove themself, except the maker);
+`/api/decks/<id>/invites` makes and withdraws one-time links; `/api/join/<token>` adds a signed-in
+person, and `/api/invites/<token>` lets someone without an account make one for the deck.
 
 People (`apps/server/src/people.ts`): admins list, invite, disable, promote and delete people
 through `/api/admin/*`, which answers 404 to anyone else and calls the admin plugin underneath;

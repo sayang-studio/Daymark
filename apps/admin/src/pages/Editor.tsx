@@ -7,7 +7,9 @@ import {
   occurrence,
   resolveTheme,
   isLocalDateTime,
+  longDate,
   type Deck,
+  type MemberDeck,
   type CountdownLayout,
   type DeckEvent,
   type EventPatch,
@@ -16,9 +18,9 @@ import {
   type PhotoProvider,
   type ThemeId,
 } from '@daymark/core';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { api } from '../api';
+import { ApiError, api, type Me } from '../api';
 import {
   defaultLocal,
   deckPath,
@@ -29,7 +31,7 @@ import {
   splitLocal,
   ZONES,
 } from '../deck-info';
-import { DeckSettings, PhotoSearch, Preview, ShareDialog } from '../lazy';
+import { DeckSettings, MembersDialog, PhotoSearch, Preview, ShareDialog } from '../lazy';
 import { LibraryPicker } from '../LibraryPicker';
 import { mediaUrl } from '../media';
 import { PhotoDialog } from '../PhotoDialog';
@@ -39,6 +41,8 @@ import { Link, navigate } from '../router';
 import { Dialog, Grip, Icon, PHONE, Photo, Switch, announce, useMedia } from '../ui';
 
 type Save = 'saved' | 'saving' | 'error';
+/** A save refused because someone else saved the moment first (M23): theirs, and what was mine. */
+type Stale = { theirs: DeckEvent; mine: EventPatch };
 type Errors = Partial<Record<string, string>>;
 
 /** What the editor calls a countdown layout. */
@@ -82,9 +86,17 @@ const imagesInput = (event: DeckEvent) =>
 
 /**
  * Saves edits a moment after the owner pauses. Requests run one at a time, in order; a patch
- * stays queued until the server has it, so a failed save is retried rather than lost.
+ * stays queued until the server has it, so a failed save is retried rather than lost. Each save
+ * names the version it is based on (M23); one the server refuses as stale goes to `onStale`
+ * instead, unsent, for the person to choose.
  */
-function useAutosave(deckId: string, onSaved: (event: DeckEvent, imagesQueued: boolean) => void) {
+function useAutosave(
+  deckId: string,
+  onSaved: (event: DeckEvent, imagesQueued: boolean) => void,
+  versionOf: (id: string) => number | undefined,
+  onStale: (id: string, stale: Stale) => void,
+) {
+  const versions = useRef(new Map<string, number>());
   const pending = useRef(new Map<string, EventPatch>());
   const timer = useRef<number | undefined>(undefined);
   const chain = useRef<Promise<void>>(Promise.resolve());
@@ -95,10 +107,26 @@ function useAutosave(deckId: string, onSaved: (event: DeckEvent, imagesQueued: b
     while (pending.current.size > 0) {
       const [id, patch] = pending.current.entries().next().value as [string, EventPatch];
       pending.current.delete(id);
+      const version = versions.current.get(id) ?? versionOf(id);
       try {
-        const saved = await api.updateEvent(deckId, id, patch);
+        const saved = await api.updateEvent(
+          deckId,
+          id,
+          version === undefined ? patch : { ...patch, version },
+        );
+        if (saved.version !== undefined) versions.current.set(id, saved.version);
         onSaved(saved, pending.current.get(id)?.images !== undefined);
       } catch (err) {
+        const theirs =
+          err instanceof ApiError && err.code === 'stale'
+            ? (err.body as { event?: DeckEvent } | null)?.event
+            : undefined;
+        if (theirs) {
+          // Nothing of mine reached the server: keep it, with anything typed since, for the choice.
+          onStale(id, { theirs, mine: { ...patch, ...pending.current.get(id) } });
+          pending.current.delete(id);
+          continue;
+        }
         // Put it back under anything typed since, which is newer.
         pending.current.set(id, { ...patch, ...pending.current.get(id) });
         failed.current = true;
@@ -108,7 +136,7 @@ function useAutosave(deckId: string, onSaved: (event: DeckEvent, imagesQueued: b
     }
     failed.current = false;
     setStatus('saved');
-  }, [deckId, onSaved]);
+  }, [deckId, onSaved, versionOf, onStale]);
 
   /** Sends everything queued; resolves once it is saved, rejects if it couldn't be. */
   const flush = useCallback(() => {
@@ -140,7 +168,52 @@ function useAutosave(deckId: string, onSaved: (event: DeckEvent, imagesQueued: b
     };
   }, [flush]);
 
-  return { status, queue, flush };
+  /** Bases the next save of a moment on `version`: after choosing theirs, or keeping mine. */
+  const rebase = useCallback((id: string, version: number | undefined) => {
+    if (version === undefined) versions.current.delete(id);
+    else versions.current.set(id, version);
+  }, []);
+
+  return { status, queue, flush, rebase };
+}
+
+/** “Someone else changed this moment” (M23): their version, and the two ways on. */
+function StaleNotice({
+  stale,
+  now,
+  onTheirs,
+  onMine,
+}: {
+  stale: Stale;
+  now: number;
+  onTheirs: () => void;
+  onMine: () => void;
+}) {
+  const { theirs } = stale;
+  const photos = theirs.images.length;
+  return (
+    <div className="stale" role="alert">
+      <strong>Someone else changed this moment</strong>
+      <span>
+        Your changes weren’t saved, so nothing was overwritten. This is their version now:
+      </span>
+      <div className="stale-theirs">
+        <span className="serif">{theirs.headline}</span>
+        <span className="muted">
+          {longDate(occurrence(theirs, now).instant, theirs.timeZone)} · {theirs.timeZone} ·{' '}
+          {photos === 1 ? '1 photograph' : `${String(photos)} photographs`}
+        </span>
+      </div>
+      <div className="actions">
+        <button className="btn btn-primary" onClick={onTheirs}>
+          Use their version
+        </button>
+        <button className="btn btn-quiet" onClick={onMine}>
+          Keep mine and save
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** What the editor says under Repeat: when it moves on, short months, and the count of years. */
@@ -169,9 +242,12 @@ function MomentForm({
   onDuplicate,
   onDelete,
   onAddImages,
+  stale,
 }: {
   event: DeckEvent;
   settings: InstanceSettings;
+  /** The stale-save message (M23), shown above the form while it waits for a choice. */
+  stale?: ReactNode;
   /** Where photographs can be searched (M29): providers the server has keys for. */
   photoProviders: readonly PhotoProvider[];
   /** The countdown layout the moment gets from its deck (or the instance) when it picks none. */
@@ -318,6 +394,7 @@ function MomentForm({
   return (
     <section aria-label="Edit moment" className="form-col">
       <div className="panel form-panel">
+        {stale}
         <div className="panel-head">
           <h2>Moment details</h2>
           <div className="actions" style={{ gap: 4 }}>
@@ -801,14 +878,23 @@ function Tips({ onDone }: { onDone: () => void }) {
 
 export function Editor({
   deckId,
+  me,
   origin,
+  single = false,
   photoProviders = [],
 }: {
   deckId: string;
+  me: Me;
   origin: string;
+  /** Single-owner mode: nobody else to share a deck with. */
+  single?: boolean;
   photoProviders?: readonly PhotoProvider[];
 }) {
-  const [deck, setDeck] = useState<Deck | null>(null);
+  const [deck, setDeck] = useState<MemberDeck | null>(null);
+  const [showMembers, setShowMembers] = useState(false);
+  // Saves someone else's save got ahead of (M23), by moment; and a count that remounts the form.
+  const [stale, setStale] = useState<Record<string, Stale>>({});
+  const [formRev, setFormRev] = useState(0);
   const [settings, setSettings] = useState<InstanceSettings | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -862,19 +948,53 @@ export function Editor({
         : d,
     );
   }, []);
-  const save = useAutosave(deckId, onSaved);
+  const latest = useRef(deck);
+  latest.current = deck;
+  const versionOf = useCallback(
+    (id: string) => latest.current?.events.find((e) => e.id === id)?.version,
+    [],
+  );
+  const onStale = useCallback((id: string, found: Stale) => {
+    setStale((all) => ({
+      ...all,
+      [id]: { theirs: found.theirs, mine: { ...all[id]?.mine, ...found.mine } },
+    }));
+    announce('Someone else changed this moment. Your changes weren’t saved.');
+  }, []);
+  const save = useAutosave(deckId, onSaved, versionOf, onStale);
+  const resolveStale = (id: string, keep: 'theirs' | 'mine') => {
+    const found = stale[id];
+    if (!found) return;
+    setStale(({ [id]: _done, ...rest }) => (void _done, rest));
+    save.rebase(id, found.theirs.version);
+    if (keep === 'theirs') {
+      setDeck((d) =>
+        d ? { ...d, events: d.events.map((e) => (e.id === id ? found.theirs : e)) } : d,
+      );
+      setFormRev((n) => n + 1);
+      announce('Their version is in the form');
+    } else {
+      save.queue(id, found.mine);
+    }
+  };
   const orderChain = useRef<Promise<void>>(Promise.resolve());
 
   const editEvent = (id: string, patch: EventPatch) => {
     setDeck((d) =>
       d ? { ...d, events: d.events.map((e) => (e.id === id ? applyPatch(e, patch) : e)) } : d,
     );
+    // While theirs waits for a choice, my edits gather beside it rather than going out.
+    if (stale[id]) {
+      setStale((all) => {
+        const found = all[id];
+        return found ? { ...all, [id]: { ...found, mine: { ...found.mine, ...patch } } } : all;
+      });
+      return;
+    }
     save.queue(id, patch);
   };
 
   // Uploads finish after other edits; they append to the moment as it is by then.
-  const latest = useRef(deck);
-  latest.current = deck;
   const addImages = (id: string, added: ImageInput[]) => {
     const event = latest.current?.events.find((e) => e.id === id);
     if (!event) return;
@@ -926,6 +1046,61 @@ export function Editor({
     );
   }
   if (!deck || !settings) return <p className="loading">Loading the deck…</p>;
+
+  const role = deck.membership.role;
+  const owner = role === 'owner';
+  const membersDialog = showMembers && (
+    <MembersDialog
+      deck={deck}
+      me={me}
+      single={single}
+      onClose={() => setShowMembers(false)}
+      onLeft={() => navigate('/')}
+    />
+  );
+  const membersButton = (
+    <button
+      className={phone ? 'icon' : 'btn btn-quiet'}
+      aria-label={phone ? 'Members' : undefined}
+      onClick={() => setShowMembers(true)}
+    >
+      <Icon name="people" size={phone ? 22 : 18} />
+      {!phone && 'Members'}
+    </button>
+  );
+
+  // A viewer sees the deck, not the editor (M23).
+  if (role === 'viewer') {
+    return (
+      <div className="editor-page">
+        <header className="topbar">
+          <div className="editor-bar">
+            <div className="editor-title">
+              <Link className="icon" to="/" aria-label="Back to decks">
+                <Icon name="back" size={20} />
+              </Link>
+              <span className="name">{deck.name}</span>
+            </div>
+            <div className="actions">{membersButton}</div>
+          </div>
+        </header>
+        <main className="page">
+          <p className="notice" role="status">
+            {deck.membership.sharedBy?.name ?? 'Its owner'} shared this deck with you to see. Ask an
+            owner to make you an editor if you’d like to change it.
+          </p>
+          <p style={{ margin: 0 }}>
+            <a className="btn btn-primary" href={deckPath(deck)} target="_blank" rel="noopener">
+              <Icon name="play" />
+              Open the deck
+            </a>
+          </p>
+          <Preview deck={deck} settings={settings} selectedId={selectedId} />
+        </main>
+        {membersDialog}
+      </div>
+    );
+  }
 
   const selected = deck.events.find((e) => e.id === selectedId) ?? null;
   const manual = deck.order === 'manual';
@@ -993,20 +1168,23 @@ export function Editor({
     }
   };
 
+  const conflicts = Object.keys(stale).length > 0;
   const saveStatus = (
     <>
       <span
-        className={`save${save.status === 'saving' ? ' busy' : save.status === 'error' ? ' bad' : ''}`}
+        className={`save${save.status === 'saving' ? ' busy' : save.status === 'error' || conflicts ? ' bad' : ''}`}
         role="status"
       >
-        {save.status === 'saved' && <Icon name="check" size={14} />}
-        {save.status === 'saved'
-          ? 'All changes saved'
-          : save.status === 'saving'
-            ? 'Saving…'
-            : phone
-              ? 'Couldn’t save.'
-              : 'Couldn’t save. Check your connection.'}
+        {save.status === 'saved' && !conflicts && <Icon name="check" size={14} />}
+        {conflicts
+          ? 'Not saved'
+          : save.status === 'saved'
+            ? 'All changes saved'
+            : save.status === 'saving'
+              ? 'Saving…'
+              : phone
+                ? 'Couldn’t save.'
+                : 'Couldn’t save. Check your connection.'}
       </span>
       {save.status === 'error' && (
         <button className="btn btn-quiet" onClick={() => void save.flush().catch(() => undefined)}>
@@ -1128,6 +1306,7 @@ export function Editor({
             {!phone && saveStatus}
           </div>
           <div className="actions">
+            {membersButton}
             {phone ? (
               <button
                 className="icon"
@@ -1148,9 +1327,11 @@ export function Editor({
                 </a>
               </>
             )}
-            <button className="btn btn-primary" onClick={() => setSharing(true)}>
-              Share
-            </button>
+            {owner && (
+              <button className="btn btn-primary" onClick={() => setSharing(true)}>
+                Share
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -1199,7 +1380,17 @@ export function Editor({
 
         {selected ? (
           <MomentForm
-            key={selected.id}
+            key={`${selected.id}-${String(formRev)}`}
+            stale={
+              stale[selected.id] && (
+                <StaleNotice
+                  stale={stale[selected.id] as Stale}
+                  now={now}
+                  onTheirs={() => resolveStale(selected.id, 'theirs')}
+                  onMine={() => resolveStale(selected.id, 'mine')}
+                />
+              )
+            }
             event={selected}
             settings={settings}
             photoProviders={photoProviders}
@@ -1271,6 +1462,7 @@ export function Editor({
           <Preview deck={deck} settings={settings} selectedId={selectedId} fill />
         </Dialog>
       )}
+      {membersDialog}
       {sharing && (
         <ShareDialog
           deck={deck}

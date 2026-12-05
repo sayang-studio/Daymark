@@ -14,6 +14,7 @@ import { listLibrary } from './library';
 import { claimInvite, createInvite, findOpenInvite } from './invites';
 import { getUser, listUsers } from './users';
 import { deckViewDays, recordView, viewTotals } from './views';
+import { listWebhooks } from './webhooks';
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 
@@ -208,6 +209,60 @@ describe('0005_views', () => {
     expect(viewTotals(db, 'u1', '2027-01-01', '2027-01-31')).toEqual({});
     recordView(db, 'd1', '2027-01-02');
     expect(deckViewDays(db, 'u1', 'd1', ['2027-01-02'])).toEqual([{ day: '2027-01-02', views: 1 }]);
+    close();
+  });
+});
+
+describe('0007_shared', () => {
+  it('makes each deck’s maker its owner member, keeping their order, events and webhooks', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 7) }).close();
+    const raw = new Database(path);
+    for (const [id, email, role] of [
+      ['u1', 'ana@example.com', 'admin'],
+      ['u2', 'ben@example.com', 'user'],
+    ]) {
+      raw
+        .prepare(
+          `insert into users (id, email, name, role, banned, created_at, updated_at)
+           values (?, ?, 'Someone', ?, 0, 1, 1)`,
+        )
+        .run(id, email, role);
+    }
+    const deck = raw.prepare(
+      `insert into decks (id, owner_id, position, name, enabled, show_on_dashboard, access,
+         order_mode, theme, created_at, updated_at)
+       values (?, ?, ?, ?, 1, 1, 'link', 'chronological', '{}', 1, 1)`,
+    );
+    deck.run('d1', 'u1', 1, 'Winter');
+    deck.run('d2', 'u1', 0, 'Spring');
+    deck.run('d3', 'u2', 0, 'Summer');
+    raw
+      .prepare(
+        `insert into events (id, deck_id, position, local_date_time, time_zone, headline, visible)
+         values ('e1', 'd1', 0, '2027-01-01T00:00', 'Europe/Copenhagen', 'Snow', 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into webhooks (deck_id, url, secret, created_at, checked_at)
+         values ('d1', 'https://hooks.example.com/a', 's', 1, 1)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    expect(listDecks(db, 'u1').map((d) => [d.name, d.membership.role])).toEqual([
+      ['Spring', 'owner'],
+      ['Winter', 'owner'],
+    ]);
+    expect(listDecks(db, 'u2').map((d) => d.name)).toEqual(['Summer']);
+    expect(getDeck(db, 'u2', 'd1')).toBeNull();
+    expect(getDeck(db, 'u1', 'd1')?.events[0]?.version).toBe(1);
+    expect(updateEvent(db, 'u1', 'd1', 'e1', { headline: 'More snow', version: 1 })?.version).toBe(
+      2,
+    );
+    expect(listWebhooks(db).map((w) => [w.deck.id, w.ownerRole])).toEqual([['d1', 'admin']]);
     close();
   });
 });

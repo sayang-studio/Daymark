@@ -14,7 +14,7 @@ import {
   type Deck,
   type MomentTime,
 } from '@daymark/core';
-import { findDeckByRef, listDecks, type Db, type User } from '@daymark/db';
+import { deckRole, findDeckByRef, listDecks, type Db, type User } from '@daymark/db';
 import { EINK_DEFAULT, EINK_MAX, EINK_MIN, einkPng, type FaceLoader } from '@daymark/storage';
 import { Hono, type Context } from 'hono';
 
@@ -138,11 +138,15 @@ export function nextApi({
       return { answer: nextAnswer(mine, null, baseUrl, t), shared: false };
     }
     const found = findDeckByRef(db, ref);
-    const isOwner = !!found && found.ownerId === who.user?.id;
+    // Its members (M23) reach it whatever its access, a token acting as its person included.
+    const isMember = !!found && !!who.user && deckRole(db, who.user.id, found.deck.id) !== null;
     const shared = !!found?.deck.enabled && found.deck.access === 'link';
-    // Another person's private or password deck is answered exactly like a missing one.
-    if (!found || (!isOwner && !shared)) return c.json({ error: 'Not found' }, 404);
-    return { answer: nextAnswer([found.deck], found.deck, baseUrl, t), shared: shared && !isOwner };
+    // Anyone else's private or password deck is answered exactly like a missing one.
+    if (!found || (!isMember && !shared)) return c.json({ error: 'Not found' }, 404);
+    return {
+      answer: nextAnswer([found.deck], found.deck, baseUrl, t),
+      shared: shared && !isMember,
+    };
   };
   const cache = (c: Context, shared: boolean) =>
     c.header('Cache-Control', shared ? 'public, max-age=60' : 'private, no-store');

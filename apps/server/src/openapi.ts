@@ -394,7 +394,7 @@ const ROUTES: Route[] = [
 ];
 
 const ACCESS_WORDS: Record<Route['access'], string> = {
-  public: 'A deck shared by link needs nothing; any other, its owner’s token or session.',
+  public: 'A deck shared by link needs nothing; any other, a member’s token or session.',
   read: 'A token with read access, or a session.',
   write: 'A token with read and write access, or a session.',
   session: 'The management app only: tokens can’t reach it.',

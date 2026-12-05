@@ -1,0 +1,142 @@
+// Shared decks (M23): a deck's members, adding someone by email, one-time links to a deck, and
+// leaving. Every route answers 404 to someone who isn't on the deck, and 403 to a member whose
+// role doesn't allow the change.
+
+import { randomBytes } from 'node:crypto';
+
+import {
+  DeckInviteCreateSchema,
+  MemberAddSchema,
+  MemberRoleSchema,
+  type DeckRole,
+} from '@daymark/core';
+import {
+  addMemberByEmail,
+  createDeckInvite,
+  deckRole,
+  getDeck,
+  joinDeck,
+  listDeckInvites,
+  listMembers,
+  removeMember,
+  roleAllows,
+  setMemberRole,
+  withdrawDeckInvite,
+  type Db,
+  type User,
+} from '@daymark/db';
+import { Hono, type Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import type { z } from 'zod';
+
+import type { Mode } from './config';
+import { INVITE_DAYS, hashToken } from './people';
+
+type Env = { Variables: { user: User } };
+
+const WHO_MAY: Record<DeckRole, string> = {
+  owner: 'Only the deck’s owners can do that.',
+  editor: 'Only the deck’s owners and editors can do that.',
+  viewer: '',
+};
+
+/**
+ * The asker's role on the deck in the path, when it allows `need`: 404 for someone who isn't on
+ * the deck (it looks missing), 403 for a member with too little.
+ */
+export function requireRole(db: Db, c: Context<Env>, need: DeckRole): DeckRole {
+  const role = deckRole(db, c.get('user').id, c.req.param('deck') ?? '');
+  if (!role) throw new HTTPException(404, { message: 'Not found' });
+  if (!roleAllows(role, need)) {
+    const res = Response.json({ error: WHO_MAY[need], code: 'role' }, { status: 403 });
+    throw new HTTPException(403, { res });
+  }
+  return role;
+}
+
+export function memberApi({
+  db,
+  baseUrl,
+  mode,
+  now,
+  body,
+}: {
+  db: Db;
+  baseUrl: URL;
+  mode: Mode;
+  now: () => number;
+  body: <S extends z.ZodType>(c: Context, schema: S) => Promise<z.infer<S>>;
+}) {
+  const api = new Hono<Env>();
+  const deckId = (c: Context<Env>) => c.req.param('deck') ?? '';
+  const notFound = () => new HTTPException(404, { message: 'Not found' });
+
+  // Every member sees who else is on the deck; only owners see the open links.
+  api.get('/decks/:deck/members', (c) => {
+    const role = requireRole(db, c, 'viewer');
+    c.header('Cache-Control', 'no-store');
+    return c.json({
+      members: listMembers(db, deckId(c)),
+      invites: role === 'owner' ? listDeckInvites(db, deckId(c), new Date(now())) : [],
+    });
+  });
+
+  api.post('/decks/:deck/members', async (c) => {
+    const { email, role } = await body(c, MemberAddSchema);
+    requireRole(db, c, 'owner');
+    return c.json(addMemberByEmail(db, deckId(c), email, role), 201);
+  });
+
+  api.put('/decks/:deck/members/:user', async (c) => {
+    const { role } = await body(c, MemberRoleSchema);
+    requireRole(db, c, 'owner');
+    if (!setMemberRole(db, deckId(c), c.req.param('user'), role)) throw notFound();
+    return c.body(null, 204);
+  });
+
+  // An owner removes someone; anyone may take themself off (leaving), except the deck's maker.
+  api.delete('/decks/:deck/members/:user', (c) => {
+    const leaving = c.req.param('user') === c.get('user').id;
+    requireRole(db, c, leaving ? 'viewer' : 'owner');
+    if (!removeMember(db, deckId(c), c.req.param('user'))) throw notFound();
+    return c.body(null, 204);
+  });
+
+  // A one-time link: like an admin's invitation (M21), it works once for seven days and lets
+  // someone without an account make one for this deck, even while sign-up is closed.
+  api.post('/decks/:deck/invites', async (c) => {
+    const { role } = await body(c, DeckInviteCreateSchema);
+    requireRole(db, c, 'owner');
+    if (mode === 'single-owner') {
+      throw new HTTPException(400, { message: 'This Daymark has one owner' });
+    }
+    const token = randomBytes(32).toString('base64url');
+    const invite = createDeckInvite(db, {
+      deckId: deckId(c),
+      role,
+      tokenHash: hashToken(token),
+      createdBy: c.get('user').id,
+      expiresAt: new Date(now() + INVITE_DAYS * 24 * 3600 * 1000),
+    });
+    const link = new URL(`/app/invite/${token}`, baseUrl).href;
+    return c.json({ invite, link }, 201);
+  });
+
+  api.delete('/decks/:deck/invites/:id', (c) => {
+    requireRole(db, c, 'owner');
+    if (!withdrawDeckInvite(db, deckId(c), c.req.param('id'))) throw notFound();
+    return c.body(null, 204);
+  });
+
+  // Someone signed in opens a deck's link and joins it.
+  api.post('/join/:token', (c) => {
+    if (mode === 'single-owner') throw notFound();
+    const me = c.get('user').id;
+    const joined = joinDeck(db, hashToken(c.req.param('token')), me, new Date(now()));
+    const deck = joined ? getDeck(db, me, joined) : null;
+    if (!deck) throw notFound();
+    return c.json(deck);
+  });
+
+  return api;
+}

@@ -1,10 +1,10 @@
-// Deck settings: its name and words, its webhook (M29), and deleting it. Sharing lives in the
-// share dialog.
+// Deck settings: its name and words, its webhook (M29), and deleting it; the last two for owners
+// only (M23). Sharing lives in the share dialog.
 import {
   COUNTDOWN_LAYOUTS,
   DeckPatchSchema,
   type CountdownLayout,
-  type Deck,
+  type MemberDeck,
   type ThemeId,
 } from '@daymark/core';
 import { useState, type FormEvent } from 'react';
@@ -23,13 +23,13 @@ export function DeckSettings({
   onSaved,
   onDelete,
 }: {
-  deck: Deck;
+  deck: MemberDeck;
   /** The countdown layout this Daymark gives decks that choose none, when known here. */
   instanceLayout?: CountdownLayout;
   /** The theme this Daymark gives decks that choose none. */
   instanceTheme?: ThemeId;
   onClose: () => void;
-  onSaved: (deck: Deck) => void;
+  onSaved: (deck: MemberDeck) => void;
   onDelete: () => void;
 }) {
   const [name, setName] = useState(deck.name);
@@ -41,6 +41,7 @@ export function DeckSettings({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const owner = deck.membership.role === 'owner';
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -152,10 +153,14 @@ export function DeckSettings({
           </h3>
           <ViewsChart deckId={deck.id} />
         </section>
-        <WebhookSection deckId={deck.id} />
+        {/* Webhooks and deleting are the deck's owners' (M23). */}
+        {owner && <WebhookSection deckId={deck.id} />}
         {error('form')}
-        <div className="dialog-actions" style={{ justifyContent: 'space-between' }}>
-          {confirmDelete ? (
+        <div
+          className="dialog-actions"
+          style={{ justifyContent: owner ? 'space-between' : 'flex-end' }}
+        >
+          {!owner ? null : confirmDelete ? (
             <button type="button" className="btn btn-danger" onClick={onDelete}>
               Delete for good
             </button>

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import {
   DeckCreateSchema,
   DeckPatchSchema,
+  SHARING_FIELDS,
   EventCreateSchema,
   EventPatchSchema,
   ReorderSchema,
@@ -13,7 +14,10 @@ import {
 } from '@daymark/core';
 import {
   ConflictError,
+  MemberError,
+  StaleError,
   createDeck,
+  deckRole,
   createEvent,
   deckViewDays,
   deleteDeck,
@@ -25,6 +29,7 @@ import {
   getSettings,
   listDecks,
   listLibrary,
+  memberIds,
   ping,
   recordView,
   viewTotals,
@@ -87,6 +92,7 @@ import { cardInput, cardMaxAge, cardPainter, cardVersion } from './cards';
 import { embedScript } from './embed-script';
 import type { UpdateStatus } from './update';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
+import { memberApi, requireRole } from './members';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
 import { landingPage } from './landing';
 import { nextApi, type Asker } from './next';
@@ -283,6 +289,13 @@ export function createApp({
     }
     if (error instanceof ConflictError)
       return c.json({ error: error.message, code: error.code }, 409);
+    // Someone saved the moment since this change began (M23): send theirs back, apply nothing.
+    if (error instanceof StaleError) {
+      return c.json({ error: error.message, code: 'stale', event: error.event }, 409);
+    }
+    if (error instanceof MemberError) {
+      return c.json({ error: error.message, code: error.code }, error.code === 'maker' ? 403 : 409);
+    }
     console.error(error);
     return c.json({ error: 'Something went wrong' }, 500);
   });
@@ -384,9 +397,9 @@ export function createApp({
     );
   });
 
-  // A public deck. The owner always sees it. Visitors see it while it is enabled and shared by
-  // link, or by link and password once they have entered it; anything else looks exactly like a
-  // missing deck.
+  // A public deck. Its members (M23) always see it, signed in. Visitors see it while it is
+  // enabled and shared by link, or by link and password once they have entered it; anything else
+  // looks exactly like a missing deck.
   const pageHeaders = (c: Context) => {
     c.header('Cache-Control', 'private, no-cache');
     c.header('X-Robots-Tag', 'noindex, nofollow');
@@ -394,9 +407,9 @@ export function createApp({
   };
   const visitorView = async (c: Context) => {
     const found = findDeckByRef(db, c.req.param('ref') ?? '');
-    if (!found) return { found: null, isOwner: false };
+    if (!found) return { found: null, isMember: false };
     const user = await sessionUser(auth, c.req.raw);
-    return { found, isOwner: user?.id === found.ownerId };
+    return { found, isMember: !!user && deckRole(db, user.id, found.deck.id) !== null };
   };
   const unlocked = (c: Context, deckId: string, passwordHash: string) =>
     validUnlock(secret, deckId, passwordHash, getCookie(c, unlockCookieName(deckId)));
@@ -416,22 +429,22 @@ export function createApp({
     );
 
   /**
-   * Whether this visitor may see a deck: the owner always; others while it is enabled and shared
-   * by link, or by password once they have entered it (`gate` until then).
+   * Whether this visitor may see a deck: its members always; others while it is enabled and
+   * shared by link, or by password once they have entered it (`gate` until then).
    */
   const deckAccess = async (c: Context) => {
-    const { found, isOwner } = await visitorView(c);
+    const { found, isMember } = await visitorView(c);
     const deck = found?.deck;
     const shared =
       deck?.enabled &&
       (deck.access === 'link' || (deck.access === 'password' && !!found?.passwordHash));
-    if (!found || !deck || (!isOwner && !shared)) return { found: null, isOwner, gate: false };
+    if (!found || !deck || (!isMember && !shared)) return { found: null, isMember, gate: false };
     const gated =
-      !isOwner &&
+      !isMember &&
       deck.access === 'password' &&
       !!found.passwordHash &&
       !unlocked(c, deck.id, found.passwordHash);
-    return { found, isOwner, gate: gated };
+    return { found, isMember, gate: gated };
   };
 
   // “Add to calendar” on a deck's moments (M17). The feed is offered only for decks shared by
@@ -460,11 +473,12 @@ export function createApp({
     return c.body(body);
   };
 
-  /** A line only the owner sees on their deck's page, saying who else can open it. */
-  const ownerNotice = (deck: Deck, isOwner: boolean): string | null => {
-    if (!isOwner) return null;
-    if (!deck.enabled) return 'Only you can see this deck: it is disabled.';
-    if (deck.access === 'private') return 'Only you can see this deck: it is private.';
+  /** A line only the deck's members see on its page, saying who else can open it. */
+  const ownerNotice = (deck: Deck, isMember: boolean): string | null => {
+    if (!isMember) return null;
+    const who = memberIds(db, deck.id).length > 1 ? 'Only its members' : 'Only you';
+    if (!deck.enabled) return `${who} can see this deck: it is disabled.`;
+    if (deck.access === 'private') return `${who} can see this deck: it is private.`;
     if (deck.access === 'password') return 'Visitors need the password; you don’t.';
     return null;
   };
@@ -491,10 +505,10 @@ export function createApp({
   const gateImage = (c: Context) =>
     paint ? new URL(cardPath(c.req.param('ref') ?? ''), baseUrl).href : null;
 
-  // A daily total, nothing about the visitor (docs/brief.md); the owner's own look isn't one.
+  // A daily total, nothing about the visitor (docs/brief.md); a member's own look isn't one.
   // HEAD (monitors, prefetch checks) isn't a visit; a failed count never takes the page down.
-  const countView = (c: Context, deckId: string, isOwner: boolean, t: number) => {
-    if (c.req.method !== 'GET' || isOwner || !countsAsView(c.req.header('user-agent'))) return;
+  const countView = (c: Context, deckId: string, isMember: boolean, t: number) => {
+    if (c.req.method !== 'GET' || isMember || !countsAsView(c.req.header('user-agent'))) return;
     // The offline worker asking for a page the visitor already opened, to keep it.
     if (c.req.header(SAVE_HEADER)) return;
     try {
@@ -524,7 +538,7 @@ export function createApp({
 
   app.get('/d/:ref', async (c) => {
     pageHeaders(c);
-    const { found, isOwner, gate: gated } = await deckAccess(c);
+    const { found, isMember, gate: gated } = await deckAccess(c);
     if (!found) return c.html(missingPage(assets), 404);
     if (gated) return gate(c, found, null, 200);
     const deck = found.deck;
@@ -532,14 +546,14 @@ export function createApp({
     const presented = presentDeck(deck, getSettings(db), t);
     const opening = presented.events[presented.opening] ?? null;
     const count = presented.events.length;
-    countView(c, deck.id, isOwner, t);
+    countView(c, deck.id, isMember, t);
     markKeepable(c, deck);
     const page = deckPage({
       deck: presented,
       now: t,
       url: new URL(c.req.path, baseUrl),
       assets,
-      notice: ownerNotice(deck, isOwner),
+      notice: ownerNotice(deck, isMember),
       calendar: calendarFor(c, deck, t),
       install: await installFor(c, presented),
       share: {
@@ -564,12 +578,12 @@ export function createApp({
   /** A card for a deck (`eventId` null: its opening moment) or one of its moments. */
   const card = async (c: Context, eventId: string | null) => {
     c.header('X-Robots-Tag', 'noindex, nofollow');
-    const { found, isOwner } = await visitorView(c);
+    const { found, isMember } = await visitorView(c);
     const deck = found?.deck;
     const shared =
       deck?.enabled &&
       (deck.access === 'link' || (deck.access === 'password' && !!found?.passwordHash));
-    if (!paint || !found || !deck || (!isOwner && !shared)) return c.body(null, 404);
+    if (!paint || !found || !deck || (!isMember && !shared)) return c.body(null, 404);
     const t = now();
     const presented = presentDeck(deck, getSettings(db), t);
     const event = eventId
@@ -579,7 +593,7 @@ export function createApp({
     if (eventId && !event && deck.access !== 'password') return c.body(null, 404);
     const input = cardInput(deck, presented, event, t);
     const etag = `"${await cardVersion(input)}"`;
-    // Only a deck anyone may open is cached on the way; the owner's own look stays private.
+    // Only a deck anyone may open is cached on the way; a member's own look stays private.
     c.header(
       'Cache-Control',
       shared ? `public, max-age=${String(cardMaxAge(input, t))}` : 'private, no-store',
@@ -652,12 +666,12 @@ export function createApp({
   app.get('/d/:ref/icon-192.png', icon(192));
   app.get('/d/:ref/icon-512.png', icon(512));
 
-  // A deck's moments as a calendar feed, for decks shared by link (and their owner).
+  // A deck's moments as a calendar feed, for decks shared by link (and their members).
   app.get('/d/:ref/calendar.ics', async (c) => {
     pageHeaders(c);
-    const { found, isOwner } = await deckAccess(c);
+    const { found, isMember } = await deckAccess(c);
     const deck = found?.deck;
-    if (!deck || (!isOwner && deck.access !== 'link')) return c.html(missingPage(assets), 404);
+    if (!deck || (!isMember && deck.access !== 'link')) return c.html(missingPage(assets), 404);
     const t = now();
     const presented = presentDeck(deck, getSettings(db), t);
     const body = calendarIcs({
@@ -694,7 +708,7 @@ export function createApp({
   // Access is the deck's; a moment the deck doesn't show is missing.
   app.get('/d/:ref/:moment', async (c) => {
     pageHeaders(c);
-    const { found, isOwner, gate: gated } = await deckAccess(c);
+    const { found, isMember, gate: gated } = await deckAccess(c);
     if (!found) return c.html(missingPage(assets), 404);
     if (gated) return gate(c, found, null, 200);
     const deck = found.deck;
@@ -704,7 +718,7 @@ export function createApp({
     const index = presented.events.findIndex((e) => e.id === id);
     const event = presented.events[index];
     if (!event) return c.html(missingPage(assets), 404);
-    countView(c, deck.id, isOwner, t);
+    countView(c, deck.id, isMember, t);
     markKeepable(c, deck);
     const alone = c.req.query('alone') !== undefined;
     const deckRef = c.req.param('ref');
@@ -715,7 +729,7 @@ export function createApp({
       now: t,
       url: new URL(c.req.path, baseUrl),
       assets,
-      notice: ownerNotice(deck, isOwner),
+      notice: ownerNotice(deck, isMember),
       calendar: calendarFor(c, deck, t),
       install: await installFor(c, presented),
       share: {
@@ -982,7 +996,10 @@ export function createApp({
 
   api.get('/me', (c) => c.json(c.get('user')));
 
-  // Decks. Another owner's deck is answered exactly like a missing one: 404.
+  // Decks. A deck the asker isn't a member of is answered exactly like a missing one: 404. A
+  // member whose role doesn't allow a change gets 403 (M23).
+  const role = (c: Context<Env>, need: Parameters<typeof requireRole>[2]) =>
+    requireRole(db, c, need);
   api.get('/decks', (c) => c.json(listDecks(db, c.get('user').id)));
   api.post('/decks', async (c) => {
     const input = await body(c, DeckCreateSchema);
@@ -1002,7 +1019,11 @@ export function createApp({
     return c.json(deck);
   });
   api.patch('/decks/:deck', async (c) => {
-    const { password, ...patch } = await body(c, DeckPatchSchema);
+    const input = await body(c, DeckPatchSchema);
+    const { password, ...patch } = input;
+    // Editors change the words and the look; who can open the deck is the owners' to decide.
+    const sharing = SHARING_FIELDS.some((field) => input[field] !== undefined);
+    role(c, sharing ? 'owner' : 'editor');
     const user = c.get('user').id;
     const current = getDeck(db, user, c.req.param('deck'));
     if (!current) throw notFound();
@@ -1019,10 +1040,12 @@ export function createApp({
     return c.json(deck);
   });
   api.delete('/decks/:deck', (c) => {
+    role(c, 'owner');
     if (!deleteDeck(db, c.get('user').id, c.req.param('deck'))) throw notFound();
     return c.body(null, 204);
   });
   api.post('/decks/:deck/duplicate', (c) => {
+    role(c, 'editor');
     const copy = duplicateDeck(db, c.get('user').id, c.req.param('deck'));
     if (!copy) throw notFound();
     return c.json(copy, 201);
@@ -1036,6 +1059,7 @@ export function createApp({
     return c.json({ from, to, decks: viewTotals(db, c.get('user').id, from, to) });
   });
   api.get('/decks/:deck/views', (c) => {
+    role(c, 'editor');
     const days = deckViewDays(db, c.get('user').id, c.req.param('deck'), viewDays(now()));
     if (!days) throw notFound();
     return c.json({ days });
@@ -1044,7 +1068,8 @@ export function createApp({
   // Events, always through their deck.
   api.post('/decks/:deck/events', async (c) => {
     const input = await body(c, EventCreateSchema);
-    checkImageSources(db, c.get('user'), input.images);
+    role(c, 'editor');
+    checkImageSources(db, c.get('user'), input.images, c.req.param('deck'));
     const event = createEvent(db, c.get('user').id, c.req.param('deck'), input);
     if (!event) throw notFound();
     return c.json(event, 201);
@@ -1053,7 +1078,7 @@ export function createApp({
     const { ids } = await body(c, ReorderSchema);
     const user = c.get('user').id;
     const deckId = c.req.param('deck');
-    if (!getDeck(db, user, deckId)) throw notFound();
+    role(c, 'editor');
     if (!reorderEvents(db, user, deckId, ids)) {
       throw new HTTPException(400, { message: 'List every event of the deck exactly once' });
     }
@@ -1061,7 +1086,8 @@ export function createApp({
   });
   api.patch('/decks/:deck/events/:event', async (c) => {
     const patch = await body(c, EventPatchSchema);
-    checkImageSources(db, c.get('user'), patch.images);
+    role(c, 'editor');
+    checkImageSources(db, c.get('user'), patch.images, c.req.param('deck'));
     const event = updateEvent(
       db,
       c.get('user').id,
@@ -1073,12 +1099,14 @@ export function createApp({
     return c.json(event);
   });
   api.delete('/decks/:deck/events/:event', (c) => {
+    role(c, 'editor');
     if (!deleteEvent(db, c.get('user').id, c.req.param('deck'), c.req.param('event'))) {
       throw notFound();
     }
     return c.body(null, 204);
   });
   api.post('/decks/:deck/events/:event/duplicate', (c) => {
+    role(c, 'editor');
     const copy = duplicateEvent(db, c.get('user').id, c.req.param('deck'), c.req.param('event'));
     if (!copy) throw notFound();
     return c.json(copy, 201);
@@ -1109,6 +1137,7 @@ export function createApp({
   api.route('/', transferApi(db, store, images.bulk));
   api.route('/', accountApi(people));
   api.route('/', tokenApi({ db, body, now }));
+  api.route('/', memberApi({ db, baseUrl, mode, now, body }));
   api.route('/', webhookApi({ db, baseUrl, now, fetcher: webhookFetcher, body }));
   api.route('/', photoApi({ keys: photoKeys, fetcher }));
   api.route('/admin', adminApi(people));
