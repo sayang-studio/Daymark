@@ -514,10 +514,11 @@ export const DECK_CSS = `
   .dm-cd-quiet .dm-counting { justify-self: start; margin-top: 10px; }
   .dm-cd-quiet .dm-content { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 56px); }
   .dm-sheet-body { padding: 28px 16px; }
-  /* Room for the full clock in a small phone or the editor's phone frame, in wider faces too. */
-  .dm-count { gap: clamp(4px, 1.6cqw, 8px); }
-  .dm-unit { min-width: clamp(44px, 14cqw, 56px); }
-  .dm-num { font-size: clamp(34px, 12cqw, 48px); }
+  /* Room for the full clock below 390 px (a small phone, the editor's phone frame), in wider
+     faces too; from 390 px up these give the sizes above, so the look there is unchanged. */
+  .dm-count { gap: clamp(4px, 2.06cqw, 8px); }
+  .dm-unit { min-width: clamp(44px, 14.36cqw, 56px); }
+  .dm-num { font-size: clamp(34px, 12.31cqw, 48px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
