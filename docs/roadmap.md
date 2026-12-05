@@ -42,7 +42,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M22 Owner insights and backups](milestones/m22.md) | Done | 6 | View counts per deck without tracking, scheduled backups to S3, and a notice in the app when a new version is out |
 | [M23 Shared decks](milestones/m23.md) | Done | 4 | Invite a co-owner or an editor to a deck, so couples, families and friends build it together |
 | [M24 Reminders](milestones/m24.md) | Planned |  | Optional reminders such as “one week to go” by web push or mail, for owners and for visitors who subscribe to a deck |
-| [M25 Reveals](milestones/m25.md) | Planned |  | Moments that stay hidden until a chosen date, for advent calendars and surprise trips |
+| [M25 Reveals](milestones/m25.md) | In progress | 5 | Moments that stay hidden until a chosen date, for advent calendars and surprise trips |
 | [M26 After the day](milestones/m26.md) | In progress | 4 | A moment that has arrived can become a memory with its own album and “40 days ago”; past decks can be archived |
 | [M27 Video and live backgrounds](milestones/m27.md) | Planned |  | Short video loops and Live Photos as moment backgrounds, with a still fallback and nothing moving under reduced motion |
 | [M28 Themes and fonts](milestones/m28.md) | Done | 4 | Six curated themes (colours, type pair, numerals, transitions) chosen per deck and per moment, fonts loaded only where used |
@@ -52,6 +52,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M32 Guest book and reactions](milestones/m32.md) | Planned |  | Signed-in people may leave a reaction or a short greeting on a moment, when the instance and the deck allow it; owners approve before anything shows |
 | [M33 Photos from guests](milestones/m33.md) | Planned |  | Signed-in people may add photographs to a moment through an upload page, when the instance and the deck allow it; owners approve before they show |
 | [M34 The day itself](milestones/m34.md) | Planned |  | On the day, a moment can turn from a countdown into its programme: what happens when, with “now” and “next” |
+| [M35 Social sign-in and verified sign-up](milestones/m35.md) | Planned |  | Optional Google, Facebook and GitHub sign-in, magic links, required email verification for self sign-up, and safer open sign-up |
 | [M36 TV and kiosk mode](milestones/m36.md) | Planned |  | A full-screen mode for a TV or a tablet on the wall that moves through a deck's moments by itself and stays readable for weeks |
 | [M37 Print kit](milestones/m37.md) | Planned |  | Printable posters, place cards and advent sheets as PDF with a QR code, drawn by the server itself |
 | [M38 Moderation and quotas](milestones/m38.md) | Planned |  | Storage limits per person, reports of public decks by signed-in people, and an admin queue to review and hide them |

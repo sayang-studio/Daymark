@@ -152,4 +152,24 @@ describe('a year in review', () => {
     expect(makeYearInReview(db, ana.id, 2024, now)).toBeNull();
     expect(makeYearInReview(db, cat.id, 2025, now)).toBeNull();
   });
+
+  it('leaves out a moment still covered by its reveal (M25), note and album with it', () => {
+    const deck = createDeck(db, ana.id, {
+      name: 'Secrets',
+      events: [
+        {
+          ...moment('Proposal on the pier', '2025-11-20T15:00'),
+          reveal: { localDateTime: '2026-12-24T18:00', timeZone: 'Europe/Copenhagen' },
+        },
+      ],
+    });
+    updateDeck(db, ana.id, deck.id, { afterDay: 'memories' });
+    updateEvent(db, ana.id, deck.id, deck.events[0]?.id ?? '', {
+      memory: { note: 'She said yes', images: [] },
+    });
+    expect(makeYearInReview(db, ana.id, 2025, now)).toBeNull();
+    // Once revealed it counts like any other.
+    const later = zonedToInstant('2026-12-25T12:00', 'Europe/Copenhagen');
+    expect(makeYearInReview(db, ana.id, 2025, later)?.events[0]?.memory?.note).toBe('She said yes');
+  });
 });

@@ -79,5 +79,14 @@ export {
   whenWords,
 } from './share';
 export { VIEW_DAYS, countsAsView, viewDay, viewDays } from './views';
-export type { MomentTime } from './next';
-export { arrivedBetween, nextMoment } from './next';
+export type { Happening, MomentTime } from './next';
+export { arrivedBetween, happenedBetween, nextHappeningAt, nextMoment } from './next';
+export type { Reveal } from './reveal';
+export {
+  COVERED_HEADLINE,
+  coverDeck,
+  deckForMember,
+  isCovered,
+  revealedOn,
+  revealInstant,
+} from './reveal';

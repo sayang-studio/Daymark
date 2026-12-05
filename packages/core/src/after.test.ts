@@ -10,6 +10,7 @@ import {
   momentYear,
 } from './after';
 import { displayOrder, presentDeck } from './deck';
+import { coverDeck } from './reveal';
 import { sampleDeck, sampleEvent } from './fixtures';
 import { DEFAULT_SETTINGS } from './schema';
 import { zonedToInstant } from './time';
@@ -136,5 +137,41 @@ describe('after the day in a deck', () => {
     expect(afterDayShow(old, 'memories', now)).toBe('memory');
     expect(afterDayShow(old, 'hide', now)).toBe('hidden');
     expect(momentYear(old)).toBe(2026);
+  });
+});
+
+describe('a memory of a moment still covered (M25)', () => {
+  const now = at('2026-12-05T12:00');
+  const secret = sampleEvent({
+    id: 'ev-secret',
+    localDateTime: '2026-11-20T15:00',
+    headline: 'Proposal on the pier',
+    reveal: { localDateTime: '2026-12-24T18:00', timeZone: 'Europe/Copenhagen' },
+    memory: {
+      note: 'She said yes',
+      images: [{ id: 'img-pier', source: { kind: 'upload', key: 'u/1/pier.jpg' } }],
+    },
+  });
+  const deck = sampleDeck({ events: [secret], afterDay: 'memories' });
+
+  it('stays a cover for visitors, in every after-the-day choice', () => {
+    for (const afterDay of ['keep', 'hide', 'memories'] as const) {
+      const [shown] = presentDeck({ ...deck, afterDay }, DEFAULT_SETTINGS, now).events;
+      expect(shown).toMatchObject({ covered: true, memory: null, images: [], arrivalText: '' });
+      expect(JSON.stringify(shown)).not.toMatch(/She said yes|pier|Proposal/);
+    }
+    expect(afterDayShow(secret, 'memories', now)).toBe('moment');
+  });
+
+  it('reaches a viewer-role member without its note or album', () => {
+    const [covered] = coverDeck(deck, now).events;
+    expect(covered?.memory).toBeUndefined();
+    expect(JSON.stringify(covered)).not.toMatch(/She said yes|pier/);
+  });
+
+  it('shows as a memory once it is revealed', () => {
+    const later = at('2026-12-25T12:00');
+    expect(afterDayShow(secret, 'keep', later)).toBe('memory');
+    expect(presentDeck(deck, DEFAULT_SETTINGS, later).events[0]?.memory?.note).toBe('She said yes');
   });
 });

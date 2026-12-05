@@ -1,5 +1,6 @@
 import type { AfterDay, Deck, DeckEvent } from './schema';
 import { daysUntil, nextDayStart } from './share';
+import { isCovered } from './reveal';
 import { zonedToInstant } from './time';
 
 // After the day (M26): when a moment's day is over, what a deck does with it, and how long ago it
@@ -43,13 +44,16 @@ export function daysSince(
   return -daysUntil(zonedToInstant(event.localDateTime, event.timeZone), event.timeZone, now);
 }
 
-/** How a moment shows to visitors at `now`: as it is, as a memory, or not at all. */
+/**
+ * How a moment shows to visitors at `now`: as it is, as a memory, or not at all. A moment still
+ * covered (M25) is only ever its cover, never a memory, so nothing of its day gets out.
+ */
 export function afterDayShow(
-  event: When & Pick<DeckEvent, 'memory'>,
+  event: When & Pick<DeckEvent, 'memory' | 'reveal'>,
   mode: AfterDay,
   now: number,
 ): 'moment' | 'memory' | 'hidden' {
-  if (!isPast(event, now)) return 'moment';
+  if (!isPast(event, now) || isCovered(event, now)) return 'moment';
   if (mode === 'hide') return 'hidden';
   return mode === 'memories' || event.memory ? 'memory' : 'moment';
 }

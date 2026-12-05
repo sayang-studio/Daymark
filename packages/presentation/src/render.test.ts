@@ -37,6 +37,8 @@ const event = (over: Partial<PresentedEvent>): PresentedEvent => ({
   images: [],
   theme: DEFAULT_THEME,
   memory: null,
+  covered: false,
+  revealedAt: null,
   ...over,
 });
 

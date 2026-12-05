@@ -281,6 +281,10 @@ function MomentForm({
     via: event.route?.via ?? '',
     to: event.route?.to ?? '',
   });
+  const [reveal, setReveal] = useState(() => ({
+    on: !!event.reveal,
+    ...splitLocal(event.reveal?.localDateTime ?? event.localDateTime),
+  }));
   const [url, setUrl] = useState('');
   const [startYear, setStartYear] = useState(String(event.repeat?.startYear ?? ''));
 
@@ -322,6 +326,21 @@ function MomentForm({
   };
   const now = useMemo(() => Date.now(), [event]);
   const counted = event.repeat?.startYear === undefined ? null : occurrence(event, now).years;
+
+  /** A surprise (M25): covered for visitors and viewers until a time in the moment's zone. */
+  const setRevealField = (next: typeof reveal) => {
+    setReveal(next);
+    if (!next.on) {
+      change({ reveal: null });
+      return;
+    }
+    const local = joinLocal(next.date, next.time);
+    if (isLocalDateTime(local)) {
+      change({
+        reveal: { localDateTime: local, timeZone: event.reveal?.timeZone ?? event.timeZone },
+      });
+    } else setErrors({ ...errors, reveal: 'Pick a date and a time for the reveal' });
+  };
 
   const setRouteField = (next: typeof route) => {
     setRoute(next);
@@ -765,6 +784,60 @@ function MomentForm({
               ))}
             </div>
             {err('route')}
+          </>
+        )}
+      </div>
+
+      <div className="panel form-panel">
+        <div className="panel-head">
+          <div>
+            <h2>Keep it a surprise</h2>
+            <span className="hint">
+              Visitors see a cover and a countdown to the reveal, not its photographs or words.
+            </span>
+          </div>
+          <Switch
+            on={reveal.on}
+            label="Keep it a surprise"
+            onChange={(on) => setRevealField({ ...reveal, on })}
+          />
+        </div>
+        {reveal.on && (
+          <>
+            <div className="cols">
+              <div className="field-group">
+                <label className="lbl" htmlFor="reveal-date">
+                  Reveal on
+                </label>
+                <input
+                  className="field"
+                  id="reveal-date"
+                  type="date"
+                  value={reveal.date}
+                  onChange={(e) => setRevealField({ ...reveal, date: e.target.value })}
+                  {...invalid('reveal')}
+                />
+              </div>
+              <div className="field-group">
+                <label className="lbl" htmlFor="reveal-time">
+                  At
+                </label>
+                <input
+                  className="field"
+                  id="reveal-time"
+                  type="time"
+                  value={reveal.time}
+                  onChange={(e) => setRevealField({ ...reveal, time: e.target.value })}
+                  {...invalid('reveal')}
+                />
+              </div>
+            </div>
+            {err('reveal')}
+            <p className="hint" style={{ margin: 0 }}>
+              In {event.reveal?.timeZone ?? event.timeZone}. Owners and editors see everything here
+              and in the preview; the public page stays covered for everyone until then, viewers
+              included.
+            </p>
           </>
         )}
       </div>
@@ -1430,7 +1503,7 @@ export function Editor({
           </section>
         )}
 
-        {!phone && <Preview deck={deck} settings={settings} selectedId={selectedId} />}
+        {!phone && <Preview deck={deck} settings={settings} selectedId={selectedId} uncover />}
       </div>
       {phone && (
         <nav className="editor-dock" aria-label="Editor">
@@ -1473,7 +1546,7 @@ export function Editor({
               <Icon name="close" size={20} />
             </button>
           </div>
-          <Preview deck={deck} settings={settings} selectedId={selectedId} fill />
+          <Preview deck={deck} settings={settings} selectedId={selectedId} fill uncover />
         </Dialog>
       )}
       {membersDialog}

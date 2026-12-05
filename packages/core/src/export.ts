@@ -9,6 +9,7 @@ import {
   MAX_ALBUM,
   LocalDateTimeSchema,
   RepeatSchema,
+  RevealSchema,
   RouteSchema,
   SlugSchema,
   ThemeOverrideSchema,
@@ -93,6 +94,7 @@ const ExportImageV5Schema = ExportImageSchema.extend({ credit: ImageCreditSchema
 
 const ExportEventV5Schema = ExportEventSchema.extend({
   repeat: RepeatSchema.optional(),
+  reveal: RevealSchema.optional(),
   images: z.array(ExportImageV5Schema).max(20),
   memory: z
     .object({
@@ -104,7 +106,7 @@ const ExportEventV5Schema = ExportEventSchema.extend({
 
 /**
  * Version 4 with memories (an album and a note on a moment), the deck's choice for moments whose
- * day is over, and a photograph's credit (M26 and M29). Archiving stays on the server it was done on.
+ * day is over, a moment's reveal and a photograph's credit (M26, M25 and M29). Archiving stays on the server it was done on.
  */
 export const DeckExportV5Schema = DeckExportV4Schema.extend({
   version: z.literal(5),

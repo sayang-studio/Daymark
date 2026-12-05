@@ -11,6 +11,7 @@ import {
   momentPath,
   nextMoment,
   opensToVisitors,
+  revealedOn,
   whenWords,
   type Deck,
   type MomentTime,
@@ -45,6 +46,11 @@ type NextMomentAnswer = {
   countdown: { days: number; hours: number; minutes: number; seconds: number };
   /** `In 42 days`, `Tomorrow` or `Today`. */
   words: string;
+  /**
+   * Still covered (M25): the headline is a placeholder, the eyebrow empty and the time the
+   * reveal's, as visitors see it.
+   */
+  covered: boolean;
 };
 
 const deckRef = (deck: Deck, baseUrl: URL): DeckRef => ({
@@ -79,6 +85,7 @@ export function nextAnswer(
       countdown(best.time.instant, now),
     ),
     words: whenWords(best.time.instant, best.time.timeZone, now),
+    covered: best.time.covered,
   };
   return {
     now: new Date(now).toISOString(),
@@ -98,7 +105,9 @@ export function nextWords(answer: NextAnswer) {
     title: n.headline,
     big,
     unit: n.days >= 2 ? 'days' : '',
-    line: longDate(Date.parse(n.at), n.timeZone),
+    line: n.covered
+      ? revealedOn(Date.parse(n.at), n.timeZone, Date.parse(answer.now))
+      : longDate(Date.parse(n.at), n.timeZone),
   };
 }
 

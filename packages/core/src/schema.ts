@@ -157,6 +157,14 @@ export const MemorySchema = z.object({
   images: z.array(ImageSchema).max(MAX_ALBUM),
 });
 
+/**
+ * When a covered moment opens (M25): a wall-clock time in a zone, like the moment's own time.
+ * Until then visitors see only a cover and a countdown to it.
+ */
+export const RevealSchema = z
+  .object({ localDateTime: LocalDateTimeSchema, timeZone: TimeZoneSchema })
+  .strict();
+
 export const EventSchema = z.object({
   id: IdSchema,
   /** The wall-clock moment in `timeZone`; never stored as UTC or with an offset. */
@@ -164,6 +172,8 @@ export const EventSchema = z.object({
   timeZone: TimeZoneSchema,
   /** Left out for a moment that happens once. */
   repeat: RepeatSchema.optional(),
+  /** Left out for a moment visitors may see at once. */
+  reveal: RevealSchema.optional(),
   eyebrow: text(80).optional(),
   headline: text(140).min(1, 'Write a headline'),
   arrivalText: text(140).optional(),
@@ -263,6 +273,7 @@ export type ImageCredit = z.infer<typeof ImageCreditSchema>;
 export type PhotoProvider = z.infer<typeof PhotoProviderSchema>;
 export type Route = z.infer<typeof RouteSchema>;
 export type RepeatRule = z.infer<typeof RepeatSchema>;
+export type RevealRule = z.infer<typeof RevealSchema>;
 export type DeckEvent = z.infer<typeof EventSchema>;
 export type Memory = z.infer<typeof MemorySchema>;
 export type AfterDay = z.infer<typeof AfterDaySchema>;

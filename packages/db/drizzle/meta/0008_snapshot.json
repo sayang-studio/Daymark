@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "3ba08221-8687-42b2-96d9-add40e3f4523",
+  "id": "28130f6e-678a-4886-8320-751ee265a0a4",
   "prevId": "445a0d70-7456-4b32-8895-82de43cdf607",
   "tables": {
     "accounts": {
@@ -410,29 +410,6 @@
           "notNull": true,
           "autoincrement": false
         },
-        "after_day": {
-          "name": "after_day",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'keep'"
-        },
-        "archived_at": {
-          "name": "archived_at",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "archive_link": {
-          "name": "archive_link",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": true
-        },
         "theme": {
           "name": "theme",
           "type": "text",
@@ -527,6 +504,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "reveal": {
+          "name": "reveal",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "eyebrow": {
           "name": "eyebrow",
           "type": "text",
@@ -576,13 +560,6 @@
           "notNull": true,
           "autoincrement": false,
           "default": 1
-        },
-        "memory": {
-          "name": "memory",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -665,14 +642,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "album": {
-          "name": "album",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
         }
       },
       "indexes": {

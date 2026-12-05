@@ -267,10 +267,56 @@ describe('0007_shared', () => {
   });
 });
 
-describe('0008_after', () => {
-  it('keeps the decks, moments and photographs made under 0007_shared, none of them memories', () => {
+describe('0008_reveals', () => {
+  it('keeps the moments made under 0007_shared, each one shown at once', () => {
     const path = join(dir, 'daymark.db');
     openDatabase({ path, migrationsFolder: firstMigrations(dir, 8) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'admin', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into decks (id, owner_id, name, enabled, show_on_dashboard, access, order_mode,
+           theme, created_at, updated_at)
+         values ('d1', 'u1', 'Advent', 1, 1, 'link', 'chronological', '{}', 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into deck_members (deck_id, user_id, role, position, created_at)
+         values ('d1', 'u1', 'owner', 0, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into events (id, deck_id, position, local_date_time, time_zone, repeat, headline,
+           visible, version)
+         values ('e1', 'd1', 0, '2026-12-06T07:00', 'Europe/Copenhagen', null, 'Door 6', 1, 3)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    const before = getDeck(db, 'u1', 'd1')?.events[0];
+    expect(before).toMatchObject({ id: 'e1', headline: 'Door 6', version: 3 });
+    expect(before && 'reveal' in before).toBe(false);
+    const reveal = { localDateTime: '2026-12-06T07:00', timeZone: 'Europe/Copenhagen' };
+    updateEvent(db, 'u1', 'd1', 'e1', { reveal });
+    expect(getDeck(db, 'u1', 'd1')?.events[0]?.reveal).toEqual(reveal);
+    updateEvent(db, 'u1', 'd1', 'e1', { reveal: null });
+    expect(getDeck(db, 'u1', 'd1')?.events[0]?.reveal).toBeUndefined();
+    close();
+  });
+});
+
+describe('0009_after', () => {
+  it('keeps the decks, moments and photographs made under 0008_reveals, none of them memories', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 9) }).close();
     const raw = new Database(path);
     raw
       .prepare(

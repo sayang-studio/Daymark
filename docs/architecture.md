@@ -77,7 +77,8 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   link still opens it, M26), theme choices, events. The password hash lives only in the database,
   never in the shared schema.
 - **Event**: id, `localDateTime` (`YYYY-MM-DDTHH:mm[:ss]`, its first time), `timeZone` (IANA),
-  optional `repeat` (`every`: `year` | `month`, `startYear?`), eyebrow, headline, arrival text,
+  optional `repeat` (`every`: `year` | `month`, `startYear?`), optional `reveal`
+  (`localDateTime` and `timeZone` of the time a covered moment opens, M25), eyebrow, headline, arrival text,
   optional route (`from`, `via?`, `to`), `visible`, theme choices, images, and `version`, raised
   by every save: a save based on an older version is refused (409 `stale`) with the newer one.
   Once its day is over a moment that happens once may have a `memory` (M26): a note and an album
@@ -118,13 +119,18 @@ such moments after the upcoming ones, oldest first. A moment with a memory shows
 deck hides past moments. An archived deck whose link is closed answers visitors like a disabled
 one (`opensToVisitors`). **Repeating** events (`packages/core/src/recurrence.ts`, free of zod for the
 browser) show each time until the end of that day in their zone, then the next; a day a month
-lacks falls on its last day, and a start year fills `{years}` in the event's text.
+lacks falls on its last day, and a start year fills `{years}` in the event's text. **Reveals**
+(`packages/core/src/reveal.ts`, M25): until its reveal a moment is presented covered, with only its
+id, theme and the reveal's time under the placeholder “A surprise”, and it sorts by the reveal;
+everything a visitor reaches (pages, cards, embeds, calendars, manifests, `/api/v1/next`) is built
+from that, and the management API gives viewer-role members the same (`coverDeck`). Owners and
+editors get the moment whole; the editor's preview uncovers it.
 
 **Export** (`packages/core/src/export.ts`): a `deck.json` document with `format: "daymark.deck"`
 and a `version`, beside an `images/` folder for uploaded and library images; external images stay
 URLs. Ids and passwords are never exported. Every older version keeps importing (version 2 added
 the countdown layout to themes, version 3 an event's repeat rule, version 4 a theme's preset and
-tokens, version 5 memories, the deck's `afterDay` and photographs' credits; archiving isn't
+tokens, version 5 memories, the deck's `afterDay`, a moment's reveal and photographs' credits; archiving isn't
 exported). The file is a ZIP
 (`packages/core/src/zip.ts`, written stored, read stored or deflated); `apps/server/src/transfer.ts`
 exports the largest stored size of each photograph and imports them as the importer's uploads. An

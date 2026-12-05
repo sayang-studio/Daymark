@@ -6,7 +6,8 @@ It has two pages:
 
 - **Presentation**: the deck on desktop (interactive), on a phone, its arrival state, the
   password gate and, from M19, the hint that shows iOS visitors how to add a deck to the Home
-  Screen.
+  Screen; and, from M25, a covered moment (two theme-coloured doors with a seal for the day,
+  “Revealed on …” and the countdown to the reveal) and the reveal mid-animation.
 - **Management**: landing page and its FAQ section, the content pages (a use-case page, shown
   for the birthday, and the self-hosting page, M13), sign in (with single-owner and
   closed-registration variants), dashboard, deck editor and share and access; and, from M21, the
@@ -18,7 +19,8 @@ It has two pages:
   full-screen preview); and, from M23, shared decks: the members dialog (as an owner, making a
   link, and as a member who may leave), the dashboard with shared decks and who shares them, the
   “Someone else changed this moment” notice in the editor and on a phone, and the screen that
-  lets someone join a deck by its link; and, from M26, after the day: a moment shown as a memory
+  lets someone join a deck by its link; and, from M25, the editor's “Keep it a surprise” panel
+  with the moment list's “Covered until”; and, from M26, after the day: a moment shown as a memory
   in the deck (“40 days ago”, its note, hollow dots), the editor's “After the day” panel and deck
   settings' choice and archive section, the panel on a phone, and the Archive with its year in
   review.

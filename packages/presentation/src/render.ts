@@ -1,6 +1,7 @@
 import type { ImageSource, PresentedDeck, PresentedEvent, Theme } from '@daymark/core';
 import { fontStack, hasItalic, type FontId } from '@daymark/core/fonts';
 import { YEARS_TOKEN } from '@daymark/core/recurrence';
+import { revealedOn } from '@daymark/core/reveal';
 import { themeFonts, themePreset } from '@daymark/core/themes';
 import { countdown } from '@daymark/core/time';
 
@@ -281,6 +282,49 @@ ${more ? `<button type="button" class="dm-next" data-go="next">Next moment ${ICO
 </div>`;
 }
 
+/** The day of the month a covered moment opens, for the seal on its doors. */
+function revealDay(event: PresentedEvent): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: event.timeZone, day: 'numeric' }).format(
+    event.instant,
+  );
+}
+
+/** Two theme-coloured doors meeting at an accent seam: a covered moment's cover, and its veil. */
+const doors = (seal = '') =>
+  `<div class="dm-door dm-door-l"></div><div class="dm-door dm-door-r"></div>${seal ? `<span class="dm-seal">${seal}</span>` : ''}`;
+
+/**
+ * A moment still covered (M25): the doors, when it opens and a countdown to that. The presented
+ * event holds nothing of the moment itself, so nothing here can give it away.
+ */
+export function coveredMoment(
+  event: PresentedEvent,
+  index: number,
+  total: number,
+  now: number,
+  active: boolean,
+): string {
+  const t = event.theme;
+  const when = revealedOn(event.instant, event.timeZone, now);
+  const view = countdownView(event.instant, now);
+  const counter = counterHtml({ ...event, headline: 'the reveal' }, now, view);
+  return `<section class="dm-moment dm-covered dm-cd-${t.countdown}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}" data-covered data-label="the reveal" data-state="${countdown(event.instant, now).arrived ? 'arrived' : 'counting'}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}, ${when}`)}" style="${themeStyle(t)}">
+<div class="dm-stage dm-cover" aria-hidden="true">${doors(esc(revealDay(event)))}</div>
+<div class="dm-content">
+<p class="dm-eyebrow">${esc(event.headline)}</p>
+<h2 class="dm-headline dm-h-${t.headline}">${esc(when)}</h2>
+<div class="dm-counting">
+${counter}
+<p class="dm-when"><time datetime="${new Date(event.instant).toISOString()}">${esc(formatWhen(event.instant, event.timeZone))}</time></p>
+</div>
+<div class="dm-arrival">
+<div class="dm-rule" aria-hidden="true"></div>
+<p class="dm-arrived" role="status">Opening…</p>
+</div>
+</div>
+</section>`;
+}
+
 function moment(
   event: PresentedEvent,
   index: number,
@@ -299,11 +343,16 @@ function moment(
     active: boolean;
   },
 ): string {
+  if (event.covered) return coveredMoment(event, index, total, now, active);
   const arrived = countdown(event.instant, now).arrived;
   const state = event.memory ? 'memory' : arrived ? 'arrived' : 'counting';
   const view = countdownView(event.instant, now);
   const t = event.theme;
   const style = themeStyle(t);
+  // A moment that was covered keeps its doors, closed and hidden, for the browser to open once.
+  const revealed = event.revealedAt === null ? '' : ` data-revealed="${esc(event.id)}"`;
+  const veil =
+    event.revealedAt === null ? '' : `<div class="dm-veil" aria-hidden="true">${doors()}</div>\n`;
   const counter = counterHtml(event, now, view);
   const sparks = [
     [18, 120, 0],
@@ -317,10 +366,10 @@ function moment(
         `<span class="dm-spark" style="left:${String(left)}%;bottom:${String(bottom)}px;animation-delay:${String(delay)}s"></span>`,
     )
     .join('');
-  return `<section class="dm-moment dm-cd-${t.countdown} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)} data-state="${state}" data-slide-seconds="${String(t.slideSeconds)}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
+  return `<section class="dm-moment dm-cd-${t.countdown} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)} data-state="${state}" data-slide-seconds="${String(t.slideSeconds)}"${revealed} aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
 <div class="dm-stage">${slides(event, eager, imageUrl, imageSrcset)}</div>
 <div class="dm-scrim"></div>
-<div class="dm-sparks" aria-hidden="true">${sparks}</div>
+${veil}<div class="dm-sparks" aria-hidden="true">${sparks}</div>
 <div class="dm-content">
 ${event.eyebrow ? `<p class="dm-eyebrow">${words(event, 'eyebrow')}</p>` : ''}
 <h2 class="dm-headline dm-h-${t.headline}">${words(event, 'headline')}</h2>
@@ -378,7 +427,10 @@ export function renderDeck(deck: PresentedDeck, options: RenderOptions): string 
   const rows = deck.events
     .map((event, i) => {
       const past = event.instant <= now;
-      return `<li><button type="button" class="dm-row" data-index="${String(i)}" aria-current="${String(i === opening)}"><span class="dm-badge">${pad2(i + 1)}</span><span class="dm-row-text"><span class="dm-row-title">${esc(event.headline)}</span><span class="dm-row-sub">${esc(formatDay(event.instant, event.timeZone))}${event.memory ? ' · a memory' : past ? ' · arrived' : ''}</span></span></button></li>`;
+      const sub = event.covered
+        ? `Revealed on ${formatDay(event.instant, event.timeZone)}`
+        : `${formatDay(event.instant, event.timeZone)}${event.memory ? ' · a memory' : past ? ' · arrived' : ''}`;
+      return `<li><button type="button" class="dm-row" data-index="${String(i)}" aria-current="${String(i === opening)}"><span class="dm-badge">${pad2(i + 1)}</span><span class="dm-row-text"><span class="dm-row-title">${esc(event.headline)}</span><span class="dm-row-sub">${esc(sub)}</span></span></button></li>`;
     })
     .join('');
   return `<div class="dm-deck${embedded ? ' dm-embedded' : ''}" data-daymark-deck data-opening="${String(opening)}" style="${chrome}">
