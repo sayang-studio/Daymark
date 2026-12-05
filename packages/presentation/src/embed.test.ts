@@ -21,6 +21,7 @@ const event: PresentedEvent = {
   repeat: null,
   years: null,
   template: null,
+  memory: null,
   eyebrow: '',
   headline: 'Fado night <in Alfama>',
   arrivalText: 'Tonight',

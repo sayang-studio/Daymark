@@ -11,7 +11,17 @@ export { BASE_FONTS, FONT_IDS, FONTS, fontStack, hasItalic } from './fonts';
 export type { ThemePreset, ThemeTokens } from './themes';
 export { blend, contrastRatio, LOOK_KEYS, THEMES, themeFonts, themePreset } from './themes';
 
-export type { PresentedDeck, PresentedEvent, PresentedImage } from './deck';
+export type { PresentedDeck, PresentedEvent, PresentedImage, PresentedMemory } from './deck';
+export {
+  afterDayShow,
+  canArchive,
+  dayOver,
+  daysSince,
+  hasArrived,
+  isPast,
+  momentYear,
+  opensToVisitors,
+} from './after';
 export { byTime, displayOrder, eventInstant, presentDeck, resolveTheme } from './deck';
 
 export type { CalendarEvent, CalendarOptions } from './calendar';
@@ -30,6 +40,7 @@ export {
   DeckExportV2Schema,
   DeckExportV3Schema,
   DeckExportV4Schema,
+  DeckExportV5Schema,
   EXPORT_FORMAT,
   EXPORT_VERSION,
   exportDeck,

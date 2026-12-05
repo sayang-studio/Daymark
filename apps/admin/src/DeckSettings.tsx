@@ -1,8 +1,11 @@
-// Deck settings: its name and words, its webhook (M29), and deleting it; the last two for owners
-// only (M23). Sharing lives in the share dialog.
+// Deck settings: its name and words, what happens after a moment's day and archiving (M26), its
+// webhook (M29), and deleting it; archiving, the webhook and deleting for owners only (M23).
+// Sharing lives in the share dialog.
 import {
   COUNTDOWN_LAYOUTS,
   DeckPatchSchema,
+  canArchive,
+  type AfterDay,
   type CountdownLayout,
   type MemberDeck,
   type ThemeId,
@@ -38,6 +41,8 @@ export function DeckSettings({
     deck.theme.countdown ?? 'inherit',
   );
   const [preset, setPreset] = useState<ThemeChoice>(deck.theme.preset ?? 'inherit');
+  const [afterDay, setAfterDay] = useState<AfterDay>(deck.afterDay ?? 'keep');
+  const [keepLink, setKeepLink] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -59,6 +64,7 @@ export function DeckSettings({
       name: name.trim(),
       description: description.trim() || null,
       ...(changed ? { theme } : {}),
+      ...(afterDay !== (deck.afterDay ?? 'keep') ? { afterDay } : {}),
     };
     const parsed = DeckPatchSchema.safeParse(patch);
     if (!parsed.success) {
@@ -73,6 +79,18 @@ export function DeckSettings({
       setBusy(false);
     }
   };
+
+  // Archiving (M26) saves at once, apart from the form, like deleting.
+  const archive = async (value: { link: boolean } | null) => {
+    setBusy(true);
+    try {
+      onSaved(await api.updateDeck(deck.id, { archive: value }));
+    } catch (err) {
+      setErrors({ form: err instanceof ApiError ? err.message : 'Couldn’t archive the deck.' });
+      setBusy(false);
+    }
+  };
+  const archivable = canArchive(deck, Date.now());
 
   const field = (key: string) =>
     errors[key] ? { 'aria-invalid': true, 'aria-describedby': `${key}-error` } : {};
@@ -147,6 +165,85 @@ export function DeckSettings({
             onChange={setPreset}
           />
         </div>
+        <fieldset className="after-day">
+          <legend className="lbl">After the day</legend>
+          <p className="hint" style={{ margin: 0 }}>
+            What visitors see once a moment’s day is over.
+          </p>
+          {AFTER_DAY.map((option) => (
+            <label key={option.id}>
+              <input
+                type="radio"
+                name="after-day"
+                value={option.id}
+                checked={afterDay === option.id}
+                onChange={() => setAfterDay(option.id)}
+              />
+              <span>
+                {option.name}
+                <span className="hint" style={{ display: 'block' }}>
+                  {option.hint}
+                </span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {owner && (
+          <section className="field-group" aria-labelledby="deck-archive">
+            <h3 className="lbl" id="deck-archive" style={{ margin: 0 }}>
+              Archive
+            </h3>
+            {deck.archived ? (
+              <>
+                <p className="hint" style={{ margin: 0 }}>
+                  This deck is in the Archive.{' '}
+                  {deck.archived.link
+                    ? 'Its link still opens it.'
+                    : 'Its link is closed to visitors.'}
+                </p>
+                <div>
+                  <button
+                    type="button"
+                    className="btn btn-quiet"
+                    disabled={busy}
+                    onClick={() => void archive(null)}
+                  >
+                    Bring it back
+                  </button>
+                </div>
+              </>
+            ) : archivable ? (
+              <>
+                <p className="hint" style={{ margin: 0 }}>
+                  Every moment in this deck has arrived. Archiving moves it off your decks into the
+                  Archive, for everyone who shares it.
+                </p>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={keepLink}
+                    onChange={(e) => setKeepLink(e.target.checked)}
+                  />
+                  Keep its link working
+                </label>
+                <div>
+                  <button
+                    type="button"
+                    className="btn btn-quiet"
+                    disabled={busy}
+                    onClick={() => void archive({ link: keepLink })}
+                  >
+                    Archive this deck
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="hint" style={{ margin: 0 }}>
+                Once every moment has arrived, you can archive this deck.
+              </p>
+            )}
+          </section>
+        )}
         <section className="field-group" aria-labelledby="deck-views">
           <h3 className="lbl" id="deck-views" style={{ margin: 0 }}>
             Visits
@@ -187,3 +284,13 @@ export function DeckSettings({
     </Dialog>
   );
 }
+
+const AFTER_DAY: { id: AfterDay; name: string; hint: string }[] = [
+  { id: 'keep', name: 'Keep at the end', hint: 'As it arrived, after the upcoming moments.' },
+  { id: 'hide', name: 'Hide', hint: 'Visitors see only what is still to come.' },
+  {
+    id: 'memories',
+    name: 'Show as memories',
+    hint: '“40 days ago”, with any note and photos from the day, after the upcoming moments.',
+  },
+];

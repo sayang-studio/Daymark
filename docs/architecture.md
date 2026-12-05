@@ -73,12 +73,15 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
 - **Deck**: id, owner (the person who made it: always one of its owner members, never removed),
   name, description, `slug` (short link or `null`), `enabled`,
   `showOnDashboard`, `access` (`private` | `link` | `password`), `hasPassword`, `order` (`chronological` |
-  `manual`), theme choices, events. The password hash lives only in the database, never in the
-  shared schema.
+  `manual`), `afterDay` (`keep` | `hide` | `memories`, M26), `archived` (when, and whether its
+  link still opens it, M26), theme choices, events. The password hash lives only in the database,
+  never in the shared schema.
 - **Event**: id, `localDateTime` (`YYYY-MM-DDTHH:mm[:ss]`, its first time), `timeZone` (IANA),
   optional `repeat` (`every`: `year` | `month`, `startYear?`), eyebrow, headline, arrival text,
   optional route (`from`, `via?`, `to`), `visible`, theme choices, images, and `version`, raised
   by every save: a save based on an older version is refused (409 `stale`) with the newer one.
+  Once its day is over a moment that happens once may have a `memory` (M26): a note and an album
+  of up to 40 images, stored as `events.memory` (the note) and `images` rows marked `album`.
 - **Image**: id, source (`upload` or `library` with a storage key, or `url` with an https
   address), focus point (0–1 each way, centred by default), alt text, and for a photograph found
   through Unsplash or Pexels the photographer's credit (`credit`: provider, name, links).
@@ -108,7 +111,12 @@ The presentation sets a moment's theme as `--dm-*` custom properties on its sect
 deck's header and controls take those of the moment on screen. **Presenting** a deck (`presentDeck`) leaves out
 hidden events, sorts chronological decks by the time each event shows at `now`, picks the opening
 event, resolves themes and drops images from sources an admin switched off; it carries nothing
-about access. **Repeating** events (`packages/core/src/recurrence.ts`, free of zod for the
+about access. **After the day** (`packages/core/src/after.ts`, M26): a one-off moment's day is
+over at the next midnight in its zone; then the deck's `afterDay` hides it, keeps it, or shows it
+as a memory (“40 days ago”, its note, its album's photographs first), and chronological decks put
+such moments after the upcoming ones, oldest first. A moment with a memory shows as one unless the
+deck hides past moments. An archived deck whose link is closed answers visitors like a disabled
+one (`opensToVisitors`). **Repeating** events (`packages/core/src/recurrence.ts`, free of zod for the
 browser) show each time until the end of that day in their zone, then the next; a day a month
 lacks falls on its last day, and a start year fills `{years}` in the event's text.
 
@@ -116,7 +124,8 @@ lacks falls on its last day, and a start year fills `{years}` in the event's tex
 and a `version`, beside an `images/` folder for uploaded and library images; external images stay
 URLs. Ids and passwords are never exported. Every older version keeps importing (version 2 added
 the countdown layout to themes, version 3 an event's repeat rule, version 4 a theme's preset and
-tokens). The file is a ZIP
+tokens, version 5 memories, the deck's `afterDay` and photographs' credits; archiving isn't
+exported). The file is a ZIP
 (`packages/core/src/zip.ts`, written stored, read stored or deflated); `apps/server/src/transfer.ts`
 exports the largest stored size of each photograph and imports them as the importer's uploads. An
 imported deck keeps its short link only when it is free, and a password deck arrives private.

@@ -36,7 +36,8 @@ export function inDays(at: number, now: number): string {
 
 /** `4 moments · 1 arrived`, `3 moments · next 12 Jun`, `5 moments · all arrived`. */
 export function deckMeta(deck: Deck, now: number): string {
-  const shown = displayOrder(deck, now);
+  // Every visible moment, also those a deck hides from visitors once their day is over (M26).
+  const shown = deck.events.filter((e) => e.visible);
   const count = `${String(shown.length)} ${shown.length === 1 ? 'moment' : 'moments'}`;
   if (shown.length === 0) return 'No moments yet';
   const arrived = shown.filter((e) => occurrence(e, now).instant <= now).length;
@@ -56,6 +57,7 @@ export function deckChips(deck: Deck): Chip[] {
     chips.push({ label: 'Public link', tone: 'public' }, { label: 'Password', tone: 'lock' });
   }
   if (!deck.showOnDashboard) chips.push({ label: 'Hidden', tone: '' });
+  if (deck.archived && !deck.archived.link) chips.push({ label: 'Link closed', tone: 'off' });
   return chips;
 }
 
@@ -71,7 +73,7 @@ export function momentStatus(event: DeckEvent, now: number): string {
     const ago = Math.floor((now - at) / DAY);
     const arrived =
       ago === 0 ? 'Arrived today' : `Arrived ${String(ago)} ${ago === 1 ? 'day' : 'days'} ago`;
-    return `${arrived}${every}`;
+    return `${event.memory ? 'A memory · ' : ''}${arrived}${every}`;
   }
   const days = daysUntil(at, now);
   return `${days === 1 ? 'Tomorrow' : `In ${String(days)} days`} · ${day}${every}`;

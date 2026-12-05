@@ -5,7 +5,7 @@ import { themeFonts, themePreset } from '@daymark/core/themes';
 import { countdown } from '@daymark/core/time';
 
 import { calendarButton, calendarSheet, type CalendarOptions } from './calendar';
-import { arrivedAgo, formatDate, formatDay, formatWhen, inWords, pad2 } from './format';
+import { agoWords, arrivedAgo, formatDate, formatDay, formatWhen, inWords, pad2 } from './format';
 
 export type RenderOptions = {
   /** The time the page is rendered at; the browser takes over from its own clock. */
@@ -263,6 +263,24 @@ export function counterHtml(
   }[layout];
 }
 
+/**
+ * A memory (M26): a quiet “40 days ago” in place of the arrival words, the owner's note, then the
+ * date and how many photographs from the day there are.
+ */
+function memoryHtml(event: PresentedEvent, more: boolean): string {
+  const { memory } = event;
+  if (!memory) return '';
+  const photos =
+    memory.photos > 0 ? ` · ${String(memory.photos)} photo${memory.photos === 1 ? '' : 's'}` : '';
+  return `<div class="dm-memory">
+<div class="dm-rule" aria-hidden="true"></div>
+<p class="dm-ago">${esc(agoWords(memory.days))}</p>
+${memory.note ? `<p class="dm-note">${esc(memory.note)}</p>` : ''}
+<p class="dm-since"><span data-date>${esc(formatDate(event.instant, event.timeZone))}</span>${photos}</p>
+${more ? `<button type="button" class="dm-next" data-go="next">Next moment ${ICON.down}</button>` : ''}
+</div>`;
+}
+
 function moment(
   event: PresentedEvent,
   index: number,
@@ -282,6 +300,7 @@ function moment(
   },
 ): string {
   const arrived = countdown(event.instant, now).arrived;
+  const state = event.memory ? 'memory' : arrived ? 'arrived' : 'counting';
   const view = countdownView(event.instant, now);
   const t = event.theme;
   const style = themeStyle(t);
@@ -298,7 +317,7 @@ function moment(
         `<span class="dm-spark" style="left:${String(left)}%;bottom:${String(bottom)}px;animation-delay:${String(delay)}s"></span>`,
     )
     .join('');
-  return `<section class="dm-moment dm-cd-${t.countdown} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)} data-state="${arrived ? 'arrived' : 'counting'}" data-slide-seconds="${String(t.slideSeconds)}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
+  return `<section class="dm-moment dm-cd-${t.countdown} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)} data-state="${state}" data-slide-seconds="${String(t.slideSeconds)}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
 <div class="dm-stage">${slides(event, eager, imageUrl, imageSrcset)}</div>
 <div class="dm-scrim"></div>
 <div class="dm-sparks" aria-hidden="true">${sparks}</div>
@@ -315,6 +334,7 @@ ${counter}
 <p class="dm-since"><span data-since>${esc(arrivedAgo(event.instant, now))}</span> · <span data-date>${esc(formatDate(event.instant, event.timeZone))}</span></p>
 ${index < total - 1 ? `<button type="button" class="dm-next" data-go="next">Next moment ${ICON.down}</button>` : ''}
 </div>
+${memoryHtml(event, index < total - 1)}
 ${route(event)}
 </div>
 ${credits(event)}
@@ -352,13 +372,13 @@ export function renderDeck(deck: PresentedDeck, options: RenderOptions): string 
   const dots = deck.events
     .map(
       (event, i) =>
-        `<button type="button" class="dm-dotbtn" data-index="${String(i)}" aria-label="${esc(`Go to ${event.headline}`)}" aria-current="${String(i === opening)}"><span class="dm-dot"></span></button>`,
+        `<button type="button" class="dm-dotbtn" data-index="${String(i)}" aria-label="${esc(`Go to ${event.headline}${event.memory ? ', a memory' : ''}`)}" aria-current="${String(i === opening)}"><span class="dm-dot${event.memory ? ' dm-dot-memory' : ''}"></span></button>`,
     )
     .join('');
   const rows = deck.events
     .map((event, i) => {
       const past = event.instant <= now;
-      return `<li><button type="button" class="dm-row" data-index="${String(i)}" aria-current="${String(i === opening)}"><span class="dm-badge">${pad2(i + 1)}</span><span class="dm-row-text"><span class="dm-row-title">${esc(event.headline)}</span><span class="dm-row-sub">${esc(formatDay(event.instant, event.timeZone))}${past ? ' · arrived' : ''}</span></span></button></li>`;
+      return `<li><button type="button" class="dm-row" data-index="${String(i)}" aria-current="${String(i === opening)}"><span class="dm-badge">${pad2(i + 1)}</span><span class="dm-row-text"><span class="dm-row-title">${esc(event.headline)}</span><span class="dm-row-sub">${esc(formatDay(event.instant, event.timeZone))}${event.memory ? ' · a memory' : past ? ' · arrived' : ''}</span></span></button></li>`;
     })
     .join('');
   return `<div class="dm-deck${embedded ? ' dm-embedded' : ''}" data-daymark-deck data-opening="${String(opening)}" style="${chrome}">

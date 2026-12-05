@@ -12,6 +12,7 @@ import type {
 } from './schema';
 import { fillYears, occurrence, YEARS_TOKEN, type Repeat } from './recurrence';
 import { openingIndex } from './time';
+import { afterDayShow, daysSince, isPast } from './after';
 
 /**
  * The instant an event counts down to at `now`, in epoch milliseconds: its moment, or for a
@@ -38,10 +39,24 @@ export function byTime<T extends Pick<DeckEvent, 'localDateTime' | 'timeZone' | 
 /**
  * The events a visitor sees at `now`, in the order they see them: hidden ones left out, and
  * sorted by the time each shows when the deck is chronological (ties keep the owner's order).
+ * Moments whose day is over follow the deck's `afterDay` (M26): left out for `hide`; otherwise a
+ * chronological deck shows them after the upcoming ones, oldest first, and a manual deck keeps
+ * them where its owner put them.
  */
-export function displayOrder(deck: Pick<Deck, 'events' | 'order'>, now: number): DeckEvent[] {
-  const visible = deck.events.filter((event) => event.visible);
-  return deck.order === 'manual' ? visible : byTime(visible, now);
+export function displayOrder(
+  deck: Pick<Deck, 'events' | 'order' | 'afterDay'>,
+  now: number,
+): DeckEvent[] {
+  const mode = deck.afterDay ?? 'keep';
+  const visible = deck.events.filter(
+    (event) => event.visible && afterDayShow(event, mode, now) !== 'hidden',
+  );
+  if (deck.order === 'manual') return visible;
+  const sorted = byTime(visible, now);
+  return [
+    ...sorted.filter((event) => !isPast(event, now)),
+    ...sorted.filter((event) => isPast(event, now)),
+  ];
 }
 
 /**
@@ -70,6 +85,15 @@ export type PresentedImage = {
   credit: ImageCredit | null;
 };
 
+/** A moment shown as a memory (M26), its arrival words replaced by how long ago it was. */
+export type PresentedMemory = {
+  /** Calendar days since the moment's day, in its zone: 40 for “40 days ago”. */
+  days: number;
+  note: string;
+  /** How many photographs from the day it shows; they lead `images`. */
+  photos: number;
+};
+
 export type PresentedEvent = {
   id: string;
   /** The time shown: the moment, or a repeating moment's time at `now`. */
@@ -90,6 +114,8 @@ export type PresentedEvent = {
   route: Route | null;
   images: PresentedImage[];
   theme: Theme;
+  /** Set when the moment shows as a memory; null while it counts down or has just arrived. */
+  memory: PresentedMemory | null;
 };
 
 /** What the presentation renders: only what a visitor may see, nothing about access. */
@@ -121,6 +147,8 @@ export function presentDeck(deck: Deck, settings: InstanceSettings, now: number)
       arrivalText: event.arrivalText ?? '',
     };
     const counts = at.years !== null && Object.values(words).some((w) => w.includes(YEARS_TOKEN));
+    const asMemory = afterDayShow(event, deck.afterDay ?? 'keep', now) === 'memory';
+    const album = event.memory?.images ?? [];
     return {
       id: event.id,
       instant: at.instant,
@@ -134,7 +162,8 @@ export function presentDeck(deck: Deck, settings: InstanceSettings, now: number)
       headline: fillYears(words.headline, at.years),
       arrivalText: fillYears(words.arrivalText, at.years),
       route: event.route ?? null,
-      images: event.images
+      // A memory's photographs from the day lead; without any, the moment's own still show.
+      images: (asMemory && album.length > 0 ? album : event.images)
         .filter((image) => sourceAllowed(image.source, settings.imageSources))
         .map((image) => ({
           source: image.source,
@@ -143,6 +172,14 @@ export function presentDeck(deck: Deck, settings: InstanceSettings, now: number)
           credit: image.credit ?? null,
         })),
       theme: resolveTheme(settings.defaultTheme, deck.theme, event.theme),
+      memory: asMemory
+        ? {
+            days: daysSince(event, now),
+            note: event.memory?.note ?? '',
+            photos: album.filter((image) => sourceAllowed(image.source, settings.imageSources))
+              .length,
+          }
+        : null,
     };
   });
   return {

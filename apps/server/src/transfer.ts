@@ -58,7 +58,7 @@ export async function exportArchive(
   const files: ZipEntry[] = [];
   const fileOfKey = new Map<string, string>();
   for (const event of deck.events) {
-    for (const image of event.images) {
+    for (const image of [...event.images, ...(event.memory?.images ?? [])]) {
       const { source } = image;
       if (source.kind === 'url' || fileOfKey.has(source.key) || !store) continue;
       for (const width of LARGEST_FIRST) {
@@ -75,7 +75,13 @@ export async function exportArchive(
   const present = (image: Image) => image.source.kind === 'url' || fileOfKey.has(image.source.key);
   const kept: Deck = {
     ...deck,
-    events: deck.events.map((event) => ({ ...event, images: event.images.filter(present) })),
+    events: deck.events.map((event) => ({
+      ...event,
+      images: event.images.filter(present),
+      ...(event.memory
+        ? { memory: { ...event.memory, images: event.memory.images.filter(present) } }
+        : {}),
+    })),
   };
   const doc = exportDeck(
     kept,
@@ -129,7 +135,9 @@ export function transferApi(db: Db, store: ObjectStore | null, save: ImageSaver)
 
     const wanted = new Set(
       doc.events.flatMap((e) =>
-        e.images.flatMap((i) => (i.source.kind === 'file' ? [i.source.file] : [])),
+        [...e.images, ...(e.memory?.images ?? [])].flatMap((i) =>
+          i.source.kind === 'file' ? [i.source.file] : [],
+        ),
       ),
     );
     if (wanted.size > 0 && !getSettings(db).imageSources.uploads) {
@@ -155,6 +163,7 @@ export function transferApi(db: Db, store: ObjectStore | null, save: ImageSaver)
         const details = {
           ...(i.focus ? { focus: i.focus } : {}),
           ...(i.alt ? { alt: i.alt } : {}),
+          ...(i.credit ? { credit: i.credit } : {}),
         };
         if (i.source.kind === 'url') {
           return [{ source: { kind: 'url', url: i.source.url }, ...details }];
@@ -162,9 +171,10 @@ export function transferApi(db: Db, store: ObjectStore | null, save: ImageSaver)
         const key = keyOfFile.get(i.source.file);
         return key ? [{ source: { kind: 'upload', key }, ...details }] : [];
       };
-      const events: EventValues[] = doc.events.map(({ images, ...event }) => ({
+      const events: EventValues[] = doc.events.map(({ images, memory, ...event }) => ({
         ...event,
         images: images.flatMap(image),
+        ...(memory ? { memory: { ...memory, images: memory.images.flatMap(image) } } : {}),
       }));
       const deck = importDeck(db, user.id, { ...doc, events });
       return c.json(deck, 201);

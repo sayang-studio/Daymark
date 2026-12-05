@@ -6,7 +6,7 @@ import {
 } from '@daymark/core';
 import { describe, expect, it } from 'vitest';
 
-import { arrivedAgo, formatDate, formatDay, formatWhen, inWords } from './format';
+import { agoWords, arrivedAgo, formatDate, formatDay, formatWhen, inWords } from './format';
 import {
   countdownDigits,
   countdownLabel,
@@ -36,6 +36,7 @@ const event = (over: Partial<PresentedEvent>): PresentedEvent => ({
   route: null,
   images: [],
   theme: DEFAULT_THEME,
+  memory: null,
   ...over,
 });
 
@@ -429,5 +430,49 @@ describe('add to calendar', () => {
     );
     expect(yearly).toContain(' · every year</p>');
     expect(yearly).toContain('Adds the next time only');
+  });
+});
+
+describe('memories (M26)', () => {
+  const memory = event({
+    id: 'm',
+    instant: at('2026-10-25T08:00:00Z'),
+    headline: 'Lift off for Lisbon',
+    arrivalText: 'We are off',
+    memory: { days: 40, note: 'That rooftop <gold>', photos: 12 },
+  });
+  const html = renderDeck(
+    { name: 'Lisbon', description: '', opening: 0, events: [event({}), memory] },
+    { now: NOW, imageUrl: () => null },
+  );
+
+  it('says how long ago instead of the arrival words, with the note and photos', () => {
+    expect(html).toContain('data-state="memory"');
+    expect(html).toContain('<p class="dm-ago">40 days ago</p>');
+    expect(html).toContain('That rooftop &lt;gold&gt;');
+    expect(html).toContain(' · 12 photos');
+  });
+
+  it('marks it in the dots and the list', () => {
+    expect(html).toContain('aria-label="Go to Lift off for Lisbon, a memory"');
+    expect(html).toContain('dm-dot dm-dot-memory');
+    expect(html).toContain(' · a memory</span>');
+  });
+
+  it('hides the arrival and the countdown for a memory', () => {
+    expect(DECK_CSS).toContain(".dm-moment[data-state='memory'] .dm-counting { display: none; }");
+  });
+});
+
+describe('agoWords', () => {
+  it('is quiet and rounder the longer ago', () => {
+    expect([1, 40, 59, 92, 400, 800].map(agoWords)).toEqual([
+      'Yesterday',
+      '40 days ago',
+      '59 days ago',
+      'Three months ago',
+      'A year ago',
+      'Two years ago',
+    ]);
   });
 });
