@@ -34,13 +34,14 @@ export {
   withoutYears,
 } from './calendar';
 
-export type { DeckExport, ExportImage, ParsedExport } from './export';
+export type { DeckExport, ExportImage, ExportVideoFile, ParsedExport } from './export';
 export {
   DeckExportV1Schema,
   DeckExportV2Schema,
   DeckExportV3Schema,
   DeckExportV4Schema,
   DeckExportV5Schema,
+  DeckExportV6Schema,
   EXPORT_FORMAT,
   EXPORT_VERSION,
   exportDeck,

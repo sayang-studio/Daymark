@@ -57,6 +57,8 @@ export type Instance = {
   mail: boolean;
   /** The photo providers the server has keys for (M29); empty when photo search is off. */
   photos: PhotoProvider[];
+  /** Whether this server can prepare video backgrounds (M27): ffmpeg, or Cloudflare's binding. */
+  video: boolean;
 };
 /** One person on the admins' users list. Dates arrive as ISO strings. */
 export type Person = Me & {
@@ -273,6 +275,12 @@ export const api = {
 
   uploadImage: (file: File) =>
     request<UploadedImage>('POST', '/api/images', undefined, formWith(file)),
+  /** A clip as a moving background (M27); with a still, a Live Photo that plays once. */
+  uploadVideo: (file: File, still?: File) => {
+    const form = formWith(file);
+    if (still) form.set('still', still);
+    return request<UploadedImage>('POST', '/api/videos', undefined, form);
+  },
   library: () => request<LibraryImage[]>('GET', '/api/library'),
   addToLibrary: (file: File, collection: string, alt: string) =>
     request<LibraryImage>('POST', '/api/library', undefined, formWith(file, { collection, alt })),

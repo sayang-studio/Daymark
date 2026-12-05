@@ -72,7 +72,8 @@ apps/admin             management app, React and Vite, served at /app → its AG
 packages/core          domain types, zod schemas (also the API's input), countdown math, export
 packages/db            Drizzle schema, migrations (drizzle/) and member-scoped queries on SQLite
                        (better-sqlite3 through /sqlite, a Durable Object through /durable)
-packages/storage       image storage (a folder, S3-compatible or R2) and resizing (sharp in /sharp)
+packages/storage       image storage (a folder, S3-compatible or R2), resizing (sharp in /sharp) and
+                       video sizes (ffmpeg in /ffmpeg)
 packages/presentation  the deck renderer, framework-free TypeScript → its AGENTS.md
 docker/                Dockerfile, compose.yml with RustFS, .env.example, the image smoke test
 e2e/                   Playwright end-to-end tests against the built server → its AGENTS.md
@@ -121,12 +122,14 @@ dependency build scripts listed under `allowBuilds`.
 Don't swap these without recording the decision in `docs/brief.md` in the same pull request.
 
 - **Server:** Hono on Node, in one Docker container; Cloudflare Workers is an optional second
-  target (`apps/server/src/worker.ts`), so keep Node-only code (better-sqlite3, sharp, the file
-  system) behind the adapters: `@daymark/db/sqlite`, `@daymark/storage/sharp`, `main.ts`.
+  target (`apps/server/src/worker.ts`), so keep Node-only code (better-sqlite3, sharp, ffmpeg, the
+  file system) behind the adapters: `@daymark/db/sqlite`, `@daymark/storage/sharp`,
+  `@daymark/storage/ffmpeg`, `main.ts`.
 - **Data:** SQLite through Drizzle ORM; zod for validation and configuration.
 - **Auth:** Better Auth, email and password; single-owner and registration are settings.
 - **Images:** S3-compatible storage (RustFS in Compose) or a data folder, R2 on Cloudflare;
-  `sharp` for resizing on Node, the Images binding on Workers.
+  `sharp` for resizing on Node, the Images binding on Workers; video backgrounds with `ffmpeg` on
+  Node (in the Docker image) and the Media Transformations binding on Workers.
 - **Management app:** React and Vite.
 - **Presentation:** framework-free TypeScript in `packages/presentation`, rendered on the server
   and enhanced in the browser.

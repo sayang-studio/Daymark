@@ -983,6 +983,21 @@ textarea.field {
   object-fit: cover;
   display: block;
 }
+.img-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  background: rgb(46 31 36 / 0.72);
+  color: var(--white);
+  font-size: 11px;
+  font-weight: 500;
+  pointer-events: none;
+}
 .img .remove {
   position: absolute;
   top: 2px;

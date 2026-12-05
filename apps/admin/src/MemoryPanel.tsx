@@ -18,11 +18,12 @@ import { mediaUrl } from './media';
 import { PhotoDialog } from './PhotoDialog';
 import { Icon, Photo, announce } from './ui';
 
-const asInput = ({ source, focus, alt, credit }: ImageInput): ImageInput => ({
+const asInput = ({ source, focus, alt, credit, video }: ImageInput): ImageInput => ({
   source,
   ...(focus ? { focus } : {}),
   ...(alt ? { alt } : {}),
   ...(credit ? { credit } : {}),
+  ...(video ? { video } : {}),
 });
 
 /** The memory as the API takes it: the note and the whole album. */

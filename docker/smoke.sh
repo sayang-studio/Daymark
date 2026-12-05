@@ -28,4 +28,11 @@ echo "uploaded $key"
 
 type="$(curl -fsS -o /dev/null -w '%{content_type}' "$base/media/$key?w=640")"
 [ "$type" = "image/webp" ] || { echo "expected image/webp, got $type"; exit 1; }
+
+# The image ships ffmpeg for video backgrounds (M27); EXPECT_VIDEO=1 checks the server found it.
+if [ "${EXPECT_VIDEO:-0}" = "1" ]; then
+  curl -fsS "$base/api/instance" | grep -q '"video":true' \
+    || { echo "expected video backgrounds to be on"; exit 1; }
+  echo "video backgrounds are on"
+fi
 echo "smoke test passed"

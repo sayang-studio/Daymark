@@ -9,6 +9,7 @@ import {
   ZipError,
   type Deck,
   type ExportImage,
+  type ExportVideoFile,
   type Image,
   type ImageInput,
   type ZipEntry,
@@ -21,12 +22,20 @@ import {
   type EventValues,
   type User,
 } from '@daymark/db';
-import { WIDTHS, variantKey, type ObjectStore } from '@daymark/storage';
+import {
+  VIDEO_TYPES,
+  WIDTHS,
+  MAX_VIDEO_BYTES,
+  containerOf,
+  variantKey,
+  videoKey,
+  type ObjectStore,
+} from '@daymark/storage';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 
 import { requireRole } from './members';
-import { uploadFolder, type ImageSaver } from './media';
+import { storedKeys, uploadFolder, type ImageSaver } from './media';
 
 type Env = { Variables: { user: User } };
 
@@ -49,7 +58,10 @@ export function exportFileName(name: string): string {
   return `${base || 'deck'}.daymark.zip`;
 }
 
-/** The deck as a ZIP. A photograph whose file is gone from storage is left out. */
+/**
+ * The deck as a ZIP. A photograph whose file is gone from storage is left out; a video whose
+ * files are gone leaves its poster as a still.
+ */
 export async function exportArchive(
   deck: Deck,
   store: ObjectStore | null,
@@ -57,6 +69,7 @@ export async function exportArchive(
 ): Promise<Uint8Array<ArrayBuffer>> {
   const files: ZipEntry[] = [];
   const fileOfKey = new Map<string, string>();
+  const videoOfKey = new Map<string, ExportVideoFile[]>();
   for (const event of deck.events) {
     for (const image of [...event.images, ...(event.memory?.images ?? [])]) {
       const { source } = image;
@@ -70,6 +83,18 @@ export async function exportArchive(
           break;
         }
       }
+      if (!image.video || !fileOfKey.has(source.key)) continue;
+      const clips: ExportVideoFile[] = [];
+      for (const size of image.video.sizes) {
+        for (const format of image.video.formats) {
+          const object = await store.get(videoKey(source.key, size, format));
+          if (!object) continue;
+          const file = `images/${String(files.length + 1)}.${format}`;
+          files.push({ name: file, data: object.body });
+          clips.push({ size, format, file });
+        }
+      }
+      videoOfKey.set(source.key, clips);
     }
   }
   const present = (image: Image) => image.source.kind === 'url' || fileOfKey.has(image.source.key);
@@ -87,6 +112,7 @@ export async function exportArchive(
     kept,
     (image) => (image.source.kind === 'url' ? '' : (fileOfKey.get(image.source.key) ?? '')),
     now.toISOString(),
+    (image) => (image.source.kind === 'url' ? [] : (videoOfKey.get(image.source.key) ?? [])),
   );
   const json = new TextEncoder().encode(JSON.stringify(doc, null, 2));
   return zip([{ name: 'deck.json', data: json }, ...files]);
@@ -133,11 +159,12 @@ export function transferApi(db: Db, store: ObjectStore | null, save: ImageSaver)
     if (!parsed.ok) throw new HTTPException(400, { message: parsed.error });
     const doc = parsed.value.deck;
 
-    const wanted = new Set(
-      doc.events.flatMap((e) =>
-        [...e.images, ...(e.memory?.images ?? [])].flatMap((i) =>
-          i.source.kind === 'file' ? [i.source.file] : [],
-        ),
+    const all = doc.events.flatMap((e) => [...e.images, ...(e.memory?.images ?? [])]);
+    const wanted = new Set(all.flatMap((i) => (i.source.kind === 'file' ? [i.source.file] : [])));
+    // A video's files come along when its poster does (M27).
+    const clips = new Set(
+      all.flatMap((i) =>
+        i.source.kind === 'file' ? (i.video?.files ?? []).map((f) => f.file) : [],
       ),
     );
     if (wanted.size > 0 && !getSettings(db).imageSources.uploads) {
@@ -150,7 +177,7 @@ export function transferApi(db: Db, store: ObjectStore | null, save: ImageSaver)
         message: `A deck can bring at most ${String(MAX_IMPORT_IMAGES)} photographs.`,
       });
     }
-    const files = await open((name) => wanted.has(name));
+    const files = await open((name) => wanted.has(name) || clips.has(name));
     // Each file once, in the importer's own upload folder; undone if anything fails.
     const keyOfFile = new Map<string, string>();
     try {
@@ -158,6 +185,30 @@ export function transferApi(db: Db, store: ObjectStore | null, save: ImageSaver)
         const data = files.get(file);
         if (!data) continue;
         keyOfFile.set(file, (await save(uploadFolder(user.id), data)).key);
+      }
+      // The clips go in as they are, beside their poster: no ffmpeg needed to import one.
+      const videoOfKey = new Map<string, ImageInput['video']>();
+      for (const i of all) {
+        if (i.source.kind !== 'file' || !i.video) continue;
+        const key = keyOfFile.get(i.source.file);
+        if (!key || videoOfKey.has(key) || !store) continue;
+        const kept = [];
+        for (const clip of i.video.files) {
+          const data = files.get(clip.file);
+          if (!data || data.byteLength > MAX_VIDEO_BYTES || containerOf(data) !== clip.format) {
+            continue;
+          }
+          await store.put(videoKey(key, clip.size, clip.format), data, VIDEO_TYPES[clip.format]);
+          kept.push(clip);
+        }
+        if (kept.length > 0) {
+          videoOfKey.set(key, {
+            kind: i.video.kind,
+            seconds: i.video.seconds,
+            sizes: [...new Set(kept.map((c) => c.size))],
+            formats: [...new Set(kept.map((c) => c.format))],
+          });
+        }
       }
       const image = (i: ExportImage): ImageInput[] => {
         const details = {
@@ -169,7 +220,10 @@ export function transferApi(db: Db, store: ObjectStore | null, save: ImageSaver)
           return [{ source: { kind: 'url', url: i.source.url }, ...details }];
         }
         const key = keyOfFile.get(i.source.file);
-        return key ? [{ source: { kind: 'upload', key }, ...details }] : [];
+        const video = key ? videoOfKey.get(key) : undefined;
+        return key
+          ? [{ source: { kind: 'upload', key }, ...details, ...(video ? { video } : {}) }]
+          : [];
       };
       const events: EventValues[] = doc.events.map(({ images, memory, ...event }) => ({
         ...event,
@@ -179,9 +233,7 @@ export function transferApi(db: Db, store: ObjectStore | null, save: ImageSaver)
       const deck = importDeck(db, user.id, { ...doc, events });
       return c.json(deck, 201);
     } catch (error) {
-      await store
-        ?.delete([...keyOfFile.values()].flatMap((key) => WIDTHS.map((w) => variantKey(key, w))))
-        .catch(() => undefined);
+      await store?.delete([...keyOfFile.values()].flatMap(storedKeys)).catch(() => undefined);
       throw error;
     }
   });

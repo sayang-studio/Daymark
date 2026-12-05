@@ -134,6 +134,7 @@ export function App() {
             origin={state.instance.baseUrl}
             single={state.instance.mode === 'single-owner'}
             photoProviders={state.instance.photos}
+            video={state.instance.video}
             key={editing[1]}
           />
         ) : path === '/start' ? (
