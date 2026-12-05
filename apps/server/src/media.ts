@@ -299,7 +299,7 @@ export function imageApi(
   const within = async (user: User, what: 'photo' | 'video'): Promise<Allowance | undefined> => {
     if (!quotas) return undefined;
     await quotas.check(user, { [what]: true });
-    return (bytes) => quotas.check(user, { bytes, [what]: false });
+    return (bytes) => quotas.check(user, { bytes, file: what });
   };
 
   // A short clip, or a Live Photo's clip with its still, as a moment's moving background (M27).

@@ -20,8 +20,8 @@ export function StoragePanel() {
   const limit = quotas.storageMb === null ? null : quotas.storageMb * MB;
   const share = limit ? Math.min(1, usage.bytes / limit) : 0;
   return (
-    <section className="panel form-panel" aria-labelledby="storage">
-      <h2 id="storage">Your storage</h2>
+    <section className="panel form-panel" aria-label="Your storage">
+      <h2>Your storage</h2>
       {limit !== null && (
         <div className="field-group" style={{ gap: 8 }}>
           <div className="setting">

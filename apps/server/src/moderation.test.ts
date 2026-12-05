@@ -336,6 +336,10 @@ describe('the admins’ queue', () => {
       cookie: root.cookie,
     });
     expect(release.status).toBe(204);
+    // A second tab's stale queue doesn't hold it again, or mail its owners twice.
+    const told = mails.length;
+    expect((await act(deck.id, 'disable')).status).toBe(409);
+    expect(mails).toHaveLength(told);
     expect((await page('/d/cruise')).status).toBe(200);
     expect((await queue()).held).toEqual([]);
     expect(mails.at(-1)?.subject).toContain('shared again');
@@ -462,6 +466,35 @@ describe('quotas', () => {
     const over = await upload(cy);
     expect(over.status).toBe(403);
     expect(over.body).toMatchObject({ code: 'quota' });
+  });
+
+  it('count an import’s photographs as uploads would', async () => {
+    const photo = (await upload(cy)).body as { source: { key: string } };
+    const mine = (
+      await call('/api/decks', { method: 'POST', cookie: cy.cookie, json: { name: 'Mine' } })
+    ).body as Deck;
+    await call(`/api/decks/${mine.id}/events`, {
+      method: 'POST',
+      cookie: cy.cookie,
+      json: {
+        localDateTime: '2027-02-01T10:00',
+        timeZone: 'Europe/Copenhagen',
+        headline: 'Snow',
+        images: [{ source: photo.source }],
+      },
+    });
+    const archive = await (
+      await request(`/api/decks/${mine.id}/export`, { cookie: cy.cookie })
+    ).arrayBuffer();
+    await settings({ quotas: { storageMb: null, decks: null, photos: 1, videos: null } });
+    const imported = await app.request('/api/decks/import', {
+      method: 'POST',
+      headers: { origin: BASE.origin, cookie: cy.cookie, 'content-type': 'application/zip' },
+      body: archive,
+    });
+    expect(imported.status).toBe(403);
+    expect(await imported.json()).toMatchObject({ code: 'quota' });
+    expect(await store.list(`uploads/${cy.id}`)).toHaveLength(1);
   });
 
   it('show admins what everyone keeps', async () => {

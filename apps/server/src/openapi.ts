@@ -543,7 +543,7 @@ const ROUTES: Route[] = [
     tag: 'Reports',
     access: 'session',
     summary:
-      'What you keep here (storage in bytes, photographs, videos, decks you made) and the instance’s quotas; `limited` is false for admins.',
+      'What you keep here (storage in bytes, photographs, videos, decks you made) and the instance’s quotas; an admin has none.',
   },
   {
     method: 'post',

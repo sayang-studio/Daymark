@@ -144,7 +144,13 @@ export function transferApi(
     const user = c.get('user');
     // A new deck, and each of its files, count against the importer's quota (M38).
     await quotas?.check(user, { deck: true });
-    const allow = quotas ? (n: number) => quotas.check(user, { bytes: n }) : undefined;
+    // Each photograph counts one, as an upload would; a clip counts its moment as one video.
+    const allow = quotas
+      ? (n: number) => quotas.check(user, { bytes: n, photo: true, file: 'photo' })
+      : undefined;
+    const allowClip = quotas
+      ? (n: number, first: boolean) => quotas.check(user, { bytes: n, video: first, file: 'video' })
+      : undefined;
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     // Unpack only what the deck names: first `deck.json`, then its photographs.
     const open = async (pick: (name: string) => boolean) => {
@@ -207,7 +213,7 @@ export function transferApi(
           if (!data || data.byteLength > MAX_VIDEO_BYTES || containerOf(data) !== clip.format) {
             continue;
           }
-          await allow?.(data.byteLength);
+          await allowClip?.(data.byteLength, kept.length === 0);
           await store.put(videoKey(key, clip.size, clip.format), data, VIDEO_TYPES[clip.format]);
           kept.push(clip);
         }

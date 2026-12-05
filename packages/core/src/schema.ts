@@ -283,6 +283,8 @@ export const ModerationSchema = z.object({
   action: z.enum(['unlisted', 'disabled']),
   at: z.iso.datetime(),
   reasons: z.array(ReportReasonSchema),
+  /** Whether the deck was enabled when an admin disabled it, so showing it again restores that. */
+  wasEnabled: z.boolean().optional(),
 });
 
 /**

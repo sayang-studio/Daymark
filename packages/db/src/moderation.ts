@@ -179,16 +179,23 @@ export function holdDeck(
 ): boolean {
   return db.transaction((tx) => {
     const row = tx
-      .select({ moderation: decks.moderation })
+      .select({ moderation: decks.moderation, enabled: decks.enabled })
       .from(decks)
       .where(eq(decks.id, deckId))
       .get();
     if (!row) return false;
     const was = row.moderation;
+    const disabling = was?.action !== 'disabled' && action === 'disabled';
     const next: Moderation = {
       action: was?.action === 'disabled' ? 'disabled' : action,
       at: at.toISOString(),
       reasons: [...new Set([...(was?.reasons ?? []), ...reasons])],
+      // An owner who had switched the deck off keeps it off once the hold is lifted.
+      ...(disabling
+        ? { wasEnabled: row.enabled }
+        : was?.wasEnabled !== undefined
+          ? { wasEnabled: was.wasEnabled }
+          : {}),
     };
     tx.update(decks)
       .set({
@@ -204,7 +211,7 @@ export function holdDeck(
 }
 
 /**
- * Lets a held deck go: a disabled one opens to visitors again as its access says; one taken out
+ * Lets a held deck go: a disabled one is enabled again as it was before the hold; one taken out
  * of search results stays out until its owners choose again. `null` when it wasn't held.
  */
 export function releaseDeck(db: Db, deckId: string, at: Date): Moderation | null {
@@ -219,7 +226,7 @@ export function releaseDeck(db: Db, deckId: string, at: Date): Moderation | null
     tx.update(decks)
       .set({
         moderation: null,
-        ...(was.action === 'disabled' ? { enabled: true } : {}),
+        ...(was.action === 'disabled' ? { enabled: was.wasEnabled ?? true } : {}),
         updatedAt: at,
       })
       .where(eq(decks.id, deckId))

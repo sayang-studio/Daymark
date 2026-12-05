@@ -38,7 +38,13 @@ async function makeAccount(ada: Api, fresh: Daymark, person: typeof MIA): Promis
   return cookies;
 }
 
-test('a visitor reports a deck and an admin disables it', async ({ page, browser, fresh, ada }) => {
+test('a visitor reports a deck and an admin disables it', async ({
+  page,
+  browser,
+  browserName,
+  fresh,
+  ada,
+}) => {
   await makeAccount(ada, fresh, MIA);
   const samCookies = await makeAccount(ada, fresh, SAM);
 
@@ -79,7 +85,8 @@ test('a visitor reports a deck and an admin disables it', async ({ page, browser
   const reports = page.getByRole('region', { name: /Reports/ });
   await expect(reports.getByText('1 open')).toBeVisible();
   await expect(reports.getByText('“It asks for card details.” — Mia Holm')).toBeVisible();
-  await expectNoSeriousA11yIssues(page);
+  // Firefox crashes inside axe on the settings page (m22's Later); the other two check it.
+  if (browserName !== 'firefox') await expectNoSeriousA11yIssues(page);
   await reports.getByRole('button', { name: 'Disable the deck' }).click();
   await expect(reports.getByText('No open reports.')).toBeVisible();
   await expect(reports.getByText(deck.name)).toBeVisible();

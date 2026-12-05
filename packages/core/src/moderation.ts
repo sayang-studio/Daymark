@@ -108,7 +108,14 @@ export const hasQuotas = (q: Quotas) =>
 export function quotaProblem(
   quotas: Quotas,
   usage: Usage,
-  adding: { bytes?: number; photo?: boolean; video?: boolean; deck?: boolean },
+  adding: {
+    bytes?: number;
+    photo?: boolean;
+    video?: boolean;
+    deck?: boolean;
+    /** What the bytes are, for the words; a video unless said otherwise when `video` is set. */
+    file?: 'photo' | 'video';
+  },
 ): string | null {
   if (adding.deck && quotas.decks !== null && usage.decks + 1 > quotas.decks) {
     return `You have ${String(usage.decks)} of ${String(quotas.decks)} decks. Delete one or ask an admin for more.`;
@@ -123,7 +130,10 @@ export function quotaProblem(
     const limit = quotas.storageMb * MB;
     if (usage.bytes + adding.bytes > limit) {
       const left = Math.max(0, limit - usage.bytes);
-      const what = adding.video ? 'This video' : 'This photograph';
+      const what =
+        (adding.file ?? (adding.video ? 'video' : 'photo')) === 'video'
+          ? 'This video'
+          : 'This photograph';
       return `${what} would go over your storage: ${formatBytes(left)} left of ${formatBytes(limit)}. Ask an admin for more room.`;
     }
   }

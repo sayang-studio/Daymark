@@ -44,9 +44,9 @@ function ReportCard({
   const reasons = Object.entries(group.reasons) as [ReportReason, number][];
   const maker = firstName(deck.maker.name);
   return (
-    <article className="report-card" aria-labelledby={`report-${group.targetId}`}>
+    <article className="report-card" aria-label={deck.name}>
       <div className="field-group" style={{ gap: 4 }}>
-        <h3 id={`report-${group.targetId}`}>
+        <h3>
           <a href={deckPath(deck.ref)} target="_blank" rel="noreferrer">
             {deck.name}
           </a>
@@ -203,9 +203,9 @@ export function Reports({ me, email }: { me: string; email: string }) {
 
   const open = queue?.open.length ?? 0;
   return (
-    <section className="panel form-panel" aria-labelledby="reports" id="reports">
+    <section className="panel form-panel" aria-label="Reports" id="reports">
       <div className="field-group" style={{ gap: 4 }}>
-        <h2 id="reports" className="with-chip">
+        <h2 className="with-chip">
           Reports {open > 0 && <span className="chip lock">{open} open</span>}
         </h2>
         <span className="hint">
@@ -305,9 +305,9 @@ export function QuotaSettings({
   const invalid = Object.values(parsed).some((v) => v !== null && (!Number.isInteger(v) || v < 0));
   const changed = QUOTA_FIELDS.some(([key]) => parsed[key] !== quotas[key]);
   return (
-    <section className="panel form-panel" aria-labelledby="quotas">
+    <section className="panel form-panel" aria-label="Quotas">
       <div className="field-group" style={{ gap: 4 }}>
-        <h2 id="quotas">Quotas</h2>
+        <h2>Quotas</h2>
         <span className="hint">
           What each person may keep here. Leave a field empty for no limit. Admins have none.
         </span>

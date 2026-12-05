@@ -74,17 +74,25 @@ export function folderStore(root: string): ObjectStore {
       const dir = path(folder);
       try {
         const entries = await readdir(dir, { recursive: true, withFileTypes: true });
-        return await Promise.all(
+        const found = await Promise.all(
           entries
             .filter((e) => e.isFile())
             .map(async (e) => {
               const file = join(e.parentPath, e.name);
-              return {
-                key: `${folder}/${relative(dir, file).split(sep).join('/')}`,
-                size: (await stat(file)).size,
-              };
+              // A file deleted since the listing is simply gone, not a reason to count nothing.
+              const size = await stat(file).then(
+                (s) => s.size,
+                (err: unknown) => {
+                  if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+                  throw err;
+                },
+              );
+              return size === null
+                ? null
+                : { key: `${folder}/${relative(dir, file).split(sep).join('/')}`, size };
             }),
         );
+        return found.filter((f) => f !== null);
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
         throw err;

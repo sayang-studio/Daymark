@@ -164,6 +164,15 @@ describe('holding a deck', () => {
     expect(releaseDeck(db, deck.id, new Date(300))).toBeNull();
     expect(holdDeck(db, 'nope', 'disabled', [], new Date(1))).toBe(false);
   });
+
+  it('leaves a deck its owner had switched off switched off when the hold is lifted', () => {
+    const deck = sharedDeck();
+    updateDeck(db, ana.id, deck.id, { enabled: false });
+    holdDeck(db, deck.id, 'unlisted', ['spam'], new Date(100));
+    holdDeck(db, deck.id, 'disabled', ['spam'], new Date(200));
+    releaseDeck(db, deck.id, new Date(300));
+    expect(getDeck(db, ana.id, deck.id)?.enabled).toBe(false);
+  });
 });
 
 describe('the daily summary', () => {

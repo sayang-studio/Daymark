@@ -56,8 +56,8 @@ type Body = <S extends z.ZodType>(c: Context, schema: S) => Promise<z.infer<S>>;
 const notFound = () => new HTTPException(404, { message: 'Not found' });
 
 /**
- * The deck a visitor may report: one that opens to visitors and isn't private, whose maker isn't
- * disabled. Anything else answers like a missing deck.
+ * The deck a visitor may report: one that opens to visitors by link or password
+ * (`findDeckByRef` already leaves out a disabled maker's). Anything else answers like a missing deck.
  */
 function reportableDeck(db: Db, ref: string): Deck | null {
   const found = findDeckByRef(db, ref);
@@ -211,6 +211,10 @@ export function moderationApi({
     const me = c.get('user');
     const at = new Date(now());
     const reasons = openReasons(db, 'deck', deck.id);
+    // Another admin (or another tab) dealt with them already: don't act, or mail owners, twice.
+    if (action !== 'dismiss' && reasons.length === 0) {
+      return c.json({ error: 'These reports were dealt with already', code: 'resolved' }, 409);
+    }
     if (action === 'dismiss') {
       resolveReports(db, 'deck', deck.id, 'dismissed', me.id, at);
       return c.body(null, 204);
@@ -241,7 +245,7 @@ export function moderationApi({
     return c.body(null, 204);
   });
 
-  // Lifts an admin's hold: a disabled deck opens to visitors again as its access says.
+  // Lifts an admin's hold: a disabled deck is enabled again if it was before the hold.
   api.post('/held/:deck/release', async (c) => {
     const deck = deckById(db, c.req.param('deck'));
     if (!deck) throw notFound();
@@ -272,10 +276,7 @@ export function quotaGuard(db: Db, store: ObjectStore | null) {
       return { usage: await usage(user.id), quotas };
     },
     /** Refuses with 413 (storage) or 403 (a count) and the words why, when adding goes over. */
-    async check(
-      user: User,
-      adding: { bytes?: number; photo?: boolean; video?: boolean; deck?: boolean },
-    ): Promise<void> {
+    async check(user: User, adding: Parameters<typeof quotaProblem>[2]): Promise<void> {
       if (!limited(user)) return;
       const quotas = getSettings(db).quotas;
       // Counting decks needs no listing of files.
@@ -286,13 +287,15 @@ export function quotaGuard(db: Db, store: ObjectStore | null) {
       const current: Usage = needsFiles
         ? await usage(user.id)
         : { bytes: 0, photos: 0, videos: 0, decks: decksMadeBy(db, user.id) };
-      const problem = quotaProblem(quotas, current, adding);
+      // A count over its limit is 403; only room for the bytes is 413.
+      const counts = { ...adding };
+      delete counts.bytes;
+      const counted = quotaProblem(quotas, current, counts);
+      const problem = counted ?? quotaProblem(quotas, current, adding);
       if (!problem) return;
-      const res = Response.json(
-        { error: problem, code: 'quota' },
-        { status: adding.bytes !== undefined && !adding.deck ? 413 : 403 },
-      );
-      throw new HTTPException(adding.bytes !== undefined && !adding.deck ? 413 : 403, { res });
+      const status = counted ? 403 : 413;
+      const res = Response.json({ error: problem, code: 'quota' }, { status });
+      throw new HTTPException(status, { res });
     },
   };
 }
