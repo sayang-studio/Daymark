@@ -2,6 +2,8 @@ import type { ImageSource, PresentedDeck } from '@daymark/core';
 import { DECK_CSS, TOKENS, TOKENS_CSS, esc, renderDeck } from '@daymark/presentation';
 import { WIDTHS } from '@daymark/storage';
 
+import { ICON_LINKS } from './seo';
+
 export type PageAssets = { deckScript: string; fontsCss: string };
 
 export const DEFAULT_ASSETS: PageAssets = {
@@ -80,6 +82,7 @@ function document(
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="${TOKENS.ink}">
 ${meta}
+${ICON_LINKS}
 <link rel="stylesheet" href="${esc(assets.fontsCss)}">
 <style>${PAGE_CSS}${DECK_CSS}</style>
 </head>

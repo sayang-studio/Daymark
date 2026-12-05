@@ -16,6 +16,7 @@ milestone is in [`roadmap.md`](roadmap.md).
    │                                       packages/presentation)│
    │   /app/*       management app        (apps/admin build)    │
    │   /api/*       JSON API + auth       (Better Auth)         │
+   │   /robots.txt, /sitemap.xml, icons and manifest            │
    └──────┬────────────────────┬────────────────────────────────┘
           │                    │
    packages/db            packages/storage
@@ -24,16 +25,16 @@ milestone is in [`roadmap.md`](roadmap.md).
 
 ## Packages and apps
 
-| Folder                  | What it holds                                                                                                                                                                                                                                                              | Runs in                |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `packages/core`         | Domain types and zod schemas (decks, events, images, themes, settings), display order, the visitor snapshot, the export format, time-zone-aware countdown math                                                                                                             | everywhere             |
-| `packages/db`           | Drizzle schema, migrations in `drizzle/`, owner-scoped queries; SQLite through `better-sqlite3` (`/sqlite`) or a Durable Object (`/durable`)                                                                                                                               | server                 |
-| `packages/storage`      | object stores (a folder, S3-compatible over signed `fetch`, or an R2 binding) and resizing uploads with `sharp` (`/sharp`)                                                                                                                                                 | server                 |
-| `packages/presentation` | the deck renderer (`renderDeck` on the server, `mountDeck` in the browser): full-screen sections, scroll snapping, Ken Burns slideshow, countdown in five layouts, route arc, arrival state, navigation                                                                    | browser (and SSR)      |
-| `apps/server`           | Hono app on Node: configuration from the environment, the JSON API, auth with Better Auth, public deck pages at `/d/<id or short link>` with the deck script and self-hosted fonts, the admin build, the landing page (its pictures in `landing/`), deck export and import | Node (Docker), Workers |
-| `apps/admin`            | the management app: React and Vite; sign-in, dashboard, deck editor with a live preview, share and access, the image library, instance settings, export and import                                                                                                         | browser                |
-| `docker/`               | the Dockerfile, `compose.yml` (Daymark + RustFS), `.env.example` and the smoke test CI runs against the image; install, upgrade and backup are in [`self-hosting.md`](self-hosting.md)                                                                                     | —                      |
-| `legacy/`               | the old static page, a visual reference only                                                                                                                                                                                                                               | —                      |
+| Folder                  | What it holds                                                                                                                                                                                                                                                                                                                                             | Runs in                |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| `packages/core`         | Domain types and zod schemas (decks, events, images, themes, settings), display order, the visitor snapshot, the export format, time-zone-aware countdown math                                                                                                                                                                                            | everywhere             |
+| `packages/db`           | Drizzle schema, migrations in `drizzle/`, owner-scoped queries; SQLite through `better-sqlite3` (`/sqlite`) or a Durable Object (`/durable`)                                                                                                                                                                                                              | server                 |
+| `packages/storage`      | object stores (a folder, S3-compatible over signed `fetch`, or an R2 binding) and resizing uploads with `sharp` (`/sharp`)                                                                                                                                                                                                                                | server                 |
+| `packages/presentation` | the deck renderer (`renderDeck` on the server, `mountDeck` in the browser): full-screen sections, scroll snapping, Ken Burns slideshow, countdown in five layouts, route arc, arrival state, navigation                                                                                                                                                   | browser (and SSR)      |
+| `apps/server`           | Hono app on Node: configuration from the environment, the JSON API, auth with Better Auth, public deck pages at `/d/<id or short link>` with the deck script and self-hosted fonts, the admin build, the landing page (its pictures in `landing/`), robots.txt and the sitemap, the icons, manifest and social card (in `icons/`), deck export and import | Node (Docker), Workers |
+| `apps/admin`            | the management app: React and Vite; sign-in, dashboard, deck editor with a live preview, share and access, the image library, instance settings, export and import                                                                                                                                                                                        | browser                |
+| `docker/`               | the Dockerfile, `compose.yml` (Daymark + RustFS), `.env.example` and the smoke test CI runs against the image; install, upgrade and backup are in [`self-hosting.md`](self-hosting.md)                                                                                                                                                                    | —                      |
+| `legacy/`               | the old static page, a visual reference only                                                                                                                                                                                                                                                                                                              | —                      |
 
 ## Boundaries
 
@@ -66,8 +67,8 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
 - **Library image**: id, storage key, collection, position in it, alt text, focus point, width
   and height. Admins fill the library; every owner picks from it while that source is on.
 - **Instance settings**: registration (`open` | `closed`), which image sources are on, default
-  theme choices, whether `/` shows the landing page. Deployment configuration stays in the
-  environment.
+  theme choices, whether `/` shows the landing page and whether search engines may index it.
+  Deployment configuration stays in the environment.
 
 **Themes** layer field by field: an event's choices over its deck's, over the instance's defaults,
 over `DEFAULT_THEME` (the design canvas's look). **Presenting** a deck (`presentDeck`) leaves out

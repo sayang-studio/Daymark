@@ -188,6 +188,16 @@ export function Settings({
                   onChange={(on) => void save({ landingPage: on })}
                 />
               </Setting>
+              <Setting
+                title="Search engines"
+                hint="Let search engines index the landing page. Decks stay out of search results either way."
+              >
+                <Switch
+                  on={settings.searchIndexing}
+                  label="Let search engines index the landing page"
+                  onChange={(on) => void save({ searchIndexing: on })}
+                />
+              </Setting>
             </section>
 
             <section className="panel form-panel" aria-labelledby="look">
