@@ -38,6 +38,17 @@ export {
 
 export * from './api';
 
+export type { DeckTemplate, TemplateId, TemplateMoment } from './templates';
+export {
+  libraryImage,
+  momentStart,
+  pickPicture,
+  rankPictures,
+  template,
+  templateDeck,
+  TEMPLATES,
+} from './templates';
+
 export type { UnzipLimits, UnzipPick, ZipEntry } from './zip';
 export { crc32, unzip, zip, ZipError } from './zip';
 

@@ -706,6 +706,7 @@ export function createApp({
   api.get('/decks', (c) => c.json(listDecks(db, c.get('user').id)));
   api.post('/decks', async (c) => {
     const input = await body(c, DeckCreateSchema);
+    for (const event of input.events ?? []) checkImageSources(db, c.get('user'), event.images);
     return c.json(createDeck(db, c.get('user').id, input), 201);
   });
   api.put('/decks/order', async (c) => {

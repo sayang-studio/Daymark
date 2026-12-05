@@ -399,13 +399,13 @@ textarea.field {
   font-weight: 500;
   font-size: 24px;
 }
-.brand .ring {
+.mark .ring {
   stroke: var(--ink);
 }
-.brand .cross {
+.mark .cross {
   stroke: var(--brass);
 }
-.brand .dot {
+.mark .dot {
   fill: var(--rose);
 }
 
@@ -1643,4 +1643,186 @@ textarea.field {
   .people .wide-only {
     display: none;
   }
+}
+
+/* The first five minutes (M18): the guided first deck, templates, empty states, editor tips. */
+.start {
+  min-height: 100vh;
+}
+.brand-static {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.brand-static span {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 24px;
+}
+.start .topbar-inner > a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--rose);
+}
+.start-main {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 56px 24px 80px;
+}
+.start-form {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.start-form h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 48px;
+  line-height: 1.05;
+}
+.start-form h1:focus {
+  outline: none;
+}
+.steps {
+  display: flex;
+  gap: 6px;
+}
+.steps span {
+  width: 28px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.steps span.on {
+  background: var(--rose);
+}
+.eyebrow {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.idea {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 15px var(--sans);
+  cursor: pointer;
+}
+.idea:hover {
+  background: var(--hover);
+}
+.idea[aria-pressed='true'] {
+  border-color: var(--rose);
+  background: var(--wash);
+  color: var(--rose-deep);
+  font-weight: 500;
+}
+.start-pictures {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.start-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+@media (max-width: 640px) {
+  .start-main {
+    padding: 32px 16px 56px;
+  }
+  .start-form h1 {
+    font-size: 38px;
+  }
+  .start-pictures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.template-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr));
+}
+@media (max-width: 640px) {
+  .template-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .template-tiles .theme-swatch {
+    height: 40px;
+  }
+}
+.template-theme {
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+.blank-swatch {
+  background: var(--wash);
+  color: var(--muted);
+}
+.empty-mark {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--wash);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 32px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px;
+  margin: 16px 28px 0;
+}
+.tips ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  flex: 999 1 560px;
+}
+.tips li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 15px;
+  line-height: 1.45;
+  max-width: 380px;
+}
+.tips li svg {
+  flex-shrink: 0;
+  color: var(--rose);
+  margin-top: 2px;
+}
+.tips strong {
+  font-weight: 500;
+}
+@media (max-width: 640px) {
+  .tips {
+    margin: 12px 16px 0;
+  }
+}
+.empty-state .library-add {
+  width: min(100%, 520px);
+  text-align: left;
 }

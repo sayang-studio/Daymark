@@ -1,14 +1,23 @@
-import { displayOrder, fillYears, occurrence, type Deck } from '@daymark/core';
+import {
+  displayOrder,
+  fillYears,
+  occurrence,
+  template,
+  themePreset,
+  type Deck,
+} from '@daymark/core';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { api, type Me } from '../api';
-import { daysUntil, deckChips, deckMeta, deckPath, inDays, nextMoment } from '../deck-info';
+import { daysUntil, deckChips, deckMeta, deckPath, HERE, inDays, nextMoment } from '../deck-info';
+import { newDeck, usableLibrary, type Start } from '../first-deck';
 import { DeckSettings } from '../DeckSettings';
 import { ShareDialog } from '../ShareDialog';
+import { TemplatePicker } from '../TemplatePicker';
 import { useReorder } from '../reorder';
 import { Link, navigate, usePath } from '../router';
 import { mediaUrl } from '../media';
-import { Brand, Dialog, Dots, Icon, Photo, announce } from '../ui';
+import { Brand, Dialog, Dots, Icon, Mark, Photo, announce } from '../ui';
 
 const SCENES = ['--scene-snow', '--scene-blossom', '--scene-dusk', '--scene-sea'];
 
@@ -259,26 +268,43 @@ function DeckCard({
   );
 }
 
-function NewDeck({ onClose }: { onClose: () => void }) {
+function NewDeck({ initial = 'blank', onClose }: { initial?: Start; onClose: () => void }) {
+  const [start, setStart] = useState<Start>(initial);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const chosen = start === 'blank' ? null : template(start);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
+    if (!chosen && !name.trim()) {
       setError('Name the deck.');
       return;
     }
+    setBusy(true);
+    setError(null);
     try {
-      const deck = await api.createDeck({ name: name.trim() });
+      // Pictures are a nicety: without settings or the library, the template comes without them.
+      const [settings, library] = chosen
+        ? await Promise.all([api.settings().catch(() => null), api.library().catch(() => [])])
+        : [null, []];
+      const input = newDeck(start, name, {
+        now: Date.now(),
+        timeZone: HERE,
+        library: settings ? usableLibrary(settings, library) : [],
+      });
+      const deck = await api.createDeck(input);
       navigate(`/decks/${deck.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Couldn’t create the deck.');
+      setBusy(false);
     }
   };
+  const moments = chosen?.moments.length ?? 0;
   return (
-    <Dialog label="New deck" onClose={onClose}>
-      <form onSubmit={(e) => void submit(e)} noValidate>
+    <Dialog label="New deck" onClose={onClose} wide>
+      <form className="dialog-body" onSubmit={(e) => void submit(e)} noValidate>
         <h2>A new deck</h2>
+        <TemplatePicker value={start} onChange={setStart} />
         <div className="field-group">
           <label className="lbl" htmlFor="new-name">
             What is it for?
@@ -286,14 +312,19 @@ function NewDeck({ onClose }: { onClose: () => void }) {
           <input
             className="field serif-field"
             id="new-name"
-            placeholder="Winter, worth waiting for"
+            placeholder={chosen?.deckName ?? 'Winter, worth waiting for'}
             maxLength={80}
             autoFocus
             value={name}
             aria-invalid={error ? true : undefined}
-            aria-describedby={error ? 'new-error' : undefined}
+            aria-describedby={error ? 'new-error new-hint' : 'new-hint'}
             onChange={(e) => setName(e.target.value)}
           />
+          <span className="hint" id="new-hint">
+            {chosen
+              ? `Comes with ${String(moments)} ${moments === 1 ? 'moment' : 'moments'}, the ${themePreset(chosen.theme).name} theme and pictures from the library. Change anything after.`
+              : 'Name the deck; you add the moments next.'}
+          </span>
           {error && (
             <p className="field-error" id="new-error">
               {error}
@@ -304,12 +335,38 @@ function NewDeck({ onClose }: { onClose: () => void }) {
           <button type="button" className="btn btn-quiet" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary">
-            Create deck
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? 'Creating…' : 'Create deck'}
           </button>
         </div>
       </form>
     </Dialog>
+  );
+}
+
+/** The dashboard with no decks: the guided first deck is the one button (M18). */
+function NoDecks({ onTemplate }: { onTemplate: () => void }) {
+  return (
+    <div className="panel empty-state">
+      <span className="empty-mark" aria-hidden="true">
+        <Mark size={30} />
+      </span>
+      <h2>Nothing to count down to yet</h2>
+      <p className="muted" style={{ margin: 0, maxWidth: 440 }}>
+        Three questions and your first deck is on screen: what you’re looking forward to, when, and
+        a picture.
+      </p>
+      <Link className="btn btn-primary" to="/start">
+        Make my first deck
+      </Link>
+      <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+        or{' '}
+        <button className="linkish" onClick={onTemplate}>
+          start from a template
+        </button>
+        , or import a deck from a file
+      </p>
+    </div>
   );
 }
 
@@ -327,7 +384,7 @@ export function Dashboard({
   const [error, setError] = useState<string | null>(null);
   const [arranging, setArranging] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<Start | null>(null);
   const [settingsFor, setSettingsFor] = useState<Deck | null>(null);
   const [sharing, setSharing] = useState<Deck | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -462,7 +519,7 @@ export function Dashboard({
               <Icon name="upload" />
               {importing ? 'Importing…' : 'Import'}
             </button>
-            <button className="btn btn-primary" onClick={() => setCreating(true)}>
+            <button className="btn btn-primary" onClick={() => setCreating('blank')}>
               <Icon name="plus" />
               New deck
             </button>
@@ -481,6 +538,8 @@ export function Dashboard({
         )}
         {decks === null ? (
           <p className="loading">Loading your decks…</p>
+        ) : decks.length === 0 ? (
+          <NoDecks onTemplate={() => setCreating('trip')} />
         ) : (
           <div className="grid">
             {visible.map((deck, i) => (
@@ -496,7 +555,7 @@ export function Dashboard({
               />
             ))}
             {!arranging && (
-              <button className="card-new" onClick={() => setCreating(true)}>
+              <button className="card-new" onClick={() => setCreating('blank')}>
                 <span className="plus">
                   <Icon name="plus" size={22} />
                 </span>
@@ -515,7 +574,7 @@ export function Dashboard({
           </p>
         )}
       </main>
-      {creating && <NewDeck onClose={() => setCreating(false)} />}
+      {creating && <NewDeck initial={creating} onClose={() => setCreating(null)} />}
       {sharing && (
         <ShareDialog
           deck={sharing}

@@ -11,7 +11,7 @@ const test = base.extend<{ fresh: Daymark }>({
   },
 });
 
-test('the first sign-up creates the admin and lands on the dashboard', async ({ page, fresh }) => {
+test('the first sign-up creates the admin and starts the first deck', async ({ page, fresh }) => {
   await page.goto(`${fresh.url}/app`);
   await expect(page.getByRole('heading', { name: 'Welcome to Daymark' })).toBeVisible();
 
@@ -24,6 +24,11 @@ test('the first sign-up creates the admin and lands on the dashboard', async ({ 
 
   await page.getByLabel('Password').fill('a long fictional passphrase');
   await page.getByRole('button', { name: 'Create account' }).click();
+  // A new account goes to the guided first deck (M18), which it may skip.
+  await expect(
+    page.getByRole('heading', { name: 'What are you looking forward to?' }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Skip, take me to my decks' }).click();
   await expect(page.getByRole('heading', { name: 'Your decks' })).toBeVisible();
 
   // The first account is the admin: it reaches the instance settings.
