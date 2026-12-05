@@ -325,7 +325,7 @@ export function forgetVisitors(db: Db, deckId: string): void {
 
 /**
  * The tidying before each pass: visitors' mail never confirmed within two days, visitors of
- * decks no longer enabled and shared by link (or whose maker is disabled), and members' rows for
+ * decks no longer enabled and shared by link, archived (M26) or whose maker is disabled, and members' rows for
  * decks they have left.
  */
 export function cleanUpReminders(db: Db, now: Date): void {
@@ -345,7 +345,8 @@ export function cleanUpReminders(db: Db, now: Date): void {
         isNull(reminders.userId),
         sql`${reminders.deckId} not in (
           select ${decks.id} from ${decks} join ${users} on ${users.id} = ${decks.ownerId}
-          where ${decks.enabled} = 1 and ${decks.access} = 'link' and coalesce(${users.banned}, 0) = 0)`,
+          where ${decks.enabled} = 1 and ${decks.access} = 'link' and ${decks.archivedAt} is null
+            and coalesce(${users.banned}, 0) = 0)`,
       ),
     )
     .run();

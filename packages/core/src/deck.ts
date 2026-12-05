@@ -13,6 +13,7 @@ import type {
 import { fillYears, occurrence, YEARS_TOKEN, type Repeat } from './recurrence';
 import { COVERED_HEADLINE, revealInstant } from './reveal';
 import { openingIndex } from './time';
+import { afterDayShow, daysSince, isPast } from './after';
 
 /**
  * The instant an event counts down to at `now`, in epoch milliseconds: its moment, or for a
@@ -39,10 +40,24 @@ export function byTime<T extends Pick<DeckEvent, 'localDateTime' | 'timeZone' | 
 /**
  * The events a visitor sees at `now`, in the order they see them: hidden ones left out, and
  * sorted by the time each shows when the deck is chronological (ties keep the owner's order).
+ * Moments whose day is over follow the deck's `afterDay` (M26): left out for `hide`; otherwise a
+ * chronological deck shows them after the upcoming ones, oldest first, and a manual deck keeps
+ * them where its owner put them.
  */
-export function displayOrder(deck: Pick<Deck, 'events' | 'order'>, now: number): DeckEvent[] {
-  const visible = deck.events.filter((event) => event.visible);
-  return deck.order === 'manual' ? visible : byTime(visible, now);
+export function displayOrder(
+  deck: Pick<Deck, 'events' | 'order' | 'afterDay'>,
+  now: number,
+): DeckEvent[] {
+  const mode = deck.afterDay ?? 'keep';
+  const visible = deck.events.filter(
+    (event) => event.visible && afterDayShow(event, mode, now) !== 'hidden',
+  );
+  if (deck.order === 'manual') return visible;
+  const sorted = byTime(visible, now);
+  return [
+    ...sorted.filter((event) => !isPast(event, now)),
+    ...sorted.filter((event) => isPast(event, now)),
+  ];
 }
 
 /**
@@ -71,6 +86,15 @@ export type PresentedImage = {
   credit: ImageCredit | null;
 };
 
+/** A moment shown as a memory (M26), its arrival words replaced by how long ago it was. */
+export type PresentedMemory = {
+  /** Calendar days since the moment's day, in its zone: 40 for “40 days ago”. */
+  days: number;
+  note: string;
+  /** How many photographs from the day it shows; they lead `images`. */
+  photos: number;
+};
+
 export type PresentedEvent = {
   id: string;
   /** The time shown: the moment, or a repeating moment's time at `now`. */
@@ -91,6 +115,8 @@ export type PresentedEvent = {
   route: Route | null;
   images: PresentedImage[];
   theme: Theme;
+  /** Set when the moment shows as a memory; null while it counts down or has just arrived. */
+  memory: PresentedMemory | null;
   /**
    * Still covered (M25): the time above is the reveal's, the words are a placeholder, and the
    * moment's own words, pictures, route and time are left out.
@@ -128,31 +154,41 @@ export function presentDeck(
   now: number,
   { uncover = false }: { uncover?: boolean } = {},
 ): PresentedDeck {
+  const mode = deck.afterDay ?? 'keep';
   const shown = deck.events
     .filter((event) => event.visible)
-    .map((event): PresentedEvent => {
+    .map((event): { event: PresentedEvent; past: boolean } | null => {
       const theme = resolveTheme(settings.defaultTheme, deck.theme, event.theme);
       const reveal = revealInstant(event);
+      // A covered moment is only a cover, whatever its own day: no memory, note or album (M26).
       if (event.reveal && reveal !== null && now < reveal && !uncover) {
         return {
-          id: event.id,
-          instant: reveal,
-          localDateTime: event.reveal.localDateTime,
-          timeZone: event.reveal.timeZone,
-          until: null,
-          repeat: null,
-          years: null,
-          template: null,
-          eyebrow: '',
-          headline: COVERED_HEADLINE,
-          arrivalText: '',
-          route: null,
-          images: [],
-          theme,
-          covered: true,
-          revealedAt: null,
+          past: false,
+          event: {
+            id: event.id,
+            instant: reveal,
+            localDateTime: event.reveal.localDateTime,
+            timeZone: event.reveal.timeZone,
+            until: null,
+            repeat: null,
+            years: null,
+            template: null,
+            eyebrow: '',
+            headline: COVERED_HEADLINE,
+            arrivalText: '',
+            route: null,
+            images: [],
+            theme,
+            memory: null,
+            covered: true,
+            revealedAt: null,
+          },
         };
       }
+      const show = afterDayShow(event, mode, now);
+      if (show === 'hidden') return null;
+      const asMemory = show === 'memory';
+      const album = event.memory?.images ?? [];
       const at = occurrence(event, now);
       const words = {
         eyebrow: event.eyebrow ?? '',
@@ -161,39 +197,56 @@ export function presentDeck(
       };
       const counts = at.years !== null && Object.values(words).some((w) => w.includes(YEARS_TOKEN));
       return {
-        id: event.id,
-        instant: at.instant,
-        localDateTime: at.localDateTime,
-        timeZone: event.timeZone,
-        until: at.until,
-        repeat: event.repeat ? { ...event.repeat, first: event.localDateTime } : null,
-        years: at.years,
-        template: counts ? words : null,
-        eyebrow: fillYears(words.eyebrow, at.years),
-        headline: fillYears(words.headline, at.years),
-        arrivalText: fillYears(words.arrivalText, at.years),
-        route: event.route ?? null,
-        images: event.images
-          .filter((image) => sourceAllowed(image.source, settings.imageSources))
-          .map((image) => ({
-            source: image.source,
-            focus: image.focus ?? { x: 0.5, y: 0.5 },
-            alt: image.alt ?? '',
-            credit: image.credit ?? null,
-          })),
-        theme,
-        covered: false,
-        revealedAt: reveal !== null && reveal <= now ? reveal : null,
+        past: isPast(event, now),
+        event: {
+          id: event.id,
+          instant: at.instant,
+          localDateTime: at.localDateTime,
+          timeZone: event.timeZone,
+          until: at.until,
+          repeat: event.repeat ? { ...event.repeat, first: event.localDateTime } : null,
+          years: at.years,
+          template: counts ? words : null,
+          eyebrow: fillYears(words.eyebrow, at.years),
+          headline: fillYears(words.headline, at.years),
+          arrivalText: fillYears(words.arrivalText, at.years),
+          route: event.route ?? null,
+          // A memory's photographs from the day lead; without any, the moment's own still show.
+          images: (asMemory && album.length > 0 ? album : event.images)
+            .filter((image) => sourceAllowed(image.source, settings.imageSources))
+            .map((image) => ({
+              source: image.source,
+              focus: image.focus ?? { x: 0.5, y: 0.5 },
+              alt: image.alt ?? '',
+              credit: image.credit ?? null,
+            })),
+          theme,
+          memory: asMemory
+            ? {
+                days: daysSince(event, now),
+                note: event.memory?.note ?? '',
+                photos: album.filter((image) => sourceAllowed(image.source, settings.imageSources))
+                  .length,
+              }
+            : null,
+          covered: false,
+          revealedAt: reveal !== null && reveal <= now ? reveal : null,
+        },
       };
-    });
-  // A covered moment sorts by its reveal, so its place gives away nothing of its own time.
-  const events =
+    })
+    .filter((entry) => entry !== null);
+  // A covered moment sorts by its reveal, so its place gives away nothing of its own time; past
+  // moments (M26) come after the upcoming ones.
+  const events = (
     deck.order === 'manual'
       ? shown
       : shown
-          .map((event, i) => ({ event, i }))
-          .sort((a, b) => a.event.instant - b.event.instant || a.i - b.i)
-          .map(({ event }) => event);
+          .map((entry, i) => ({ ...entry, i }))
+          .sort(
+            (a, b) =>
+              Number(a.past) - Number(b.past) || a.event.instant - b.event.instant || a.i - b.i,
+          )
+  ).map(({ event }) => event);
   return {
     name: deck.name,
     description: deck.description ?? '',

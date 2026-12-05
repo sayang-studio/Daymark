@@ -8,7 +8,10 @@ import {
   EventPatchSchema,
   ReorderSchema,
   SettingsPatchSchema,
+  YearReviewSchema,
+  canArchive,
   countsAsView,
+  opensToVisitors,
   viewDay,
   viewDays,
 } from '@daymark/core';
@@ -30,6 +33,7 @@ import {
   getSettings,
   listDecks,
   listLibrary,
+  makeYearInReview,
   memberIds,
   ping,
   recordView,
@@ -448,7 +452,8 @@ export function createApp({
     const { found, isMember } = await visitorView(c);
     const deck = found?.deck;
     const shared =
-      deck?.enabled &&
+      !!deck &&
+      opensToVisitors(deck) &&
       (deck.access === 'link' || (deck.access === 'password' && !!found?.passwordHash));
     if (!found || !deck || (!isMember && !shared)) return { found: null, isMember, gate: false };
     const gated =
@@ -475,7 +480,7 @@ export function createApp({
       };
     },
     feed:
-      deck.enabled && deck.access === 'link'
+      opensToVisitors(deck) && deck.access === 'link'
         ? new URL(`/d/${ref(c)}/calendar.ics`, baseUrl).href
         : null,
   });
@@ -490,6 +495,7 @@ export function createApp({
     if (!isMember) return null;
     const who = memberIds(db, deck.id).length > 1 ? 'Only its members' : 'Only you';
     if (!deck.enabled) return `${who} can see this deck: it is disabled.`;
+    if (!opensToVisitors(deck)) return `${who} can see this deck: it is archived, its link closed.`;
     if (deck.access === 'private') return `${who} can see this deck: it is private.`;
     if (deck.access === 'password') return 'Visitors need the password; you don’t.';
     // Members see the cover too (M25), so this page shows what everyone else sees.
@@ -536,13 +542,14 @@ export function createApp({
 
   // A deck on the Home Screen and offline (M19). Only a deck anyone with the link may open is
   // marked for the offline worker to keep (docs/brief.md); every other answer makes it drop it.
-  const keepable = (deck: Deck) => deck.enabled && deck.access === 'link';
+  const keepable = (deck: Deck) => opensToVisitors(deck) && deck.access === 'link';
   const markKeepable = (c: Context, deck: Deck) => {
     if (keepable(deck)) c.header(KEEP_HEADER, 'keep');
   };
-  // The bell (M24): visitors of a deck anyone with the link may open can ask for reminders.
+  // The bell (M24): visitors of a deck anyone with the link may open can ask for reminders, unless
+  // it is archived (M26): its moments have all been.
   const remindersFor = (c: Context, deck: Deck) => {
-    if (!vapid || !keepable(deck)) return null;
+    if (!vapid || !keepable(deck) || deck.archived) return null;
     const ref = c.req.param('ref') ?? '';
     return {
       action: `/api/public/decks/${encodeURIComponent(ref)}/reminders`,
@@ -609,7 +616,8 @@ export function createApp({
     const { found, isMember } = await visitorView(c);
     const deck = found?.deck;
     const shared =
-      deck?.enabled &&
+      !!deck &&
+      opensToVisitors(deck) &&
       (deck.access === 'link' || (deck.access === 'password' && !!found?.passwordHash));
     if (!paint || !found || !deck || (!isMember && !shared)) return c.body(null, 404);
     const t = now();
@@ -784,7 +792,7 @@ export function createApp({
     const t = now();
     const settings = getSettings(db);
     const event =
-      deck?.enabled && deck.access === 'link'
+      deck && opensToVisitors(deck) && deck.access === 'link'
         ? presentDeck(deck, settings, t).events.find((e) => e.id === c.req.param('moment'))
         : undefined;
     if (!deck || !event) {
@@ -835,7 +843,13 @@ export function createApp({
     }
     const { found } = await visitorView(c);
     const deck = found?.deck;
-    if (!found || !deck?.enabled || deck.access !== 'password' || !found.passwordHash) {
+    if (
+      !found ||
+      !deck ||
+      !opensToVisitors(deck) ||
+      deck.access !== 'password' ||
+      !found.passwordHash
+    ) {
       return c.html(missingPage(assets), 404);
     }
     const who = `${visitorIp(c)}|${deck.id}`;
@@ -1042,8 +1056,20 @@ export function createApp({
   api.get('/decks', (c) => c.json(listDecks(db, c.get('user').id).map(forMember)));
   api.post('/decks', async (c) => {
     const input = await body(c, DeckCreateSchema);
-    for (const event of input.events ?? []) checkImageSources(db, c.get('user'), event.images);
+    for (const event of input.events ?? []) {
+      checkImageSources(db, c.get('user'), event.images);
+      checkImageSources(db, c.get('user'), event.memory?.images);
+    }
     return c.json(createDeck(db, c.get('user').id, input), 201);
+  });
+  // A year in review (M26): a new private deck from that year's memories.
+  api.post('/decks/year-review', async (c) => {
+    const { year } = await body(c, YearReviewSchema);
+    const deck = makeYearInReview(db, c.get('user').id, year, now());
+    if (!deck) {
+      throw new HTTPException(404, { message: `No memories from ${String(year)} yet` });
+    }
+    return c.json(deck, 201);
   });
   api.put('/decks/order', async (c) => {
     const { ids } = await body(c, ReorderSchema);
@@ -1070,14 +1096,19 @@ export function createApp({
     if ((patch.access ?? current.access) === 'password' && !willHavePassword) {
       throw new HTTPException(400, { message: 'Set a password for visitors first' });
     }
+    if (patch.archive && !current.archived && !canArchive(current, now())) {
+      throw new HTTPException(400, {
+        message: 'A deck can be archived once every one of its moments has arrived',
+      });
+    }
     const update: DeckUpdate = { ...patch };
     if (password !== undefined) {
       update.passwordHash = password === null ? null : await hashPassword(password);
     }
     const deck = updateDeck(db, user, current.id, update);
     if (!deck) throw notFound();
-    // Visitors' reminders end when the deck stops being shared by link (docs/brief.md).
-    if (!deck.enabled || deck.access !== 'link') forgetVisitors(db, deck.id);
+    // Visitors' reminders end when the deck stops being shared by link or is archived (docs/brief.md).
+    if (!deck.enabled || deck.access !== 'link' || deck.archived) forgetVisitors(db, deck.id);
     return c.json(deck);
   });
   api.delete('/decks/:deck', (c) => {
@@ -1111,6 +1142,7 @@ export function createApp({
     const input = await body(c, EventCreateSchema);
     role(c, 'editor');
     checkImageSources(db, c.get('user'), input.images, c.req.param('deck'));
+    checkImageSources(db, c.get('user'), input.memory?.images, c.req.param('deck'));
     const event = createEvent(db, c.get('user').id, c.req.param('deck'), input);
     if (!event) throw notFound();
     return c.json(event, 201);
@@ -1129,6 +1161,7 @@ export function createApp({
     const patch = await body(c, EventPatchSchema);
     role(c, 'editor');
     checkImageSources(db, c.get('user'), patch.images, c.req.param('deck'));
+    checkImageSources(db, c.get('user'), patch.memory?.images, c.req.param('deck'));
     const event = updateEvent(
       db,
       c.get('user').id,

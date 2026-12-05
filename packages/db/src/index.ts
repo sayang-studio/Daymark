@@ -21,6 +21,7 @@ export {
   getDeck,
   importDeck,
   listDecks,
+  makeYearInReview,
   reorderDecks,
   reorderEvents,
   updateDeck,

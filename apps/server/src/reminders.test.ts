@@ -356,6 +356,33 @@ describe('members’ reminders', () => {
 });
 
 describe('the bell', () => {
+  it('end with nothing sent, no visitor kept and no bell once the deck is archived', async () => {
+    const d = await deck(ana);
+    await call(`/api/decks/${d.id}/reminders`, {
+      method: 'PUT',
+      cookie: ana.cookie,
+      json: { offsets: ['week'], time: '09:00', mail: true, push: false },
+    });
+    await call(`/api/public/decks/${d.id}/reminders`, {
+      method: 'POST',
+      json: { by: 'push', subscription: await subscription(), offsets: ['week'], moment: null },
+    });
+    // Archived while a moment is still ahead: a deck can't be, but its moments may change after.
+    db.run(sql`update decks set archived_at = ${T0} where id = ${d.id}`);
+    expect(await send(Date.parse('2027-02-07T08:00:00Z'))).toBe(0);
+    expect(mails).toEqual([]);
+    expect(pushes).toHaveLength(0);
+    expect(
+      db.get<{ n: number }>(sql`select count(*) as n from reminders where user_id is null`)?.n,
+    ).toBe(0);
+    expect(await (await request(`/d/${d.id}`)).text()).not.toContain('data-remind-sheet');
+    const again = await call(`/api/public/decks/${d.id}/reminders`, {
+      method: 'POST',
+      json: { by: 'push', subscription: await subscription(), offsets: ['week'], moment: null },
+    });
+    expect(again.status).toBe(404);
+  });
+
   it('shows on decks shared by link, not on private or password decks', async () => {
     const shared = await deck(ana);
     expect(await (await request(`/d/${shared.id}`)).text()).toContain('data-remind-sheet');

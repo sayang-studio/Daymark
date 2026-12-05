@@ -314,6 +314,57 @@ describe('0008_reveals', () => {
   });
 });
 
+describe('0009_after', () => {
+  it('keeps the decks, moments and photographs made under 0008_reveals, none of them memories', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 9) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'user', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into decks (id, owner_id, name, enabled, show_on_dashboard, access, order_mode,
+           theme, created_at, updated_at)
+         values ('d1', 'u1', 'Lisbon', 1, 1, 'link', 'chronological', '{}', 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into deck_members (deck_id, user_id, role, position, created_at)
+         values ('d1', 'u1', 'owner', 0, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into events (id, deck_id, position, local_date_time, time_zone, headline, visible)
+         values ('e1', 'd1', 0, '2026-10-25T08:00', 'Europe/Lisbon', 'Lift off', 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into images (id, event_id, position, source)
+         values ('i1', 'e1', 0, '{"kind":"url","url":"https://images.example.com/a.jpg"}')`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    const deck = getDeck(db, 'u1', 'd1');
+    expect(deck).toMatchObject({ afterDay: 'keep', name: 'Lisbon' });
+    expect(deck?.archived).toBeUndefined();
+    expect(deck?.events[0]?.images).toHaveLength(1);
+    expect(deck?.events[0]?.memory).toBeUndefined();
+    const saved = updateEvent(db, 'u1', 'd1', 'e1', { memory: { note: 'Gold', images: [] } });
+    expect(saved?.memory).toEqual({ note: 'Gold', images: [] });
+    expect(saved?.images).toHaveLength(1);
+    close();
+  });
+});
+
 describe('bundled migrations', () => {
   it('match the files in drizzle/, so the Durable Object migrates like Node does', () => {
     const folder = join(import.meta.dirname, '..', 'drizzle');
@@ -330,10 +381,10 @@ describe('bundled migrations', () => {
   });
 });
 
-describe('0009_reminders', () => {
-  it('adds reminders to decks, members and moments made under 0008_reveals', () => {
+describe('0010_reminders', () => {
+  it('adds reminders to decks, members and moments made under 0009_after', () => {
     const path = join(dir, 'daymark.db');
-    openDatabase({ path, migrationsFolder: firstMigrations(dir, 9) }).close();
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 10) }).close();
     const raw = new Database(path);
     raw
       .prepare(

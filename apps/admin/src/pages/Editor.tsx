@@ -4,6 +4,7 @@ import {
   ImageUrlSchema,
   RouteSchema,
   byTime,
+  isPast,
   occurrence,
   resolveTheme,
   isLocalDateTime,
@@ -33,6 +34,7 @@ import {
 } from '../deck-info';
 import { DeckSettings, MembersDialog, PhotoSearch, Preview, ShareDialog } from '../lazy';
 import { LibraryPicker } from '../LibraryPicker';
+import { MemoryPanel } from '../MemoryPanel';
 import { mediaUrl } from '../media';
 import { PhotoDialog } from '../PhotoDialog';
 import { ThemePicker, withTheme } from '../ThemePicker';
@@ -62,6 +64,15 @@ function applyPatch(event: DeckEvent, patch: EventPatch): DeckEvent {
       id: event.images[i]?.id ?? `new-${String(i)}`,
       ...image,
     }));
+  }
+  if (patch.memory) {
+    next.memory = {
+      ...patch.memory,
+      images: patch.memory.images.map((image, i) => ({
+        id: event.memory?.images[i]?.id ?? `new-memory-${String(i)}`,
+        ...image,
+      })),
+    };
   }
   return next as DeckEvent;
 }
@@ -416,6 +427,9 @@ function MomentForm({
 
   return (
     <section aria-label="Edit moment" className="form-col">
+      {isPast(event, now) && (
+        <MemoryPanel event={event} settings={settings} now={now} onChange={change} />
+      )}
       <div className="panel form-panel">
         {stale}
         <div className="panel-head">

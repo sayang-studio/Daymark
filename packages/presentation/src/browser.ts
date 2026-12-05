@@ -105,6 +105,8 @@ function rollOver(moment: HTMLElement, t: number): boolean {
  * moment's move to its next time. Works on a deck's moment and on an embed (M14).
  */
 function tickMoment(moment: HTMLElement, t: number, onReveal?: () => void): void {
+  // A memory (M26) no longer counts; its “40 days ago” is as of the page.
+  if (moment.dataset.state === 'memory') return;
   const until = Number(moment.dataset.until);
   if (moment.dataset.state === 'arrived' && until && until <= t) rollOver(moment, t);
   const instant = Number(moment.dataset.instant);

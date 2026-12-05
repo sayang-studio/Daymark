@@ -266,11 +266,35 @@ export const DECK_CSS = `
 .dm-cd-quiet .dm-counting { grid-area: count; justify-self: end; }
 .dm-cd-quiet .dm-when { display: none; }
 .dm-cd-quiet .dm-arrival { grid-area: arrival; align-items: flex-start; margin-top: 18px; }
+.dm-cd-quiet .dm-memory { grid-area: arrival; align-items: flex-start; margin-top: 18px; text-align: left; }
 
 .dm-arrival { display: none; flex-direction: column; align-items: center; }
 .dm-moment[data-state='arrived'] .dm-arrival { display: flex; }
 .dm-moment[data-state='arrived'] .dm-counting { display: none; }
 .dm-counting { display: flex; flex-direction: column; align-items: center; }
+/* A memory (M26): quieter than the arrival, in the text colour rather than the soft accent. */
+.dm-memory { display: none; flex-direction: column; align-items: center; }
+.dm-moment[data-state='memory'] .dm-memory { display: flex; }
+.dm-moment[data-state='memory'] .dm-counting { display: none; }
+.dm-memory .dm-rule { width: 32px; margin-bottom: 22px; opacity: 0.8; }
+.dm-ago {
+  margin: 0 0 18px;
+  font-family: var(--dm-display);
+  font-style: var(--dm-flourish);
+  font-weight: 400;
+  font-size: clamp(28px, 2.6cqw, 40px);
+  line-height: 1.1;
+  color: var(--dm-text);
+}
+.dm-note {
+  margin: 0 0 18px;
+  max-width: 34ch;
+  font-size: clamp(15px, 1.15cqw, 18px);
+  font-weight: 300;
+  line-height: 1.55;
+  color: color-mix(in srgb, var(--dm-text) 90%, transparent);
+  white-space: pre-line;
+}
 .dm-rule { width: 48px; height: 1px; background: var(--dm-accent); margin-bottom: 26px; }
 .dm-arrived {
   margin: 0 0 16px;
@@ -444,6 +468,7 @@ export const DECK_CSS = `
   transition: transform 0.35s ease, background-color 0.35s ease;
 }
 .dm-dotbtn[aria-current='true'] .dm-dot { background: var(--dm-accent); transform: scale(1.6); }
+.dm-dot-memory { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dm-text) 60%, transparent); }
 
 .dm-arrows { position: absolute; left: clamp(24px, 3.9cqw, 56px); bottom: 40px; z-index: 10; display: flex; gap: 10px; }
 .dm-made {
@@ -517,7 +542,8 @@ export const DECK_CSS = `
   .dm-long { display: none; }
   .dm-short { display: inline; }
   .dm-arrows, .dm-made { display: none; }
-  .dm-moment[data-state='arrived']:not(:last-child) .dm-next { display: flex; }
+  .dm-moment[data-state='arrived']:not(:last-child) .dm-next,
+  .dm-moment[data-state='memory']:not(:last-child) .dm-next { display: flex; }
   .dm-ghost { padding: 0 14px; }
   .dm-ghost .dm-ghost-label { display: none; }
   .dm-dot { width: 6px; height: 6px; }

@@ -22,8 +22,11 @@ It has two pages:
   link, and as a member who may leave), the dashboard with shared decks and who shares them, the
   “Someone else changed this moment” notice in the editor and on a phone, and the screen that
   lets someone join a deck by its link; from M25, the editor's “Keep it a surprise” panel with
-  the moment list's “Covered until”; and, from M24, “Your reminders” in deck settings and “Remind
-  me of this moment” in the editor.
+  the moment list's “Covered until”; from M26, after the day: a moment shown as a memory in the
+  deck (“40 days ago”, its note, hollow dots), the editor's “After the day” panel and deck
+  settings' choice and archive section, the panel on a phone, and the Archive with its year in
+  review; and, from M24, “Your reminders” in deck settings and “Remind me of this moment” in the
+  editor.
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).

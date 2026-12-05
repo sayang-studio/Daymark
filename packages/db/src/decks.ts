@@ -1,4 +1,6 @@
+import { afterDayShow, momentYear } from '@daymark/core';
 import type {
+  AfterDay,
   Deck,
   DeckAccess,
   DeckCreate,
@@ -61,6 +63,7 @@ function toImage(row: ImageRow): Image {
 }
 
 function toEvent(row: EventRow, imageRows: ImageRow[]): DeckEvent {
+  const album = imageRows.filter((i) => i.album);
   return {
     id: row.id,
     localDateTime: row.localDateTime,
@@ -72,9 +75,10 @@ function toEvent(row: EventRow, imageRows: ImageRow[]): DeckEvent {
     ...(row.arrivalText === null ? {} : { arrivalText: row.arrivalText }),
     ...(row.route === null ? {} : { route: row.route }),
     visible: row.visible,
-    images: imageRows.map(toImage),
+    images: imageRows.filter((i) => !i.album).map(toImage),
     ...(row.theme === null ? {} : { theme: row.theme }),
     version: row.version,
+    ...(row.memory === null ? {} : { memory: { ...row.memory, images: album.map(toImage) } }),
   };
 }
 
@@ -89,6 +93,10 @@ function toDeck(row: DeckRow, eventRows: EventRow[], imageRows: ImageRow[]): Dec
     access: row.access,
     hasPassword: row.passwordHash !== null,
     order: row.order,
+    afterDay: row.afterDay,
+    ...(row.archivedAt === null
+      ? {}
+      : { archived: { at: row.archivedAt.toISOString(), link: row.archiveLink } }),
     theme: row.theme,
     events: eventRows.map((e) =>
       toEvent(
@@ -250,6 +258,15 @@ export function createDeck(db: Db, ownerId: string, input: DeckCreate): MemberDe
 /** A deck change as stored: the password arrives already hashed, never in plain text. */
 export type DeckUpdate = Omit<DeckPatch, 'password'> & { passwordHash?: string | null };
 
+/** The archive columns for an `archive` change (M26). */
+function archiveColumns(archive: DeckPatch['archive']) {
+  if (archive === undefined) return {};
+  return archive
+    ? // Changing only the link of an archived deck keeps the day it was archived.
+      { archivedAt: sql`coalesce(${decks.archivedAt}, ${Date.now()})`, archiveLink: archive.link }
+    : { archivedAt: null, archiveLink: true };
+}
+
 /**
  * Changes a deck for an editor or owner; `null` for anyone else. Which fields an editor may send
  * is the API's to check: only owners change who can open the deck.
@@ -263,8 +280,9 @@ export function updateDeck(
   try {
     return db.transaction((tx) => {
       if (!reachDeck(tx, userId, deckId, 'editor')) return null;
+      const { archive, ...fields } = patch;
       tx.update(decks)
-        .set({ ...patch, updatedAt: new Date() })
+        .set({ ...fields, ...archiveColumns(archive), updatedAt: new Date() })
         .where(eq(decks.id, deckId))
         .run();
       return memberDeck(tx, userId, reachDeck(tx, userId, deckId, 'viewer'));
@@ -309,6 +327,8 @@ export function duplicateDeck(db: Db, userId: string, deckId: string): MemberDec
         name: source.name.slice(0, 80 - suffix.length) + suffix,
         slug: null,
         ...(owner ? {} : { access: 'private' as const, passwordHash: null }),
+        archivedAt: null,
+        archiveLink: true,
         createdAt: now,
         updatedAt: now,
       })
@@ -328,6 +348,7 @@ export type DeckImport = {
   showOnDashboard: boolean;
   access: DeckAccess;
   order: DeckOrder;
+  afterDay?: AfterDay | undefined;
   theme: ThemeOverride;
   events: EventValues[];
 };
@@ -354,6 +375,7 @@ export function importDeck(db: Db, ownerId: string, input: DeckImport): MemberDe
         showOnDashboard: input.showOnDashboard,
         access: input.access === 'password' ? 'private' : input.access,
         order: input.order,
+        afterDay: input.afterDay ?? 'keep',
         theme: input.theme,
         createdAt: now,
         updatedAt: now,
@@ -391,7 +413,14 @@ function sameSet(a: string[], b: string[]): boolean {
   return a.length === b.length && new Set(b).size === b.length && b.every((id) => a.includes(id));
 }
 
-export type EventValues = Omit<DeckEvent, 'id' | 'images'> & { images: (Image | ImageInput)[] };
+export type EventValues = Omit<DeckEvent, 'id' | 'images' | 'memory'> & {
+  images: (Image | ImageInput)[];
+  memory?: { note?: string | undefined; images: (Image | ImageInput)[] } | undefined;
+};
+
+/** A memory's note as stored; its album goes into `images`. */
+const memoryColumn = (memory: EventValues['memory'] | null) =>
+  memory ? (memory.note ? { note: memory.note } : {}) : null;
 
 /** A new event as the API sends it, with the fields it left out at their defaults. */
 function eventValues(input: EventCreate): EventValues {
@@ -407,6 +436,7 @@ function eventValues(input: EventCreate): EventValues {
     visible: input.visible ?? true,
     ...(input.theme ? { theme: input.theme } : {}),
     images: input.images ?? [],
+    ...(input.memory ? { memory: input.memory } : {}),
   };
 }
 
@@ -427,13 +457,15 @@ function insertEvent(tx: Tx, deckId: string, position: number, event: EventValue
       route: event.route ?? null,
       visible: event.visible,
       theme: event.theme ?? null,
+      memory: memoryColumn(event.memory),
     })
     .run();
   insertImages(tx, id, event.images);
+  if (event.memory) insertImages(tx, id, event.memory.images, true);
   return id;
 }
 
-function insertImages(tx: Tx, eventId: string, list: (Image | ImageInput)[]) {
+function insertImages(tx: Tx, eventId: string, list: (Image | ImageInput)[], album = false) {
   list.forEach((image, position) =>
     tx
       .insert(images)
@@ -446,6 +478,7 @@ function insertImages(tx: Tx, eventId: string, list: (Image | ImageInput)[]) {
         focusY: image.focus?.y ?? null,
         alt: image.alt ?? null,
         credit: image.credit ?? null,
+        album,
       })
       .run(),
   );
@@ -510,15 +543,28 @@ export function updateEvent(
     if (!reachDeck(tx, userId, deckId, 'editor')) return null;
     const current = getEvent(tx, deckId, eventId);
     if (!current) return null;
-    const { images: list, version: base, ...fields } = patch;
+    const { images: list, version: base, memory, ...fields } = patch;
     if (base !== undefined && base !== current.version) throw new StaleError(current);
     tx.update(events)
-      .set({ ...fields, version: sql`${events.version} + 1` })
+      .set({
+        ...fields,
+        ...(memory === undefined ? {} : { memory: memoryColumn(memory) }),
+        version: sql`${events.version} + 1`,
+      })
       .where(eq(events.id, eventId))
       .run();
+    // A moment's photographs and its memory's album are replaced each on their own.
     if (list) {
-      tx.delete(images).where(eq(images.eventId, eventId)).run();
+      tx.delete(images)
+        .where(and(eq(images.eventId, eventId), eq(images.album, false)))
+        .run();
       insertImages(tx, eventId, list);
+    }
+    if (memory !== undefined) {
+      tx.delete(images)
+        .where(and(eq(images.eventId, eventId), eq(images.album, true)))
+        .run();
+      if (memory) insertImages(tx, eventId, memory.images, true);
     }
     touch(tx, deckId);
     return getEvent(tx, deckId, eventId);
@@ -608,4 +654,64 @@ export function uploadsInUse(db: Db, folder: string): Set<string> {
     )
     .all();
   return new Set(rows.map((r) => r.key));
+}
+
+/** A year in review's name: `2026 in memories`. */
+const REVIEW_NAME = (year: number) => `${String(year)} in memories`;
+
+/**
+ * A new private deck made from a year's memories (M26): every moment that visitors see as a
+ * memory at `now`, in the decks `userId` owns or edits, oldest first, with its photographs, album
+ * and note. `null` when that year has none. The new deck is theirs alone.
+ */
+export function makeYearInReview(
+  db: Db,
+  userId: string,
+  year: number,
+  now: number,
+): MemberDeck | null {
+  return db.transaction((tx) => {
+    const ids = memberDeckIds(tx, userId, 'editor');
+    const rows =
+      ids.length === 0 ? [] : tx.select().from(decks).where(inArray(decks.id, ids)).all();
+    const memories = loadDecks(tx, rows)
+      .flatMap((deck) =>
+        deck.events.filter(
+          (event) =>
+            event.visible &&
+            momentYear(event) === year &&
+            afterDayShow(event, deck.afterDay ?? 'keep', now) === 'memory',
+        ),
+      )
+      .sort((a, b) => a.localDateTime.localeCompare(b.localDateTime))
+      .slice(0, MAX_EVENTS);
+    if (memories.length === 0) return null;
+    const at = new Date(now);
+    const id = newId();
+    tx.insert(decks)
+      .values({
+        id,
+        ownerId: userId,
+        name: REVIEW_NAME(year),
+        description: null,
+        slug: null,
+        enabled: true,
+        showOnDashboard: true,
+        access: 'private',
+        order: 'chronological',
+        afterDay: 'memories',
+        theme: {},
+        createdAt: at,
+        updatedAt: at,
+      })
+      .run();
+    insertMember(tx, id, userId, 'owner');
+    memories.forEach((event, position) => {
+      const { id: _id, version: _version, ...values } = event;
+      void _id;
+      void _version;
+      insertEvent(tx, id, position, { ...values, memory: event.memory ?? { images: [] } });
+    });
+    return memberDeck(tx, userId, reachDeck(tx, userId, id, 'owner'));
+  });
 }

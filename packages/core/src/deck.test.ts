@@ -96,9 +96,10 @@ describe('resolveTheme', () => {
 describe('presentDeck', () => {
   it('opens on the next event and fills in what was left empty', () => {
     const presented = presentDeck(sampleDeck(), DEFAULT_SETTINGS, now);
-    expect(ids(presented.events)).toEqual(['ev-flat', 'ev-newyear', 'ev-lisbon']);
-    expect(presented.opening).toBe(1);
-    const lisbon = presented.events[2];
+    // A moment whose day is over comes after the upcoming ones (M26).
+    expect(ids(presented.events)).toEqual(['ev-newyear', 'ev-lisbon', 'ev-flat']);
+    expect(presented.opening).toBe(0);
+    const lisbon = presented.events[1];
     expect(lisbon?.instant).toBe(Date.parse('2027-02-14T08:40:00Z'));
     expect(lisbon?.images[0]?.focus).toEqual({ x: 0.5, y: 0.5 });
     expect(lisbon?.images[1]?.alt).toBe('Dusk');
@@ -121,7 +122,7 @@ describe('presentDeck', () => {
       ...DEFAULT_SETTINGS,
       imageSources: { uploads: true, library: true, urls: false },
     };
-    const lisbon = presentDeck(sampleDeck(), settings, now).events[2];
+    const lisbon = presentDeck(sampleDeck(), settings, now).events[1];
     expect(lisbon?.images.map((i) => i.source.kind)).toEqual(['library']);
   });
 
@@ -161,10 +162,10 @@ describe('repeating moments', () => {
     deck.events.push(birthday);
     // Next 14 June comes after 14 February and 1 January 2027.
     expect(ids(displayOrder(deck, now))).toEqual([
-      'ev-flat',
       'ev-newyear',
       'ev-lisbon',
       'ev-birthday',
+      'ev-flat',
     ]);
   });
 

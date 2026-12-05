@@ -192,7 +192,8 @@ function plan(
   }
   return rows.flatMap((row) => {
     const deck = deckOf(row.deckId);
-    if (!deck) return [];
+    // An archived deck (M26) reminds nobody, members included.
+    if (!deck || deck.archived) return [];
     let delivery: Delivery = { at: row.atTime, mail: row.byMail, push: row.byPush };
     let events = deck.events;
     if (row.eventId !== null) {
@@ -316,9 +317,9 @@ export function nextReminderAt(db: Db, now: number): number | null {
   return soonest;
 }
 
-/** A deck a visitor may subscribe to: enabled and shared by link. */
+/** A deck a visitor may subscribe to: enabled, shared by link and not archived (M26). */
 const subscribable = (deck: Deck | undefined): deck is Deck =>
-  !!deck && deck.enabled && deck.access === 'link';
+  !!deck && deck.enabled && deck.access === 'link' && !deck.archived;
 
 export type ReminderApiOptions = {
   db: Db;
