@@ -3,6 +3,8 @@
 // page of the same at `/api/docs`. Versioning: docs/brief.md (“API versions”).
 
 import {
+  CollectionCreateSchema,
+  CollectionPatchSchema,
   DeckCreateSchema,
   DeckPatchSchema,
   DeckSchema,
@@ -10,6 +12,9 @@ import {
   EventPatchSchema,
   EventSchema,
   InstanceSettingsSchema,
+  LibraryDeleteSchema,
+  LibraryMoveSchema,
+  LibraryPatchSchema,
   ReorderSchema,
   SettingsPatchSchema,
   TokenCreateSchema,
@@ -107,6 +112,11 @@ type Route = {
 const deckParam = { name: 'deck', in: 'path', required: true, schema: { type: 'string' } };
 const eventParam = { name: 'event', in: 'path', required: true, schema: { type: 'string' } };
 const noContent = { description: 'Done' };
+const FOCUS = {
+  type: 'object',
+  properties: { x: { type: 'number' }, y: { type: 'number' } },
+  description: 'Where the picture should stay in view when cropped, 0 to 1.',
+};
 
 const ROUTES: Route[] = [
   {
@@ -305,9 +315,119 @@ const ROUTES: Route[] = [
   {
     method: 'get',
     path: '/api/library',
-    tag: 'Images',
+    tag: 'Image library',
     access: 'read',
-    summary: 'The image library every owner may pick from.',
+    summary:
+      'Every image in the library every owner may pick from, by collection and in order. Put one on a moment as `{ "kind": "library", "key": … }`.',
+    ok: {
+      description: 'OK',
+      content: { 'application/json': { schema: { type: 'array', items: ref('LibraryImage') } } },
+    },
+  },
+  {
+    method: 'get',
+    path: '/api/library/collections',
+    tag: 'Image library',
+    access: 'read',
+    summary: 'The library’s collections in order, each with its count and cover.',
+    ok: {
+      description: 'OK',
+      content: {
+        'application/json': { schema: { type: 'array', items: ref('LibraryCollection') } },
+      },
+    },
+  },
+  {
+    method: 'post',
+    path: '/api/library/collections',
+    tag: 'Image library',
+    access: 'session',
+    summary: 'Admins: make a collection at the end of the library; 409 when the name is taken.',
+    body: 'CollectionCreate',
+    ok: json('LibraryCollection', 'Made'),
+  },
+  {
+    method: 'put',
+    path: '/api/library/collections/order',
+    tag: 'Image library',
+    access: 'session',
+    summary: 'Admins: put the collections in a new order (every id once).',
+    body: 'Reorder',
+    ok: noContent,
+  },
+  {
+    method: 'patch',
+    path: '/api/library/collections/{id}',
+    tag: 'Image library',
+    access: 'session',
+    summary:
+      'Admins: rename a collection (its images go along), describe it, or choose its cover from its own images (`null`: the first).',
+    body: 'CollectionPatch',
+    ok: json('LibraryCollection'),
+  },
+  {
+    method: 'put',
+    path: '/api/library/collections/{id}/order',
+    tag: 'Image library',
+    access: 'session',
+    summary: 'Admins: put a collection’s images in a new order (every id once).',
+    body: 'Reorder',
+    ok: noContent,
+  },
+  {
+    method: 'delete',
+    path: '/api/library/collections/{id}',
+    tag: 'Image library',
+    access: 'session',
+    summary:
+      'Admins: delete a collection. One holding images needs `moveTo`, the collection they move to first; without it, 409.',
+    query: [{ name: 'moveTo', description: 'Where its images go.' }],
+    ok: noContent,
+  },
+  {
+    method: 'post',
+    path: '/api/library',
+    tag: 'Image library',
+    access: 'session',
+    summary:
+      'Admins: add an image (`multipart/form-data`: `file`, `collectionId` or a `collection` name, made when missing, and `alt`).',
+    ok: json('LibraryImage', 'Added'),
+  },
+  {
+    method: 'patch',
+    path: '/api/library/{id}',
+    tag: 'Image library',
+    access: 'session',
+    summary:
+      'Admins: change an image’s description or focus, or move it to the end of another collection.',
+    body: 'LibraryPatch',
+    ok: json('LibraryImage'),
+  },
+  {
+    method: 'post',
+    path: '/api/library/move',
+    tag: 'Image library',
+    access: 'session',
+    summary: 'Admins: move several images to the end of a collection, in the order given.',
+    body: 'LibraryMove',
+    ok: noContent,
+  },
+  {
+    method: 'post',
+    path: '/api/library/delete',
+    tag: 'Image library',
+    access: 'session',
+    summary:
+      'Admins: delete several images; moments that used them fall back to their other images.',
+    body: 'LibraryDelete',
+  },
+  {
+    method: 'delete',
+    path: '/api/library/{id}',
+    tag: 'Image library',
+    access: 'session',
+    summary: 'Admins: delete one image.',
+    ok: noContent,
   },
   {
     method: 'get',
@@ -476,6 +596,52 @@ export function openApiDocument(baseUrl: URL): Json {
         SettingsPatch: schema(SettingsPatchSchema),
         TokenCreate: schema(TokenCreateSchema),
         WebhookPut: schema(WebhookPutSchema),
+        CollectionCreate: schema(CollectionCreateSchema),
+        CollectionPatch: schema(CollectionPatchSchema),
+        LibraryPatch: schema(LibraryPatchSchema),
+        LibraryMove: schema(LibraryMoveSchema),
+        LibraryDelete: schema(LibraryDeleteSchema),
+        LibraryImage: {
+          type: 'object',
+          required: ['id', 'key', 'collectionId', 'collection', 'width', 'height'],
+          properties: {
+            id: { type: 'string' },
+            key: { type: 'string', description: 'The storage key a moment points at.' },
+            collectionId: { type: 'string' },
+            collection: { type: 'string', description: 'The collection’s name.' },
+            alt: { type: 'string' },
+            focus: FOCUS,
+            width: { type: 'integer' },
+            height: { type: 'integer' },
+          },
+        },
+        LibraryCollection: {
+          type: 'object',
+          required: ['id', 'name', 'position', 'coverId', 'cover', 'count'],
+          properties: {
+            id: { type: 'string' },
+            name: { type: 'string' },
+            description: { type: 'string' },
+            position: { type: 'integer' },
+            coverId: { type: ['string', 'null'], description: 'The cover an admin chose.' },
+            cover: {
+              description: 'The picture shown for it: the chosen cover, else its first image.',
+              oneOf: [
+                {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    key: { type: 'string' },
+                    alt: { type: 'string' },
+                    focus: FOCUS,
+                  },
+                },
+                { type: 'null' },
+              ],
+            },
+            count: { type: 'integer' },
+          },
+        },
         Me: {
           type: 'object',
           properties: {

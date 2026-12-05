@@ -15,12 +15,21 @@ const library: LibraryImage[] = [
   {
     id: 'a',
     key: 'library/a',
+    collectionId: 'c-x',
     collection: 'X',
     alt: 'Fireworks over a harbour',
     width: 1,
     height: 1,
   },
-  { id: 'b', key: 'library/b', collection: 'X', alt: 'A plane window', width: 1, height: 1 },
+  {
+    id: 'b',
+    key: 'library/b',
+    collectionId: 'c-x',
+    collection: 'X',
+    alt: 'A plane window',
+    width: 1,
+    height: 1,
+  },
 ];
 
 describe('the first-deck guide', () => {
