@@ -584,6 +584,12 @@ describe('public deck pages', () => {
     expect(statuses.filter((s) => s === 429)).toHaveLength(2);
   });
 
+  it('lets the gate post its own origin, which a no-referrer policy would hide', async () => {
+    await deckWith({ access: 'password', password: 'snowfall', slug: 'policy' });
+    const gate = await app.request('/d/policy');
+    expect(gate.headers.get('referrer-policy')).toBe('same-origin');
+  });
+
   it('refuses a password form from another site', async () => {
     await deckWith({ access: 'password', password: 'snowfall', slug: 'other' });
     expect((await unlock('other', 'snowfall', { origin: 'https://evil.example' })).status).toBe(

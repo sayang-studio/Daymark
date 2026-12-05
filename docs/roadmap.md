@@ -22,7 +22,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M2 Server and database](milestones/m2.md) | Done |  | apps/server on Hono and Node, packages/db with Drizzle and SQLite, migrations, configuration from the environment, deck and event API |
 | [M3 Authentication and users](milestones/m3.md) | Done | 1 | Better Auth with email and password, single-owner mode, open or closed registration, admin role |
 | [M4 Presentation engine](milestones/m4.md) | Done | 2 | packages/presentation and public deck pages at /d/<slug>: full-screen sections, slideshow, live countdown, route arc, arrival state, navigation |
-| [M5 Management app](milestones/m5.md) | Done | 3 | apps/admin in React and Vite: dashboard, deck editor with drag-and-drop, live preview, deck settings |
+| [M5 Management app](milestones/m5.md) | Done | 2 | apps/admin in React and Vite: dashboard, deck editor with drag-and-drop, live preview, deck settings |
 | [M6 Images and storage](milestones/m6.md) | Done | 3 | packages/storage with uploads to S3-compatible storage, an admin library and external URLs; resizing, ordering, focal points |
 | [M7 Sharing and access](milestones/m7.md) | Done | 2 | Private, link and password access, short links, QR codes, dashboard visibility and disabling a deck |
 | [M8 Self-hosting](milestones/m8.md) | Done | 6 | Docker image, compose.yml with RustFS, persistent volumes, configuration reference, install, upgrade and backup docs |
@@ -37,7 +37,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M17 Calendar](milestones/m17.md) | Planned |  | Add to calendar for visitors (.ics, Google, Outlook) and a calendar feed for a deck |
 | [M18 First deck and templates](milestones/m18.md) | Planned |  | A guided first deck, ready-made templates (trip, birthday, wedding, holidays) and better empty states in the management app |
 | [M19 Phone and app feel](milestones/m19.md) | Planned |  | Install a deck on the home screen as a full-screen app, a smoother editor on phones, and a lighter management app |
-| [M20 End-to-end tests](milestones/m20.md) | Planned |  | Playwright tests in CI with real mouse drags, real file choosers, an axe audit and visual snapshots of the deck layouts |
+| [M20 End-to-end tests](milestones/m20.md) | Done | 2 | Playwright tests in CI with real mouse drags, real file choosers, an axe audit and visual snapshots of the deck layouts |
 | [M21 User management](milestones/m21.md) | Done | 6 | Admins invite, disable and delete users and reset passwords; password reset by mail as an optional integration |
 | [M22 Owner insights and backups](milestones/m22.md) | Planned |  | View counts per deck without tracking, scheduled backups to S3, and a notice in the app when a new version is out |
 | [M23 Shared decks](milestones/m23.md) | Planned |  | Invite a co-owner or an editor to a deck, so couples, families and friends build it together |
