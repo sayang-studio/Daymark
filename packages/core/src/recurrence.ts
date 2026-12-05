@@ -17,7 +17,7 @@ export type Occurrence = {
   instant: number;
   /** For a repeating moment, when its arrival day ends and it moves on; null otherwise. */
   until: number | null;
-  /** Years since `startYear` at this time, or null without one. */
+  /** Years since `startYear` at this time, or null without one (or before it). */
   years: number | null;
 };
 
@@ -77,8 +77,10 @@ export function occurrence(
     const p = parse(local);
     const until = zonedToInstant(`${dayAfter(p.y, p.mo, p.d)}T00:00`, timeZone);
     if (until > now) {
-      const years =
-        repeat.every === 'year' && repeat.startYear !== undefined ? p.y - repeat.startYear : null;
+      // A start year after this time counts nothing, so `{years}` stays as typed.
+      const since =
+        repeat.every === 'year' && repeat.startYear !== undefined ? p.y - repeat.startYear : -1;
+      const years = since >= 0 ? since : null;
       return { localDateTime: local, instant: zonedToInstant(local, timeZone), until, years };
     }
     k++;

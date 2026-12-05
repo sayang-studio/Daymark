@@ -193,6 +193,17 @@ describe('occurrence', () => {
   });
 });
 
+describe('occurrence years', () => {
+  it('counts nothing before the start year', () => {
+    const early = {
+      localDateTime: '2020-06-14T00:00',
+      timeZone: CPH,
+      repeat: { every: 'year' as const, startYear: 2030 },
+    };
+    expect(occurrence(early, utc('2026-12-05T12:00:00Z')).years).toBeNull();
+  });
+});
+
 describe('fillYears', () => {
   it('fills the token with the count, and leaves text without a count alone', () => {
     expect(fillYears('Ana turns {years}', 31)).toBe('Ana turns 31');

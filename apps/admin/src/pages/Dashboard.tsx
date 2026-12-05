@@ -426,7 +426,7 @@ export function Dashboard({
               <p className="muted" style={{ margin: 0, fontSize: 16 }}>
                 Next up:{' '}
                 <strong style={{ fontWeight: 500, color: 'var(--ink)' }}>
-                  {upcoming.event.headline}
+                  {upcoming.headline}
                 </strong>{' '}
                 {inDays(upcoming.at, now)}
               </p>
