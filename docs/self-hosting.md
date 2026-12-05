@@ -83,12 +83,30 @@ variables are set by `compose.yml` itself.
 | `DAYMARK_S3_SECRET_ACCESS_KEY` | none                    | The secret key.                                                                                                 |
 | `DAYMARK_S3_REGION`            | `us-east-1`             | The region the requests are signed for; `auto` for R2.                                                          |
 | `DAYMARK_S3_VIRTUAL_HOSTED`    | `false`                 | `bucket.host` addresses instead of `host/bucket`; path-style services (RustFS, MinIO) want it off.              |
+| `DAYMARK_SMTP_HOST`            | none                    | Optional mail server. Set, people may ask for a password link on the sign-in screen; unset, nothing is mailed.  |
+| `DAYMARK_SMTP_PORT`            | `587`                   | Its port.                                                                                                       |
+| `DAYMARK_SMTP_SECURE`          | `true` on port 465      | TLS from the first byte; otherwise STARTTLS when the server offers it.                                          |
+| `DAYMARK_SMTP_USER`            | none                    | With `DAYMARK_SMTP_PASSWORD`: the account to send with, when the server wants one.                              |
+| `DAYMARK_SMTP_FROM`            | none                    | Needed with a host: the sender, such as `Daymark <daymark@example.com>`.                                        |
 
 `docker/.env.example` also has `DAYMARK_PORT` (the port on the host), `DAYMARK_VERSION` (the
 image tag) and `STORAGE_ACCESS_KEY` and `STORAGE_SECRET_KEY` (the keys of the storage container).
 
 Which image sources are on, registration, the landing page and search engines are settings in the
 management app, not variables.
+
+## People and mail
+
+Admins manage everyone in **Settings → People**: invite someone with a one-time link (seven days,
+even while sign-up is off), make them an admin, disable them (they are signed out, can't sign in,
+and their shared decks look missing until you enable them again) or delete them with their decks
+and uploads. **Copy a new password link** there makes a link someone uses once, within a day, to
+choose a new password. Everyone changes their own name, email and password under **Your account**
+in the account menu.
+
+None of this needs mail. With `DAYMARK_SMTP_HOST` and `DAYMARK_SMTP_FROM` set, the sign-in screen
+also offers **Forgot it?**, which mails such a link. Daymark sends nothing else yet. To try mail on
+your machine, run a mail catcher such as Mailpit and point `DAYMARK_SMTP_HOST` at it.
 
 ## Search engines
 
@@ -174,7 +192,8 @@ Open that address and create the first account. `DAYMARK_MODE` and the first own
 in the Worker's settings in the Cloudflare dashboard, where they stay across deploys
 (`keep_vars`), or as secrets with `wrangler secret put`. The
 `DAYMARK_DATA_DIR`, storage and proxy variables don't apply, since the bindings take their place
-and Cloudflare gives the visitor's address.
+and Cloudflare gives the visitor's address. The Worker sends no mail yet, so the `DAYMARK_SMTP_*`
+variables don't apply either: admins copy password links by hand.
 
 To deploy from GitHub instead, create a `cloudflare` environment in the repository settings with
 the secret `CLOUDFLARE_API_TOKEN` (a token allowed to edit Workers, R2 and Durable Objects) and the
