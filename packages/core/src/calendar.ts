@@ -164,8 +164,8 @@ function transitions(timeZone: string, from: number, to: number): number[] {
  * the IANA name use their own rules; the rest read these.
  */
 export function vtimezone(timeZone: string, fromYear: number, toYear: number): string[] {
-  const start = Date.UTC(fromYear, 0, 1);
-  const end = Date.UTC(toYear + 1, 0, 1);
+  const start = zonedToInstant(`${pad(fromYear, 4)}-01-01T00:00`, timeZone);
+  const end = zonedToInstant(`${pad(toYear + 1, 4)}-01-01T00:00`, timeZone);
   // Daylight saving is the offset above the year's lower one, in either hemisphere.
   const isDaylight = (at: number, offset: number) => {
     const y = new Date(at).getUTCFullYear();
