@@ -56,6 +56,7 @@ import {
 import {
   MAX_UPLOAD_BYTES,
   type CardRenderer,
+  type FaceLoader,
   type ImagePreparer,
   type ObjectStore,
 } from '@daymark/storage';
@@ -83,6 +84,11 @@ import type { UpdateStatus } from './update';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
 import { landingPage } from './landing';
+import { nextApi, type Asker } from './next';
+import { apiDocsPage, openApiDocument } from './openapi';
+import { photoApi, photoProviders, type PhotoKeys } from './photos';
+import { bearerToken, invalidToken, tokenApi, tokenMayReach, tokenUser } from './tokens';
+import { webhookApi, type Fetcher } from './webhooks';
 import { llmsTxt, selfHostingPage, useCasePage } from './content-pages';
 import { USE_CASES } from './content';
 import { demoDeck } from './demos';
@@ -130,6 +136,12 @@ export type AppOptions = {
   renderCard?: CardRenderer | null;
   /** The update notice for admins; without it the check answers that it is off. */
   updateStatus?: ((enabled: boolean) => Promise<UpdateStatus>) | null;
+  /** The deck fonts' outlines, for the e-ink picture (M29); without them it answers 503. */
+  faces?: FaceLoader | null;
+  /** Unsplash and Pexels keys (M29); a provider without one is off and never shown. */
+  photoKeys?: PhotoKeys;
+  /** Calls to other servers (photo search, webhook tests); tests pass their own. */
+  fetcher?: Fetcher;
 };
 
 type Env = { Variables: { user: User } };
@@ -182,6 +194,9 @@ export function createApp({
   mailer = null,
   renderCard = null,
   updateStatus = null,
+  faces = null,
+  photoKeys = {},
+  fetcher = (request) => fetch(request),
   secret = randomBytes(32).toString('base64url'),
 }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
@@ -207,9 +222,10 @@ export function createApp({
     if (c.req.path === '/api/decks/import') return importBody(c, next);
     return smallBody(c, next);
   });
-  // Sessions are cookies, so a change must come from Daymark's own pages, not another site.
+  // Sessions are cookies, so a change must come from Daymark's own pages, not another site. A
+  // request with a token is exempt: it never uses the cookie, and a browser can't add one itself.
   app.use('/api/*', async (c, next) => {
-    if (UNSAFE.has(c.req.method)) {
+    if (UNSAFE.has(c.req.method) && bearerToken(c) === null) {
       const origin = c.req.header('origin');
       const site = c.req.header('sec-fetch-site');
       if ((origin && origin !== baseUrl.origin) || site === 'cross-site') {
@@ -684,8 +700,37 @@ export function createApp({
 
   /** What the sign-in screen needs to know: the mode, who may sign up, and whether mail works. */
   app.get('/api/instance', (c) =>
-    c.json({ mode, signUp: signUpState(db, mode), baseUrl: baseUrl.origin, mail: !!mailer }),
+    c.json({
+      mode,
+      signUp: signUpState(db, mode),
+      baseUrl: baseUrl.origin,
+      mail: !!mailer,
+      photos: photoProviders(photoKeys),
+    }),
   );
+
+  // The API described (M29): OpenAPI for machines, a page for people.
+  app.get('/api/openapi.json', (c) => {
+    c.header('Cache-Control', 'no-cache');
+    return c.json(openApiDocument(baseUrl));
+  });
+  app.get('/api/docs', (c) => {
+    c.header('Cache-Control', 'no-cache');
+    c.header('Content-Security-Policy', PAGE_CSP);
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+    return c.html(apiDocsPage({ baseUrl, assets, canJoin: signUpState(db, mode) !== 'closed' }));
+  });
+
+  /** Who sends a request: a token's owner, a signed-in person, or nobody. */
+  const asker = async (c: Context): Promise<Asker> => {
+    const token = bearerToken(c);
+    if (token !== null) {
+      const found = tokenUser(db, token, new Date(now()));
+      return found ? { user: found.user } : 'invalid-token';
+    }
+    return { user: await sessionUser(auth, c.req.raw) };
+  };
+  app.route('/api/v1', nextApi({ db, baseUrl, now, asker, faces }));
 
   const oneAtATime = serially();
   const forward = (c: Context, request: Request = c.req.raw) => {
@@ -752,6 +797,17 @@ export function createApp({
 
   const api = new Hono<Env>();
   api.use('*', async (c, next) => {
+    // A personal access token (M29) acts for its owner as an ordinary user, within its scope.
+    const token = bearerToken(c);
+    if (token !== null) {
+      const found = tokenUser(db, token, new Date(now()));
+      if (!found) return invalidToken(c);
+      if (!tokenMayReach(found.scope, c.req.method, c.req.path)) {
+        return c.json({ error: 'This token can’t do that', code: 'token-scope' }, 403);
+      }
+      c.set('user', found.user);
+      return next();
+    }
     const user = await sessionUser(auth, c.req.raw);
     if (!user) return c.json({ error: 'Sign in first' }, 401);
     c.set('user', user);
@@ -886,6 +942,9 @@ export function createApp({
   api.route('/', imageApi(db, store, images.save));
   api.route('/', transferApi(db, store, images.bulk));
   api.route('/', accountApi(people));
+  api.route('/', tokenApi({ db, body, now }));
+  api.route('/', webhookApi({ db, baseUrl, now, fetcher, body }));
+  api.route('/', photoApi({ keys: photoKeys, fetcher }));
   api.route('/admin', adminApi(people));
   app.route('/api', api);
   return app;

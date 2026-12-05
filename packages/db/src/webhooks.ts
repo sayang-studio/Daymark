@@ -83,6 +83,7 @@ export function deleteWebhook(db: Db, ownerId: string, deckId: string): boolean 
 export type DueWebhook = {
   deck: Deck;
   ownerId: string;
+  ownerRole: 'admin' | 'user';
   url: string;
   secret: string;
   checkedAt: Date;
@@ -91,17 +92,19 @@ export type DueWebhook = {
 /** Every webhook of a deck whose owner isn't disabled, with the deck as it is now. */
 export function listWebhooks(db: Db): DueWebhook[] {
   const rows = db
-    .select({ hook: webhooks, ownerId: decks.ownerId, banned: users.banned })
+    .select({ hook: webhooks, ownerId: decks.ownerId, role: users.role, banned: users.banned })
     .from(webhooks)
     .innerJoin(decks, eq(decks.id, webhooks.deckId))
     .innerJoin(users, eq(users.id, decks.ownerId))
     .all();
-  return rows.flatMap(({ hook, ownerId, banned }) => {
+  return rows.flatMap(({ hook, ownerId, role, banned }) => {
     if (banned) return [];
     const deck = getDeck(db, ownerId, hook.deckId);
-    return deck
-      ? [{ deck, ownerId, url: hook.url, secret: hook.secret, checkedAt: hook.checkedAt }]
-      : [];
+    if (!deck) return [];
+    const ownerRole = role === 'admin' ? ('admin' as const) : ('user' as const);
+    return [
+      { deck, ownerId, ownerRole, url: hook.url, secret: hook.secret, checkedAt: hook.checkedAt },
+    ];
   });
 }
 

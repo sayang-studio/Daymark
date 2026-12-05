@@ -204,6 +204,31 @@ function slides(
     .join('');
 }
 
+const PROVIDERS = {
+  unsplash: {
+    name: 'Unsplash',
+    home: 'https://unsplash.com/?utm_source=daymark&utm_medium=referral',
+  },
+  pexels: { name: 'Pexels', home: 'https://www.pexels.com' },
+} as const;
+
+/**
+ * Credit for the moment's photographs from Unsplash or Pexels (M29), as both ask: the
+ * photographer, linked, and the provider, linked. One line for all of them, so it needs no script.
+ */
+function credits(event: PresentedEvent): string {
+  const seen = new Set<string>();
+  const parts = event.images.flatMap(({ credit }) => {
+    if (!credit || seen.has(credit.url)) return [];
+    seen.add(credit.url);
+    const provider = PROVIDERS[credit.provider];
+    return [
+      `Photo by <a href="${esc(credit.url)}" target="_blank" rel="noopener noreferrer">${esc(credit.name)}</a> on <a href="${esc(provider.home)}" target="_blank" rel="noopener noreferrer">${provider.name}</a>`,
+    ];
+  });
+  return parts.length > 0 ? `<p class="dm-credit">${parts.join(' · ')}</p>` : '';
+}
+
 function route(event: PresentedEvent): string {
   if (!event.route) return '';
   const { from, via, to } = event.route;
@@ -282,6 +307,7 @@ ${index < total - 1 ? `<button type="button" class="dm-next" data-go="next">Next
 </div>
 ${route(event)}
 </div>
+${credits(event)}
 </section>`;
 }
 

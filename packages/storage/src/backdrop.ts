@@ -139,12 +139,40 @@ export async function png(
   h.setUint32(0, width);
   h.setUint32(4, height);
   header.set([8, 6, 0, 0, 0], 8); // 8 bits, RGBA
-  const parts = [
+  return join([
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', header),
     chunk('IDAT', await deflate(raw)),
     chunk('IEND', new Uint8Array(0)),
-  ];
+  ]);
+}
+
+/** An 8-bit greyscale PNG of `width` × `height` from one byte per pixel, row by row (M29's e-ink). */
+export async function grayPng(
+  width: number,
+  height: number,
+  pixels: Uint8Array,
+): Promise<Uint8Array> {
+  const row = width + 1;
+  const raw = new Uint8Array(row * height);
+  for (let y = 0; y < height; y++) {
+    raw[y * row] = 0; // no filter
+    raw.set(pixels.subarray(y * width, (y + 1) * width), y * row + 1);
+  }
+  const header = new Uint8Array(13);
+  const h = new DataView(header.buffer);
+  h.setUint32(0, width);
+  h.setUint32(4, height);
+  header.set([8, 0, 0, 0, 0], 8); // 8 bits, greyscale
+  return join([
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', await deflate(raw)),
+    chunk('IEND', new Uint8Array(0)),
+  ]);
+}
+
+function join(parts: readonly Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
   let offset = 0;
   for (const p of parts) {

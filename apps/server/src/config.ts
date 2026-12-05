@@ -71,6 +71,9 @@ const EnvSchema = z.object({
   DAYMARK_BACKUP_KEEP: z.coerce.number().int().min(1).max(365).default(7),
   /** The hour of the day, in UTC, to make the backup at. */
   DAYMARK_BACKUP_HOUR: z.coerce.number().int().min(0).max(23).default(3),
+  /** Optional photo search in the editor (M29): an Unsplash access key and a Pexels API key. */
+  DAYMARK_UNSPLASH_KEY: z.string().min(1).max(200).optional(),
+  DAYMARK_PEXELS_KEY: z.string().min(1).max(200).optional(),
   /** The release this build is, such as `v1.2.0`; the Docker image sets it. */
   DAYMARK_RELEASE: z.string().max(40).optional(),
 });
@@ -114,6 +117,8 @@ export type Config = {
   backup: BackupConfig | undefined;
   /** The running release, `undefined` for a build from source. */
   release: string | undefined;
+  /** Keys for photo search; a provider without one is off. */
+  photos: { unsplash: string | undefined; pexels: string | undefined };
   storage:
     | { kind: 'folder'; dir: string }
     | {
@@ -221,6 +226,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     smtp,
     backup,
     release: e.DAYMARK_RELEASE,
+    photos: { unsplash: e.DAYMARK_UNSPLASH_KEY, pexels: e.DAYMARK_PEXELS_KEY },
     databasePath: join(dataDir, 'daymark.db'),
     mode: e.DAYMARK_MODE,
     secret: e.DAYMARK_SECRET,
