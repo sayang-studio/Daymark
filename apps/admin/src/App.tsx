@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { ApiError, api, type Instance, type Me } from './api';
+import { Account } from './pages/Account';
 import { Dashboard } from './pages/Dashboard';
 import { Editor } from './pages/Editor';
 import { Library } from './pages/Library';
 import { Settings } from './pages/Settings';
 import { SignIn } from './pages/SignIn';
+import { AcceptInvite, ForgotPassword, ResetPassword } from './pages/Welcome';
 import { navigate, usePath } from './router';
 
 type State =
@@ -16,6 +18,7 @@ type State =
 
 export function App() {
   const [state, setState] = useState<State>({ kind: 'loading' });
+  const [notice, setNotice] = useState<string | null>(null);
   const path = usePath();
 
   const load = useCallback(async () => {
@@ -51,8 +54,25 @@ export function App() {
       </main>
     );
   }
+  // Links from an invitation or a password mail open whether or not someone is signed in here.
+  const invite = /^\/invite\/([^/]+)$/.exec(path);
+  if (invite?.[1]) {
+    return <AcceptInvite token={invite[1]} onSignedIn={() => void load()} />;
+  }
+  if (path === '/reset-password') {
+    return (
+      <ResetPassword
+        token={new URLSearchParams(location.search).get('token') ?? ''}
+        onDone={() => {
+          setNotice('Your new password is saved. Sign in with it.');
+          void load();
+        }}
+      />
+    );
+  }
   if (state.kind === 'signed-out') {
-    return <SignIn instance={state.instance} onSignedIn={() => void load()} />;
+    if (path === '/forgot-password' && state.instance.mail) return <ForgotPassword />;
+    return <SignIn instance={state.instance} notice={notice} onSignedIn={() => void load()} />;
   }
 
   const signOut = async () => {
@@ -68,6 +88,8 @@ export function App() {
         <Editor deckId={editing[1]} origin={state.instance.baseUrl} key={editing[1]} />
       ) : path === '/library' && state.me.role === 'admin' ? (
         <Library me={state.me} onSignOut={() => void signOut()} />
+      ) : path === '/account' ? (
+        <Account me={state.me} onChanged={() => void load()} onSignOut={() => void signOut()} />
       ) : path === '/settings' && state.me.role === 'admin' ? (
         <Settings me={state.me} instance={state.instance} onSignOut={() => void signOut()} />
       ) : (

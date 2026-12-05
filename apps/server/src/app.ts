@@ -41,14 +41,7 @@ import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 
-import {
-  ADMIN_ENDPOINTS,
-  lastAdminProblem,
-  serially,
-  sessionUser,
-  signUpState,
-  type Auth,
-} from './auth';
+import { serially, sessionUser, signUpState, type Auth } from './auth';
 import {
   UNLOCK_SECONDS,
   attemptLimiter,
@@ -59,6 +52,8 @@ import {
   verifyPassword,
 } from './access';
 import type { Mode } from './config';
+import type { Mailer } from './mail';
+import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
 import { landingPage } from './landing';
 import { llmsTxt, selfHostingPage, useCasePage } from './content-pages';
@@ -98,6 +93,8 @@ export type AppOptions = {
   store?: ObjectStore | null;
   /** Resizes uploads: sharp on Node, Cloudflare Images on Workers. Without it uploads answer 503. */
   prepareImage?: ImagePreparer | null;
+  /** Mail, when configured: then people may ask for a password link themselves. */
+  mailer?: Mailer | null;
 };
 
 type Env = { Variables: { user: User } };
@@ -147,6 +144,7 @@ export function createApp({
   now = () => Date.now(),
   store = null,
   prepareImage = null,
+  mailer = null,
   secret = randomBytes(32).toString('base64url'),
 }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
@@ -396,9 +394,9 @@ export function createApp({
     return c.json({ status: 'ok' });
   });
 
-  /** What the sign-in screen needs to know: the mode, and who may sign up. */
+  /** What the sign-in screen needs to know: the mode, who may sign up, and whether mail works. */
   app.get('/api/instance', (c) =>
-    c.json({ mode, signUp: signUpState(db, mode), baseUrl: baseUrl.origin }),
+    c.json({ mode, signUp: signUpState(db, mode), baseUrl: baseUrl.origin, mail: !!mailer }),
   );
 
   const oneAtATime = serially();
@@ -411,20 +409,43 @@ export function createApp({
     return auth.handler(new Request(request, { headers }));
   };
 
+  const jsonRequest = (c: Context, path: string, json: unknown) => {
+    const headers = new Headers(c.req.raw.headers);
+    headers.set('content-type', 'application/json');
+    headers.delete('content-length');
+    return new Request(new URL(path, c.req.url), {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(json),
+    });
+  };
+  const people: PeopleOptions = {
+    db,
+    auth,
+    baseUrl,
+    mode,
+    store,
+    body,
+    oneAtATime,
+    signIn: (c, email, password) =>
+      forward(c, jsonRequest(c, '/api/auth/sign-in/email', { email, password })),
+  };
+  app.route('/api', inviteApi(people));
+
+  // Asking for a password link by mail works only when mail is configured; the link always opens
+  // the management app, whatever the request names.
+  app.post('/api/auth/request-password-reset', async (c) => {
+    if (!mailer) return c.json({ error: 'Not found' }, 404);
+    const { email } = await body(c, z.object({ email: z.email().max(254) }));
+    return forward(c, jsonRequest(c, '/api/auth/request-password-reset', { email }));
+  });
+
   // Single-owner sign-in asks only for the password: there is one account, so its email is known.
   app.post('/api/owner/sign-in', async (c) => {
     const owner = mode === 'single-owner' ? soleUserEmail(db) : null;
     if (!owner) return c.json({ error: 'Not found' }, 404);
     const input = await body(c, OwnerSignInSchema);
-    const headers = new Headers(c.req.raw.headers);
-    headers.set('content-type', 'application/json');
-    headers.delete('content-length');
-    const request = new Request(new URL('/api/auth/sign-in/email', c.req.url), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ email: owner, ...input }),
-    });
-    return forward(c, request);
+    return forward(c, jsonRequest(c, '/api/auth/sign-in/email', { email: owner, ...input }));
   });
 
   // Sign-up is open to the very first account, then as the mode and the settings allow.
@@ -436,19 +457,9 @@ export function createApp({
       return forward(c);
     }),
   );
-  app.on(['GET', 'POST'], '/api/auth/admin/:endpoint', async (c) => {
-    const endpoint = c.req.param('endpoint');
-    if (!ADMIN_ENDPOINTS.has(endpoint)) return c.json({ error: 'Not found' }, 404);
-    if (c.req.method === 'POST') {
-      const body: unknown = await c.req.raw
-        .clone()
-        .json()
-        .catch(() => null);
-      const problem = lastAdminProblem(db, endpoint, body);
-      if (problem) return c.json({ error: problem, code: 'last-admin' }, 409);
-    }
-    return endpoint === 'create-user' ? oneAtATime(() => forward(c)) : forward(c);
-  });
+  // Better Auth's admin endpoints stay closed: admins use /api/admin, which keeps an admin, cleans
+  // up uploads and never impersonates anyone.
+  app.all('/api/auth/admin/*', (c) => c.json({ error: 'Not found' }, 404));
   app.on(['GET', 'POST'], '/api/auth/*', (c) => forward(c));
 
   const api = new Hono<Env>();
@@ -561,6 +572,8 @@ export function createApp({
   const images = imageSaver(store, prepareImage);
   api.route('/', imageApi(db, store, images.save));
   api.route('/', transferApi(db, store, images.bulk));
+  api.route('/', accountApi(people));
+  api.route('/admin', adminApi(people));
   app.route('/api', api);
   return app;
 }

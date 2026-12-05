@@ -22,6 +22,38 @@ describe('loadConfig', () => {
     expect(config.baseUrl.origin).toBe('https://daymark.example.com');
   });
 
+  it('sends no mail unless an SMTP server is named, and checks what it needs', () => {
+    expect(loadConfig({}).smtp).toBeUndefined();
+    expect(() => loadConfig({ DAYMARK_SMTP_HOST: 'mail.example.com' })).toThrow(
+      /DAYMARK_SMTP_FROM/,
+    );
+    expect(() =>
+      loadConfig({
+        DAYMARK_SMTP_HOST: 'mail.example.com',
+        DAYMARK_SMTP_FROM: 'daymark@example.com',
+        DAYMARK_SMTP_USER: 'daymark',
+      }),
+    ).toThrow(/DAYMARK_SMTP_PASSWORD/);
+    expect(
+      loadConfig({ DAYMARK_SMTP_HOST: 'mail.example.com', DAYMARK_SMTP_FROM: 'a@example.com' })
+        .smtp,
+    ).toEqual({
+      host: 'mail.example.com',
+      port: 587,
+      secure: false,
+      user: undefined,
+      password: undefined,
+      from: 'a@example.com',
+    });
+    expect(
+      loadConfig({
+        DAYMARK_SMTP_HOST: 'mail.example.com',
+        DAYMARK_SMTP_PORT: '465',
+        DAYMARK_SMTP_FROM: 'a@example.com',
+      }).smtp?.secure,
+    ).toBe(true);
+  });
+
   it('keeps images in the data folder unless told to use a bucket', () => {
     expect(loadConfig({ DAYMARK_DATA_DIR: '/srv/d' }).storage).toEqual({
       kind: 'folder',

@@ -38,7 +38,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M18 First deck and templates](milestones/m18.md) | Planned |  | A guided first deck, ready-made templates (trip, birthday, wedding, holidays) and better empty states in the management app |
 | [M19 Phone and app feel](milestones/m19.md) | Planned |  | Install a deck on the home screen as a full-screen app, a smoother editor on phones, and a lighter management app |
 | [M20 End-to-end tests](milestones/m20.md) | Done | 2 | Playwright tests in CI with real mouse drags, real file choosers, an axe audit and visual snapshots of the deck layouts |
-| [M21 User management](milestones/m21.md) | Planned |  | Admins invite, disable and delete users and reset passwords; password reset by mail as an optional integration |
+| [M21 User management](milestones/m21.md) | Done | 6 | Admins invite, disable and delete users and reset passwords; password reset by mail as an optional integration |
 | [M22 Owner insights and backups](milestones/m22.md) | Planned |  | View counts per deck without tracking, scheduled backups to S3, and a notice in the app when a new version is out |
 | [M23 Shared decks](milestones/m23.md) | Planned |  | Invite a co-owner or an editor to a deck, so couples, families and friends build it together |
 | [M24 Reminders](milestones/m24.md) | Planned |  | Optional reminders such as “one week to go” by web push or mail, for owners and for visitors who subscribe to a deck |
