@@ -17,6 +17,7 @@ milestone is in [`roadmap.md`](roadmap.md).
    │                                       packages/presentation)│
    │   /d/<slug>/calendar.ics and /calendar/<id>.ics  (M17)     │
    │   /d/<slug>/<moment>, /d/<slug>[/<moment>]/card.jpg  (M15)  │
+   │   /d/<slug>/manifest.webmanifest, icons, /deck-sw.js (M19) │
    │   /e/<slug>/<moment>, /embed.js  embedded countdowns (M14) │
    │   /app/*       management app        (apps/admin build)    │
    │   /api/*       JSON API + auth       (Better Auth)         │
@@ -161,6 +162,12 @@ Mail goes through a `Mailer` (`mail.ts`); on Node it is SMTP through nodemailer 
   `imagesCardRenderer` in `cf-images.ts` on Workers), and the server keeps the latest 48 painted
   cards by version. Visitors' caches keep a card for at most an hour, never past the moment's
   midnight.
+  **On the Home Screen and offline** (M19, `apps/server/src/install.ts`,
+  `packages/presentation/src/offline.ts`): each deck page links `/d/<deck>/manifest.webmanifest`
+  and icons cut from its first photograph by an `IconRenderer` (`sharpIconRenderer`,
+  `imagesIconRenderer`), kept as the latest 64. The service worker `/deck-sw.js` (scope `/d/`,
+  built from `packages/presentation/src/sw.ts`) asks the server first and keeps a page only when it
+  answers `X-Daymark-Offline: keep`; the rules are in `docs/brief.md`.
 
   **Embeds** (M14): `/e/<deck>/<moment>?size=card|banner|square&style=dark|light` renders one
   moment with `renderEmbed` (`packages/presentation/src/embed.ts`) into a page made for an iframe;

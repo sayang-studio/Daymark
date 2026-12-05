@@ -5,7 +5,13 @@ import { join } from 'node:path';
 import { unzip, zip, type Deck, type DeckEvent } from '@daymark/core';
 import { findDeckByRef, type Db, type User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
-import { folderStore, type CardRenderer, type CardSpec, type ObjectStore } from '@daymark/storage';
+import {
+  folderStore,
+  type CardRenderer,
+  type CardSpec,
+  type IconRenderer,
+  type ObjectStore,
+} from '@daymark/storage';
 import { prepareImage } from '@daymark/storage/sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -166,6 +172,8 @@ describe('view counts', () => {
     await visit(`/d/${deck.id}/${moment.id}`, { cookie: ana.cookie });
     expect((await visit(`/d/${deck.id}/no-such-moment`)).status).toBe(404);
     await app.request(`/d/${deck.id}`, { method: 'HEAD', headers: { 'user-agent': BROWSER } });
+    // The offline worker keeping a page the visitor already opened (M19).
+    await visit(`/d/${deck.id}`, { 'x-daymark-save': '1' });
     t += 86_400_000;
     await visit(`/d/${deck.id}`);
 
@@ -952,7 +960,9 @@ describe('search engines', () => {
     expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     const html = await res.text();
     expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
-    expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest">');
+    // Its own manifest (M19), so “Add to Home Screen” opens the deck.
+    expect(html).toContain(`<link rel="manifest" href="/d/${deck.id}/manifest.webmanifest"`);
+    expect(html).toContain('<link rel="icon" href="/favicon.ico" sizes="32x32">');
   });
 
   it('describes the landing page for search engines and link previews', async () => {
@@ -1468,7 +1478,7 @@ describe('shared moments and preview cards', () => {
   it('gives a password deck a neutral card and its gate on every moment', async () => {
     const { deck, second } = await deckOf({ access: 'password', password: 'snowfall' });
     const gate = await get(`/d/${deck.id}/${second.id}?alone`);
-    expect(gate.text).toContain('Enter the password');
+    expect(gate.text).toContain('<form method="post"');
     expect(gate.text).not.toContain('Fado night');
     expect(gate.text).toContain(`action="/d/${deck.id}/${second.id}?alone"`);
     expect(meta(gate.text, 'og:image')).toBe(`http://localhost:3000/d/${deck.id}/card.jpg`);
@@ -1522,6 +1532,183 @@ describe('shared moments and preview cards', () => {
     const { deck } = await deckOf({ access: 'link' });
     expect((await get(`/d/${deck.id}/card.jpg`)).status).toBe(404);
     expect(meta((await get(`/d/${deck.id}`)).text, 'og:image')).toBeUndefined();
+  });
+});
+
+describe('decks on the Home Screen and offline', () => {
+  // A 1 × 1 PNG.
+  const PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  let mediaDir: string;
+  const cut: { focus: { x: number; y: number }; size: number }[] = [];
+  const renderIcon: IconRenderer = (_photo, focus, size) => {
+    cut.push({ focus, size });
+    return Promise.resolve(new Uint8Array([size % 256]));
+  };
+
+  beforeEach(() => {
+    cut.length = 0;
+    mediaDir = mkdtempSync(join(tmpdir(), 'daymark-install-'));
+    app = createApp({
+      db,
+      auth,
+      baseUrl: BASE,
+      mode: 'multi-user',
+      store: folderStore(mediaDir),
+      prepareImage,
+      renderIcon,
+    });
+  });
+  afterEach(() => rmSync(mediaDir, { recursive: true, force: true }));
+
+  async function get(path: string, headers: Record<string, string> = {}) {
+    const res = await app.request(path, { headers });
+    return { status: res.status, headers: res.headers, text: await res.text() };
+  }
+
+  /** A deck whose second moment has an uploaded photograph with its focus low and right. */
+  async function deckWith(patch: Record<string, unknown>, photo = true) {
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Winter in the mountains' }))
+      .body as Deck;
+    await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+      ...event,
+      images: [{ source: { kind: 'url', url: 'https://images.example.com/snow.jpg' } }],
+    });
+    let images: unknown[] = [];
+    if (photo) {
+      const form = new FormData();
+      form.set('file', new File([PNG], 'photo.png', { type: 'image/png' }));
+      const res = await app.request('/api/images', {
+        method: 'POST',
+        headers: { origin: BASE.origin, cookie: ana.cookie },
+        body: form,
+      });
+      const { source } = (await res.json()) as { source: unknown };
+      images = [{ source, focus: { x: 0.8, y: 0.7 } }];
+    }
+    await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+      ...event,
+      localDateTime: '2027-02-01T09:00',
+      headline: 'Ski week',
+      images,
+    });
+    await call(ana, 'PATCH', `/api/decks/${deck.id}`, patch);
+    return deck;
+  }
+
+  it('gives a shared deck its own manifest, opening it full screen under its name', async () => {
+    await deckWith({ access: 'link', slug: 'alps' });
+    const page = await get('/d/alps');
+    expect(page.text).toContain(
+      '<link rel="manifest" href="/d/alps/manifest.webmanifest" crossorigin="use-credentials">',
+    );
+    expect(page.text).not.toContain('href="/manifest.webmanifest"');
+    expect(page.text).toMatch(
+      /<link rel="apple-touch-icon" href="\/d\/alps\/apple-touch-icon\.png\?v=[0-9a-f]{12}">/,
+    );
+    expect(page.text).toContain(
+      '<meta name="apple-mobile-web-app-title" content="Winter in the mountains">',
+    );
+    expect(page.text).toContain('data-install-hint="/d/alps"');
+
+    const manifest = await get('/d/alps/manifest.webmanifest');
+    expect(manifest.status).toBe(200);
+    expect(manifest.headers.get('content-type')).toBe('application/manifest+json');
+    const body = JSON.parse(manifest.text) as Record<string, unknown> & {
+      icons: { src: string; sizes: string; purpose: string }[];
+    };
+    expect(body).toMatchObject({
+      id: '/d/alps',
+      name: 'Winter in the mountains',
+      short_name: 'Winter in the mountains',
+      start_url: '/d/alps',
+      scope: '/d/alps',
+      display: 'fullscreen',
+      description: '2 moments to look forward to.',
+    });
+    expect(body.theme_color).toMatch(/^#[0-9a-f]{6}$/);
+    expect(body.icons.map((i) => [i.sizes, i.purpose])).toEqual([
+      ['192x192', 'any'],
+      ['512x512', 'any'],
+      ['512x512', 'maskable'],
+    ]);
+
+    // The icons are the first stored photograph, cut at its focus point.
+    const icon = await get(body.icons[1]?.src ?? '');
+    expect(icon.status).toBe(200);
+    expect(icon.headers.get('content-type')).toBe('image/png');
+    expect(icon.headers.get('cache-control')).toBe('public, max-age=86400');
+    expect(cut).toEqual([{ focus: { x: 0.8, y: 0.7 }, size: 512 }]);
+    await get('/d/alps/icon-512.png');
+    expect(cut).toHaveLength(1);
+    expect((await get('/d/alps/apple-touch-icon.png')).status).toBe(200);
+    expect(cut.at(-1)?.size).toBe(180);
+  });
+
+  it('uses Daymark’s mark for a deck without a stored photograph', async () => {
+    await deckWith({ access: 'link', slug: 'plain' }, false);
+    const body = JSON.parse((await get('/d/plain/manifest.webmanifest')).text) as {
+      icons: { src: string }[];
+    };
+    expect(body.icons.map((i) => i.src)).toEqual(['/icon.svg', '/icon-192.png', '/icon-512.png']);
+    expect((await get('/d/plain')).text).toContain(
+      '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
+    );
+    const icon = await get('/d/plain/icon-192.png');
+    expect(icon.status).toBe(302);
+    expect(icon.headers.get('location')).toBe('/icon-192.png');
+  });
+
+  it('tells the offline worker to keep only decks anyone with the link may open', async () => {
+    const shared = await deckWith({ access: 'link', slug: 'kept' }, false);
+    const first = shared.id;
+    expect((await get('/d/kept')).headers.get('x-daymark-offline')).toBe('keep');
+    const moments = (await call(ana, 'GET', `/api/decks/${first}`)).body as Deck;
+    const moment = moments.events[0]?.id ?? '';
+    expect((await get(`/d/kept/${moment}?alone`)).headers.get('x-daymark-offline')).toBe('keep');
+    expect((await get('/d/kept')).text).toContain('<meta name="daymark-offline" content="on">');
+
+    // Private, disabled and password decks are never marked, for visitors or their owner.
+    for (const patch of [
+      { access: 'private' },
+      { access: 'link', enabled: false },
+      { access: 'password', password: 'snowfall', enabled: true },
+    ]) {
+      await call(ana, 'PATCH', `/api/decks/${first}`, patch);
+      for (const headers of [{}, { cookie: ana.cookie }]) {
+        const page = await get('/d/kept', headers);
+        expect(page.headers.get('x-daymark-offline')).toBeNull();
+        expect(page.status === 200 || page.status === 404).toBe(true);
+      }
+    }
+    // The gate offers no manifest, and its deck's manifest and icons stay hidden.
+    const gate = await get('/d/kept');
+    expect(gate.text).toContain('<form method="post"');
+    expect(gate.text).toContain('href="/manifest.webmanifest"');
+    expect((await get('/d/kept/manifest.webmanifest')).status).toBe(404);
+    expect((await get('/d/kept/icon-192.png')).status).toBe(404);
+  });
+
+  it('shows a private deck’s manifest and icons to its owner alone, never cached on the way', async () => {
+    await deckWith({ access: 'private', slug: 'mine' });
+    expect((await get('/d/mine/manifest.webmanifest')).status).toBe(404);
+    expect((await get('/d/mine/icon-512.png')).status).toBe(404);
+    expect((await get('/d/mine/icon-512.png', { cookie: ben.cookie })).status).toBe(404);
+    expect((await get('/d/mine/manifest.webmanifest', { cookie: ana.cookie })).status).toBe(200);
+    const icon = await get('/d/mine/icon-512.png', { cookie: ana.cookie });
+    expect(icon.status).toBe(200);
+    expect(icon.headers.get('cache-control')).toBe('private, no-store');
+    // The owner's own page of a private deck says why visitors can't open it, so no hint.
+    expect((await get('/d/mine', { cookie: ana.cookie })).text).not.toContain('data-install-hint');
+  });
+
+  it('leaves the demo decks without a manifest of their own or the offline worker', async () => {
+    const demo = await get('/countdown/birthday/demo');
+    expect(demo.text).toContain('href="/manifest.webmanifest"');
+    expect(demo.text).not.toContain('daymark-offline');
+    expect(demo.text).not.toContain('data-install-hint');
   });
 });
 

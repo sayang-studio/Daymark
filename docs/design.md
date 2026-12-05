@@ -4,15 +4,18 @@ The approved look lives on a design canvas:
 [Daymark — UI/UX design](https://claude.ai/artifact/7fYNWbre6xi6MPxJe7n5QN) (approved 2026-12-04).
 It has two pages:
 
-- **Presentation**: the deck on desktop (interactive), on a phone, its arrival state and the
-  password gate.
+- **Presentation**: the deck on desktop (interactive), on a phone, its arrival state, the
+  password gate and, from M19, the hint that shows iOS visitors how to add a deck to the Home
+  Screen.
 - **Management**: landing page and its FAQ section, the content pages (a use-case page, shown
   for the birthday, and the self-hosting page, M13), sign in (with single-owner and
   closed-registration variants), dashboard, deck editor and share and access; and, from M21, the
   settings screen's People panel (with its row menu, invite and delete dialogs), the account
   screen, and the invitation, new password, forgot-password and run-out-link screens; and, from
   M18, the guided first deck, the New deck dialog with its templates, the empty dashboard, editor
-  and library, and the editor's first-visit tips.
+  and library, and the editor's first-visit tips; and, from M19, the editor on a phone (one
+  column with a bottom bar for the moments, save state and preview; the moments as a sheet; the
+  full-screen preview).
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).

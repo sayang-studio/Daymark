@@ -6,7 +6,12 @@ import { DEFAULT_THEME, THEMES } from '@daymark/core';
 import { ImageError, fontFile, woffFaces, type CardSpec, type FaceKey } from '@daymark/storage';
 import { describe, expect, it } from 'vitest';
 
-import { imagesCardRenderer, imagesPreparer, type ImagesBinding } from './cf-images';
+import {
+  imagesCardRenderer,
+  imagesIconRenderer,
+  imagesPreparer,
+  type ImagesBinding,
+} from './cf-images';
 
 function binding(info: { format: string; width?: number; height?: number }): {
   images: ImagesBinding;
@@ -132,5 +137,33 @@ describe('imagesCardRenderer', () => {
     const broken = painter(true);
     await imagesCardRenderer(broken.images, faces, fontUrl)(spec, new Uint8Array([1]));
     expect(broken.ops.at(-1)).toBe('input2.output image/jpeg');
+  });
+});
+
+describe('imagesIconRenderer', () => {
+  it('asks the binding for a PNG square cut at the focus point', async () => {
+    const calls: unknown[] = [];
+    const t: ReturnType<ImagesBinding['input']> = {
+      transform(options) {
+        calls.push(options);
+        return t;
+      },
+      draw: () => t,
+      output(options) {
+        calls.push(options);
+        return Promise.resolve({ response: () => new Response(new Uint8Array([7])) });
+      },
+    };
+    const images: ImagesBinding = {
+      info: () => Promise.resolve({ format: 'image/webp' }),
+      input: () => t,
+      text: () => t,
+    };
+    const icon = await imagesIconRenderer(images)(new Uint8Array([1]), { x: 0.2, y: 0.8 }, 512);
+    expect([...icon]).toEqual([7]);
+    expect(calls).toEqual([
+      { width: 512, height: 512, fit: 'cover', gravity: { x: 0.2, y: 0.8 } },
+      { format: 'image/png' },
+    ]);
   });
 });

@@ -5,6 +5,7 @@
   "description": "Domain model and logic shared by the server, the management app and the presentation.",
   "license": "UNLICENSED",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./time": "./src/time.ts",

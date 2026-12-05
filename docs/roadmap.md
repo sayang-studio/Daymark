@@ -36,7 +36,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M16 Recurring moments](milestones/m16.md) | Done | 4 | Birthdays, anniversaries and other moments that come back every year (or month) and count down to the next time |
 | [M17 Calendar](milestones/m17.md) | Done | 5 | Add to calendar for visitors (.ics, Google, Outlook) and a calendar feed for a deck |
 | [M18 First deck and templates](milestones/m18.md) | Done | 3 | A guided first deck, ready-made templates (trip, birthday, wedding, holidays) and better empty states in the management app |
-| [M19 Phone and app feel](milestones/m19.md) | Planned |  | Install a deck on the home screen as a full-screen app, a smoother editor on phones, and a lighter management app |
+| [M19 Phone and app feel](milestones/m19.md) | Done | 6 | Install a deck on the home screen as a full-screen app, a smoother editor on phones, and a lighter management app |
 | [M20 End-to-end tests](milestones/m20.md) | Done | 2 | Playwright tests in CI with real mouse drags, real file choosers, an axe audit and visual snapshots of the deck layouts |
 | [M21 User management](milestones/m21.md) | Done | 6 | Admins invite, disable and delete users and reset passwords; password reset by mail as an optional integration |
 | [M22 Owner insights and backups](milestones/m22.md) | Done | 6 | View counts per deck without tracking, scheduled backups to S3, and a notice in the app when a new version is out |

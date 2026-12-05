@@ -1887,6 +1887,229 @@ textarea.field {
   text-align: left;
 }
 
+/* The editor on a phone (M19): one column, the moment list as a sheet, the preview full screen,
+   and a bar at the bottom for the list, the save state and the preview. */
+.editor-notice {
+  margin: 16px 28px 0;
+}
+.moments .add-moment {
+  margin: 6px 4px 0;
+  border-style: dashed;
+}
+.preview-fill {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.preview-fill > .frame {
+  position: absolute;
+  inset: 0;
+}
+.moment-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 14px 8px 10px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.moment-pick .thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+.moment-pick .text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.moment-pick .text span:first-child {
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.moment-pick .text span:last-child {
+  font-size: 13px;
+  color: var(--soft);
+}
+.editor-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px calc(env(safe-area-inset-bottom, 0px) + 8px);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.dock-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 76px;
+  min-height: 52px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font: 500 12px var(--sans);
+  cursor: pointer;
+}
+.dock-btn:hover {
+  background: var(--hover);
+}
+.dock-save {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.dock-save .save {
+  margin: 0;
+}
+.dock-save .btn {
+  min-height: 44px;
+  padding: 0 12px;
+}
+.dialog.sheet {
+  width: 100%;
+  max-width: none;
+  max-height: 82dvh;
+  margin: auto 0 0;
+  border-radius: 22px 22px 0 0;
+}
+.sheet .sheet-body {
+  max-width: none;
+  padding: 6px 12px calc(env(safe-area-inset-bottom, 0px) + 18px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sheet .moments-head h2 {
+  font: 500 17px var(--sans);
+}
+.sheet-grip {
+  align-self: center;
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line-strong);
+  margin: 4px 0;
+}
+.sheet li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.sheet .mrow {
+  flex: 1;
+  min-width: 0;
+  min-height: 68px;
+}
+.sheet .move {
+  display: flex;
+}
+.dialog.dialog-full {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  background: var(--frame);
+}
+.dialog-full[open] {
+  display: flex;
+  flex-direction: column;
+}
+.preview-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: calc(env(safe-area-inset-top, 0px) + 6px) 8px 6px 16px;
+  color: var(--blush);
+  font-size: 11px;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
+.preview-bar .icon {
+  color: var(--cream);
+}
+.preview-bar .icon:hover {
+  background: rgb(251 243 239 / 0.12);
+  color: var(--cream);
+}
+@media (max-width: 720px) {
+  /* 16 px text keeps iOS from zooming into a field. */
+  .field {
+    min-height: 52px;
+    font-size: 16px;
+    border-radius: 12px;
+  }
+  .phone-editor .editor-bar {
+    flex-wrap: nowrap;
+    padding: 8px 8px 8px 4px;
+    gap: 6px;
+  }
+  .phone-editor .editor-title {
+    flex: 1;
+    gap: 6px;
+  }
+  .phone-editor .editor-title .name {
+    font-size: 22px;
+  }
+  .phone-editor .actions {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .phone-editor .editor {
+    padding: 12px 12px calc(env(safe-area-inset-bottom, 0px) + 96px);
+    gap: 14px;
+  }
+  .phone-editor .form-col {
+    flex-basis: 100%;
+    gap: 14px;
+  }
+  .phone-editor .form-panel {
+    padding: 18px 16px;
+    gap: 16px;
+  }
+  .phone-editor .editor-notice {
+    margin: 12px 12px 0;
+  }
+  .when-cols {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .when-cols .when-zone {
+    grid-column: 1 / -1;
+  }
+  .when-cols .field {
+    min-width: 0;
+  }
+}
+
 /* Share: an embedded countdown (M14), its code and a live preview. */
 .seg-tall button {
   min-height: 44px;

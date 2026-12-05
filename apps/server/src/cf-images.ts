@@ -1,5 +1,5 @@
 // Images on Cloudflare Workers, where sharp can't run: the Images binding makes the same WebP
-// sizes sharp makes on Node, and paints the preview cards (M15).
+// sizes sharp makes on Node, and paints the preview cards (M15) and decks' home-screen icons (M19).
 import {
   CARD_HEIGHT,
   CARD_WIDTH,
@@ -12,6 +12,7 @@ import {
   type CardRenderer,
   type FaceKey,
   type FaceLoader,
+  type IconRenderer,
   type ImagePreparer,
 } from '@daymark/storage';
 
@@ -27,7 +28,7 @@ type Transformer = {
     options: { top?: number; left?: number; opacity?: number },
   ): Transformer;
   output(options: {
-    format: 'image/webp' | 'image/jpeg';
+    format: 'image/webp' | 'image/jpeg' | 'image/png';
     quality?: number;
   }): Promise<{ response(): Response }>;
 };
@@ -123,5 +124,16 @@ export function imagesCardRenderer(
     if (layout.background !== 'photo' || !photo) return paint(false);
     // A photograph the binding can't read gets the theme's gradient instead.
     return paint(true).catch(() => paint(false));
+  };
+}
+
+/** A deck's home-screen icon from the Images binding: the photograph cut square at its focus. */
+export function imagesIconRenderer(images: ImagesBinding): IconRenderer {
+  return async (photo, focus, size) => {
+    const out = await images
+      .input(stream(photo))
+      .transform({ width: size, height: size, fit: 'cover', gravity: focus })
+      .output({ format: 'image/png' });
+    return new Uint8Array(await out.response().arrayBuffer());
   };
 }

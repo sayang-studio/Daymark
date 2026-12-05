@@ -54,9 +54,12 @@ import {
   type PresentedDeck,
   type PresentedEvent,
 } from '@daymark/core';
+import { KEEP_HEADER, SAVE_HEADER, TOKENS } from '@daymark/presentation';
 import {
   MAX_UPLOAD_BYTES,
   type CardRenderer,
+  type IconRenderer,
+  type IconSize,
   type ImagePreparer,
   type ObjectStore,
 } from '@daymark/storage';
@@ -99,8 +102,10 @@ import {
   gatePage,
   imageUrl,
   missingPage,
+  type InstallLinks,
   type PageAssets,
 } from './pages';
+import { deckIcons, deckManifest, iconPainter, iconSource } from './install';
 
 export type AppOptions = {
   db: Db;
@@ -132,6 +137,11 @@ export type AppOptions = {
    * show the deck's first photograph and `/card.jpg` answers 404.
    */
   renderCard?: CardRenderer | null;
+  /**
+   * Cuts a deck's Home Screen icon from its first photograph (M19): sharp on Node, Cloudflare
+   * Images on Workers. Without it, installed decks get Daymark's mark.
+   */
+  renderIcon?: IconRenderer | null;
   /** The update notice for admins; without it the check answers that it is off. */
   updateStatus?: ((enabled: boolean) => Promise<UpdateStatus>) | null;
 };
@@ -188,6 +198,7 @@ export function createApp({
   prepareImage = null,
   mailer = null,
   renderCard = null,
+  renderIcon = null,
   updateStatus = null,
   secret = randomBytes(32).toString('base64url'),
 }: AppOptions): Hono<Env> {
@@ -455,11 +466,31 @@ export function createApp({
   // HEAD (monitors, prefetch checks) isn't a visit; a failed count never takes the page down.
   const countView = (c: Context, deckId: string, isOwner: boolean, t: number) => {
     if (c.req.method !== 'GET' || isOwner || !countsAsView(c.req.header('user-agent'))) return;
+    // The offline worker asking for a page the visitor already opened, to keep it.
+    if (c.req.header(SAVE_HEADER)) return;
     try {
       recordView(db, deckId, viewDay(t));
     } catch (error) {
       console.error('Couldn’t count a view:', error);
     }
+  };
+
+  // A deck on the Home Screen and offline (M19). Only a deck anyone with the link may open is
+  // marked for the offline worker to keep (docs/brief.md); every other answer makes it drop it.
+  const keepable = (deck: Deck) => deck.enabled && deck.access === 'link';
+  const markKeepable = (c: Context, deck: Deck) => {
+    if (keepable(deck)) c.header(KEEP_HEADER, 'keep');
+  };
+  const paintIcon = renderIcon && store ? iconPainter(renderIcon, store) : null;
+  const installFor = async (c: Context, presented: PresentedDeck): Promise<InstallLinks> => {
+    const path = deckPath(c.req.param('ref') ?? '');
+    const icons = paintIcon ? await deckIcons(path, iconSource(presented)) : null;
+    return {
+      deckPath: path,
+      manifest: `${path}/manifest.webmanifest`,
+      appleIcon: icons?.path(180) ?? '/apple-touch-icon.png',
+      title: presented.name,
+    };
   };
 
   app.get('/d/:ref', async (c) => {
@@ -473,6 +504,7 @@ export function createApp({
     const opening = presented.events[presented.opening] ?? null;
     const count = presented.events.length;
     countView(c, deck.id, isOwner, t);
+    markKeepable(c, deck);
     const page = deckPage({
       deck: presented,
       now: t,
@@ -480,6 +512,7 @@ export function createApp({
       assets,
       notice: ownerNotice(deck, isOwner),
       calendar: calendarFor(c, deck, t),
+      install: await installFor(c, presented),
       share: {
         title: deck.name,
         description:
@@ -539,6 +572,57 @@ export function createApp({
   };
   app.get('/d/:ref/card.jpg', (c) => card(c, null));
 
+  // The deck's web app manifest: “Add to Home Screen” opens it full screen under its own name.
+  app.get('/d/:ref/manifest.webmanifest', async (c) => {
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+    const { found, gate: gated } = await deckAccess(c);
+    if (!found || gated) return c.json({ error: 'Not found' }, 404);
+    const presented = presentDeck(found.deck, getSettings(db), now());
+    const path = deckPath(c.req.param('ref'));
+    const count = presented.events.length;
+    const opening = presented.events[presented.opening] ?? presented.events[0];
+    c.header('Cache-Control', 'private, no-cache');
+    c.header('Content-Type', 'application/manifest+json');
+    return c.body(
+      JSON.stringify(
+        deckManifest({
+          deckPath: path,
+          name: presented.name,
+          description:
+            presented.description ||
+            (count === 1
+              ? 'One moment to look forward to.'
+              : `${String(count)} moments to look forward to.`),
+          color: opening?.theme.ink ?? TOKENS.ink,
+          icons: paintIcon ? await deckIcons(path, iconSource(presented)) : null,
+        }),
+      ),
+    );
+  });
+
+  // Its icons, cut from its first photograph; Daymark's mark without one.
+  const icon = (size: IconSize) => async (c: Context) => {
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+    const { found, gate: gated } = await deckAccess(c);
+    if (!found || gated) return c.body(null, 404);
+    const source = iconSource(presentDeck(found.deck, getSettings(db), now()));
+    const bytes =
+      source && paintIcon
+        ? await paintIcon(source, size).catch((error: unknown) => {
+            console.error(error);
+            return null;
+          })
+        : null;
+    if (!bytes)
+      return c.redirect(size === 180 ? '/apple-touch-icon.png' : `/icon-${String(size)}.png`);
+    c.header('Cache-Control', keepable(found.deck) ? 'public, max-age=86400' : 'private, no-store');
+    c.header('Content-Type', 'image/png');
+    return c.body(bytes as Uint8Array<ArrayBuffer>);
+  };
+  app.get('/d/:ref/apple-touch-icon.png', icon(180));
+  app.get('/d/:ref/icon-192.png', icon(192));
+  app.get('/d/:ref/icon-512.png', icon(512));
+
   // A deck's moments as a calendar feed, for decks shared by link (and their owner).
   app.get('/d/:ref/calendar.ics', async (c) => {
     pageHeaders(c);
@@ -592,6 +676,7 @@ export function createApp({
     const event = presented.events[index];
     if (!event) return c.html(missingPage(assets), 404);
     countView(c, deck.id, isOwner, t);
+    markKeepable(c, deck);
     const alone = c.req.query('alone') !== undefined;
     const deckRef = c.req.param('ref');
     const page = deckPage({
@@ -603,6 +688,7 @@ export function createApp({
       assets,
       notice: ownerNotice(deck, isOwner),
       calendar: calendarFor(c, deck, t),
+      install: await installFor(c, presented),
       share: {
         title: momentTitle(event, t),
         description: `${longDate(event.instant, event.timeZone)} · ${deck.name}`,
