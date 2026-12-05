@@ -634,6 +634,11 @@ textarea.field {
 .card[data-dragging='true'] {
   opacity: 0.5;
 }
+/* Safari never drops onto a button or link: while something is dragged, its siblings' controls
+   let the pointer through to the draggable item (useReorder in src/reorder.ts). */
+:has(> [data-dragging='true']) > [draggable='true']:not([data-dragging='true']) :is(button, a) {
+  pointer-events: none;
+}
 .card-cover {
   position: relative;
   display: block;
