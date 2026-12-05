@@ -25,6 +25,7 @@ import {
   duplicateDeck,
   duplicateEvent,
   findDeckByRef,
+  forgetVisitors,
   getDeck,
   getSettings,
   listDecks,
@@ -107,6 +108,8 @@ import {
   tokenUser,
 } from './tokens';
 import { webhookApi, type Fetcher } from './webhooks';
+import type { VapidKeys } from './push';
+import { memberReminderApi, reminderPages, visitorReminderApi } from './reminders';
 import { llmsTxt, selfHostingPage, useCasePage } from './content-pages';
 import { USE_CASES } from './content';
 import { demoDeck } from './demos';
@@ -174,6 +177,11 @@ export type AppOptions = {
    * addresses for owners who aren't admins; a Worker can't reach a private network anyway.
    */
   webhookFetcher?: Fetcher;
+  /**
+   * This Daymark's web push keys (M24), made on first start. Without them there are no
+   * reminders: no bell, and the reminder routes answer 404.
+   */
+  vapid?: VapidKeys | null;
 };
 
 type Env = { Variables: { user: User } };
@@ -234,6 +242,7 @@ export function createApp({
   photoKeys = {},
   fetcher = (request) => fetch(request),
   webhookFetcher = fetcher,
+  vapid = null,
   secret = randomBytes(32).toString('base64url'),
 }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
@@ -524,6 +533,17 @@ export function createApp({
   const markKeepable = (c: Context, deck: Deck) => {
     if (keepable(deck)) c.header(KEEP_HEADER, 'keep');
   };
+  // The bell (M24): visitors of a deck anyone with the link may open can ask for reminders.
+  const remindersFor = (c: Context, deck: Deck) => {
+    if (!vapid || !keepable(deck)) return null;
+    const ref = c.req.param('ref') ?? '';
+    return {
+      action: `/api/public/decks/${encodeURIComponent(ref)}/reminders`,
+      publicKey: vapid.publicKey,
+      mail: !!mailer,
+      key: deck.id,
+    };
+  };
   const paintIcon = renderIcon && store ? iconPainter(renderIcon, store) : null;
   const installFor = async (c: Context, presented: PresentedDeck): Promise<InstallLinks> => {
     const path = deckPath(c.req.param('ref') ?? '');
@@ -556,6 +576,7 @@ export function createApp({
       notice: ownerNotice(deck, isMember),
       calendar: calendarFor(c, deck, t),
       install: await installFor(c, presented),
+      reminders: remindersFor(c, deck),
       share: {
         title: deck.name,
         description:
@@ -732,6 +753,7 @@ export function createApp({
       notice: ownerNotice(deck, isMember),
       calendar: calendarFor(c, deck, t),
       install: await installFor(c, presented),
+      reminders: remindersFor(c, deck),
       share: {
         title: momentTitle(event, t),
         description: `${longDate(event.instant, event.timeZone)} · ${deck.name}`,
@@ -945,6 +967,13 @@ export function createApp({
   };
   app.route('/api', inviteApi(people));
 
+  // Reminders (M24): the bell's subscriptions and the page every reminder links to.
+  if (vapid) {
+    const reminderOptions = { db, baseUrl, now, mailer, vapid, secret, body };
+    app.route('/api/public', visitorReminderApi({ ...reminderOptions, visitorIp }));
+    app.route('/', reminderPages({ db, baseUrl, now, secret, assets }));
+  }
+
   // Asking for a password link by mail works only when mail is configured; the link always opens
   // the management app, whatever the request names.
   app.post('/api/auth/request-password-reset', async (c) => {
@@ -1037,6 +1066,8 @@ export function createApp({
     }
     const deck = updateDeck(db, user, current.id, update);
     if (!deck) throw notFound();
+    // Visitors' reminders end when the deck stops being shared by link (docs/brief.md).
+    if (!deck.enabled || deck.access !== 'link') forgetVisitors(db, deck.id);
     return c.json(deck);
   });
   api.delete('/decks/:deck', (c) => {
@@ -1139,6 +1170,7 @@ export function createApp({
   api.route('/', tokenApi({ db, body, now }));
   api.route('/', memberApi({ db, baseUrl, mode, now, body }));
   api.route('/', webhookApi({ db, baseUrl, now, fetcher: webhookFetcher, body }));
+  if (vapid) api.route('/', memberReminderApi({ db, baseUrl, now, mailer, vapid, secret, body }));
   api.route('/', photoApi({ keys: photoKeys, fetcher }));
   api.route('/admin', adminApi(people));
   app.route('/api', api);

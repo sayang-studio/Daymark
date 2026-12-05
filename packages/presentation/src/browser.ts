@@ -99,6 +99,7 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   const pos = root.querySelector<HTMLElement>('[data-pos]');
   const sheet = root.querySelector<HTMLDialogElement>('[data-sheet]');
   const calSheet = root.querySelector<HTMLDialogElement>('[data-cal-sheet]');
+  const remindSheet = root.querySelector<HTMLDialogElement>('[data-remind-sheet]');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const cleanups: (() => void)[] = [];
   const on = <K extends keyof HTMLElementEventMap>(
@@ -228,7 +229,7 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     else if (el.hasAttribute('data-cal')) openCalendar();
     else if (el.hasAttribute('data-close')) el.closest('dialog')?.close();
   });
-  for (const dialog of [sheet, calSheet]) {
+  for (const dialog of [sheet, calSheet, remindSheet]) {
     // A click on the backdrop lands on the dialog itself; its content fills it edge to edge.
     if (dialog) {
       on(dialog, 'click', (event) => {
@@ -261,7 +262,7 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   on(document, 'keydown', (event) => {
     if (!keyboard) return;
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (sheet?.open || calSheet?.open) return;
+    if (sheet?.open || calSheet?.open || remindSheet?.open) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
     if (event.key === ' ' && target?.closest('button, a')) return;
