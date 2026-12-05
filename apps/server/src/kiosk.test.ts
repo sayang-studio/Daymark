@@ -200,6 +200,30 @@ describe('the kiosk’s version', () => {
     });
     const changed = await version();
     expect(changed.version).not.toBe(first.version);
+    await patch({ kioskSeconds: 15 });
+    expect((await version()).version).not.toBe(changed.version);
+  });
+
+  it('doesn’t change for a moment visitors can’t see', async () => {
+    const hidden = (
+      await call(`/api/decks/${deck.id}/events`, {
+        method: 'POST',
+        cookie: ana.cookie,
+        json: {
+          localDateTime: '2027-03-01T12:00',
+          timeZone: 'Europe/Oslo',
+          headline: 'Not yet',
+          visible: false,
+        },
+      })
+    ).body as { id: string };
+    const before = await version();
+    await call(`/api/decks/${deck.id}/events/${hidden.id}`, {
+      method: 'PATCH',
+      cookie: ana.cookie,
+      json: { headline: 'Still not yet' },
+    });
+    expect(await version()).toEqual(before);
   });
 
   it('answers 404 once the deck closes to this screen, as for a missing deck', async () => {

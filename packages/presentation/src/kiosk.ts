@@ -54,10 +54,13 @@ export function startKiosk(root: HTMLElement, reveal: () => void): MountOptions 
     status.hidden = text === '';
   };
 
-  let reloading = false;
+  const loaded = Date.now();
+  const due = loaded + KIOSK_RELOAD_MS + Math.random() * 10 * 60_000;
+  let reloading = 0;
   const reload = () => {
-    if (reloading || !navigator.onLine) return;
-    reloading = true;
+    // Once at a time; a reload the browser dropped may be tried again a minute later.
+    if (Date.now() - reloading < 60_000 || !navigator.onLine) return;
+    reloading = Date.now();
     location.reload();
   };
 
@@ -117,8 +120,11 @@ export function startKiosk(root: HTMLElement, reveal: () => void): MountOptions 
       show();
     }
   };
-  window.setInterval(() => void check(), KIOSK_POLL_MS);
-  window.setTimeout(reload, KIOSK_RELOAD_MS + Math.random() * 10 * 60_000);
+  // The daily reload waits for the network, and is tried again at each poll until it happens.
+  window.setInterval(() => {
+    if (Date.now() >= due) reload();
+    else void check();
+  }, KIOSK_POLL_MS);
   window.addEventListener('offline', () => {
     offline = true;
     show();

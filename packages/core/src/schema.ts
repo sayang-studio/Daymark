@@ -196,10 +196,10 @@ export const DeckOrderSchema = z.enum(['chronological', 'manual']);
  */
 export const AfterDaySchema = z.enum(['keep', 'hide', 'memories']);
 
-/** An archived deck (M26): when, and whether its link still opens it for visitors. */
 /** Seconds a kiosk shows each moment (M36); the share dialog offers `KIOSK_INTERVALS`. */
 export const KioskSecondsSchema = z.number().int().min(10).max(3600);
 
+/** An archived deck (M26): when, and whether its link still opens it for visitors. */
 export const ArchiveSchema = z.object({ at: z.iso.datetime(), link: z.boolean() });
 
 export const DeckSchema = z

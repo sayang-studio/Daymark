@@ -642,15 +642,17 @@ export function createApp({
         ? null
         : {
             seconds: deck.kioskSeconds ?? KIOSK_DEFAULT,
-            version: await deckVersion(deck, settings),
+            version: await deckVersion(presented, deck.kioskSeconds ?? KIOSK_DEFAULT),
             poll: kioskVersionPath(c.req.param('ref')),
           };
     if (!kiosk) countView(c, deck.id, isMember, t);
     markKeepable(c, deck);
-    // A discoverable deck (M30) may be indexed, under its short link when it has one.
-    const discover = isDiscoverable(deck, settings)
-      ? discoverHead(deck, indexedDeck(presented, t))
-      : null;
+    // A discoverable deck (M30) may be indexed, under its short link when it has one; its kiosk
+    // address never is.
+    const discover =
+      !kiosk && isDiscoverable(deck, settings)
+        ? discoverHead(deck, indexedDeck(presented, t))
+        : null;
     if (discover) c.header('X-Robots-Tag', undefined);
     const page = deckPage({
       discover,
@@ -735,7 +737,9 @@ export function createApp({
     c.header('X-Robots-Tag', 'noindex, nofollow');
     const { found, gate: gated } = await deckAccess(c);
     if (!found || gated) return c.json({ error: 'Not found' }, 404);
-    return c.json({ version: await deckVersion(found.deck, getSettings(db)) });
+    const presented = presentDeck(found.deck, getSettings(db), now());
+    const seconds = found.deck.kioskSeconds ?? KIOSK_DEFAULT;
+    return c.json({ version: await deckVersion(presented, seconds) });
   });
 
   // The deck's web app manifest: “Add to Home Screen” opens it full screen under its own name.
