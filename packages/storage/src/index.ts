@@ -36,4 +36,6 @@ export {
 } from './card';
 export { FontError, measureText, readWoff, textPath, type Face, type FontFile } from './font';
 export { cardBackdrop, png } from './backdrop';
+export { grayPng } from './backdrop';
+export { EINK_DEFAULT, EINK_MAX, EINK_MIN, einkPng, type EinkSpec } from './eink';
 export { ICON_SIZES, squareCrop, type IconRenderer, type IconSize } from './icon';

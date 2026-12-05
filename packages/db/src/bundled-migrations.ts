@@ -37,6 +37,12 @@ export const MIGRATIONS = {
         "when": 1796484966596,
         "tag": "0005_views",
         "breakpoints": true
+      },
+      {
+        "idx": 6,
+        "when": 1796486849949,
+        "tag": "0006_integrations",
+        "breakpoints": true
       }
     ]
   },
@@ -46,6 +52,7 @@ export const MIGRATIONS = {
     "m0002": "CREATE TABLE `library_images` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`key` text NOT NULL,\n\t`collection` text NOT NULL,\n\t`position` integer NOT NULL,\n\t`alt` text,\n\t`focus_x` real,\n\t`focus_y` real,\n\t`width` integer NOT NULL,\n\t`height` integer NOT NULL,\n\t`created_at` integer NOT NULL\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `library_images_key` ON `library_images` (`key`);--> statement-breakpoint\nCREATE INDEX `library_images_collection` ON `library_images` (`collection`,`position`);",
     "m0003": "ALTER TABLE `events` ADD `repeat` text;",
     "m0004": "CREATE TABLE `invites` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`email` text,\n\t`role` text NOT NULL,\n\t`created_by` text,\n\t`created_at` integer NOT NULL,\n\t`expires_at` integer NOT NULL,\n\t`used_at` integer,\n\t`used_by` text,\n\tFOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null,\n\tFOREIGN KEY (`used_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `invites_token_hash` ON `invites` (`token_hash`);--> statement-breakpoint\nALTER TABLE `users` ADD `last_sign_in_at` integer;--> statement-breakpoint\n-- People who signed in before this migration take their latest session that is still kept.\nUPDATE `users` SET `last_sign_in_at` = (SELECT max(`created_at`) FROM `sessions` WHERE `sessions`.`user_id` = `users`.`id`);\n",
-    "m0005": "CREATE TABLE `deck_views` (\n\t`deck_id` text NOT NULL,\n\t`day` text NOT NULL,\n\t`views` integer NOT NULL,\n\tPRIMARY KEY(`deck_id`, `day`),\n\tFOREIGN KEY (`deck_id`) REFERENCES `decks`(`id`) ON UPDATE no action ON DELETE cascade\n);\n"
+    "m0005": "CREATE TABLE `deck_views` (\n\t`deck_id` text NOT NULL,\n\t`day` text NOT NULL,\n\t`views` integer NOT NULL,\n\tPRIMARY KEY(`deck_id`, `day`),\n\tFOREIGN KEY (`deck_id`) REFERENCES `decks`(`id`) ON UPDATE no action ON DELETE cascade\n);\n",
+    "m0006": "CREATE TABLE `api_tokens` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`name` text NOT NULL,\n\t`scope` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`prefix` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`expires_at` integer,\n\t`last_used_at` integer,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `api_tokens_token_hash` ON `api_tokens` (`token_hash`);--> statement-breakpoint\nCREATE INDEX `api_tokens_user` ON `api_tokens` (`user_id`);--> statement-breakpoint\nCREATE TABLE `webhooks` (\n\t`deck_id` text PRIMARY KEY NOT NULL,\n\t`url` text NOT NULL,\n\t`secret` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`checked_at` integer NOT NULL,\n\t`last_sent_at` integer,\n\t`last_status` integer,\n\t`last_error` text,\n\tFOREIGN KEY (`deck_id`) REFERENCES `decks`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nALTER TABLE `images` ADD `credit` text;"
   }
 };

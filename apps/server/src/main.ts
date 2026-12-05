@@ -17,6 +17,8 @@ import { loadConfig } from './config';
 import { DEFAULT_ASSETS } from './pages';
 import { smtpMailer } from './smtp';
 import { updateChecker } from './update';
+import { pinnedFetcher } from './webhook-node';
+import { sendDueWebhooks } from './webhooks';
 
 const config = loadConfig(process.env);
 // The build puts the migrations and the browser files next to the bundle.
@@ -48,19 +50,22 @@ if (await ensureOwner(auth, db, config.owner)) {
 }
 const store =
   config.storage.kind === 's3' ? s3Store(config.storage) : folderStore(config.storage.dir);
-// Link preview cards set their words in the deck's fonts, read from the WOFF files the build
-// copies beside the browser's WOFF2 ones.
-const renderCard = sharpCardRenderer(
-  woffFaces((file) =>
-    readFile(join(publicDir, 'fonts', file)).then(
-      (bytes) => new Uint8Array(bytes),
-      () => null,
-    ),
+// Link preview cards and e-ink pictures set their words in the deck's fonts, read from the WOFF
+// files the build copies beside the browser's WOFF2 ones.
+const faces = woffFaces((file) =>
+  readFile(join(publicDir, 'fonts', file)).then(
+    (bytes) => new Uint8Array(bytes),
+    () => null,
   ),
 );
+const renderCard = sharpCardRenderer(faces);
+const webhookFetcher = pinnedFetcher();
 const app = createApp({
+  webhookFetcher,
   prepareImage,
   renderCard,
+  faces,
+  photoKeys: config.photos,
   renderIcon: sharpIconRenderer,
   db,
   auth,
@@ -131,9 +136,20 @@ if (backup) {
   );
 }
 
+// Webhooks (M29): every half minute, post for the moments that arrived since the last look.
+let sending = false;
+const webhookTimer = setInterval(() => {
+  if (sending) return;
+  sending = true;
+  sendDueWebhooks({ db, baseUrl: config.baseUrl, now: Date.now(), fetcher: webhookFetcher })
+    .catch((error: unknown) => console.error('Webhooks:', error))
+    .finally(() => (sending = false));
+}, 30_000);
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     stopBackups();
+    clearInterval(webhookTimer);
     server.close(() => {
       close();
       process.exit(0);

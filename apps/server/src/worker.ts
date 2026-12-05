@@ -16,6 +16,7 @@ import {
 } from './cf-images';
 import { loadConfig } from './config';
 import { DEFAULT_ASSETS } from './pages';
+import { nextWebhookAt, sendDueWebhooks } from './webhooks';
 
 type Env = {
   DAYMARK: DurableObjectNamespace;
@@ -67,7 +68,11 @@ async function start(ctx: DurableObjectState, env: Env) {
   const auth = createAuth({ db, baseUrl: config.baseUrl, secret, mode: config.mode });
   await ensureOwner(auth, db, config.owner);
   const files = await readAssets(env, config.baseUrl);
-  return createApp({
+  const faces = woffFaces(async (file) => {
+    const res = await env.ASSETS.fetch(new URL(`/fonts/${file}`, config.baseUrl));
+    return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
+  });
+  const app = createApp({
     db,
     auth,
     baseUrl: config.baseUrl,
@@ -80,30 +85,66 @@ async function start(ctx: DurableObjectState, env: Env) {
     // Cloudflare fetches from the public address.
     renderCard: imagesCardRenderer(
       env.IMAGES,
-      woffFaces(async (file) => {
-        const res = await env.ASSETS.fetch(new URL(`/fonts/${file}`, config.baseUrl));
-        return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
-      }),
+      faces,
       (face) => new URL(`/fonts/${fontFile(face, 'latin')}2`, config.baseUrl).href,
     ),
+    faces,
+    photoKeys: config.photos,
     renderIcon: imagesIconRenderer(env.IMAGES),
     secret,
     ...(files.adminIndex ? { adminIndex: files.adminIndex } : {}),
   });
+  return { app, db, baseUrl: config.baseUrl };
 }
+
+/** A minute: soon after a change, the alarm looks for moments the change made due. */
+const SOON = 60_000;
 
 export class Daymark extends DurableObject<Env> {
   #app: ReturnType<typeof start> | null = null;
+
+  #started() {
+    this.#app ??= start(this.ctx, this.env).catch((error: unknown) => {
+      this.#app = null;
+      throw error;
+    });
+    return this.#app;
+  }
 
   // Requests wait on one start: migrations, the owner and the page files. Not inside
   // blockConcurrencyWhile, where reading the assets binding never finishes. A failed start is
   // tried again by the next request rather than kept.
   override async fetch(request: Request): Promise<Response> {
-    this.#app ??= start(this.ctx, this.env).catch((error: unknown) => {
-      this.#app = null;
-      throw error;
-    });
-    return (await this.#app).fetch(request);
+    const { app, db } = await this.#started();
+    const response = await app.fetch(request);
+    // A change may add, move or remove a moment, or a webhook: look again soon.
+    if (request.method !== 'GET' && request.method !== 'HEAD' && response.ok) {
+      // The write has happened: a failure to set the alarm mustn't turn it into an error.
+      await this.#schedule(db, Date.now() + SOON).catch((err: unknown) => {
+        console.error('Couldn’t set the webhook alarm', err);
+      });
+    }
+    return response;
+  }
+
+  // Webhooks (M29): the alarm wakes the object when the next moment of a deck with a webhook
+  // is due, sends what arrived, and sets itself for the one after.
+  override async alarm(): Promise<void> {
+    const { db, baseUrl } = await this.#started();
+    try {
+      // Plain `fetch`: a Worker can't reach a private network, so the name check in
+      // `webhookTargetProblem` is all a local address needs here.
+      await sendDueWebhooks({ db, baseUrl, now: Date.now(), fetcher: (r) => fetch(r) });
+    } finally {
+      await this.#schedule(db, null);
+    }
+  }
+
+  async #schedule(db: Awaited<ReturnType<typeof start>>['db'], soon: number | null) {
+    const next = nextWebhookAt(db, Date.now());
+    const at = Math.min(next ?? Infinity, soon ?? Infinity);
+    if (at === Infinity) await this.ctx.storage.deleteAlarm();
+    else await this.ctx.storage.setAlarm(at);
   }
 }
 

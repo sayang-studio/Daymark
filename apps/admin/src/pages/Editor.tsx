@@ -13,6 +13,7 @@ import {
   type EventPatch,
   type ImageInput,
   type InstanceSettings,
+  type PhotoProvider,
   type ThemeId,
 } from '@daymark/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -28,7 +29,7 @@ import {
   splitLocal,
   ZONES,
 } from '../deck-info';
-import { DeckSettings, Preview, ShareDialog } from '../lazy';
+import { DeckSettings, PhotoSearch, Preview, ShareDialog } from '../lazy';
 import { LibraryPicker } from '../LibraryPicker';
 import { mediaUrl } from '../media';
 import { PhotoDialog } from '../PhotoDialog';
@@ -72,10 +73,11 @@ function orderLike(events: DeckEvent[], order: string[] | Deck): DeckEvent[] {
 const MAX_IMAGES = 20;
 
 const imagesInput = (event: DeckEvent) =>
-  event.images.map(({ source, focus, alt }) => ({
+  event.images.map(({ source, focus, alt, credit }) => ({
     source,
     ...(focus ? { focus } : {}),
     ...(alt ? { alt } : {}),
+    ...(credit ? { credit } : {}),
   }));
 
 /**
@@ -160,6 +162,7 @@ function repeatHint(every: 'year' | 'month', date: string, counted: number | nul
 function MomentForm({
   event,
   settings,
+  photoProviders,
   inherited,
   inheritedTheme,
   onChange,
@@ -169,6 +172,8 @@ function MomentForm({
 }: {
   event: DeckEvent;
   settings: InstanceSettings;
+  /** Where photographs can be searched (M29): providers the server has keys for. */
+  photoProviders: readonly PhotoProvider[];
   /** The countdown layout the moment gets from its deck (or the instance) when it picks none. */
   inherited: CountdownLayout;
   /** The theme the moment gets from its deck (or the instance) when it picks none. */
@@ -260,6 +265,7 @@ function MomentForm({
   const images = imagesInput(event);
   const [editingImage, setEditingImage] = useState<number | null>(null);
   const [picking, setPicking] = useState(false);
+  const [searching, setSearching] = useState(false);
   const [uploading, setUploading] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -305,6 +311,8 @@ function MomentForm({
   const urlsOn = settings.imageSources.urls;
   const uploadsOn = settings.imageSources.uploads;
   const libraryOn = settings.imageSources.library;
+  // Search results are shown from the provider's own address, so they need URLs on.
+  const searchOn = urlsOn && photoProviders.length > 0;
   const editing = editingImage === null ? undefined : images[editingImage];
 
   return (
@@ -512,7 +520,7 @@ function MomentForm({
             No photographs yet: the moment shows a warm gradient.
           </p>
         )}
-        {(uploadsOn || libraryOn) && (
+        {(uploadsOn || libraryOn || searchOn) && (
           <div className="image-sources">
             {uploadsOn && (
               <>
@@ -542,6 +550,12 @@ function MomentForm({
               <button className="btn btn-quiet" onClick={() => setPicking(true)}>
                 <Icon name="list" />
                 Choose from the library
+              </button>
+            )}
+            {searchOn && (
+              <button className="btn btn-quiet" onClick={() => setSearching(true)}>
+                <Icon name="image" />
+                Search photographs
               </button>
             )}
           </div>
@@ -592,6 +606,21 @@ function MomentForm({
             onSave={(next) => {
               change({ images: images.map((img, n) => (n === editingImage ? next : img)) });
               setEditingImage(null);
+            }}
+          />
+        )}
+        {searching && (
+          <PhotoSearch
+            providers={photoProviders}
+            onClose={() => setSearching(false)}
+            onPick={(picked) => {
+              setSearching(false);
+              onAddImages(picked);
+              announce(
+                picked.length === 1
+                  ? 'Photograph added'
+                  : `${String(picked.length)} photographs added`,
+              );
             }}
           />
         )}
@@ -770,7 +799,15 @@ function Tips({ onDone }: { onDone: () => void }) {
   );
 }
 
-export function Editor({ deckId, origin }: { deckId: string; origin: string }) {
+export function Editor({
+  deckId,
+  origin,
+  photoProviders = [],
+}: {
+  deckId: string;
+  origin: string;
+  photoProviders?: readonly PhotoProvider[];
+}) {
   const [deck, setDeck] = useState<Deck | null>(null);
   const [settings, setSettings] = useState<InstanceSettings | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -1165,6 +1202,7 @@ export function Editor({ deckId, origin }: { deckId: string; origin: string }) {
             key={selected.id}
             event={selected}
             settings={settings}
+            photoProviders={photoProviders}
             inherited={resolveTheme(settings.defaultTheme, deck.theme).countdown}
             inheritedTheme={resolveTheme(settings.defaultTheme, deck.theme).preset}
             onChange={(patch) => editEvent(selected.id, patch)}

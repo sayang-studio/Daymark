@@ -73,13 +73,18 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   optional `repeat` (`every`: `year` | `month`, `startYear?`), eyebrow, headline, arrival text,
   optional route (`from`, `via?`, `to`), `visible`, theme choices, images.
 - **Image**: id, source (`upload` or `library` with a storage key, or `url` with an https
-  address), focus point (0–1 each way, centred by default), alt text.
+  address), focus point (0–1 each way, centred by default), alt text, and for a photograph found
+  through Unsplash or Pexels the photographer's credit (`credit`: provider, name, links).
 - **Library image**: id, storage key, collection, position in it, alt text, focus point, width
   and height. Admins fill the library; every owner picks from it while that source is on.
 - **Deck views**: per deck and UTC day (`YYYY-MM-DD`), how many times visitors opened it; one
   number and nothing about who (`deck_views`, M22). `/d/<ref>` adds one when the viewer isn't the
   owner, got past any gate and doesn't name itself a crawler or link preview; the views go with a
   deleted deck and a copy starts at none.
+- **Access token** (`api_tokens`, M29): owner, name, scope (`read` | `write`), the SHA-256 of
+  the token, its first characters to recognise it by, when it runs out and when it was last used.
+- **Webhook** (`webhooks`, M29): one per deck: its address, signing secret, the time up to which
+  arrived moments were sent (`checkedAt`) and the last call's time, status and error.
 - **Instance settings**: registration (`open` | `closed`), which image sources are on, default
   theme choices, whether `/` shows the landing page, whether search engines may index it, and
   whether admins see the update notice. Deployment configuration stays in the environment.
@@ -123,7 +128,8 @@ with `DAYMARK_S3_ENDPOINT`, `DAYMARK_S3_BUCKET`, `DAYMARK_S3_REGION`, `DAYMARK_S
 `DAYMARK_SMTP_PASSWORD` and `DAYMARK_SMTP_FROM`; optional nightly backups: `DAYMARK_BACKUP_BUCKET`
 with `DAYMARK_BACKUP_ENDPOINT`, `DAYMARK_BACKUP_ACCESS_KEY_ID`, `DAYMARK_BACKUP_SECRET_ACCESS_KEY`,
 `DAYMARK_BACKUP_REGION`, `DAYMARK_BACKUP_VIRTUAL_HOSTED`, `DAYMARK_BACKUP_PREFIX`,
-`DAYMARK_BACKUP_KEEP` and `DAYMARK_BACKUP_HOUR`; and `DAYMARK_RELEASE`, the running release the
+`DAYMARK_BACKUP_KEEP` and `DAYMARK_BACKUP_HOUR`; optional photo search: `DAYMARK_UNSPLASH_KEY`
+and `DAYMARK_PEXELS_KEY`; and `DAYMARK_RELEASE`, the running release the
 image sets. Each is described in
 [`self-hosting.md`](self-hosting.md#configuration); an empty value counts as unset.
 
@@ -134,13 +140,24 @@ stored images through `ObjectStore`, and are scheduled from `main.ts`; the Worke
 variables. The update notice (`update.ts`) reads GitHub's tags for Daymark only while the
 `updateCheck` setting is on, at most daily, cached in memory.
 
+**API and integrations (M29).** `/api/v1` (`next.ts`) is the public, versioned API: what is next
+in a deck as JSON, text or an e-ink PNG painted by `packages/storage/src/eink.ts`; `openapi.ts`
+writes the OpenAPI document from the zod schemas and the `/api/docs` page. Webhooks (`webhooks.ts`)
+are sent by `sendDueWebhooks`, which `main.ts` runs every 30 seconds and the Worker's Durable
+Object runs from its alarm (set for the next moment due, `nextWebhookAt`); on Node the calls go through `webhook-node.ts`, which resolves the name and connects only to an address it checked; both find arrivals with
+`arrivedBetween` from `packages/core/src/next.ts`. Photo search (`photos.ts`) calls Unsplash and
+Pexels only when their keys are set, and is offered to the editor through `/api/instance`.
+
 ## Authentication
 
 Better Auth answers `/api/auth/*` (sign-up, sign-in, sign-out, sessions, password changes and
 password links); its admin plugin's own endpoints (`/api/auth/admin/*`) stay closed. Sessions are
 `daymark.*` cookies on the one origin, so the API refuses unsafe requests whose `Origin` is another
 site, and takes only JSON bodies. Every other `/api` route reads the session and passes the
-user's id to the queries.
+user's id to the queries. A request may instead carry a personal access token
+(`Authorization: Bearer dmk_…`, `tokens.ts`): it acts as its owner with the role `user`, a read
+token only GETs, it skips the Origin check (browsers never send it on their own), and it can't
+reach the account, tokens or webhooks.
 
 People (`apps/server/src/people.ts`): admins list, invite, disable, promote and delete people
 through `/api/admin/*`, which answers 404 to anyone else and calls the admin plugin underneath;

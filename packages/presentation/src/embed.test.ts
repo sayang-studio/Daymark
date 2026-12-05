@@ -30,6 +30,7 @@ const event: PresentedEvent = {
       source: { kind: 'url', url: 'https://images.example.com/alfama.jpg?a=1&b=2' },
       focus: { x: 0.25, y: 0.6 },
       alt: 'Rooftops of Alfama',
+      credit: null,
     },
   ],
   theme: DEFAULT_THEME,

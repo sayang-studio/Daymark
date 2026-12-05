@@ -97,12 +97,29 @@ export const ImageSourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('url'), url: ImageUrlSchema }),
 ]);
 
+/** The image providers Daymark can search (M29), each optional behind its own key. */
+export const PhotoProviderSchema = z.enum(['unsplash', 'pexels']);
+
+/**
+ * Who took a photograph found through a provider (M29), shown on the moment as the provider asks:
+ * the photographer's name and page, and the photo's own page on the provider.
+ */
+export const ImageCreditSchema = z
+  .object({
+    provider: PhotoProviderSchema,
+    name: text(100).min(1, 'Name the photographer'),
+    url: ImageUrlSchema,
+    photoUrl: ImageUrlSchema.optional(),
+  })
+  .strict();
+
 export const ImageSchema = z.object({
   id: IdSchema,
   source: ImageSourceSchema,
   /** The point to keep in view when the image is cropped, each from 0 to 1; centred by default. */
   focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
   alt: text(200).optional(),
+  credit: ImageCreditSchema.optional(),
 });
 
 const PlaceSchema = text(40).min(1, 'Name a place');
@@ -203,6 +220,8 @@ export type ThemeOverride = z.infer<typeof ThemeOverrideSchema>;
 export type Theme = { [K in keyof ThemeOverride]-?: Exclude<ThemeOverride[K], undefined> };
 export type ImageSource = z.infer<typeof ImageSourceSchema>;
 export type Image = z.infer<typeof ImageSchema>;
+export type ImageCredit = z.infer<typeof ImageCreditSchema>;
+export type PhotoProvider = z.infer<typeof PhotoProviderSchema>;
 export type Route = z.infer<typeof RouteSchema>;
 export type RepeatRule = z.infer<typeof RepeatSchema>;
 export type DeckEvent = z.infer<typeof EventSchema>;

@@ -492,6 +492,18 @@ export const DECK_CSS = `
   cursor: pointer;
 }
 .dm-row:hover { background: color-mix(in srgb, var(--dm-text) 8%, transparent); }
+.dm-credit {
+  position: absolute;
+  right: clamp(24px, 3.9cqw, 56px);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 4px);
+  z-index: 4;
+  max-width: min(520px, 70%);
+  margin: 0;
+  font-size: 11px;
+  text-align: right;
+  color: color-mix(in srgb, var(--dm-text) 78%, transparent);
+}
+.dm-credit a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-underline-offset: 2px; }
 .dm-row[aria-current='true'] { background: color-mix(in srgb, var(--dm-accent) 14%, transparent); }
 .dm-badge { width: 52px; font-family: var(--dm-display); font-size: 30px; line-height: 1; color: var(--dm-accent); font-variant-numeric: lining-nums tabular-nums; flex: none; }
 .dm-row-text { display: flex; flex-direction: column; gap: 4px; }

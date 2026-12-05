@@ -116,8 +116,10 @@ export function exportDeck(
         return {
           ...rest,
           images: images.map((image): ExportImage => {
-            const { id: imageId, source, ...details } = image;
+            // A provider's credit (M29) waits for the next format version (M26), so it isn't written.
+            const { id: imageId, source, credit, ...details } = image;
             void imageId;
+            void credit;
             return {
               ...details,
               source:

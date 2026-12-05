@@ -102,6 +102,8 @@ variables are set by `compose.yml` itself.
 | `DAYMARK_BACKUP_PREFIX`            | `daymark-backups`       | The folder in the bucket the backups go into.                                                                   |
 | `DAYMARK_BACKUP_KEEP`              | `7`                     | How many backups to keep; older ones are deleted after each new one.                                            |
 | `DAYMARK_BACKUP_HOUR`              | `3`                     | The hour, in UTC, the backup is made every night.                                                               |
+| `DAYMARK_UNSPLASH_KEY`             | none                    | Optional: an Unsplash access key, for photo search in the editor. Unset, Unsplash is never called.              |
+| `DAYMARK_PEXELS_KEY`               | none                    | Optional: a Pexels API key, for photo search in the editor. Unset, Pexels is never called.                      |
 | `DAYMARK_RELEASE`                  | set by the image        | The release this build is, such as `v1.2.0`, for the update notice. A build from source leaves it unset.        |
 
 `docker/.env.example` also has `DAYMARK_PORT` (the port on the host), `DAYMARK_VERSION` (the
@@ -155,6 +157,37 @@ Admins can turn on **Settings → Updates → Tell me about new versions**. Then
 and only when an admin opens the settings, Daymark asks GitHub's API for Daymark's release tags
 (sending nothing about the instance) and says when one is newer than `DAYMARK_RELEASE`. It is off
 by default, so a fresh install calls no outside service.
+
+## API, dashboards and webhooks
+
+Daymark's API is described at `/api/docs` on your instance, with the OpenAPI document at
+`/api/openapi.json`. Scripts sign in with a **personal access token** made under **Your account →
+Access tokens**: give it a name, read-only or read-and-write access and an expiry, copy it (it is
+shown once) and send it as `Authorization: Bearer dmk_…`. A token sees only your own decks and can
+be revoked there at any time.
+
+`/api/v1/next?deck=<id>` says what is next in a deck and how long until it, as JSON, plain text
+(`next.txt`) or a greyscale picture for e-ink frames (`next.png?width=800&height=480`). A deck
+shared by link answers without a token; any other deck needs its owner's token. Without `deck`, it
+answers with the token owner's next moment across all their decks. `/api/v1` only grows; a
+breaking change would come as `/api/v2` beside it. `/api/docs` has a Home Assistant example (a REST
+sensor) and the code to check a webhook's signature.
+
+A deck can call a **webhook** when one of its moments arrives: set the address in the deck's
+settings, where its signing secret is shown. Each call is a JSON `POST` with a
+`Daymark-Signature` header to check against that secret; **Send a test** sends one now. A call that
+fails is tried once more, and moments that arrived while Daymark was stopped for more than a day
+are skipped. Only admins may use an address on the local network, such as a Home Assistant on
+`192.168.x.x`.
+
+## Photo search
+
+With `DAYMARK_UNSPLASH_KEY` or `DAYMARK_PEXELS_KEY` set, and **Settings → Photographs → Links to photographs** on, the editor offers **Search photographs**. Chosen photographs stay at the provider's
+address and the moment credits the photographer, as both providers require. Get a key from
+[Unsplash's developer pages](https://unsplash.com/developers) or
+[Pexels's API page](https://www.pexels.com/api/); an Unsplash app in demo mode allows 50 searches an
+hour, so apply for production access for a busy instance. Without a key nothing is shown and
+nothing is called.
 
 ## Upgrade
 
@@ -277,7 +310,9 @@ in the Worker's settings in the Cloudflare dashboard, where they stay across dep
 (`keep_vars`), or as secrets with `wrangler secret put`. The
 `DAYMARK_DATA_DIR`, storage and proxy variables don't apply, since the bindings take their place
 and Cloudflare gives the visitor's address. The Worker sends no mail yet, so the `DAYMARK_SMTP_*`
-variables don't apply either: admins copy password links by hand.
+variables don't apply either: admins copy password links by hand. `DAYMARK_UNSPLASH_KEY` and
+`DAYMARK_PEXELS_KEY` work as in Docker; set them as secrets. Webhooks are sent from the Durable
+Object's alarm, which wakes for the next moment due.
 
 To deploy from GitHub instead, create a `cloudflare` environment in the repository settings with
 the secret `CLOUDFLARE_API_TOKEN` (a token allowed to edit Workers, R2 and Durable Objects) and the

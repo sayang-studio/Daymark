@@ -112,7 +112,12 @@ export function App() {
       <div id="live" className="live" aria-live="polite" />
       <Suspense fallback={loading}>
         {editing?.[1] ? (
-          <Editor deckId={editing[1]} origin={state.instance.baseUrl} key={editing[1]} />
+          <Editor
+            deckId={editing[1]}
+            origin={state.instance.baseUrl}
+            photoProviders={state.instance.photos}
+            key={editing[1]}
+          />
         ) : path === '/start' ? (
           <FirstDeck />
         ) : path === '/library' && state.me.role === 'admin' ? (

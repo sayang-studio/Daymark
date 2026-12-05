@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
 import { ApiError, api, type Me } from '../api';
+import { TokensPanel } from '../TokensPanel';
 import { announce } from '../ui';
 import { TopBar } from './Dashboard';
 
@@ -26,7 +27,7 @@ function Status({ status, id }: { status: Status; id: string }) {
   return null;
 }
 
-/** Everyone's own account: name, email, password and other devices (M21). */
+/** Everyone's own account: name, email, password, other devices (M21) and access tokens (M29). */
 export function Account({
   me,
   onChanged,
@@ -283,6 +284,8 @@ export function Account({
               </button>
             </div>
           </section>
+
+          <TokensPanel />
 
           <div className="account-foot">
             <span className="hint">

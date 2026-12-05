@@ -3,6 +3,7 @@ import { DEFAULT_THEME } from './theme-default';
 import type {
   Deck,
   DeckEvent,
+  ImageCredit,
   ImageSource,
   InstanceSettings,
   Route,
@@ -65,6 +66,8 @@ export type PresentedImage = {
   source: ImageSource;
   focus: { x: number; y: number };
   alt: string;
+  /** The photographer, for a photograph from Unsplash or Pexels (M29). */
+  credit: ImageCredit | null;
 };
 
 export type PresentedEvent = {
@@ -137,6 +140,7 @@ export function presentDeck(deck: Deck, settings: InstanceSettings, now: number)
           source: image.source,
           focus: image.focus ?? { x: 0.5, y: 0.5 },
           alt: image.alt ?? '',
+          credit: image.credit ?? null,
         })),
       theme: resolveTheme(settings.defaultTheme, deck.theme, event.theme),
     };

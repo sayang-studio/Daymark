@@ -58,8 +58,18 @@ const deck: PresentedDeck = {
           source: { kind: 'url', url: 'https://images.example.com/snow.jpg?a=1&b=2' },
           focus: { x: 0.25, y: 0.6 },
           alt: 'Snow on the fjord',
+          credit: {
+            provider: 'unsplash',
+            name: 'Ola <Nord>',
+            url: 'https://unsplash.com/@olanord?utm_source=daymark&utm_medium=referral',
+          },
         },
-        { source: { kind: 'upload', key: 'u/x.jpg' }, focus: { x: 0.5, y: 0.5 }, alt: '' },
+        {
+          source: { kind: 'upload', key: 'u/x.jpg' },
+          focus: { x: 0.5, y: 0.5 },
+          alt: '',
+          credit: null,
+        },
       ],
     }),
     event({
@@ -132,6 +142,13 @@ describe('renderDeck', () => {
     expect(html).toContain('--fx:25%;--fy:60%');
     expect(html).not.toContain('u/x.jpg');
     expect(html.match(/class="dm-fallback"/g)).toHaveLength(2);
+  });
+
+  it('credits a photograph from a provider with links to the photographer and the provider', () => {
+    expect(html).toContain(
+      '<p class="dm-credit">Photo by <a href="https://unsplash.com/@olanord?utm_source=daymark&amp;utm_medium=referral" target="_blank" rel="noopener noreferrer">Ola &lt;Nord&gt;</a> on <a href="https://unsplash.com/?utm_source=daymark&amp;utm_medium=referral"',
+    );
+    expect(html.match(/class="dm-credit"/g)).toHaveLength(1);
   });
 
   it('draws the route with its stop, and applies the theme', () => {

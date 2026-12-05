@@ -1,4 +1,5 @@
-// Deck settings: its name and words, and deleting it. Sharing lives in the share dialog.
+// Deck settings: its name and words, its webhook (M29), and deleting it. Sharing lives in the
+// share dialog.
 import {
   COUNTDOWN_LAYOUTS,
   DeckPatchSchema,
@@ -12,6 +13,7 @@ import { ApiError, api } from './api';
 import { ThemePicker, withTheme, type ThemeChoice } from './ThemePicker';
 import { Dialog } from './ui';
 import { ViewsChart } from './ViewsChart';
+import { WebhookSection } from './WebhookSection';
 
 export function DeckSettings({
   deck,
@@ -150,6 +152,7 @@ export function DeckSettings({
           </h3>
           <ViewsChart deckId={deck.id} />
         </section>
+        <WebhookSection deckId={deck.id} />
         {error('form')}
         <div className="dialog-actions" style={{ justifyContent: 'space-between' }}>
           {confirmDelete ? (

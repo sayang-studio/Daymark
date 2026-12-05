@@ -1,13 +1,17 @@
-// Parts of the management app loaded only when they open (M19): the dialogs and the editor's
-// preview, which brings the whole presentation with it. Each wrapper has the component's props.
+// Parts of the management app loaded only when they open (M19): the dialogs (photo search too,
+// M29) and the editor's preview, which brings the whole presentation with it. Each wrapper has the component's props.
 import { Suspense, lazy, type ComponentProps } from 'react';
 
 import type { DeckSettings as DeckSettingsNow } from './DeckSettings';
+import type { PhotoSearch as PhotoSearchNow } from './PhotoSearch';
 import type { Preview as PreviewNow } from './Preview';
 import type { ShareDialog as ShareDialogNow } from './ShareDialog';
 
 const DeckSettingsChunk = lazy(() =>
   import('./DeckSettings').then((m) => ({ default: m.DeckSettings })),
+);
+const PhotoSearchChunk = lazy(() =>
+  import('./PhotoSearch').then((m) => ({ default: m.PhotoSearch })),
 );
 const PreviewChunk = lazy(() => import('./Preview').then((m) => ({ default: m.Preview })));
 const ShareDialogChunk = lazy(() =>
@@ -34,6 +38,14 @@ export function Preview(props: ComponentProps<typeof PreviewNow>) {
   return (
     <Suspense fallback={<p className="hint">Loading the preview…</p>}>
       <PreviewChunk {...props} />
+    </Suspense>
+  );
+}
+
+export function PhotoSearch(props: ComponentProps<typeof PhotoSearchNow>) {
+  return (
+    <Suspense fallback={null}>
+      <PhotoSearchChunk {...props} />
     </Suspense>
   );
 }
