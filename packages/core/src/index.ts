@@ -13,6 +13,7 @@ export type { DeckExport, ExportImage, ParsedExport } from './export';
 export {
   DeckExportV1Schema,
   DeckExportV2Schema,
+  DeckExportV3Schema,
   EXPORT_FORMAT,
   EXPORT_VERSION,
   exportDeck,
