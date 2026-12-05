@@ -39,6 +39,7 @@ import { ThemePicker, withTheme } from '../ThemePicker';
 import { useReorder } from '../reorder';
 import { Link, navigate } from '../router';
 import { Dialog, Grip, Icon, PHONE, Photo, Switch, announce, useMedia } from '../ui';
+import { MomentReminders } from '../RemindersSection';
 
 type Save = 'saved' | 'saving' | 'error';
 /** A save refused because someone else saved the moment first (M23): theirs, and what was mine. */
@@ -243,11 +244,14 @@ function MomentForm({
   onDelete,
   onAddImages,
   stale,
+  reminders,
 }: {
   event: DeckEvent;
   settings: InstanceSettings;
   /** The stale-save message (M23), shown above the form while it waits for a choice. */
   stale?: ReactNode;
+  /** The member's own reminders of this moment (M24). */
+  reminders?: ReactNode;
   /** Where photographs can be searched (M29): providers the server has keys for. */
   photoProviders: readonly PhotoProvider[];
   /** The countdown layout the moment gets from its deck (or the instance) when it picks none. */
@@ -534,6 +538,7 @@ function MomentForm({
             ? repeatHint(event.repeat.every, when.date, counted)
             : 'Birthdays and anniversaries can come back every year.'}
         </p>
+        {reminders}
         <div className="field-group">
           <label className="lbl" htmlFor="arrival">
             When it arrives, show
@@ -1400,6 +1405,7 @@ export function Editor({
             onDuplicate={() => void duplicate(selected.id)}
             onDelete={() => void remove(selected.id)}
             onAddImages={(added) => addImages(selected.id, added)}
+            reminders={<MomentReminders deckId={deckId} eventId={selected.id} />}
           />
         ) : (
           <section className="form-col">
