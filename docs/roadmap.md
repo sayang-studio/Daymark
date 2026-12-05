@@ -44,7 +44,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M24 Reminders](milestones/m24.md) | Done | 5 | Optional reminders such as “one week to go” by web push or mail, for owners and for visitors who subscribe to a deck |
 | [M25 Reveals](milestones/m25.md) | Done | 5 | Moments that stay hidden until a chosen date, for advent calendars and surprise trips |
 | [M26 After the day](milestones/m26.md) | Done | 4 | A moment that has arrived can become a memory with its own album and “40 days ago”; past decks can be archived |
-| [M27 Video and live backgrounds](milestones/m27.md) | Planned |  | Short video loops and Live Photos as moment backgrounds, with a still fallback and nothing moving under reduced motion |
+| [M27 Video and live backgrounds](milestones/m27.md) | In progress | 6 | Short video loops and Live Photos as moment backgrounds, with a still fallback and nothing moving under reduced motion |
 | [M28 Themes and fonts](milestones/m28.md) | Done | 4 | Six curated themes (colours, type pair, numerals, transitions) chosen per deck and per moment, fonts loaded only where used |
 | [M29 API and integrations](milestones/m29.md) | Done | 6 | Personal access tokens, a documented API, webhooks and optional image providers, for home dashboards, e-ink frames and scripts |
 | [M30 Decks in search results](milestones/m30.md) | Done | 3 | Owners may let search engines find a deck shared by link when the instance allows it; no public gallery |

@@ -1,6 +1,7 @@
 import type {
   AfterDay,
   ImageCredit,
+  Video,
   ReminderOffset,
   ImageSource,
   InstanceSettings,
@@ -199,6 +200,8 @@ export const images = sqliteTable(
     alt: text('alt'),
     /** The photographer and provider, for a photograph found through Unsplash or Pexels (M29). */
     credit: text('credit', { mode: 'json' }).$type<ImageCredit>(),
+    /** The clip this upload is the poster of (M27), stored beside it; null for a still. */
+    video: text('video', { mode: 'json' }).$type<Video>(),
     /** One of the photographs from the day in the moment's memory (M26), not the moment's own. */
     album: integer('album', { mode: 'boolean' }).notNull().default(false),
   },

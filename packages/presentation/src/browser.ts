@@ -5,6 +5,7 @@ import { occurrence } from '@daymark/core/recurrence';
 
 import { arrivedAgo, formatDate, formatWhen, pad2 } from './format';
 import { countdownLabel, countdownView, THEME_PROPERTIES, type CountdownView } from './render';
+import { videoControl } from './video';
 
 export type MountOptions = {
   /** The clock; tests and the editor's preview may pass their own. */
@@ -157,6 +158,8 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
 
   let active = -1;
   let slideTimer: number | undefined;
+  const videos = videoControl(root, () => moments[active], reduced);
+  cleanups.push(() => videos.stop());
 
   const clamp = (i: number) => Math.min(moments.length - 1, Math.max(0, i));
   const go = (i: number, smooth = !reduced.matches) => {
@@ -178,6 +181,7 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
       const next = slides[(current + 1) % slides.length];
       next?.classList.add('is-active');
       next?.querySelector('img')?.setAttribute('loading', 'eager');
+      videos.update();
     }, seconds * 1000);
   };
 
@@ -209,6 +213,7 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     }
     if (useHash) history.replaceState(null, '', `#${String(i + 1)}`);
     runSlideshow();
+    videos.update();
     unveil(moments[i]);
   };
 
@@ -304,6 +309,7 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     if (rest.length === 0) stage.innerHTML = '<div class="dm-fallback"></div>';
     else if (wasActive) rest[0]?.classList.add('is-active');
     runSlideshow();
+    videos.update();
   };
   root.addEventListener('error', onImageError, true);
   cleanups.push(() => root.removeEventListener('error', onImageError, true));

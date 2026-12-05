@@ -171,7 +171,7 @@ describe('parseDeckExport', () => {
       ],
     });
     const doc = exportDeck(deck, fileFor, at);
-    expect(doc.version).toBe(5);
+    expect(doc.version).toBe(EXPORT_VERSION);
     expect(doc.deck).not.toHaveProperty('archived');
     const result = parseDeckExport(JSON.parse(JSON.stringify(doc)));
     expect(result.ok).toBe(true);
@@ -184,6 +184,79 @@ describe('parseDeckExport', () => {
       { kind: 'file', file: fileFor({ id: 'img-b' }) },
       { kind: 'url', url: 'https://images.example.com/c.jpg' },
     ]);
+  });
+
+  it('still reads a version 5 file, its photographs still', () => {
+    const { deck, ...head } = exportDeck(sampleDeck(), fileFor, at);
+    const v5 = {
+      ...head,
+      version: 5,
+      deck: {
+        ...deck,
+        afterDay: 'memories',
+        events: deck.events.map((e) => ({ ...e, memory: { note: 'After', images: [] } })),
+      },
+    };
+    const result = parseDeckExport(JSON.parse(JSON.stringify(v5)));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.version).toBe(EXPORT_VERSION);
+      expect(result.value.deck.afterDay).toBe('memories');
+      const images = result.value.deck.events.flatMap((e) => e.images);
+      expect(images.length).toBeGreaterThan(0);
+      expect(images.every((i) => i.video === undefined)).toBe(true);
+    }
+  });
+
+  it('round-trips a video with its files and leaves out one whose files are gone (version 6)', () => {
+    const video = { kind: 'loop' as const, seconds: 12, sizes: [960], formats: ['mp4'] } as const;
+    const deck = sampleDeck({
+      events: [
+        sampleEvent({
+          images: [
+            {
+              id: 'v1',
+              source: { kind: 'upload', key: 'uploads/u/v1' },
+              video: { ...video, sizes: [960], formats: ['mp4'] },
+            },
+            {
+              id: 'v2',
+              source: { kind: 'upload', key: 'uploads/u/v2' },
+              video: { ...video, kind: 'live', sizes: [960], formats: ['mp4'] },
+            },
+          ],
+        }),
+      ],
+    });
+    const doc = exportDeck(deck, fileFor, at, (image) =>
+      image.id === 'v1' ? [{ size: 960, format: 'mp4', file: 'images/v1-960.mp4' }] : [],
+    );
+    const result = parseDeckExport(JSON.parse(JSON.stringify(doc)));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const [first, second] = result.value.deck.events[0]?.images ?? [];
+    expect(first?.video).toEqual({
+      kind: 'loop',
+      seconds: 12,
+      files: [{ size: 960, format: 'mp4', file: 'images/v1-960.mp4' }],
+    });
+    expect(second?.video).toBeUndefined();
+  });
+
+  it('refuses a video file outside images/ or of a size it does not know', () => {
+    const doc = JSON.parse(JSON.stringify(exportDeck(sampleDeck(), fileFor, at))) as {
+      deck: { events: { images: Record<string, unknown>[] }[] };
+    };
+    const image = doc.deck.events[0]?.images[0];
+    if (!image) throw new Error('The sample deck has a photograph');
+    image.video = { kind: 'loop', seconds: 5, files: [{ size: 960, format: 'mp4', file: '../x' }] };
+    expect(parseDeckExport(doc).ok).toBe(false);
+    image.video = {
+      kind: 'loop',
+      seconds: 5,
+      files: [{ size: 720, format: 'mp4', file: 'images/a.mp4' }],
+    };
+    expect(parseDeckExport(doc).ok).toBe(false);
   });
 
   it('refuses an album larger than a memory holds', () => {

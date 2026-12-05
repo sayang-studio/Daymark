@@ -113,6 +113,34 @@ export const ImageCreditSchema = z
   })
   .strict();
 
+/** The longest side of each stored size of a video (M27); a smaller original is never enlarged. */
+export const VIDEO_SIZES = [960, 1920] as const;
+/** The longest video a moment may move with (M27), in seconds. */
+export const MAX_VIDEO_SECONDS = 20;
+
+/**
+ * The moving part of an uploaded image (M27): the image is its poster, and the clip is stored
+ * beside it at `sizes` in `formats`. A `loop` plays muted over and over; a `live` (a Live Photo)
+ * plays once as the moment comes into view.
+ */
+export const VideoSchema = z
+  .object({
+    kind: z.enum(['loop', 'live']),
+    seconds: z
+      .number()
+      .positive()
+      .max(MAX_VIDEO_SECONDS + 1),
+    sizes: z
+      .array(z.union([z.literal(VIDEO_SIZES[0]), z.literal(VIDEO_SIZES[1])]))
+      .min(1)
+      .max(VIDEO_SIZES.length),
+    formats: z
+      .array(z.enum(['mp4', 'webm']))
+      .min(1)
+      .max(2),
+  })
+  .strict();
+
 export const ImageSchema = z.object({
   id: IdSchema,
   source: ImageSourceSchema,
@@ -120,6 +148,8 @@ export const ImageSchema = z.object({
   focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
   alt: text(200).optional(),
   credit: ImageCreditSchema.optional(),
+  /** Set when the image is the poster of a video (M27); only uploads have one. */
+  video: VideoSchema.optional(),
 });
 
 const PlaceSchema = text(40).min(1, 'Name a place');
@@ -277,6 +307,7 @@ export type Theme = { [K in keyof ThemeOverride]-?: Exclude<ThemeOverride[K], un
 export type ImageSource = z.infer<typeof ImageSourceSchema>;
 export type Image = z.infer<typeof ImageSchema>;
 export type ImageCredit = z.infer<typeof ImageCreditSchema>;
+export type Video = z.infer<typeof VideoSchema>;
 export type PhotoProvider = z.infer<typeof PhotoProviderSchema>;
 export type Route = z.infer<typeof RouteSchema>;
 export type RepeatRule = z.infer<typeof RepeatSchema>;

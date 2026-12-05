@@ -405,6 +405,52 @@ describe('0011_discoverable', () => {
   });
 });
 
+describe('0012_video', () => {
+  it('keeps the photographs saved under 0011_discoverable as stills, and can save a video', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 12) }).close();
+    const raw = new Database(path);
+    for (const statement of [
+      `insert into users (id, email, name, role, banned, created_at, updated_at)
+       values ('u1', 'ana@example.com', 'Ana', 'admin', 0, 1, 1)`,
+      `insert into decks (id, owner_id, name, slug, enabled, show_on_dashboard, access,
+         order_mode, theme, created_at, updated_at)
+       values ('d1', 'u1', 'Summer', null, 1, 1, 'link', 'chronological', '{}', 1, 1)`,
+      `insert into deck_members (deck_id, user_id, role, position, created_at)
+       values ('d1', 'u1', 'owner', 0, 1)`,
+      `insert into events (id, deck_id, position, local_date_time, time_zone, headline, visible)
+       values ('e1', 'd1', 0, '2027-07-01T09:00', 'Europe/Copenhagen', 'Ferry', 1)`,
+      `insert into images (id, event_id, position, source)
+       values ('i1', 'e1', 0, '{"kind":"upload","key":"uploads/u1/a"}')`,
+    ]) {
+      raw.prepare(statement).run();
+    }
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    const [still] = getDeck(db, 'u1', 'd1')?.events[0]?.images ?? [];
+    expect(still?.source).toEqual({ kind: 'upload', key: 'uploads/u1/a' });
+    expect(still?.video).toBeUndefined();
+    const video = { kind: 'loop', seconds: 8, sizes: [960], formats: ['mp4'] } as const;
+    const saved = updateEvent(db, 'u1', 'd1', 'e1', {
+      images: [
+        {
+          source: { kind: 'upload', key: 'uploads/u1/a' },
+          video: { ...video, sizes: [960], formats: ['mp4'] },
+        },
+        // Only an upload has a clip beside it.
+        {
+          source: { kind: 'url', url: 'https://images.example.com/b.jpg' },
+          video: { ...video, sizes: [960], formats: ['mp4'] },
+        },
+      ],
+    });
+    expect(saved?.images[0]?.video).toEqual(video);
+    expect(saved?.images[1]?.video).toBeUndefined();
+    close();
+  });
+});
+
 describe('bundled migrations', () => {
   it('match the files in drizzle/, so the Durable Object migrates like Node does', () => {
     const folder = join(import.meta.dirname, '..', 'drizzle');

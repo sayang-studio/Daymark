@@ -27,7 +27,10 @@ It has two pages:
   settings' choice and archive section, the panel on a phone, and the Archive with its year in
   review; from M24, “Your reminders” in deck settings and “Remind me of this moment” in the
   editor; and, from M30, the share dialog's “Let search engines find this deck” switch (with its disabled
-  state) and the settings' “Decks in search results” switch.
+  state) and the settings' “Decks in search results” switch; and, from M27, a moment with a video
+  loop playing (its pause button at the bottom left), the same moment as a still under reduced
+  motion or Save-Data, and the editor's photographs with video and Live Photo tiles, “Preparing
+  video…”, “Add a video or Live Photo” and the video details' “Plays: On a loop / Once”.
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).

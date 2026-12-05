@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { openDatabase } from '@daymark/db/sqlite';
 import { StorageRefused, folderStore, s3Store, woffFaces } from '@daymark/storage';
+import { ffmpegPreparer, findFfmpeg } from '@daymark/storage/ffmpeg';
 import { prepareImage, sharpCardRenderer, sharpIconRenderer } from '@daymark/storage/sharp';
 import { serve } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
@@ -62,11 +63,17 @@ const faces = woffFaces((file) =>
   ),
 );
 const renderCard = sharpCardRenderer(faces);
+// Video backgrounds (M27) need ffmpeg; the Docker image has it, a bare install may not.
+const ffmpeg = config.ffmpeg ? await findFfmpeg(config.ffmpeg) : null;
+if (config.ffmpeg && !ffmpeg) {
+  console.log(`No ffmpeg found at ${config.ffmpeg}: video backgrounds are switched off.`);
+}
 const webhookFetcher = pinnedFetcher();
 const app = createApp({
   webhookFetcher,
   vapid,
   prepareImage,
+  prepareVideo: ffmpeg ? ffmpegPreparer(ffmpeg) : null,
   renderCard,
   faces,
   photoKeys: config.photos,

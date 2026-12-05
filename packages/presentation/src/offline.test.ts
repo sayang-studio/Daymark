@@ -105,6 +105,11 @@ describe('requestKind', () => {
     expect(kind('/media/uploads/u1/abc.webp?w=1280')).toBe('media');
   });
 
+  it('leaves videos to the network, so their posters stand in offline (M27)', () => {
+    expect(kind('/media/uploads/u1/abc?f=mp4&w=960')).toBeNull();
+    expect(kind('/media/uploads/u1/abc?f=webm&w=1920')).toBeNull();
+  });
+
   it('leaves the app, the API, posts, cards, calendars and other hosts alone', () => {
     expect(kind('/app')).toBeNull();
     expect(kind('/app/decks/1')).toBeNull();

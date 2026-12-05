@@ -59,6 +59,7 @@ function toImage(row: ImageRow): Image {
       : { focus: { x: row.focusX, y: row.focusY } }),
     ...(row.alt === null ? {} : { alt: row.alt }),
     ...(row.credit === null ? {} : { credit: row.credit }),
+    ...(row.video === null ? {} : { video: row.video }),
   };
 }
 
@@ -514,6 +515,7 @@ function insertImages(tx: Tx, eventId: string, list: (Image | ImageInput)[], alb
         focusY: image.focus?.y ?? null,
         alt: image.alt ?? null,
         credit: image.credit ?? null,
+        video: (image.source.kind === 'upload' && image.video) || null,
         album,
       })
       .run(),

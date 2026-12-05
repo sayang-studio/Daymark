@@ -14,6 +14,7 @@ import {
   SlugSchema,
   ThemeOverrideSchema,
   TimeZoneSchema,
+  VideoSchema,
   type Deck,
   type Image,
 } from './schema';
@@ -24,11 +25,11 @@ import {
  * Raise `EXPORT_VERSION` with every change to the shape, and keep reading every older version.
  * Version 2 added the countdown layout to themes, version 3 an event's repeat rule, version 4 a
  * theme's preset and tokens (fonts, ink, transition), version 5 memories, what a deck does after
- * a moment's day and a photograph's credit (M26); older files read as the current version
- * unchanged, their moments happening once in the default theme.
+ * a moment's day and a photograph's credit (M26), version 6 a photograph's video (M27); older
+ * files read as the current version unchanged, their moments happening once in the default theme.
  */
 export const EXPORT_FORMAT = 'daymark.deck';
-export const EXPORT_VERSION = 5;
+export const EXPORT_VERSION = 6;
 
 /** A file in the export's `images/` folder; a plain name, so it can't point outside it. */
 const ExportFileSchema = z
@@ -116,8 +117,47 @@ export const DeckExportV5Schema = DeckExportV4Schema.extend({
   }),
 });
 
-export type DeckExport = z.infer<typeof DeckExportV5Schema>;
-export type ExportImage = z.infer<typeof ExportImageV5Schema>;
+/** A stored size of a video (M27), as a file in `images/`. */
+const ExportVideoFileSchema = z
+  .object({
+    size: VideoSchema.shape.sizes.element,
+    format: VideoSchema.shape.formats.element,
+    file: ExportFileSchema,
+  })
+  .strict();
+
+const ExportImageV6Schema = ExportImageV5Schema.extend({
+  video: z
+    .object({
+      kind: VideoSchema.shape.kind,
+      seconds: VideoSchema.shape.seconds,
+      files: z.array(ExportVideoFileSchema).min(1).max(4),
+    })
+    .strict()
+    .optional(),
+});
+
+const ExportEventV6Schema = ExportEventV5Schema.extend({
+  images: z.array(ExportImageV6Schema).max(20),
+  memory: z
+    .object({
+      note: z.string().trim().max(500).optional(),
+      images: z.array(ExportImageV6Schema).max(MAX_ALBUM),
+    })
+    .optional(),
+});
+
+/** Version 5 with a photograph's video (M27): its stored sizes beside the poster in `images/`. */
+export const DeckExportV6Schema = DeckExportV5Schema.extend({
+  version: z.literal(6),
+  deck: DeckExportV5Schema.shape.deck.extend({
+    events: z.array(ExportEventV6Schema).max(100),
+  }),
+});
+
+export type DeckExport = z.infer<typeof DeckExportV6Schema>;
+export type ExportImage = z.infer<typeof ExportImageV6Schema>;
+export type ExportVideoFile = z.infer<typeof ExportVideoFileSchema>;
 
 /**
  * Writes a deck as an export document. `fileFor` names the file in `images/` that will hold an
@@ -127,6 +167,8 @@ export function exportDeck(
   deck: Deck,
   fileFor: (image: Image) => string,
   exportedAt: string,
+  /** The files in `images/` holding an uploaded video's sizes (M27); none leaves the still. */
+  videoFilesFor: (image: Image) => ExportVideoFile[] = () => [],
 ): DeckExport {
   const doc: DeckExport = {
     format: EXPORT_FORMAT,
@@ -163,17 +205,21 @@ export function exportDeck(
     },
   };
   // Fails loudly on a bad file name from `fileFor` rather than writing an export nobody can read.
-  return DeckExportV5Schema.parse(doc);
+  return DeckExportV6Schema.parse(doc);
 
   function toFile(image: Image): ExportImage {
-    const { id: imageId, source, ...details } = image;
+    const { id: imageId, source, video, ...details } = image;
     void imageId;
+    const files = video && source.kind !== 'url' ? videoFilesFor(image) : [];
     return {
       ...details,
       source:
         source.kind === 'url'
           ? { kind: 'url', url: source.url }
           : { kind: 'file', file: fileFor(image) },
+      ...(video && files.length > 0
+        ? { video: { kind: video.kind, seconds: video.seconds, files } }
+        : {}),
     };
   }
 }
@@ -190,12 +236,16 @@ export function parseDeckExport(input: unknown): ParsedExport {
     return { ok: false, error: 'This deck was exported by a newer Daymark. Update to import it.' };
   }
   // Each older version only lacks fields that are optional now, so it reads as the current one.
-  const older = [DeckExportV1Schema, DeckExportV2Schema, DeckExportV3Schema, DeckExportV4Schema][
-    head.data.version - 1
-  ];
+  const older = [
+    DeckExportV1Schema,
+    DeckExportV2Schema,
+    DeckExportV3Schema,
+    DeckExportV4Schema,
+    DeckExportV5Schema,
+  ][head.data.version - 1];
   const parsed = older
-    ? older.transform((doc): DeckExport => ({ ...doc, version: 5 })).safeParse(input)
-    : DeckExportV5Schema.safeParse(input);
+    ? older.transform((doc): DeckExport => ({ ...doc, version: EXPORT_VERSION })).safeParse(input)
+    : DeckExportV6Schema.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const where = issue?.path.join('.') ?? '';
