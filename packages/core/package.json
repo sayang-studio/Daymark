@@ -10,7 +10,8 @@
     "./time": "./src/time.ts",
     "./recurrence": "./src/recurrence.ts",
     "./fonts": "./src/fonts.ts",
-    "./themes": "./src/themes.ts"
+    "./themes": "./src/themes.ts",
+    "./share": "./src/share.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",

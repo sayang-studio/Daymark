@@ -2,6 +2,15 @@
 // runtime without native modules (Cloudflare Workers) never loads it.
 import sharp from 'sharp';
 
+import {
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  cardSvg,
+  coverCrop,
+  layoutCard,
+  type CardRenderer,
+  type FaceLoader,
+} from './card';
 import { ImageError, MAX_UPLOAD_BYTES, WIDTHS, type PreparedImage } from './images';
 
 /**
@@ -35,4 +44,44 @@ export async function prepareImage(input: Uint8Array): Promise<PreparedImage> {
     })),
   );
   return { width, height, variants };
+}
+
+/**
+ * Paints preview cards with sharp: the photograph cut around its focus point, then the card's
+ * scrim and words (as outlines, so no system fonts are needed) laid over it, as a JPEG.
+ */
+export function sharpCardRenderer(faces: FaceLoader): CardRenderer {
+  return async (spec, photo) => {
+    const { layout, faces: loaded } = await layoutCard(spec, faces);
+    const overlay = Buffer.from(cardSvg(layout, loaded));
+    let base: ReturnType<typeof sharp> | null = null;
+    if (layout.background === 'photo' && photo && spec.kind === 'moment' && spec.focus) {
+      try {
+        const open = () => sharp(photo, { limitInputPixels: 64_000_000, failOn: 'error' });
+        const meta = await open().metadata();
+        const { width, height } = meta.autoOrient;
+        const crop = coverCrop(width, height, spec.focus);
+        const cut = await open()
+          .rotate()
+          .resize(crop.width, crop.height)
+          .extract({ left: crop.left, top: crop.top, width: CARD_WIDTH, height: CARD_HEIGHT })
+          .toBuffer();
+        base = sharp(cut).composite([{ input: overlay }]);
+      } catch {
+        base = null;
+      }
+    }
+    if (!base) {
+      // No photograph, or one sharp can't read: the theme's gradient instead.
+      const glow =
+        layout.background === 'photo' ? { ...layout, background: 'glow' as const } : layout;
+      base = sharp(Buffer.from(cardSvg(glow, loaded)));
+    }
+    return new Uint8Array(
+      await base
+        .flatten({ background: layout.theme.ink })
+        .jpeg({ quality: 82, mozjpeg: true })
+        .toBuffer(),
+    );
+  };
 }

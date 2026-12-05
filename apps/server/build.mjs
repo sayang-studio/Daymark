@@ -86,6 +86,8 @@ for (const [id, font] of Object.entries(FONTS)) {
     for (const [subset, range] of Object.entries(RANGES)) {
       const file = `${id}-${subset}-${weight}-${style}.woff2`;
       cpSync(join(files, file), join('dist/public/fonts', file));
+      // The WOFF beside it is what the server reads to set link preview cards (M15).
+      cpSync(join(files, file.slice(0, -1)), join('dist/public/fonts', file.slice(0, -1)));
       css.push(
         `@font-face{font-family:'${font.family}';font-style:${style};font-weight:${weight};font-display:swap;src:url(./${file}) format('woff2');unicode-range:${range}}`,
       );

@@ -123,10 +123,15 @@ ${script ? `<script type="module" src="${esc(assets.deckScript)}"></script>` : '
 </html>`;
 }
 
+/** What a shared link says about itself in previews: its title, words, picture and address. */
+export type ShareMeta = { title: string; description: string; image: string | null; url: string };
+
 export type DeckPageOptions = {
   deck: PresentedDeck;
   now: number;
   url: URL;
+  /** The link preview's words and card; without it, the deck's name and first photograph. */
+  share?: ShareMeta | null;
   assets?: PageAssets;
   /** A line only the owner sees, such as why visitors can't open the deck. */
   notice?: string | null;
@@ -142,6 +147,7 @@ export function deckPage({
   assets = DEFAULT_ASSETS,
   notice,
   calendar = null,
+  share = null,
 }: DeckPageOptions) {
   const count = deck.events.length;
   const opening = deck.events[Math.max(0, deck.opening)];
@@ -157,10 +163,10 @@ export function deckPage({
     (notice ? `<p class="dm-notice" role="status">${esc(notice)}</p>` : '');
   return document(
     {
-      title: deck.name,
-      description,
-      url: url.href,
-      image,
+      title: share?.title ?? deck.name,
+      description: share?.description ?? description,
+      url: share?.url ?? url.href,
+      image: share ? share.image : image,
       fonts: deckFonts(deck),
       ...(opening ? { themeColor: opening.theme.ink } : {}),
     },
@@ -187,6 +193,8 @@ export type GatePageOptions = {
   action: string;
   error?: string | null;
   assets?: PageAssets;
+  /** The neutral card a password deck shows in link previews. */
+  image?: string | null;
 };
 
 /** What a visitor sees before a password-protected deck: its name, and a password field. */
@@ -196,6 +204,7 @@ export function gatePage({
   action,
   error = null,
   assets = DEFAULT_ASSETS,
+  image = null,
 }: GatePageOptions) {
   const count = moments === 1 ? '1 moment' : `${String(moments)} moments`;
   const body = `<main class="dm-gate"><div class="dm-gate-card">
@@ -211,7 +220,7 @@ ${error ? `<p class="dm-gate-error" role="alert" id="gate-error">${esc(error)}</
 <p>Is this your deck? <a href="/app">Sign in</a></p>
 </div></main>`;
   return document(
-    { title: `${name} · Daymark`, description: 'A deck shared with a password.' },
+    { title: `${name} · Daymark`, description: 'A deck shared with a password.', image },
     body,
     assets,
     false,

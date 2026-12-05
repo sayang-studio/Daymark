@@ -3,12 +3,12 @@
 // Durable Object, which keeps the SQLite database and runs the same Hono app as Node, so the
 // queries, sessions and rate limits behave as on one server.
 import { openDurableDatabase } from '@daymark/db/durable';
-import { r2Store, type R2BucketLike } from '@daymark/storage';
+import { fontFile, r2Store, woffFaces, type R2BucketLike } from '@daymark/storage';
 import { DurableObject } from 'cloudflare:workers';
 
 import { createApp } from './app';
 import { createAuth, ensureOwner } from './auth';
-import { imagesPreparer, type ImagesBinding } from './cf-images';
+import { imagesCardRenderer, imagesPreparer, type ImagesBinding } from './cf-images';
 import { loadConfig } from './config';
 import { DEFAULT_ASSETS } from './pages';
 
@@ -67,6 +67,16 @@ async function start(ctx: DurableObjectState, env: Env) {
     assets: files.assets,
     store: r2Store(env.MEDIA),
     prepareImage: imagesPreparer(env.IMAGES),
+    // Cards are measured with the WOFF files and drawn by the binding with the WOFF2 ones, which
+    // Cloudflare fetches from the public address.
+    renderCard: imagesCardRenderer(
+      env.IMAGES,
+      woffFaces(async (file) => {
+        const res = await env.ASSETS.fetch(new URL(`/fonts/${file}`, config.baseUrl));
+        return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
+      }),
+      (face) => new URL(`/fonts/${fontFile(face, 'latin')}2`, config.baseUrl).href,
+    ),
     secret,
     ...(files.adminIndex ? { adminIndex: files.adminIndex } : {}),
   });

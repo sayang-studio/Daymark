@@ -1,0 +1,366 @@
+// The preview card (M15): the 1200 × 630 picture a shared link shows in messages and on social
+// media, with a moment's photograph at its focus point, its title and the days left. This file
+// lays the card out (pure, the same on Node and Workers); `sharp.ts` and the server's
+// `cf-images.ts` paint it.
+import { FONTS, THEMES, hasItalic, type FontId, type Theme } from '@daymark/core';
+
+import { measureText, readWoff, textPath, type Face } from './font';
+
+export const CARD_WIDTH = 1200;
+export const CARD_HEIGHT = 630;
+const PAD = 72;
+const TEXT_WIDTH = CARD_WIDTH - PAD * 2;
+
+export type CardTheme = Pick<
+  Theme,
+  'ink' | 'accent' | 'text' | 'label' | 'display' | 'body' | 'headline' | 'scrim'
+> & {
+  /** The gradient behind a moment without photos, as in the presentation. */
+  glow: readonly [string, string, string];
+};
+
+export type CardSpec =
+  | {
+      kind: 'moment';
+      /** Small, at the top: the deck's name. */
+      label: string;
+      title: string;
+      /** `In 42 days`; null for a deck with no moments. */
+      when: string | null;
+      /** `14 March 2027`, beside `when`. */
+      date: string | null;
+      theme: CardTheme;
+      /** Where the photograph's focus point is (0–1 each way); null for no photograph. */
+      focus: { x: number; y: number } | null;
+    }
+  /** A password deck's card: neither its photograph nor its title. */
+  | { kind: 'private' };
+
+/** Paints a card: JPEG bytes. `photo` is the image file for a moment card with a focus point. */
+export type CardRenderer = (spec: CardSpec, photo: Uint8Array | null) => Promise<Uint8Array>;
+
+export type FaceKey = { font: FontId; weight: number; style: 'normal' | 'italic' };
+
+/** Loads a face's WOFF files (Latin, then Latin Extended); `fontFile` names them. */
+export type FaceLoader = (face: FaceKey) => Promise<Face>;
+
+/** The file name of a face's WOFF in one subset, as the build copies it from @fontsource. */
+export const fontFile = ({ font, weight, style }: FaceKey, subset: 'latin' | 'latin-ext') =>
+  `${font}-${subset}-${String(weight)}-${style}.woff`;
+
+/** A loader that reads WOFF files by name and keeps each face once it has read it. */
+export function woffFaces(read: (file: string) => Promise<Uint8Array | null>): FaceLoader {
+  const cache = new Map<string, Promise<Face>>();
+  return (face) => {
+    const key = fontFile(face, 'latin');
+    let found = cache.get(key);
+    if (!found) {
+      found = Promise.all(
+        (['latin', 'latin-ext'] as const).map(async (subset) => {
+          const bytes = await read(fontFile(face, subset));
+          return bytes ? readWoff(bytes) : null;
+        }),
+      ).then((files) => files.filter((f) => f !== null));
+      // A failed read may work next time.
+      found.catch(() => cache.delete(key));
+      cache.set(key, found);
+    }
+    return found;
+  };
+}
+
+/** The face nearest to the one wanted that the font has: same style first, then upright. */
+export function nearestFace(font: FontId, weight: number, style: 'normal' | 'italic'): FaceKey {
+  const faces = FONTS[font].faces;
+  const pick = (s: 'normal' | 'italic') =>
+    faces
+      .filter(([, fs]) => fs === s)
+      .sort((a, b) => Math.abs(a[0] - weight) - Math.abs(b[0] - weight))[0];
+  const found = pick(style) ?? pick('normal') ?? faces[0];
+  return { font, weight: found?.[0] ?? 400, style: found?.[1] ?? 'normal' };
+}
+
+/** One line of text on the card, its baseline starting at (`x`, `y`). */
+export type CardRun = {
+  text: string;
+  face: FaceKey;
+  size: number;
+  tracking: number;
+  color: string;
+  opacity: number;
+  x: number;
+  y: number;
+};
+
+export type CardLayout = {
+  /** `photo`: the photograph, then the scrim; `glow`: the theme's gradient, then the scrim. */
+  background: 'photo' | 'glow' | 'private';
+  theme: CardTheme;
+  runs: CardRun[];
+  /** Short gold rules, as on the password gate: x, y, width. */
+  rules: { x: number; y: number; width: number; color: string }[];
+};
+
+const CLASSIC = THEMES[0]?.tokens;
+const PRIVATE_THEME: CardTheme = {
+  ink: CLASSIC?.ink ?? '#2e1f24',
+  accent: CLASSIC?.accent ?? '#d8a657',
+  text: CLASSIC?.text ?? '#fbf3ef',
+  label: CLASSIC?.label ?? '#f6d9d8',
+  display: 'cormorant-garamond',
+  body: 'jost',
+  headline: 'serif-italic',
+  scrim: 0.86,
+  glow: ['#7a4a5c', '#c97b92', '#f0c896'],
+};
+
+/** Cuts a line to fit, ending it with an ellipsis. */
+function fit(face: Face, text: string, size: number, tracking: number, width: number): string {
+  if (measureText(face, text, { size, tracking }) <= width) return text;
+  const chars = [...text];
+  while (chars.length > 1) {
+    chars.pop();
+    const cut = `${chars.join('').trimEnd()}…`;
+    if (measureText(face, cut, { size, tracking }) <= width) return cut;
+  }
+  return '…';
+}
+
+/** Words into lines of at most `width`; a word longer than a line gets a line of its own. */
+function wrap(face: Face, text: string, size: number, width: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && measureText(face, next, { size }) > width) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+const TITLE_SIZES = [88, 76, 66, 58, 52];
+
+/** Where every word on the card goes, measured with the faces it is set in. */
+export async function layoutCard(
+  spec: CardSpec,
+  faces: FaceLoader,
+): Promise<{ layout: CardLayout; faces: Map<string, Face> }> {
+  const loaded = new Map<string, Face>();
+  const load = async (key: FaceKey) => {
+    const face = await faces(key);
+    loaded.set(fontFile(key, 'latin'), face);
+    return face;
+  };
+  const upper = (s: string) => s.toLocaleUpperCase('en');
+
+  if (spec.kind === 'private') {
+    const t = PRIVATE_THEME;
+    const labelKey = nearestFace(t.body, 500, 'normal');
+    const titleKey = nearestFace(t.display, 500, 'italic');
+    const [labelFace, titleFace] = await Promise.all([load(labelKey), load(titleKey)]);
+    const label = upper('A private deck');
+    const title = 'Shared with a password';
+    const labelW = measureText(labelFace, label, { size: 22, tracking: 0.32 });
+    const titleW = measureText(titleFace, title, { size: 72 });
+    return {
+      layout: {
+        background: 'private',
+        theme: t,
+        runs: [
+          {
+            text: label,
+            face: labelKey,
+            size: 22,
+            tracking: 0.32,
+            color: t.label,
+            opacity: 1,
+            x: (CARD_WIDTH - labelW) / 2,
+            y: 262,
+          },
+          {
+            text: title,
+            face: titleKey,
+            size: 72,
+            tracking: 0,
+            color: t.text,
+            opacity: 1,
+            x: (CARD_WIDTH - titleW) / 2,
+            y: 372,
+          },
+        ],
+        rules: [{ x: CARD_WIDTH / 2 - 24, y: 296, width: 48, color: t.accent }],
+      },
+      faces: loaded,
+    };
+  }
+
+  const t = spec.theme;
+  const italic = hasItalic(t.display) ? 'italic' : 'normal';
+  const labelKey = nearestFace(t.body, 500, 'normal');
+  const dateKey = nearestFace(t.body, 400, 'normal');
+  const titleKey =
+    t.headline === 'sans'
+      ? nearestFace(t.body, 300, 'normal')
+      : nearestFace(t.display, 500, t.headline === 'serif-italic' ? 'italic' : 'normal');
+  const whenKey = nearestFace(t.display, 500, italic);
+  const [labelFace, dateFace, titleFace, whenFace] = await Promise.all(
+    [labelKey, dateKey, titleKey, whenKey].map(load),
+  );
+  const runs: CardRun[] = [];
+  const base = CARD_HEIGHT - PAD;
+
+  const label = fit(labelFace as Face, upper(spec.label), 22, 0.28, TEXT_WIDTH);
+  runs.push({
+    text: label,
+    face: labelKey,
+    size: 22,
+    tracking: 0.28,
+    color: t.label,
+    opacity: 1,
+    x: PAD,
+    y: PAD + 18,
+  });
+
+  let titleBase = base;
+  if (spec.when) {
+    const whenSize = 48;
+    const whenText = fit(whenFace as Face, spec.when, whenSize, 0, TEXT_WIDTH);
+    runs.push({
+      text: whenText,
+      face: whenKey,
+      size: whenSize,
+      tracking: 0,
+      color: t.accent,
+      opacity: 1,
+      x: PAD,
+      y: base,
+    });
+    const whenW = measureText(whenFace as Face, whenText, { size: whenSize });
+    const room = TEXT_WIDTH - whenW - 28;
+    if (spec.date && room > 120) {
+      const date = fit(dateFace as Face, upper(spec.date), 20, 0.16, room);
+      runs.push({
+        text: date,
+        face: dateKey,
+        size: 20,
+        tracking: 0.16,
+        color: t.label,
+        opacity: 0.9,
+        x: PAD + whenW + 28,
+        y: base - 4,
+      });
+    }
+    titleBase = base - whenSize - 26;
+  }
+
+  // The largest size that fits the title in two lines; at the smallest, cut the second line.
+  const tf = titleFace as Face;
+  let size = TITLE_SIZES[TITLE_SIZES.length - 1] ?? 52;
+  let lines: string[] = [];
+  for (const s of TITLE_SIZES) {
+    lines = wrap(tf, spec.title, s, TEXT_WIDTH);
+    size = s;
+    if (lines.length <= 2 && lines.every((l) => measureText(tf, l, { size: s }) <= TEXT_WIDTH))
+      break;
+  }
+  if (lines.length > 2) lines = [lines[0] ?? '', lines.slice(1).join(' ')];
+  lines = lines.map((l) => fit(tf, l, size, 0, TEXT_WIDTH));
+  const leading = Math.round(size * 1.04);
+  lines.forEach((text, i) => {
+    runs.push({
+      text,
+      face: titleKey,
+      size,
+      tracking: 0,
+      color: t.text,
+      opacity: 1,
+      x: PAD,
+      y: titleBase - (lines.length - 1 - i) * leading,
+    });
+  });
+
+  return {
+    layout: { background: spec.focus ? 'photo' : 'glow', theme: t, runs, rules: [] },
+    faces: loaded,
+  };
+}
+
+/** The faces a layout's runs use, by file name; filled by `layoutCard`. */
+const faceOf = (faces: Map<string, Face>, key: FaceKey): Face =>
+  faces.get(fontFile(key, 'latin')) ?? [];
+
+/** Ink with an alpha, for SVG stops. */
+const stop = (offset: string, color: string, opacity: number) =>
+  `<stop offset="${offset}" stop-color="${color}" stop-opacity="${String(opacity)}"/>`;
+
+/**
+ * The card as SVG: the gradient for a card without a photograph, the scrim, and every word as
+ * outlines. Over a photograph, this is laid on top of it.
+ */
+export function cardSvg(layout: CardLayout, faces: Map<string, Face>): string {
+  const t = layout.theme;
+  const defs: string[] = [];
+  const shapes: string[] = [];
+  if (layout.background === 'private') {
+    // The password gate's gradient, top to bottom.
+    defs.push(
+      `<linearGradient id="g" x1="0" y1="0" x2="0" y2="1">${stop('0', t.ink, 1)}${stop('0.38', t.glow[0], 1)}${stop('0.7', t.glow[1], 1)}${stop('1', t.ink, 1)}</linearGradient>`,
+    );
+    shapes.push(
+      `<rect width="${String(CARD_WIDTH)}" height="${String(CARD_HEIGHT)}" fill="url(#g)"/>`,
+    );
+  } else {
+    if (layout.background === 'glow') {
+      defs.push(
+        `<linearGradient id="g" x1="0.3" y1="0" x2="0.7" y2="1">${stop('0', t.glow[0], 1)}${stop('0.48', t.glow[1], 1)}${stop('0.72', t.glow[2], 1)}${stop('1', t.ink, 1)}</linearGradient>`,
+        `<radialGradient id="v" cx="0.7" cy="0.3" r="0.9">${stop('0', t.ink, 0)}${stop('1', t.ink, 0.55)}</radialGradient>`,
+      );
+      shapes.push(
+        `<rect width="${String(CARD_WIDTH)}" height="${String(CARD_HEIGHT)}" fill="url(#g)"/>`,
+        `<rect width="${String(CARD_WIDTH)}" height="${String(CARD_HEIGHT)}" fill="url(#v)"/>`,
+      );
+    }
+    // The presentation's scrim, a little stronger at the top for the deck's name.
+    defs.push(
+      `<linearGradient id="s" x1="0" y1="0" x2="0" y2="1">${stop('0', t.ink, 0.55)}${stop('0.26', t.ink, 0.08)}${stop('0.5', t.ink, 0.3)}${stop('1', t.ink, Math.max(0.75, t.scrim))}</linearGradient>`,
+    );
+    shapes.push(
+      `<rect width="${String(CARD_WIDTH)}" height="${String(CARD_HEIGHT)}" fill="url(#s)"/>`,
+    );
+  }
+  for (const rule of layout.rules) {
+    shapes.push(
+      `<rect x="${String(rule.x)}" y="${String(rule.y)}" width="${String(rule.width)}" height="2" fill="${rule.color}"/>`,
+    );
+  }
+  for (const run of layout.runs) {
+    const d = textPath(faceOf(faces, run.face), run.text, run, run.x, run.y);
+    if (d)
+      shapes.push(`<path d="${d}" fill="${run.color}" fill-opacity="${String(run.opacity)}"/>`);
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${String(CARD_WIDTH)}" height="${String(CARD_HEIGHT)}" viewBox="0 0 ${String(CARD_WIDTH)} ${String(CARD_HEIGHT)}"><defs>${defs.join('')}</defs>${shapes.join('')}</svg>`;
+}
+
+/** Where to cut a photograph of `width` × `height` so it covers the card around its focus point. */
+export function coverCrop(
+  width: number,
+  height: number,
+  focus: { x: number; y: number },
+): { scale: number; width: number; height: number; left: number; top: number } {
+  const scale = Math.max(CARD_WIDTH / width, CARD_HEIGHT / height);
+  const w = Math.max(CARD_WIDTH, Math.round(width * scale));
+  const h = Math.max(CARD_HEIGHT, Math.round(height * scale));
+  const clamp = (v: number, max: number) => Math.min(Math.max(0, Math.round(v)), max);
+  return {
+    scale,
+    width: w,
+    height: h,
+    left: clamp(focus.x * w - CARD_WIDTH / 2, w - CARD_WIDTH),
+    top: clamp(focus.y * h - CARD_HEIGHT / 2, h - CARD_HEIGHT),
+  };
+}

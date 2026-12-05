@@ -1,10 +1,35 @@
-// Resizing on Cloudflare Workers, where sharp can't run: the Images binding makes the same
-// WebP sizes sharp makes on Node.
-import { ImageError, MAX_UPLOAD_BYTES, WIDTHS, type ImagePreparer } from '@daymark/storage';
+// Images on Cloudflare Workers, where sharp can't run: the Images binding makes the same WebP
+// sizes sharp makes on Node, and paints the preview cards (M15).
+import {
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  ImageError,
+  MAX_UPLOAD_BYTES,
+  WIDTHS,
+  cardBackdrop,
+  fontFile,
+  layoutCard,
+  type CardRenderer,
+  type FaceKey,
+  type FaceLoader,
+  type ImagePreparer,
+} from '@daymark/storage';
 
 type Transformer = {
-  transform(options: { width?: number; fit?: 'scale-down' }): Transformer;
-  output(options: { format: 'image/webp'; quality?: number }): Promise<{ response(): Response }>;
+  transform(options: {
+    width?: number;
+    height?: number;
+    fit?: 'scale-down' | 'cover';
+    gravity?: { x: number; y: number };
+  }): Transformer;
+  draw(
+    overlay: Transformer,
+    options: { top?: number; left?: number; opacity?: number },
+  ): Transformer;
+  output(options: {
+    format: 'image/webp' | 'image/jpeg';
+    quality?: number;
+  }): Promise<{ response(): Response }>;
 };
 
 /** The part of the Images binding Daymark uses. */
@@ -13,6 +38,11 @@ export type ImagesBinding = {
     stream: ReadableStream<Uint8Array>,
   ): Promise<{ format: string; fileSize?: number; width?: number; height?: number }>;
   input(stream: ReadableStream<Uint8Array>): Transformer;
+  /** A line of text as a picture to draw, in a font fetched from `font.url`. */
+  text(
+    content: string,
+    options: { font: { url: string }; color: string; size: number },
+  ): Transformer;
 };
 
 const READABLE = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif']);
@@ -42,5 +72,56 @@ export function imagesPreparer(images: ImagesBinding): ImagePreparer {
       }),
     );
     return { width: info.width, height: info.height, variants };
+  };
+}
+
+/**
+ * Paints preview cards with the Images binding: the photograph cut around its focus point, the
+ * backdrop (scrim or gradient, as a PNG), then each line of text in its theme's font, which the
+ * binding fetches from `fontUrl`. Lines are placed where `layoutCard` measured them; the binding
+ * sets no letter-spacing, so the spaced-out labels draw a little tighter than on Node.
+ */
+export function imagesCardRenderer(
+  images: ImagesBinding,
+  faces: FaceLoader,
+  fontUrl: (face: FaceKey) => string,
+): CardRenderer {
+  return async (spec, photo) => {
+    const { layout, faces: loaded } = await layoutCard(spec, faces);
+    const paint = async (withPhoto: boolean) => {
+      const backdrop = await cardBackdrop(
+        !withPhoto && layout.background === 'photo' ? { ...layout, background: 'glow' } : layout,
+      );
+      let t =
+        withPhoto && photo && spec.kind === 'moment' && spec.focus
+          ? images
+              .input(stream(photo))
+              .transform({
+                width: CARD_WIDTH,
+                height: CARD_HEIGHT,
+                fit: 'cover',
+                gravity: spec.focus,
+              })
+              .draw(images.input(stream(backdrop)), { top: 0, left: 0 })
+          : images.input(stream(backdrop));
+      for (const run of layout.runs) {
+        const file = loaded.get(fontFile(run.face, 'latin'))?.[0];
+        // The binding places a line by the top of its box: the font's ascender above the baseline.
+        const ascent = file ? (file.ascender / file.unitsPerEm) * run.size : run.size * 0.9;
+        t = t.draw(
+          images.text(run.text, {
+            font: { url: fontUrl(run.face) },
+            color: run.color,
+            size: run.size,
+          }),
+          { top: Math.round(run.y - ascent), left: Math.round(run.x), opacity: run.opacity },
+        );
+      }
+      const out = await t.output({ format: 'image/jpeg', quality: 82 });
+      return new Uint8Array(await out.response().arrayBuffer());
+    };
+    if (layout.background !== 'photo' || !photo) return paint(false);
+    // A photograph the binding can't read gets the theme's gradient instead.
+    return paint(true).catch(() => paint(false));
   };
 }
