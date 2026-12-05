@@ -557,6 +557,8 @@ describe('library_collections', () => {
     insert.run('w1', 'library/w1', 'Winter', 0, 'Snow', 0.25, 0.75, 4);
     insert.run('t1', 'library/t1', 'Travel', 0, null, null, null, 3);
     insert.run('a1', 'library/a1', 'Autumn leaves', 0, 'Leaves', null, null, 9);
+    // Told apart by letter case only: one collection now, the capitalised name's images first.
+    insert.run('a2', 'library/a2', 'autumn leaves', 0, 'Acorns', null, null, 10);
     raw
       .prepare(
         `insert into users (id, email, name, role, banned, created_at, updated_at)
@@ -594,7 +596,7 @@ describe('library_collections', () => {
     // The old library listed collections by name; that order is kept.
     const collections = listCollections(db);
     expect(collections.map((c) => [c.name, c.position, c.count, c.coverId])).toEqual([
-      ['Autumn leaves', 0, 1, null],
+      ['Autumn leaves', 0, 2, null],
       ['Travel', 1, 1, null],
       ['Winter', 2, 2, null],
     ]);
@@ -607,6 +609,15 @@ describe('library_collections', () => {
         collectionId: collections[0]?.id,
         collection: 'Autumn leaves',
         alt: 'Leaves',
+        width: 800,
+        height: 600,
+      },
+      {
+        id: 'a2',
+        key: 'library/a2',
+        collectionId: collections[0]?.id,
+        collection: 'Autumn leaves',
+        alt: 'Acorns',
         width: 800,
         height: 600,
       },

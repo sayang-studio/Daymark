@@ -157,4 +157,27 @@ describe('library collections', () => {
     expect(listLibrary(db)).toEqual([]);
     expect(deleteLibraryImage(db, a.id)).toBeNull();
   });
+
+  it('moves and deletes more images at once than one query may bind on Workers', () => {
+    const winter = collection('Winter');
+    const travel = collection('Travel');
+    const many = Array.from({ length: 150 }, (_, i) => image(`library/m${String(i)}`, winter.id));
+    updateCollection(db, winter.id, { coverId: many[120]?.id ?? null });
+    expect(
+      moveLibraryImages(
+        db,
+        many.map((i) => i.id),
+        travel.id,
+      ),
+    ).toBe(true);
+    expect(getCollection(db, travel.id)?.count).toBe(150);
+    expect(getCollection(db, winter.id)?.coverId).toBeNull();
+    expect(
+      deleteLibraryImages(
+        db,
+        many.map((i) => i.id),
+      ),
+    ).toHaveLength(150);
+    expect(listLibrary(db)).toEqual([]);
+  });
 });

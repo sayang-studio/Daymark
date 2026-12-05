@@ -64,6 +64,7 @@ export function CollectionCombobox({
   const [query, setQuery] = useState<string | null>(null);
   const [active, setActive] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
 
   const text = query ?? chosen?.name ?? '';
   const offered = collections.filter((c) => !exclude.includes(c.id));
@@ -91,9 +92,12 @@ export function CollectionCombobox({
     }
     if (canCreate && onCreate && i === matches.length && !busy) {
       setBusy(true);
+      setFailed(null);
       try {
         onChange(await onCreate(typed));
         close();
+      } catch (err) {
+        setFailed(err instanceof Error ? err.message : 'Couldn’t make the collection.');
       } finally {
         setBusy(false);
       }
@@ -114,7 +118,7 @@ export function CollectionCombobox({
           autoComplete="off"
           aria-autocomplete="list"
           aria-expanded={open}
-          aria-controls={`${id}-list`}
+          aria-controls={open ? `${id}-list` : undefined}
           aria-activedescendant={open && count > 0 ? optionId(active) : undefined}
           aria-busy={busy || undefined}
           placeholder={placeholder}
@@ -124,6 +128,7 @@ export function CollectionCombobox({
           onClick={() => setOpen(true)}
           onBlur={close}
           onChange={(e) => {
+            setFailed(null);
             setQuery(e.target.value);
             setActive(0);
             setOpen(true);
@@ -205,6 +210,11 @@ export function CollectionCombobox({
             </li>
           )}
         </ul>
+      )}
+      {failed && (
+        <p className="notice error" role="alert" style={{ margin: 0 }}>
+          {failed}
+        </p>
       )}
     </div>
   );

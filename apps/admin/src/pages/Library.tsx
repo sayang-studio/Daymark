@@ -28,18 +28,20 @@ export function Library({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const files = useRef<HTMLInputElement>(null);
   const target = useRef<string | null>(null);
 
-  const load = useCallback(
-    () =>
-      Promise.all([api.collections(), api.library()]).then(
-        ([c, i]) => {
-          setCollections(c);
-          setImages(i);
-          setSelected((s) => s.filter((id) => i.some((x) => x.id === id)));
-        },
-        (err: unknown) => setError(message(err, 'Couldn’t load the library.')),
-      ),
-    [],
-  );
+  // Changes overlap (uploads into two collections, a reorder meanwhile): only the latest load shows.
+  const loads = useRef(0);
+  const load = useCallback(() => {
+    const ticket = ++loads.current;
+    return Promise.all([api.collections(), api.library()]).then(
+      ([c, i]) => {
+        if (ticket !== loads.current) return;
+        setCollections(c);
+        setImages(i);
+        setSelected((s) => s.filter((id) => i.some((x) => x.id === id)));
+      },
+      (err: unknown) => setError(message(err, 'Couldn’t load the library.')),
+    );
+  }, []);
   useEffect(() => void load(), [load]);
 
   /** Runs a change, then shows the library as the server has it. */

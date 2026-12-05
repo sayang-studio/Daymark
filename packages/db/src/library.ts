@@ -10,6 +10,14 @@ type Row = typeof libraryImages.$inferSelect;
 type CollectionRow = typeof libraryCollections.$inferSelect;
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
+/** A Durable Object's SQLite binds at most 100 values a query; lists go in slices below that. */
+const SLICE = 90;
+function slices<T>(list: readonly T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += SLICE) out.push(list.slice(i, i + SLICE));
+  return out;
+}
+
 function toLibraryImage(row: Row, collection: string): LibraryImage {
   return {
     id: row.id,
@@ -246,15 +254,17 @@ function collectionExists(tx: Db | Tx, id: string): boolean {
 /** Moves images to the end of a collection, in the order given; a cover that leaves is cleared. */
 function appendTo(tx: Db | Tx, collectionId: string, ids: readonly string[]): void {
   if (ids.length === 0) return;
-  tx.update(libraryCollections)
-    .set({ coverId: null })
-    .where(
-      and(
-        inArray(libraryCollections.coverId, [...ids]),
-        sql`${libraryCollections.id} <> ${collectionId}`,
-      ),
-    )
-    .run();
+  for (const slice of slices(ids)) {
+    tx.update(libraryCollections)
+      .set({ coverId: null })
+      .where(
+        and(
+          inArray(libraryCollections.coverId, slice),
+          sql`${libraryCollections.id} <> ${collectionId}`,
+        ),
+      )
+      .run();
+  }
   const last = tx
     .select({ n: max(libraryImages.position) })
     .from(libraryImages)
@@ -346,13 +356,16 @@ export function updateLibraryImage(
 export function moveLibraryImages(db: Db, ids: string[], collectionId: string): boolean {
   return db.transaction((tx) => {
     if (!collectionExists(tx, collectionId)) return false;
-    const found = tx
-      .select({ id: libraryImages.id })
-      .from(libraryImages)
-      .where(inArray(libraryImages.id, ids))
-      .all();
-    if (found.length !== new Set(ids).size) return false;
-    appendTo(tx, collectionId, [...new Set(ids)]);
+    const unique = [...new Set(ids)];
+    const found = slices(unique).flatMap((slice) =>
+      tx
+        .select({ id: libraryImages.id })
+        .from(libraryImages)
+        .where(inArray(libraryImages.id, slice))
+        .all(),
+    );
+    if (found.length !== unique.length) return false;
+    appendTo(tx, collectionId, unique);
     return true;
   });
 }
@@ -392,15 +405,8 @@ export function deleteLibraryImages(db: Db, ids: string[]): LibraryImage[] {
       const image = getLibraryImage(tx, id);
       return image ? [image] : [];
     });
-    if (found.length > 0) {
-      tx.delete(libraryImages)
-        .where(
-          inArray(
-            libraryImages.id,
-            found.map((i) => i.id),
-          ),
-        )
-        .run();
+    for (const slice of slices(found.map((i) => i.id))) {
+      tx.delete(libraryImages).where(inArray(libraryImages.id, slice)).run();
     }
     return found;
   });
