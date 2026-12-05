@@ -67,8 +67,11 @@ export function setUpInstallHint(): void {
     return;
   }
   hint.hidden = false;
+  // The deck's words move up, clear of the hint, until it goes.
+  document.body.classList.add('dm-hinted');
   hint.querySelector('button')?.addEventListener('click', () => {
     hint.hidden = true;
+    document.body.classList.remove('dm-hinted');
     try {
       localStorage.setItem(key, '1');
     } catch {

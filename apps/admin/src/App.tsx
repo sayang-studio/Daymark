@@ -1,15 +1,28 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 
 import { ApiError, api, type Instance, type Me } from './api';
-import { Account } from './pages/Account';
 import { Dashboard } from './pages/Dashboard';
-import { Editor } from './pages/Editor';
-import { FirstDeck } from './pages/FirstDeck';
-import { Library } from './pages/Library';
-import { Settings } from './pages/Settings';
 import { SignIn } from './pages/SignIn';
-import { AcceptInvite, ForgotPassword, ResetPassword } from './pages/Welcome';
 import { navigate, usePath } from './router';
+
+// The dashboard and sign-in come with the app; every other screen is its own chunk, loaded when
+// it opens (M19), so a phone starts on less.
+const Account = lazy(() => import('./pages/Account').then((m) => ({ default: m.Account })));
+const Editor = lazy(() => import('./pages/Editor').then((m) => ({ default: m.Editor })));
+const FirstDeck = lazy(() => import('./pages/FirstDeck').then((m) => ({ default: m.FirstDeck })));
+const Library = lazy(() => import('./pages/Library').then((m) => ({ default: m.Library })));
+const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
+const AcceptInvite = lazy(() =>
+  import('./pages/Welcome').then((m) => ({ default: m.AcceptInvite })),
+);
+const ForgotPassword = lazy(() =>
+  import('./pages/Welcome').then((m) => ({ default: m.ForgotPassword })),
+);
+const ResetPassword = lazy(() =>
+  import('./pages/Welcome').then((m) => ({ default: m.ResetPassword })),
+);
+
+const loading = <p className="loading">Loading…</p>;
 
 type State =
   | { kind: 'loading' }
@@ -58,21 +71,33 @@ export function App() {
   // Links from an invitation or a password mail open whether or not someone is signed in here.
   const invite = /^\/invite\/([^/]+)$/.exec(path);
   if (invite?.[1]) {
-    return <AcceptInvite token={invite[1]} onSignedIn={() => void load()} />;
+    return (
+      <Suspense fallback={loading}>
+        <AcceptInvite token={invite[1]} onSignedIn={() => void load()} />
+      </Suspense>
+    );
   }
   if (path === '/reset-password') {
     return (
-      <ResetPassword
-        token={new URLSearchParams(location.search).get('token') ?? ''}
-        onDone={() => {
-          setNotice('Your new password is saved. Sign in with it.');
-          void load();
-        }}
-      />
+      <Suspense fallback={loading}>
+        <ResetPassword
+          token={new URLSearchParams(location.search).get('token') ?? ''}
+          onDone={() => {
+            setNotice('Your new password is saved. Sign in with it.');
+            void load();
+          }}
+        />
+      </Suspense>
     );
   }
   if (state.kind === 'signed-out') {
-    if (path === '/forgot-password' && state.instance.mail) return <ForgotPassword />;
+    if (path === '/forgot-password' && state.instance.mail) {
+      return (
+        <Suspense fallback={loading}>
+          <ForgotPassword />
+        </Suspense>
+      );
+    }
     return <SignIn instance={state.instance} notice={notice} onSignedIn={() => void load()} />;
   }
 
@@ -85,19 +110,25 @@ export function App() {
   return (
     <>
       <div id="live" className="live" aria-live="polite" />
-      {editing?.[1] ? (
-        <Editor deckId={editing[1]} origin={state.instance.baseUrl} key={editing[1]} />
-      ) : path === '/start' ? (
-        <FirstDeck />
-      ) : path === '/library' && state.me.role === 'admin' ? (
-        <Library me={state.me} onSignOut={() => void signOut()} />
-      ) : path === '/account' ? (
-        <Account me={state.me} onChanged={() => void load()} onSignOut={() => void signOut()} />
-      ) : path === '/settings' && state.me.role === 'admin' ? (
-        <Settings me={state.me} instance={state.instance} onSignOut={() => void signOut()} />
-      ) : (
-        <Dashboard me={state.me} origin={state.instance.baseUrl} onSignOut={() => void signOut()} />
-      )}
+      <Suspense fallback={loading}>
+        {editing?.[1] ? (
+          <Editor deckId={editing[1]} origin={state.instance.baseUrl} key={editing[1]} />
+        ) : path === '/start' ? (
+          <FirstDeck />
+        ) : path === '/library' && state.me.role === 'admin' ? (
+          <Library me={state.me} onSignOut={() => void signOut()} />
+        ) : path === '/account' ? (
+          <Account me={state.me} onChanged={() => void load()} onSignOut={() => void signOut()} />
+        ) : path === '/settings' && state.me.role === 'admin' ? (
+          <Settings me={state.me} instance={state.instance} onSignOut={() => void signOut()} />
+        ) : (
+          <Dashboard
+            me={state.me}
+            origin={state.instance.baseUrl}
+            onSignOut={() => void signOut()}
+          />
+        )}
+      </Suspense>
     </>
   );
 }

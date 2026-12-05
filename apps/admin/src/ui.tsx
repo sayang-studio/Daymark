@@ -107,11 +107,14 @@ export function Dialog({
   onClose,
   children,
   wide = false,
+  className = '',
 }: {
   label: string;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  /** More classes: `sheet` rises from the bottom of a phone, `dialog-full` fills the screen. */
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -123,7 +126,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className={wide ? 'dialog dialog-wide' : 'dialog'}
+      className={['dialog', wide ? 'dialog-wide' : '', className].filter(Boolean).join(' ')}
       aria-label={label}
       onCancel={(e) => {
         e.preventDefault();
@@ -136,6 +139,22 @@ export function Dialog({
       {children}
     </dialog>
   );
+}
+
+/** Phones and other narrow screens, where the editor stacks into one column (M19). */
+export const PHONE = '(max-width: 720px)';
+
+/** Whether a media query matches, following changes (a turned phone, a resized window). */
+export function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const list = matchMedia(query);
+    const update = () => setMatches(list.matches);
+    update();
+    list.addEventListener('change', update);
+    return () => list.removeEventListener('change', update);
+  }, [query]);
+  return matches;
 }
 
 /** Polite announcements for screen readers, e.g. after a reorder. */

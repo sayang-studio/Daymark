@@ -1,7 +1,6 @@
 import { z } from 'zod';
 
 import { FONT_IDS } from './fonts';
-import { themePreset } from './themes';
 import { isLocalDateTime, isTimeZone } from './time';
 
 /** An opaque identifier, made by the server. */
@@ -211,15 +210,8 @@ export type Deck = z.infer<typeof DeckSchema>;
 export type UserRole = z.infer<typeof UserRoleSchema>;
 export type InstanceSettings = z.infer<typeof InstanceSettingsSchema>;
 
-/** The look from the design canvas (`docs/design.md`). */
-export const DEFAULT_THEME: Theme = {
-  preset: 'classic',
-  ...themePreset('classic').tokens,
-  layout: 'cinematic',
-  countdown: 'full',
-  slideSeconds: 6,
-  kenBurns: true,
-};
+// Kept in its own module, so code that needs only the look doesn't load zod (M19).
+export { DEFAULT_THEME } from './theme-default';
 
 /**
  * A fresh instance: closed registration, every image source on, the landing page shown and kept

@@ -84,7 +84,8 @@ html,body{margin:0;height:100%;background:rgb(var(--dm-ink))}body{overflow:hidde
 .dm-install strong{font-weight:500}
 .dm-install>svg{flex-shrink:0;color:var(--dm-gold)}
 .dm-install button{width:44px;height:44px;flex-shrink:0;border:0;border-radius:50%;background:transparent;color:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.dm-install button:focus-visible{outline:2px solid var(--dm-gold);outline-offset:-2px}`;
+.dm-install button:focus-visible{outline:2px solid var(--dm-gold);outline-offset:-2px}
+body.dm-hinted .dm-content{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 128px)}`;
 
 /** A deck page as an installable app: its manifest, Home Screen icon and name (M19). */
 export type InstallLinks = {
