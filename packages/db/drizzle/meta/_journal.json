@@ -106,6 +106,13 @@
       "when": 1796507042931,
       "tag": "0014_passkeys",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1796508025886,
+      "tag": "0015_library_collections",
+      "breakpoints": true
     }
   ]
 }

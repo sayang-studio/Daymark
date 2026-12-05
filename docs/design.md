@@ -35,7 +35,10 @@ It has two pages:
   video…”, “Add a video or Live Photo” and the video details' “Plays: On a loop / Once”; and, from
   M31, sign-in with a passkey and the second step, the “Add a second step” screen, the account's
   “Signing in” panel (passkeys, the authenticator app, recovery codes) and People's “Second step”
-  column with the password link's confirmation.
+  column with the password link's confirmation; and, from M43, the image library: the Library
+  page by collection (cover, rename, order, add images, an image's menu, bulk selection), the
+  collection combobox with “Create collection ‘…’”, deleting a collection that still holds
+  images, and the owners' “Choose from the library” picker by cover with search.
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).
@@ -44,8 +47,7 @@ The themes (M28) and the theme picker in deck settings and on a moment are on a 
 [Daymark — themes](https://claude.ai/artifact/Jm45ePgbiKosBmwyLK1Y6U). The picker in instance
 settings is the same tiles without the first, “Default”, tile.
 
-Not on the canvas yet: the image library picker, the photograph details dialog and the Library
-page (M6), the admin settings screen (M9), built from the canvas's panels, switches and fields;
+Not on the canvas yet: the photograph details dialog (M6), the admin settings screen (M9), built from the canvas's panels, switches and fields;
 and the landing page's drawn pictures and its gallery of moments with “See more” (#15); the link
 preview card and the share dialog's “What to share” choice and preview (M15), built from the
 gate's and the dialog's existing parts; and the embedded countdown (card, banner and square, dark

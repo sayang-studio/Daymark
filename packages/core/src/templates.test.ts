@@ -27,6 +27,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const image = (id: string, alt: string, extra: Partial<LibraryImage> = {}): LibraryImage => ({
   id,
   key: `library/${id}`,
+  collectionId: 'c-test',
   collection: 'Test',
   alt,
   width: 2048,

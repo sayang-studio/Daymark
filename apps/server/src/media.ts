@@ -3,8 +3,14 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  CollectionCreateSchema,
+  CollectionPatchSchema,
   CollectionSchema,
+  IdSchema,
+  LibraryDeleteSchema,
+  LibraryMoveSchema,
   LibraryPatchSchema,
+  ReorderSchema,
   StorageKeySchema,
   VIDEO_SIZES,
   type ImageInput,
@@ -13,12 +19,20 @@ import {
 } from '@daymark/core';
 import {
   addLibraryImage,
+  createCollection,
   deckById,
-  deleteLibraryImage,
+  deleteCollection,
+  deleteLibraryImages,
+  ensureCollection,
   getSettings,
   libraryHasKey,
+  listCollections,
   listLibrary,
   memberIds,
+  moveLibraryImages,
+  reorderCollections,
+  reorderLibraryImages,
+  updateCollection,
   updateLibraryImage,
   type Db,
   type User,
@@ -300,47 +314,141 @@ export function imageApi(
   });
 
   // Everyone signed in may pick from the library while it is on; admins always see it.
-  api.get('/library', (c) => {
-    if (!getSettings(db).imageSources.library && c.get('user').role !== 'admin') {
-      return c.json([]);
-    }
-    return c.json(listLibrary(db));
+  const libraryOff = (c: Context<Env>) =>
+    !getSettings(db).imageSources.library && c.get('user').role !== 'admin';
+  const json = async <S extends z.ZodType>(c: Context, schema: S): Promise<z.infer<S>> => {
+    const parsed = schema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) throw new HTTPException(400, { message: 'Some fields are not valid' });
+    return parsed.data;
+  };
+  const taken = () =>
+    new HTTPException(409, { message: 'There is a collection with that name already' });
+  const removeFiles = async (keys: readonly string[]) => {
+    // Moments that used them fall back to their other images, or the gradient.
+    await store?.delete(keys.flatMap((key) => WIDTHS.map((w) => variantKey(key, w))));
+  };
+
+  api.get('/library', (c) => c.json(libraryOff(c) ? [] : listLibrary(db)));
+  api.get('/library/collections', (c) => c.json(libraryOff(c) ? [] : listCollections(db)));
+
+  // Collections (M43): made first, then filled; admins only.
+  api.post('/library/collections', async (c) => {
+    adminsOnly(c);
+    const made = createCollection(db, await json(c, CollectionCreateSchema));
+    if (made === 'taken') throw taken();
+    return c.json(made, 201);
   });
+  api.put('/library/collections/order', async (c) => {
+    adminsOnly(c);
+    const { ids } = await json(c, ReorderSchema);
+    if (!reorderCollections(db, ids)) {
+      throw new HTTPException(400, { message: 'Send every collection exactly once' });
+    }
+    return c.body(null, 204);
+  });
+  api.patch('/library/collections/:id', async (c) => {
+    adminsOnly(c);
+    const updated = updateCollection(db, c.req.param('id'), await json(c, CollectionPatchSchema));
+    if (updated === 'taken') throw taken();
+    if (updated === 'cover') {
+      throw new HTTPException(400, { message: 'The cover must be one of the collection’s images' });
+    }
+    if (!updated) throw new HTTPException(404, { message: 'Not found' });
+    return c.json(updated);
+  });
+  api.put('/library/collections/:id/order', async (c) => {
+    adminsOnly(c);
+    const { ids } = await json(c, ReorderSchema);
+    if (!reorderLibraryImages(db, c.req.param('id'), ids)) {
+      throw new HTTPException(400, { message: 'Send every image of the collection exactly once' });
+    }
+    return c.body(null, 204);
+  });
+  // A collection holding images goes only with `?moveTo=<collection>`, where they move first.
+  api.delete('/library/collections/:id', (c) => {
+    adminsOnly(c);
+    const moveTo = c.req.query('moveTo');
+    if (moveTo !== undefined && !IdSchema.safeParse(moveTo).success) {
+      throw new HTTPException(400, { message: 'Choose where its images go' });
+    }
+    const done = deleteCollection(db, c.req.param('id'), moveTo);
+    if (done === 'not-found') throw new HTTPException(404, { message: 'Not found' });
+    if (done === 'not-empty') {
+      throw new HTTPException(409, { message: 'Move its images to another collection first' });
+    }
+    if (done === 'bad-target') {
+      throw new HTTPException(400, { message: 'Choose another collection for its images' });
+    }
+    return c.body(null, 204);
+  });
+
+  api.post('/library/move', async (c) => {
+    adminsOnly(c);
+    const { ids, collectionId } = await json(c, LibraryMoveSchema);
+    if (!moveLibraryImages(db, ids, collectionId)) {
+      throw new HTTPException(404, { message: 'Not found' });
+    }
+    return c.body(null, 204);
+  });
+  api.post('/library/delete', async (c) => {
+    adminsOnly(c);
+    const { ids } = await json(c, LibraryDeleteSchema);
+    const removed = deleteLibraryImages(db, ids);
+    await removeFiles(removed.map((i) => i.key));
+    return c.json({ deleted: removed.map((i) => i.id) });
+  });
+
+  // An image goes into a collection by `collectionId`, or by `collection` name, which makes
+  // the collection when there is none (scripts such as the library-images skill).
   api.post('/library', async (c) => {
     adminsOnly(c);
     const { bytes, form } = await uploadedFile(c);
-    const collection = CollectionSchema.safeParse(form.collection);
+    const id = IdSchema.optional().safeParse(form.collectionId || undefined);
+    const name = CollectionSchema.optional().safeParse(form.collection || undefined);
     const alt = z
       .string()
       .trim()
       .max(200)
       .optional()
       .safeParse(form.alt || undefined);
-    if (!collection.success || !alt.success) {
-      throw new HTTPException(400, { message: 'Name the collection (at most 60 characters)' });
+    if (!id.success || !name.success || !alt.success || (!id.data && !name.data)) {
+      throw new HTTPException(400, {
+        message: 'Choose a collection (or name one, at most 60 characters)',
+      });
+    }
+    if (id.data && !listCollections(db).some((x) => x.id === id.data)) {
+      throw new HTTPException(404, { message: 'No such collection' });
     }
     const stored = await save('library', bytes);
+    const collectionId = id.data ?? ensureCollection(db, name.data ?? '').id;
     const image = addLibraryImage(db, {
       ...stored,
-      collection: collection.data,
+      collectionId,
       ...(alt.data ? { alt: alt.data } : {}),
     });
+    if (!image) {
+      // The collection went while the image was resized.
+      await removeFiles([stored.key]);
+      throw new HTTPException(404, { message: 'No such collection' });
+    }
     return c.json(image, 201);
   });
   api.patch('/library/:id', async (c) => {
     adminsOnly(c);
-    const parsed = LibraryPatchSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) throw new HTTPException(400, { message: 'Some fields are not valid' });
-    const image = updateLibraryImage(db, c.req.param('id'), parsed.data);
+    const { collection, ...patch } = await json(c, LibraryPatchSchema);
+    if (collection !== undefined && patch.collectionId === undefined) {
+      patch.collectionId = ensureCollection(db, collection).id;
+    }
+    const image = updateLibraryImage(db, c.req.param('id'), patch);
+    if (image === 'collection') throw new HTTPException(404, { message: 'No such collection' });
     if (!image) throw new HTTPException(404, { message: 'Not found' });
     return c.json(image);
   });
   api.delete('/library/:id', async (c) => {
     adminsOnly(c);
-    const image = deleteLibraryImage(db, c.req.param('id'));
+    const [image] = deleteLibraryImages(db, [c.req.param('id')]);
     if (!image) throw new HTTPException(404, { message: 'Not found' });
-    // Moments that used it fall back to their other images, or the gradient.
-    await store?.delete(WIDTHS.map((w) => variantKey(image.key, w)));
+    await removeFiles([image.key]);
     return c.body(null, 204);
   });
 

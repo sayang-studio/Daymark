@@ -11,6 +11,7 @@ const library: LibraryImage[] = [
   {
     id: 'a',
     key: 'library/a',
+    collectionId: 'c-milestones',
     collection: 'Milestones',
     alt: 'A pink birthday cake with five lit candles',
     width: 2048,
@@ -19,6 +20,7 @@ const library: LibraryImage[] = [
   {
     id: 'b',
     key: 'library/b',
+    collectionId: 'c-milestones',
     collection: 'Milestones',
     alt: 'Two gold wedding rings',
     width: 2048,
@@ -27,6 +29,7 @@ const library: LibraryImage[] = [
   {
     id: 'c',
     key: 'library/c',
+    collectionId: 'c-holidays',
     collection: 'Holidays',
     alt: 'A snowy cabin with lit windows',
     width: 2048,

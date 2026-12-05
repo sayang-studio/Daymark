@@ -1273,6 +1273,82 @@ describe('images', () => {
     expect((await app.request(`/media/${key}`)).status).toBe(404);
   });
 
+  it('lets admins make, rename, order and empty collections, and move images in bulk', async () => {
+    type Collection = { id: string; name: string; count: number; coverId: string | null };
+    const make = async (name: string) =>
+      (await call(admin, 'POST', '/api/library/collections', { name })).body as Collection;
+    expect((await call(ana, 'POST', '/api/library/collections', { name: 'Winter' })).status).toBe(
+      403,
+    );
+    const winter = await make('Winter');
+    const travel = await make('Travel');
+    expect((await call(admin, 'POST', '/api/library/collections', { name: 'winter' })).status).toBe(
+      409,
+    );
+
+    const a = (await upload(admin, '/api/library', PNG, { collectionId: winter.id })).body;
+    const b = (await upload(admin, '/api/library', PNG, { collectionId: winter.id })).body;
+    expect(a).toMatchObject({ collectionId: winter.id, collection: 'Winter' });
+    expect((await upload(admin, '/api/library', PNG, { collectionId: 'nope' })).status).toBe(404);
+
+    // Renaming carries the images along.
+    expect(
+      (await call(admin, 'PATCH', `/api/library/collections/${winter.id}`, { name: 'Snow' })).body,
+    ).toMatchObject({ name: 'Snow', count: 2 });
+    expect(
+      ((await call(ana, 'GET', '/api/library')).body as { collection: string }[]).map(
+        (i) => i.collection,
+      ),
+    ).toEqual(['Snow', 'Snow']);
+    expect(
+      (
+        await call(admin, 'PATCH', `/api/library/collections/${winter.id}`, {
+          coverId: String(b.id),
+        })
+      ).body,
+    ).toMatchObject({ coverId: b.id });
+    expect(
+      (await call(ana, 'PATCH', `/api/library/collections/${winter.id}`, { name: 'x' })).status,
+    ).toBe(403);
+
+    // Order: collections, then images within one.
+    expect(
+      (await call(admin, 'PUT', '/api/library/collections/order', { ids: [travel.id, winter.id] }))
+        .status,
+    ).toBe(204);
+    expect(
+      (
+        await call(admin, 'PUT', `/api/library/collections/${winter.id}/order`, {
+          ids: [b.id, a.id],
+        })
+      ).status,
+    ).toBe(204);
+    const order = (await call(ana, 'GET', '/api/library/collections')).body as Collection[];
+    expect(order.map((c) => c.name)).toEqual(['Travel', 'Snow']);
+    expect(
+      ((await call(ana, 'GET', '/api/library')).body as { id: string }[]).map((i) => i.id),
+    ).toEqual([b.id, a.id]);
+
+    // Deleting: only when empty, or after moving the images.
+    expect((await call(admin, 'DELETE', `/api/library/collections/${winter.id}`)).status).toBe(409);
+    expect(
+      (await call(admin, 'POST', '/api/library/move', { ids: [a.id], collectionId: travel.id }))
+        .status,
+    ).toBe(204);
+    expect(
+      (await call(admin, 'DELETE', `/api/library/collections/${winter.id}?moveTo=${travel.id}`))
+        .status,
+    ).toBe(204);
+    const left = (await call(admin, 'GET', '/api/library/collections')).body as Collection[];
+    expect(left.map((c) => [c.name, c.count])).toEqual([['Travel', 2]]);
+    expect((await call(ana, 'POST', '/api/library/delete', { ids: [a.id] })).status).toBe(403);
+    expect((await call(admin, 'POST', '/api/library/delete', { ids: [a.id, b.id] })).body).toEqual({
+      deleted: [a.id, b.id],
+    });
+    expect((await app.request(`/media/${String(a.key)}`)).status).toBe(404);
+    expect((await call(admin, 'DELETE', `/api/library/collections/${travel.id}`)).status).toBe(204);
+  });
+
   it('exports a deck with its photographs and imports it as a new deck of the importer’s', async () => {
     const photo = (await upload(ana, '/api/images', PNG)).body.source as { key: string };
     const deck = (await call(ana, 'POST', '/api/decks', { name: 'Winter, 2027' })).body as Deck;
