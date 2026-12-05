@@ -17,7 +17,6 @@ playwright install chromium firefox webkit`.
 - `support/axe.ts` fails on serious and critical findings; fix the page, don't widen the rules.
 - Snapshots (`tests/visual.spec.ts`) freeze the browser's clock with `page.clock` and carry
   the platform in their name: CI compares the `-linux` files. After a deliberate change to the
-  deck's look, update both: `--update-snapshots` here for `-darwin`, and for `-linux` the same in
-  the `mcr.microsoft.com/playwright` image of the pinned version (see `## Later` in
-  `docs/milestones/m20.md` until that is a script).
+  deck's look, commit it, then update both: `--update-snapshots` for `-darwin`, and
+  `e2e/linux-snapshots.sh` (Docker) for `-linux`. Look at the new pictures before committing them.
 - A new user-visible flow gets its test here in the same pull request.

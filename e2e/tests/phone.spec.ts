@@ -144,16 +144,23 @@ for (const phone of PHONES) {
       await page.clock.setFixedTime(FROZEN_NOW);
       await openMoment(page, ref, 2);
       if (browserName === 'chromium') {
-        // A real touch gesture from Chromium's input pipeline: a finger dragged upwards.
+        // A finger on the glass, through Chromium's own touch handling: down, up the screen, lift.
         const cdp = await page.context().newCDPSession(page);
-        await cdp.send('Input.synthesizeScrollGesture', {
-          x: phone.width / 2,
-          y: phone.height * 0.9,
-          // Well past halfway, so the snap lands on the next moment rather than back on this one.
-          yDistance: -Math.round(phone.height * 0.8),
-          gestureSourceType: 'touch',
-          speed: 800,
+        const x = phone.width / 2;
+        const from = phone.height * 0.85;
+        const to = phone.height * 0.1;
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x, y: from }],
         });
+        for (let step = 1; step <= 12; step++) {
+          const y = from + ((to - from) * step) / 12;
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [{ x, y }],
+          });
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       } else {
         // Firefox has no touch emulation; the wheel scrolls the same snapping track.
         await page.mouse.move(phone.width / 2, phone.height / 2);
