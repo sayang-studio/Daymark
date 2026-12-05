@@ -1,4 +1,4 @@
-import type { UserRole } from '@daymark/core';
+import type { DeckRole, UserRole } from '@daymark/core';
 import { and, asc, eq, gt, isNull } from 'drizzle-orm';
 
 import type { Db } from './db';
@@ -10,6 +10,9 @@ export type Invite = {
   role: UserRole;
   createdAt: Date;
   expiresAt: Date;
+  /** For a deck invitation (M23): the deck and the role it gives there. */
+  deckId: string | null;
+  deckRole: DeckRole | null;
 };
 
 type Row = typeof invites.$inferSelect;
@@ -19,6 +22,8 @@ const toInvite = (row: Row): Invite => ({
   role: row.role,
   createdAt: row.createdAt,
   expiresAt: row.expiresAt,
+  deckId: row.deckId,
+  deckRole: row.deckRole,
 });
 
 /** Stores a new invitation; the caller keeps the token and passes only its hash. */
@@ -42,12 +47,12 @@ export function createInvite(
 
 const open = (now: Date) => and(isNull(invites.usedAt), gt(invites.expiresAt, now));
 
-/** Invitations nobody has accepted yet and that haven't run out, oldest first. */
+/** Admins' invitations nobody has accepted yet and that haven't run out, oldest first. */
 export function listOpenInvites(db: Db, now: Date): Invite[] {
   return db
     .select()
     .from(invites)
-    .where(open(now))
+    .where(and(open(now), isNull(invites.deckId)))
     .orderBy(asc(invites.createdAt))
     .all()
     .map(toInvite);
@@ -90,11 +95,11 @@ export function releaseInvite(db: Db, id: string): void {
     .run();
 }
 
-/** Deletes an invitation that hasn't been accepted; `false` when there is none. */
+/** Deletes an admin's invitation that hasn't been accepted; `false` when there is none. */
 export function withdrawInvite(db: Db, id: string): boolean {
   const gone = db
     .delete(invites)
-    .where(and(eq(invites.id, id), isNull(invites.usedAt)))
+    .where(and(eq(invites.id, id), isNull(invites.usedAt), isNull(invites.deckId)))
     .returning({ id: invites.id })
     .all();
   return gone.length > 0;

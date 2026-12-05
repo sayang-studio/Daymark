@@ -3,10 +3,13 @@ import { z } from 'zod';
 import {
   DeckAccessSchema,
   DeckOrderSchema,
+  DeckRoleSchema,
   IdSchema,
   ImageCreditSchema,
   ImageSourceSchema,
   InstanceSettingsSchema,
+  type Deck,
+  type DeckRole,
   type ImageCredit,
   type PhotoProvider,
   LocalDateTimeSchema,
@@ -73,7 +76,17 @@ export const EventCreateSchema = z
   .required({ localDateTime: true, timeZone: true, headline: true })
   .strict();
 
-export const EventPatchSchema = z.object(eventFields).partial().strict();
+export const EventPatchSchema = z
+  .object({
+    ...eventFields,
+    /**
+     * The version this change started from (M23). When someone saved the moment since, the
+     * change is refused with 409 `stale` and the newer moment, never applied over theirs.
+     */
+    version: z.number().int().min(1),
+  })
+  .partial()
+  .strict();
 
 /**
  * A new deck. A template or the first-deck guide (M18) sends its look and moments along, so the
@@ -191,3 +204,53 @@ export type PhotoResult = {
 
 export type TokenScope = z.infer<typeof TokenScopeSchema>;
 export type TokenCreate = z.infer<typeof TokenCreateSchema>;
+
+// Shared decks (M23).
+
+/** The deck fields only its owners may change: who can open it, and how. */
+export const SHARING_FIELDS = ['slug', 'enabled', 'showOnDashboard', 'access', 'password'] as const;
+
+/** Adds someone who has an account here to a deck, by their email. */
+export const MemberAddSchema = z
+  .object({
+    email: z.email({ error: 'Enter an email address' }).max(254),
+    role: DeckRoleSchema,
+  })
+  .strict();
+
+export const MemberRoleSchema = z.object({ role: DeckRoleSchema }).strict();
+
+/** A one-time link to a deck, for someone with or without an account. */
+export const DeckInviteCreateSchema = z.object({ role: DeckRoleSchema }).strict();
+
+/** One person on a deck, as its members list shows them. */
+export type DeckMember = {
+  id: string;
+  name: string;
+  email: string;
+  role: DeckRole;
+  /** The person who made the deck: always an owner, and nobody can remove them. */
+  maker: boolean;
+};
+
+/** An open link invitation to a deck. Dates are ISO strings. */
+export type DeckInvitation = {
+  id: string;
+  role: DeckRole;
+  createdAt: string;
+  expiresAt: string;
+};
+
+/** How the person asking reaches a deck the API returns (`membership` on each deck). */
+export type Membership = {
+  role: DeckRole;
+  /** The deck's maker, when that isn't the person asking. */
+  sharedBy: { id: string; name: string } | null;
+  /** How many people the deck has, the asker included. */
+  members: number;
+};
+
+/** A deck as the management API returns it: the deck, and how the asker reaches it. */
+export type MemberDeck = Deck & { membership: Membership };
+
+export type MemberAdd = z.infer<typeof MemberAddSchema>;

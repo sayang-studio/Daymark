@@ -1,8 +1,9 @@
 import type { Deck, Webhook } from '@daymark/core';
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 
 import type { Db } from './db';
-import { getDeck } from './decks';
+import { deckById } from './decks';
+import { reachDeck } from './members';
 import { decks, users, webhooks } from './schema';
 
 type Row = typeof webhooks.$inferSelect;
@@ -15,14 +16,10 @@ const toWebhook = (row: Row): Webhook => ({
   lastError: row.lastError,
 });
 
-const owned = (db: Db, ownerId: string, deckId: string) =>
-  db
-    .select({ id: decks.id })
-    .from(decks)
-    .where(and(eq(decks.id, deckId), eq(decks.ownerId, ownerId)))
-    .get();
+// Only a deck's owners see or set its webhook (M23): its secret signs calls in the deck's name.
+const owned = (db: Db, userId: string, deckId: string) => reachDeck(db, userId, deckId, 'owner');
 
-/** A deck's webhook, or `null` when it has none or the deck isn't the owner's. */
+/** A deck's webhook, or `null` when it has none or the asker isn't one of the deck's owners. */
 export function getWebhook(db: Db, ownerId: string, deckId: string): Webhook | null {
   if (!owned(db, ownerId, deckId)) return null;
   const row = db.select().from(webhooks).where(eq(webhooks.deckId, deckId)).get();
@@ -32,7 +29,7 @@ export function getWebhook(db: Db, ownerId: string, deckId: string): Webhook | n
 /**
  * Sets a deck's webhook address. A new webhook gets `secret` and starts looking at moments from
  * `now`, so moments that arrived before it was set aren't sent; changing the address keeps both.
- * `null` when the deck isn't the owner's.
+ * Calls then run with the rights of whoever set it. `null` unless they are one of its owners.
  */
 export function setWebhook(
   db: Db,
@@ -45,8 +42,8 @@ export function setWebhook(
   if (!owned(db, ownerId, deckId)) return null;
   const row = db
     .insert(webhooks)
-    .values({ deckId, url, secret, createdAt: now, checkedAt: now })
-    .onConflictDoUpdate({ target: webhooks.deckId, set: { url } })
+    .values({ deckId, url, secret, createdAt: now, checkedAt: now, setBy: ownerId })
+    .onConflictDoUpdate({ target: webhooks.deckId, set: { url, setBy: ownerId } })
     .returning()
     .get();
   return toWebhook(row);
@@ -79,29 +76,36 @@ export function deleteWebhook(db: Db, ownerId: string, deckId: string): boolean 
   return gone.length > 0;
 }
 
-/** A webhook with its deck, for the sender. Not scoped to an owner: it runs for every deck. */
+/** A webhook with its deck, for the sender. Not scoped to a person: it runs for every deck. */
 export type DueWebhook = {
   deck: Deck;
   ownerId: string;
+  /** The instance role of whoever set the address; `user` when they are gone. */
   ownerRole: 'admin' | 'user';
   url: string;
   secret: string;
   checkedAt: Date;
 };
 
-/** Every webhook of a deck whose owner isn't disabled, with the deck as it is now. */
+/** Every webhook of a deck whose maker isn't disabled, with the deck as it is now. */
 export function listWebhooks(db: Db): DueWebhook[] {
   const rows = db
-    .select({ hook: webhooks, ownerId: decks.ownerId, role: users.role, banned: users.banned })
+    .select({ hook: webhooks, ownerId: decks.ownerId, banned: users.banned })
     .from(webhooks)
     .innerJoin(decks, eq(decks.id, webhooks.deckId))
     .innerJoin(users, eq(users.id, decks.ownerId))
     .all();
-  return rows.flatMap(({ hook, ownerId, role, banned }) => {
+  return rows.flatMap(({ hook, ownerId, banned }) => {
     if (banned) return [];
-    const deck = getDeck(db, ownerId, hook.deckId);
+    const deck = deckById(db, hook.deckId);
     if (!deck) return [];
-    const ownerRole = role === 'admin' ? ('admin' as const) : ('user' as const);
+    // Whoever set the address lends the call their rights, and only while they're still an owner.
+    const setter = hook.setBy
+      ? db.select({ role: users.role }).from(users).where(eq(users.id, hook.setBy)).get()
+      : undefined;
+    const stillOwner = !!hook.setBy && !!reachDeck(db, hook.setBy, hook.deckId, 'owner');
+    const ownerRole =
+      setter?.role === 'admin' && stillOwner ? ('admin' as const) : ('user' as const);
     return [
       { deck, ownerId, ownerRole, url: hook.url, secret: hook.secret, checkedAt: hook.checkedAt },
     ];

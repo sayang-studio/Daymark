@@ -29,6 +29,8 @@ import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { z } from 'zod';
 
+import { requireRole } from './members';
+
 type Env = { Variables: { user: User } };
 /**
  * Makes a call. `publicOnly` asks it to refuse an address on a local network as it connects: the
@@ -299,7 +301,9 @@ export function webhookApi({
 }) {
   const api = new Hono<Env>();
   const notFound = () => new HTTPException(404, { message: 'Not found' });
+  // A webhook is the deck's owners' to see and set (M23); editors and viewers get 403.
   const deckOf = (c: Context<Env>) => {
+    requireRole(db, c, 'owner');
     const deck = getDeck(db, c.get('user').id, c.req.param('deck') ?? '');
     if (!deck) throw notFound();
     return deck;

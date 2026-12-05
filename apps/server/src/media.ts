@@ -11,10 +11,12 @@ import {
 } from '@daymark/core';
 import {
   addLibraryImage,
+  deckById,
   deleteLibraryImage,
   getSettings,
   libraryHasKey,
   listLibrary,
+  memberIds,
   updateLibraryImage,
   type Db,
   type User,
@@ -36,18 +38,40 @@ import { serially } from './auth';
 
 type Env = { Variables: { user: User } };
 
-/** Where an owner's uploads live; an event may only use keys under its owner's own folder. */
+/** Where a person's uploads live; they stay theirs whichever decks use them (M23). */
 export const uploadFolder = (userId: string) => `uploads/${userId}`;
 
 /**
- * Refuses an image list that points at another owner's upload or at a library image that isn't
- * there, so nobody can show files they don't have.
+ * Refuses an image list that points at an upload the person can't use or at a library image that
+ * isn't there, so nobody can show files they don't have. On a deck (M23) a moment may use any
+ * member's uploads, and keep any it already shows, such as a former member's.
  */
-export function checkImageSources(db: Db, user: User, images: readonly ImageInput[] | undefined) {
-  for (const { source } of images ?? []) {
+export function checkImageSources(
+  db: Db,
+  user: User,
+  images: readonly ImageInput[] | undefined,
+  deckId?: string,
+) {
+  const list = images ?? [];
+  if (list.length === 0) return;
+  let folders: string[] | null = null;
+  let inUse: Set<string> | null = null;
+  const mayUse = (key: string) => {
+    if (key.startsWith(`${uploadFolder(user.id)}/`)) return true;
+    if (!deckId) return false;
+    folders ??= memberIds(db, deckId).map((id) => `${uploadFolder(id)}/`);
+    if (folders.some((folder) => key.startsWith(folder))) return true;
+    inUse ??= new Set(
+      (deckById(db, deckId)?.events ?? []).flatMap((e) =>
+        e.images.flatMap((i) => (i.source.kind === 'upload' ? [i.source.key] : [])),
+      ),
+    );
+    return inUse.has(key);
+  };
+  for (const { source } of list) {
     const ok =
       source.kind === 'url' ||
-      (source.kind === 'upload' && source.key.startsWith(`${uploadFolder(user.id)}/`)) ||
+      (source.kind === 'upload' && mayUse(source.key)) ||
       (source.kind === 'library' && libraryHasKey(db, source.key));
     if (!ok) throw new HTTPException(400, { message: 'One of the images isn’t available to you' });
   }

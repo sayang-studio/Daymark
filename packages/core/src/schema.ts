@@ -159,6 +159,8 @@ export const EventSchema = z.object({
   visible: z.boolean(),
   images: z.array(ImageSchema).max(20),
   theme: ThemeOverrideSchema.optional(),
+  /** Raised by every save on the server (M23); a save names the version it started from. */
+  version: z.number().int().min(1).optional(),
 });
 
 export const DeckAccessSchema = z.enum(['private', 'link', 'password']);
@@ -198,6 +200,12 @@ export const DeckSchema = z
 
 export const UserRoleSchema = z.enum(['admin', 'user']);
 
+/**
+ * A person's role on one deck (M23): `owner` everything, sharing and deleting included; `editor`
+ * its moments, photographs and words; `viewer` sees it while it is private.
+ */
+export const DeckRoleSchema = z.enum(['owner', 'editor', 'viewer']);
+
 /** What admins change at runtime; how the instance is deployed stays in the environment. */
 export const InstanceSettingsSchema = z.object({
   registration: z.enum(['open', 'closed']),
@@ -229,6 +237,7 @@ export type DeckAccess = z.infer<typeof DeckAccessSchema>;
 export type DeckOrder = z.infer<typeof DeckOrderSchema>;
 export type Deck = z.infer<typeof DeckSchema>;
 export type UserRole = z.infer<typeof UserRoleSchema>;
+export type DeckRole = z.infer<typeof DeckRoleSchema>;
 export type InstanceSettings = z.infer<typeof InstanceSettingsSchema>;
 
 // Kept in its own module, so code that needs only the look doesn't load zod (M19).

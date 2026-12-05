@@ -116,10 +116,13 @@ export const decks = sqliteTable(
   'decks',
   {
     id: text('id').primaryKey(),
+    /**
+     * Who made the deck (M23: its first owner, whom no member can remove). Their uploads, their
+     * account being disabled and deleting it still follow this column; access follows `deck_members`.
+     */
     ownerId: text('owner_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    position: integer('position').notNull(),
     name: text('name').notNull(),
     description: text('description'),
     slug: text('slug'),
@@ -133,7 +136,7 @@ export const decks = sqliteTable(
     createdAt: createdAt(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },
-  (t) => [uniqueIndex('decks_slug').on(t.slug), index('decks_owner').on(t.ownerId, t.position)],
+  (t) => [uniqueIndex('decks_slug').on(t.slug), index('decks_owner').on(t.ownerId)],
 );
 
 export const events = sqliteTable(
@@ -154,6 +157,8 @@ export const events = sqliteTable(
     route: text('route', { mode: 'json' }).$type<Route>(),
     visible: integer('visible', { mode: 'boolean' }).notNull(),
     theme: text('theme', { mode: 'json' }).$type<ThemeOverride>(),
+    /** Raised by every save (M23), so a save based on an older version is refused. */
+    version: integer('version').notNull().default(1),
   },
   (t) => [index('events_deck').on(t.deckId, t.position)],
 );
@@ -174,6 +179,30 @@ export const images = sqliteTable(
     credit: text('credit', { mode: 'json' }).$type<ImageCredit>(),
   },
   (t) => [index('images_event').on(t.eventId, t.position)],
+);
+
+/**
+ * Who may reach a deck, and how (M23): `owner` everything, including sharing and deleting;
+ * `editor` its moments, photographs and words; `viewer` sees it while it is private. `position`
+ * is the deck's place on that person's dashboard.
+ */
+export const deckMembers = sqliteTable(
+  'deck_members',
+  {
+    deckId: text('deck_id')
+      .notNull()
+      .references(() => decks.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: text('role', { enum: ['owner', 'editor', 'viewer'] }).notNull(),
+    position: integer('position').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.deckId, t.userId] }),
+    index('deck_members_user').on(t.userId, t.position),
+  ],
 );
 
 /** One row, key `instance`: the settings admins change at runtime. */
@@ -204,8 +233,9 @@ export const libraryImages = sqliteTable(
 );
 
 /**
- * One-time invitations an admin copies by hand (M21). Only a SHA-256 of the token is kept, so
- * the database alone can't be used to accept one. M23 adds deck invitations beside these.
+ * One-time invitations copied by hand: an admin's to Daymark (M21), or a deck owner's to one deck
+ * (M23, `deckId` set). Only a SHA-256 of the token is kept, so the database alone can't be used
+ * to accept one.
  */
 export const invites = sqliteTable(
   'invites',
@@ -221,8 +251,11 @@ export const invites = sqliteTable(
     /** When it was accepted; an accepted invitation never works again. */
     usedAt: integer('used_at', { mode: 'timestamp_ms' }),
     usedBy: text('used_by').references(() => users.id, { onDelete: 'set null' }),
+    /** A deck invitation's deck and the role it gives there; null for an admin's invitation. */
+    deckId: text('deck_id').references(() => decks.id, { onDelete: 'cascade' }),
+    deckRole: text('deck_role', { enum: ['owner', 'editor', 'viewer'] }),
   },
-  (t) => [uniqueIndex('invites_token_hash').on(t.tokenHash)],
+  (t) => [uniqueIndex('invites_token_hash').on(t.tokenHash), index('invites_deck').on(t.deckId)],
 );
 
 /**
@@ -282,4 +315,9 @@ export const webhooks = sqliteTable('webhooks', {
   lastSentAt: integer('last_sent_at', { mode: 'timestamp_ms' }),
   lastStatus: integer('last_status'),
   lastError: text('last_error'),
+  /**
+   * Who last set the address (M23): calls run with their rights, so a co-owner can't borrow an
+   * admin's leave to reach a local address. Null when they're gone: then the deck's maker.
+   */
+  setBy: text('set_by').references(() => users.id, { onDelete: 'set null' }),
 });

@@ -4,13 +4,16 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import {
+  addOrRaise,
   claimInvite,
   createInvite,
   emailTaken,
+  findDeckInvite,
   findOpenInvite,
   finishInvite,
   getUser,
   getUserSummary,
+  handOverDecks,
   listOpenInvites,
   listUsers,
   releaseInvite,
@@ -75,7 +78,8 @@ export type PeopleOptions = {
 
 /**
  * `/api/invites/:token`: open to visitors, since the token is the permission. Answers 404 for a
- * token that is unknown, used, withdrawn or too old, all alike.
+ * token that is unknown, used, withdrawn or too old, all alike. A deck's invitation (M23) also
+ * names the deck and the role, and makes the new account a member of it.
  */
 export function inviteApi({ db, mode, body, signIn, oneAtATime, auth }: PeopleOptions) {
   const api = new Hono();
@@ -85,7 +89,16 @@ export function inviteApi({ db, mode, body, signIn, oneAtATime, auth }: PeopleOp
   api.get('/invites/:token', (c) => {
     const invite = open(c.req.param('token'));
     if (!invite) throw notFound();
-    return c.json({ email: invite.email, role: invite.role, expiresAt: invite.expiresAt });
+    const deck = invite.deckId
+      ? findDeckInvite(db, hashToken(c.req.param('token')), new Date())
+      : null;
+    if (invite.deckId && !deck) throw notFound();
+    return c.json({
+      email: invite.email,
+      role: invite.role,
+      expiresAt: invite.expiresAt,
+      deck: deck && { name: deck.deckName, role: deck.role, invitedBy: deck.invitedBy },
+    });
   });
 
   api.post('/invites/:token', async (c) => {
@@ -114,6 +127,7 @@ export function inviteApi({ db, mode, body, signIn, oneAtATime, auth }: PeopleOp
         throw error;
       }
       finishInvite(db, invite.id, userId);
+      if (invite.deckId) addOrRaise(db, invite.deckId, userId, invite.deckRole ?? 'viewer');
       return signIn(c, input.email, input.password);
     });
   });
@@ -214,18 +228,21 @@ export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions
 
   // What deleting someone takes with it, for the confirmation to name.
   const uploadsOf = async (id: string) => (store ? await store.list(uploadFolder(id)) : []);
+  // Decks with another owner pass to them (M23), so only the rest go with the account.
   api.get('/users/:id/removal', async (c) => {
     const user = target(c);
-    const decks = getUserSummary(db, user.id)?.decks ?? 0;
+    const decks = handOverDecks(db, user.id, { dryRun: true });
     return c.json({ decks, uploads: countUploads(await uploadsOf(user.id)) });
   });
   api.delete('/users/:id', async (c) => {
     const user = target(c, { notSelf: true });
     await oneAtATime(async () => {
       keepAnAdmin(user.id);
+      handOverDecks(db, user.id);
       await auth.api.removeUser({ headers: headers(c), body: { userId: user.id } });
     });
-    // Their decks, moments and invitations went with the account (foreign keys); files after.
+    // Decks nobody else owned, their moments and invitations went with the account (foreign
+    // keys); files after. Shared decks that showed their uploads fall back to other pictures.
     const files = await uploadsOf(user.id).catch(() => []);
     await store?.delete(files).catch((error: unknown) => {
       console.error(`Couldn’t delete the uploads of a deleted account: ${String(error)}`);
