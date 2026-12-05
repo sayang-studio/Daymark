@@ -2,7 +2,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { DeckSchema, DEFAULT_SETTINGS, type EventCreate } from '@daymark/core';
+import {
+  DeckSchema,
+  DEFAULT_SETTINGS,
+  type EventCreate,
+  type InstanceSettings,
+} from '@daymark/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type Db } from './client';
@@ -24,6 +29,7 @@ import {
   updateDeck,
   updateEvent,
 } from './decks';
+import { settings } from './schema';
 import { createUser, getSettings, updateSettings, type User } from './users';
 
 let db: Db;
@@ -250,6 +256,20 @@ describe('settings', () => {
     expect(getSettings(db)).toEqual(DEFAULT_SETTINGS);
     updateSettings(db, { registration: 'open' });
     expect(getSettings(db)).toEqual({ ...DEFAULT_SETTINGS, registration: 'open' });
+  });
+
+  it('keeps search engines out when a row from before the setting lacks it', () => {
+    const older: Partial<InstanceSettings> = { ...DEFAULT_SETTINGS, registration: 'open' };
+    delete older.searchIndexing;
+    db.insert(settings)
+      .values({ key: 'instance', value: older as InstanceSettings })
+      .run();
+    expect(getSettings(db)).toEqual({
+      ...DEFAULT_SETTINGS,
+      registration: 'open',
+      searchIndexing: false,
+    });
+    expect(updateSettings(db, { searchIndexing: true }).searchIndexing).toBe(true);
   });
 });
 

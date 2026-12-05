@@ -167,6 +167,8 @@ export const InstanceSettingsSchema = z.object({
   imageSources: z.object({ uploads: z.boolean(), library: z.boolean(), urls: z.boolean() }),
   defaultTheme: ThemeOverrideSchema,
   landingPage: z.boolean(),
+  /** Search engines may index the landing page; public decks stay `noindex` either way. */
+  searchIndexing: z.boolean(),
 });
 
 export type Id = z.infer<typeof IdSchema>;
@@ -198,10 +200,14 @@ export const DEFAULT_THEME: Theme = {
   kenBurns: true,
 };
 
-/** A fresh instance: closed registration, every image source on, the landing page shown. */
+/**
+ * A fresh instance: closed registration, every image source on, the landing page shown and kept
+ * out of search engines.
+ */
 export const DEFAULT_SETTINGS: InstanceSettings = {
   registration: 'closed',
   imageSources: { uploads: true, library: true, urls: true },
   defaultTheme: {},
   landingPage: true,
+  searchIndexing: false,
 };

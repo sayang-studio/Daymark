@@ -646,6 +646,97 @@ describe('the management app', () => {
   });
 });
 
+describe('search engines', () => {
+  const text = async (path: string) => {
+    const res = await app.request(path);
+    return { status: res.status, type: res.headers.get('content-type'), body: await res.text() };
+  };
+
+  it('keeps every crawler out by default, with no sitemap and a noindex landing page', async () => {
+    expect(await text('/robots.txt')).toEqual({
+      status: 200,
+      type: 'text/plain; charset=UTF-8',
+      body: 'User-agent: *\nDisallow: /\n',
+    });
+    expect((await app.request('/sitemap.xml')).status).toBe(404);
+    const page = await app.request('/');
+    expect(page.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    expect(await page.text()).toContain('<meta name="robots" content="noindex, nofollow">');
+  });
+
+  it('opens the landing page to crawlers and lists it once an admin turns indexing on', async () => {
+    expect((await call(ana, 'PATCH', '/api/settings', { searchIndexing: true })).status).toBe(403);
+    await call(admin, 'PATCH', '/api/settings', { searchIndexing: true });
+    const robots = await text('/robots.txt');
+    expect(robots.body).toContain('User-agent: *\nAllow: /\n');
+    expect(robots.body).toContain('Disallow: /api/\n');
+    expect(robots.body).toContain('Sitemap: http://localhost:3000/sitemap.xml\n');
+    expect(robots.body).not.toMatch(/^Disallow: \/$/m);
+    const sitemap = await text('/sitemap.xml');
+    expect(sitemap.status).toBe(200);
+    expect(sitemap.type).toBe('application/xml; charset=utf-8');
+    expect(sitemap.body).toContain('<url><loc>http://localhost:3000/</loc></url>');
+    const page = await app.request('/');
+    expect(page.headers.get('x-robots-tag')).toBeNull();
+    expect(await page.text()).toContain(
+      '<meta name="robots" content="index, follow, max-image-preview:large">',
+    );
+
+    // Without a landing page there is nothing to index.
+    await call(admin, 'PATCH', '/api/settings', { landingPage: false });
+    expect((await text('/robots.txt')).body).toBe('User-agent: *\nDisallow: /\n');
+    expect((await app.request('/sitemap.xml')).status).toBe(404);
+  });
+
+  it('keeps public decks noindex with indexing on', async () => {
+    await call(admin, 'PATCH', '/api/settings', { searchIndexing: true });
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Summer' })).body as Deck;
+    await call(ana, 'POST', `/api/decks/${deck.id}/events`, event);
+    await call(ana, 'PATCH', `/api/decks/${deck.id}`, { access: 'link' });
+    const res = await app.request(`/d/${deck.id}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    const html = await res.text();
+    expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
+    expect(html).toContain('<link rel="manifest" href="/manifest.webmanifest">');
+  });
+
+  it('describes the landing page for search engines and link previews', async () => {
+    const html = await (await app.request('/')).text();
+    expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+    expect(html).toMatch(/<h1>[^]*countdowns[^]*<\/h1>/);
+    const description = /<meta name="description" content="([^"]*)">/.exec(html)?.[1] ?? '';
+    expect(description.length).toBeGreaterThan(50);
+    expect(description.length).toBeLessThan(160);
+    expect(html).toContain('<link rel="canonical" href="http://localhost:3000/">');
+    expect(html).toContain('<meta property="og:url" content="http://localhost:3000/">');
+    expect(html).toContain(
+      '<meta property="og:image" content="http://localhost:3000/social-card.png">',
+    );
+    expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
+    for (const link of [
+      '/favicon.ico',
+      '/icon.svg',
+      '/apple-touch-icon.png',
+      '/manifest.webmanifest',
+    ])
+      expect(html).toContain(`href="${link}"`);
+    const json = /<script type="application\/ld\+json">([^<]*)<\/script>/.exec(html)?.[1];
+    const data = JSON.parse(json ?? '[]') as { '@type': string; url: string }[];
+    expect(data.map((d) => [d['@type'], d.url])).toEqual([
+      ['SoftwareApplication', 'http://localhost:3000/'],
+      ['WebSite', 'http://localhost:3000/'],
+    ]);
+  });
+
+  it('keeps the landing page under its size budget', async () => {
+    // About 22.4 KB with M12's head; raise the budget only on purpose: it is the first paint.
+    const BUDGET = 24 * 1024;
+    const bytes = (await (await app.request('/')).arrayBuffer()).byteLength;
+    expect(bytes).toBeLessThan(BUDGET);
+  });
+});
+
 describe('single-owner sign-in', () => {
   it('needs only the password, and only in single-owner mode', async () => {
     expect((await post('/api/owner/sign-in', { password: PASSWORD })).status).toBe(404);

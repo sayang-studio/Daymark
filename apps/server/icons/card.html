@@ -1,0 +1,129 @@
+<!doctype html>
+<!-- The landing page's social card, 1200 × 630: drawn by draw.mjs with headless Chrome. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="../dist/public/fonts/fonts.css" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        background: #2e1f24;
+      }
+      .card {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+        color: #fbf3ef;
+        font-family: 'Jost', sans-serif;
+      }
+      .pic {
+        position: absolute;
+        inset: 0;
+        background: url(../landing/aurora-lake.webp) center/cover;
+      }
+      .scrim {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(
+          90deg,
+          rgba(46, 31, 36, 0.94) 0%,
+          rgba(46, 31, 36, 0.8) 48%,
+          rgba(46, 31, 36, 0.25) 100%
+        );
+      }
+      .text {
+        position: absolute;
+        left: 88px;
+        top: 84px;
+        bottom: 84px;
+        width: 720px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+      .mark {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        font:
+          italic 500 46px 'Cormorant Garamond',
+          serif;
+      }
+      .eyebrow {
+        margin: 0 0 22px;
+        font-size: 20px;
+        letter-spacing: 0.32em;
+        text-transform: uppercase;
+        color: #f6d9d8;
+      }
+      h1 {
+        margin: 0;
+        font:
+          500 76px/1.02 'Cormorant Garamond',
+          serif;
+      }
+      h1 em {
+        color: #f0c896;
+      }
+      .units {
+        display: flex;
+        gap: 40px;
+        align-items: flex-end;
+      }
+      .unit {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .unit b {
+        font:
+          400 64px/1 'Cormorant Garamond',
+          serif;
+        font-variant-numeric: lining-nums tabular-nums;
+      }
+      .unit span {
+        font-size: 15px;
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        color: #f6d9d8;
+      }
+      .rule {
+        width: 64px;
+        height: 2px;
+        background: #d8a657;
+        margin-bottom: 22px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <div class="pic"></div>
+      <div class="scrim"></div>
+      <div class="text">
+        <div class="mark">
+          <svg width="48" height="48" viewBox="0 0 28 28">
+            <circle cx="14" cy="14" r="13" fill="none" stroke="#fbf3ef" stroke-width="1.2" />
+            <path d="M14 5v18M5 14h18" stroke="#d8a657" stroke-width="1.2" />
+            <circle cx="14" cy="14" r="3" fill="#c97b92" /></svg
+          >Daymark
+        </div>
+        <div>
+          <p class="eyebrow">Self-hosted photo countdowns</p>
+          <h1>For the things worth <em>looking forward to</em>.</h1>
+        </div>
+        <div>
+          <div class="rule"></div>
+          <div class="units">
+            <div class="unit"><b>42</b><span>Days</span></div>
+            <div class="unit"><b>08</b><span>Hours</span></div>
+            <div class="unit"><b>15</b><span>Min</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>
