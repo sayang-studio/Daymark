@@ -220,6 +220,8 @@ export type DeckPageOptions = {
   reminders?: ReminderOptions | null;
   /** TV and kiosk mode (M36): no controls, moving on by itself, reloading when the deck changes. */
   kiosk?: KioskOptions | null;
+  /** “Report this deck” (M38), for visitors of a deck shared by link. */
+  reportHref?: string | null;
 };
 
 /** A public deck: server-rendered, then enhanced by the presentation script. */
@@ -235,6 +237,7 @@ export function deckPage({
   discover = null,
   reminders = null,
   kiosk = null,
+  reportHref = null,
 }: DeckPageOptions) {
   const count = deck.events.length;
   const opening = deck.events[Math.max(0, deck.opening)];
@@ -246,7 +249,16 @@ export function deckPage({
       ? 'One moment to look forward to.'
       : `${String(count)} moments to look forward to.`);
   const body =
-    renderDeck(deck, { now, imageUrl, imageSrcset, videoUrl, calendar, reminders, kiosk }) +
+    renderDeck(deck, {
+      now,
+      imageUrl,
+      imageSrcset,
+      videoUrl,
+      calendar,
+      reminders,
+      kiosk,
+      reportHref,
+    }) +
     (notice ? `<p class="dm-notice" role="status">${esc(notice)}</p>` : '') +
     // The owner's notice sits where the hint would; they don't need the hint, nor does a TV.
     (install && !notice && !kiosk ? installHint(install) : '');

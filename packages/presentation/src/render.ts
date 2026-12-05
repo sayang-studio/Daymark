@@ -31,6 +31,11 @@ export type RenderOptions = {
   reminders?: ReminderOptions | null;
   /** TV and kiosk mode (M36): no controls; the script moves on by itself. */
   kiosk?: KioskOptions | null;
+  /**
+   * Where “Report this deck” leads (M38): the management app's report form, which asks visitors
+   * to sign in. Left out when `null`, as for the deck's members, previews and embeds.
+   */
+  reportHref?: string | null;
 };
 
 /** What a kiosk's script needs (M36), carried on the deck's element. */
@@ -117,6 +122,7 @@ export function deckFonts(deck: PresentedDeck): FontId[] {
 }
 
 const ICON = {
+  flag: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
   list: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
   up: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
   down: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
@@ -460,6 +466,7 @@ export function renderDeck(deck: PresentedDeck, options: RenderOptions): string 
     calendar = null,
     reminders = null,
     kiosk = null,
+    reportHref = null,
   } = options;
   const total = deck.events.length;
   // A kiosk (M36) has nothing to press: no buttons, dots, sheets or links of ours.
@@ -473,7 +480,7 @@ export function renderDeck(deck: PresentedDeck, options: RenderOptions): string 
   const chrome = first ? themeStyle(first.theme) : '';
   const head = `<header class="dm-top">
 <div class="dm-title"><h1 class="dm-name">${esc(deck.name)}</h1>${total > 0 ? `<span class="dm-pos" data-pos>${pad2(opening + 1)} / ${pad2(total)}</span>` : ''}</div>
-${controls ? `<div class="dm-actions">${reminders && total > 0 ? remindButton() : ''}${calendar && total > 0 ? calendarButton() : ''}${total > 1 ? `<button type="button" class="dm-ghost" data-all aria-haspopup="dialog" aria-label="All moments">${ICON.list}<span class="dm-ghost-label" aria-hidden="true">All moments</span></button>` : ''}</div>` : '<p class="dm-kiosk-status" data-kiosk-status role="status" hidden></p>'}
+${controls ? `<div class="dm-actions">${reminders && total > 0 ? remindButton() : ''}${calendar && total > 0 ? calendarButton() : ''}${total > 1 ? `<button type="button" class="dm-ghost" data-all aria-haspopup="dialog" aria-label="All moments">${ICON.list}<span class="dm-ghost-label" aria-hidden="true">All moments</span></button>` : ''}${reportHref ? `<a class="dm-icon dm-report" href="${esc(reportHref)}" aria-label="Report this deck" title="Report this deck">${ICON.flag}</a>` : ''}</div>` : '<p class="dm-kiosk-status" data-kiosk-status role="status" hidden></p>'}
 </header>`;
   if (total === 0) {
     return `<div class="${deckClass}" data-daymark-deck${kioskData}>${head}<div class="dm-stage"><div class="dm-fallback"></div></div><div class="dm-scrim"></div><div class="dm-empty"><p>Nothing to count down to yet.</p></div></div>`;

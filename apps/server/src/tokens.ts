@@ -65,6 +65,8 @@ const SESSION_ONLY = [
   // Who is on a deck, and joining one (M23): sharing is done by a person, not a script.
   /^\/api\/decks\/[^/]+\/(members|invites)(\/|$)/,
   /^\/api\/join(\/|$)/,
+  // Reports (M38) come from a person signed in, one each.
+  /^\/api\/reports(\/|$)/,
 ];
 
 /** Whether a token of `scope` may make this request; `read` only looks. */

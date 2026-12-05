@@ -1,0 +1,403 @@
+// Moderation and quotas (M38): reports by people signed in, the admins' queue and what they do
+// about a report, the owners' mail when something of theirs is hidden, the admins' daily summary
+// and the quotas uploads and new decks are checked against.
+import {
+  REPORT_REASONS,
+  ReportActionSchema,
+  ReportCreateSchema,
+  ReportSummarySchema,
+  hasQuotas,
+  opensToVisitors,
+  quotaProblem,
+  uploadUsage,
+  type Deck,
+  type QuotaStatus,
+  type ReportReason,
+  type Usage,
+} from '@daymark/core';
+import {
+  addReport,
+  decksMadeBy,
+  deckById,
+  deckRole,
+  findDeckByRef,
+  getSettings,
+  getUser,
+  hasReported,
+  heldDecks,
+  holdDeck,
+  listMembers,
+  listUsers,
+  markSummarySent,
+  newReports,
+  openReasons,
+  releaseDeck,
+  reportQueue,
+  reportSummaryOn,
+  resolveReports,
+  setReportSummary,
+  summaryReaders,
+  type Db,
+  type User,
+} from '@daymark/db';
+import type { ObjectStore } from '@daymark/storage';
+import { Hono, type Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import type { z } from 'zod';
+
+import { isLastAdmin, serially, type Auth } from './auth';
+import type { Mail, Mailer } from './mail';
+import { uploadFolder } from './media';
+
+type Env = { Variables: { user: User } };
+type Body = <S extends z.ZodType>(c: Context, schema: S) => Promise<z.infer<S>>;
+
+const notFound = () => new HTTPException(404, { message: 'Not found' });
+
+/**
+ * The deck a visitor may report: one that opens to visitors and isn't private, whose maker isn't
+ * disabled. Anything else answers like a missing deck.
+ */
+function reportableDeck(db: Db, ref: string): Deck | null {
+  const found = findDeckByRef(db, ref);
+  const deck = found?.deck;
+  if (!deck || !opensToVisitors(deck) || deck.access === 'private') return null;
+  return deck;
+}
+
+/** `/api/reports`: a signed-in person's report of a deck (never a token: tokens.ts). */
+export function reportApi({ db, body, now }: { db: Db; body: Body; now: () => number }) {
+  const api = new Hono<Env>();
+
+  // What the report form shows: the deck's name, and whether this person reported it already.
+  api.get('/reports/deck/:ref', (c) => {
+    const deck = reportableDeck(db, c.req.param('ref'));
+    if (!deck) throw notFound();
+    const me = c.get('user').id;
+    return c.json({
+      name: deck.name,
+      ref: deck.slug ?? deck.id,
+      member: deckRole(db, me, deck.id) !== null,
+      reported: hasReported(db, 'deck', deck.id, me),
+    });
+  });
+
+  api.post('/reports', async (c) => {
+    const input = await body(c, ReportCreateSchema);
+    // Greetings (M32) and guests' photographs (M33) come with their milestones.
+    if (input.kind !== 'deck') {
+      throw new HTTPException(400, { message: 'Only decks can be reported here yet' });
+    }
+    const deck = reportableDeck(db, input.target);
+    if (!deck) throw notFound();
+    const me = c.get('user').id;
+    if (deckRole(db, me, deck.id) !== null) {
+      return c.json(
+        { error: 'You’re a member of this deck: change it in Daymark instead', code: 'member' },
+        409,
+      );
+    }
+    const added = addReport(db, {
+      kind: 'deck',
+      targetId: deck.id,
+      deckId: deck.id,
+      reporterId: me,
+      reason: input.reason,
+      note: input.note,
+      at: new Date(now()),
+    });
+    if (added === 'duplicate') {
+      return c.json({ error: 'You reported this deck already', code: 'reported' }, 409);
+    }
+    return c.body(null, 201);
+  });
+  return api;
+}
+
+const reasonWords = (reasons: readonly ReportReason[]) =>
+  reasons.map((r) => REPORT_REASONS[r]).join(', ') || 'reports';
+
+/**
+ * Tells a deck's owners what an admin did, by mail when there is mail; never who reported it.
+ * A failed mail is logged: the action itself has happened.
+ */
+async function tellOwners(
+  db: Db,
+  mailer: Mailer | null,
+  baseUrl: URL,
+  deck: Pick<Deck, 'id' | 'name'>,
+  what: 'unlisted' | 'disabled' | 'released',
+  reasons: readonly ReportReason[],
+): Promise<void> {
+  if (!mailer) return;
+  const owners = listMembers(db, deck.id).filter((m) => m.role === 'owner');
+  const link = new URL(`/app/decks/${deck.id}`, baseUrl).href;
+  const lines = {
+    unlisted: [
+      `An admin of Daymark on ${baseUrl.host} took your deck “${deck.name}” out of search results after reports of: ${reasonWords(reasons)}.`,
+      'Visitors with its link still open it, and you and its members see and edit it as before.',
+    ],
+    disabled: [
+      `An admin of Daymark on ${baseUrl.host} disabled your deck “${deck.name}” for visitors after reports of: ${reasonWords(reasons)}.`,
+      'You and its members still see and edit it in Daymark. Ask an admin to show it again.',
+    ],
+    released: [
+      `An admin of Daymark on ${baseUrl.host} lifted the hold on your deck “${deck.name}”: it is shared as you set it again.`,
+    ],
+  }[what];
+  const subject =
+    what === 'released'
+      ? `“${deck.name}” is shared again`
+      : `An admin ${what === 'unlisted' ? 'took “' + deck.name + '” out of search results' : 'disabled “' + deck.name + '”'}`;
+  await Promise.all(
+    owners.map((owner) => {
+      const mail: Mail = {
+        to: owner.email,
+        subject,
+        text: [`Hello ${owner.name},`, '', ...lines, '', link].join('\n'),
+      };
+      return mailer.send(mail).catch((error: unknown) => {
+        console.error('Couldn’t tell an owner about a held deck:', error);
+      });
+    }),
+  );
+}
+
+/** Admins' moderation routes, under `/api/admin`: everyone else gets 404. */
+export function moderationApi({
+  db,
+  auth,
+  baseUrl,
+  mailer,
+  body,
+  now,
+}: {
+  db: Db;
+  auth: Auth;
+  baseUrl: URL;
+  mailer: Mailer | null;
+  body: Body;
+  now: () => number;
+}) {
+  const api = new Hono<Env>();
+  api.use('*', async (c, next) => {
+    if (c.get('user').role !== 'admin') throw notFound();
+    await next();
+  });
+  // Disabling an account may remove an admin: one at a time, as in People.
+  const oneAtATime = serially();
+
+  api.get('/reports', (c) =>
+    c.json({
+      open: reportQueue(db, getSettings(db).discoverableDecks),
+      held: heldDecks(db),
+      summary: reportSummaryOn(db, c.get('user').id),
+      mail: !!mailer,
+    }),
+  );
+
+  api.put('/reports/summary', async (c) => {
+    const { on } = await body(c, ReportSummarySchema);
+    setReportSummary(db, c.get('user').id, on, new Date(now()));
+    return c.json({ summary: reportSummaryOn(db, c.get('user').id) });
+  });
+
+  api.post('/reports/:kind/:target', async (c) => {
+    const { action } = await body(c, ReportActionSchema);
+    if (c.req.param('kind') !== 'deck') throw notFound();
+    const deck = deckById(db, c.req.param('target'));
+    if (!deck) throw notFound();
+    const me = c.get('user');
+    const at = new Date(now());
+    const reasons = openReasons(db, 'deck', deck.id);
+    if (action === 'dismiss') {
+      resolveReports(db, 'deck', deck.id, 'dismissed', me.id, at);
+      return c.body(null, 204);
+    }
+    if (action === 'ban') {
+      const maker = getUser(db, listMembers(db, deck.id).find((m) => m.maker)?.id ?? '');
+      if (!maker) throw notFound();
+      if (maker.id === me.id) {
+        throw new HTTPException(400, { message: 'Ask another admin to do this to your account' });
+      }
+      await oneAtATime(async () => {
+        if (isLastAdmin(db, maker.id)) {
+          const res = Response.json(
+            { error: 'Daymark needs at least one admin', code: 'last-admin' },
+            { status: 409 },
+          );
+          throw new HTTPException(409, { res });
+        }
+        await auth.api.banUser({ headers: c.req.raw.headers, body: { userId: maker.id } });
+      });
+      resolveReports(db, 'deck', deck.id, 'actioned', me.id, at);
+      return c.body(null, 204);
+    }
+    const hold = action === 'unlist' ? 'unlisted' : 'disabled';
+    holdDeck(db, deck.id, hold, reasons, at);
+    resolveReports(db, 'deck', deck.id, 'actioned', me.id, at);
+    await tellOwners(db, mailer, baseUrl, deck, hold, reasons);
+    return c.body(null, 204);
+  });
+
+  // Lifts an admin's hold: a disabled deck opens to visitors again as its access says.
+  api.post('/held/:deck/release', async (c) => {
+    const deck = deckById(db, c.req.param('deck'));
+    if (!deck) throw notFound();
+    const was = releaseDeck(db, deck.id, new Date(now()));
+    if (!was) throw notFound();
+    await tellOwners(db, mailer, baseUrl, deck, 'released', was.reasons);
+    return c.body(null, 204);
+  });
+
+  return api;
+}
+
+/**
+ * Quotas (M38): what a person keeps, measured from their upload folder and the decks they made,
+ * and a check before anything is added. Admins have no limits.
+ */
+export function quotaGuard(db: Db, store: ObjectStore | null) {
+  const usage = async (userId: string): Promise<Usage> => {
+    const files = store ? await store.sizes(uploadFolder(userId)) : [];
+    return { ...uploadUsage(files), decks: decksMadeBy(db, userId) };
+  };
+  const limited = (user: User) => user.role !== 'admin' && hasQuotas(getSettings(db).quotas);
+  return {
+    usage,
+    /** A person's usage and limits, for their account; limits are none for an admin. */
+    async status(user: User): Promise<QuotaStatus & { limited: boolean }> {
+      const quotas = getSettings(db).quotas;
+      return { usage: await usage(user.id), quotas, limited: user.role !== 'admin' };
+    },
+    /** Refuses with 413 (storage) or 403 (a count) and the words why, when adding goes over. */
+    async check(
+      user: User,
+      adding: { bytes?: number; photo?: boolean; video?: boolean; deck?: boolean },
+    ): Promise<void> {
+      if (!limited(user)) return;
+      const quotas = getSettings(db).quotas;
+      // Counting decks needs no listing of files.
+      const needsFiles =
+        adding.bytes !== undefined ||
+        (adding.photo && quotas.photos !== null) ||
+        (adding.video && quotas.videos !== null);
+      const current: Usage = needsFiles
+        ? await usage(user.id)
+        : { bytes: 0, photos: 0, videos: 0, decks: decksMadeBy(db, user.id) };
+      const problem = quotaProblem(quotas, current, adding);
+      if (!problem) return;
+      const res = Response.json(
+        { error: problem, code: 'quota' },
+        { status: adding.bytes !== undefined && !adding.deck ? 413 : 403 },
+      );
+      throw new HTTPException(adding.bytes !== undefined && !adding.deck ? 413 : 403, { res });
+    },
+  };
+}
+
+export type QuotaGuard = ReturnType<typeof quotaGuard>;
+
+/** `/api/account/usage` and `/api/admin/usage`: what people keep, for their account and People. */
+export function usageApi(db: Db, quotas: QuotaGuard) {
+  const api = new Hono<Env>();
+  api.get('/account/usage', async (c) => c.json(await quotas.status(c.get('user'))));
+  api.get('/admin/usage', async (c) => {
+    if (c.get('user').role !== 'admin') throw notFound();
+    const people = listUsers(db);
+    const entries = await Promise.all(
+      people.map(async (p) => [p.id, await quotas.usage(p.id)] as const),
+    );
+    return c.json({ quotas: getSettings(db).quotas, usage: Object.fromEntries(entries) });
+  });
+  return api;
+}
+
+/** At most one summary a day for each admin who asked for it. */
+const DAY = 24 * 3600 * 1000;
+
+/** When the next summary may be due: a day after the earliest admin's last one. */
+export function nextSummaryAt(db: Db): number | null {
+  const readers = summaryReaders(db);
+  if (readers.length === 0) return null;
+  return Math.min(...readers.map((r) => r.since.getTime() + DAY));
+}
+
+/**
+ * Mails each admin who asked for it the reports filed since their last summary, at most once a
+ * day and only when there are new ones. Says which decks and why, with a link to the queue:
+ * never a moment of the deck, a note or who reported it.
+ */
+export async function sendReportSummaries({
+  db,
+  mailer,
+  baseUrl,
+  now,
+}: {
+  db: Db;
+  mailer: Mailer | null;
+  baseUrl: URL;
+  now: number;
+}): Promise<number> {
+  if (!mailer) return 0;
+  let sent = 0;
+  const to = new Date(now);
+  for (const reader of summaryReaders(db)) {
+    if (reader.since.getTime() + DAY > now) continue;
+    const decks = newReports(db, reader.since, to);
+    // Nothing new: the day starts again, so a quiet day sends nothing and wakes nobody.
+    if (decks.length === 0) {
+      markSummarySent(db, reader.id, to);
+      continue;
+    }
+    const total = decks.reduce(
+      (n, d) => n + Object.values(d.reasons).reduce((a, b) => a + b, 0),
+      0,
+    );
+    const mail: Mail = {
+      to: reader.email,
+      subject: `${String(total)} new ${total === 1 ? 'report' : 'reports'} on Daymark`,
+      text: [
+        `Hello ${reader.name},`,
+        '',
+        `People reported ${decks.length === 1 ? 'a deck' : `${String(decks.length)} decks`} on Daymark on ${baseUrl.host} since your last summary:`,
+        '',
+        ...decks.map(
+          (d) =>
+            `- “${d.name}”: ${Object.entries(d.reasons)
+              .map(([r, n]) => `${REPORT_REASONS[r as ReportReason]} (${String(n)})`)
+              .join(', ')}`,
+        ),
+        '',
+        `Review them in Settings: ${new URL('/app/settings#reports', baseUrl).href}`,
+        '',
+        'You get this because you asked for a daily summary there; switch it off in the same place.',
+      ].join('\n'),
+      headers: { 'Auto-Submitted': 'auto-generated' },
+    };
+    // The mark moves first, so a summary goes at most once, as reminders do.
+    markSummarySent(db, reader.id, to);
+    try {
+      await mailer.send(mail);
+      sent++;
+    } catch (error) {
+      console.error('Couldn’t send a report summary:', error);
+    }
+  }
+  return sent;
+}
+
+/** Deck PATCH: what an admin holds, its owners can't switch back. */
+export function heldChange(
+  deck: Pick<Deck, 'moderation'>,
+  patch: { enabled?: boolean | undefined; discoverable?: boolean | undefined },
+): string | null {
+  if (!deck.moderation) return null;
+  if (patch.discoverable === true) {
+    return 'An admin took this deck out of search results; ask an admin to lift it';
+  }
+  if (patch.enabled === true && deck.moderation.action === 'disabled') {
+    return 'An admin disabled this deck for visitors; ask an admin to show it again';
+  }
+  return null;
+}

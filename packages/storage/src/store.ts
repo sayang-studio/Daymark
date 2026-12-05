@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import { StorageKeySchema } from '@daymark/core';
@@ -6,6 +6,9 @@ import { AwsClient } from 'aws4fetch';
 
 /** Storage answered in a way waiting won't change, such as keys it refuses. */
 export class StorageRefused extends Error {}
+
+/** A stored file's key and size in bytes. */
+export type StoredSize = { key: string; size: number };
 
 export type StoredObject = { body: Uint8Array<ArrayBuffer>; contentType: string };
 
@@ -17,6 +20,8 @@ export type ObjectStore = {
   delete(keys: readonly string[]): Promise<void>;
   /** Every key under a folder such as `uploads/<owner id>`, in no particular order. */
   list(folder: string): Promise<string[]>;
+  /** Every key under a folder with its size in bytes, for quotas (M38). */
+  sizes(folder: string): Promise<StoredSize[]>;
   /** Makes sure there is somewhere to write: the folder or the bucket. */
   prepare(): Promise<void>;
 };
@@ -63,14 +68,23 @@ export function folderStore(root: string): ObjectStore {
       await Promise.all(keys.map((key) => rm(path(key), { force: true })));
     },
     async list(folder) {
+      return (await this.sizes(folder)).map((f) => f.key);
+    },
+    async sizes(folder) {
       const dir = path(folder);
       try {
         const entries = await readdir(dir, { recursive: true, withFileTypes: true });
-        return entries
-          .filter((e) => e.isFile())
-          .map(
-            (e) => `${folder}/${relative(dir, join(e.parentPath, e.name)).split(sep).join('/')}`,
-          );
+        return await Promise.all(
+          entries
+            .filter((e) => e.isFile())
+            .map(async (e) => {
+              const file = join(e.parentPath, e.name);
+              return {
+                key: `${folder}/${relative(dir, file).split(sep).join('/')}`,
+                size: (await stat(file)).size,
+              };
+            }),
+        );
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
         throw err;
@@ -144,7 +158,10 @@ export function s3Store(options: S3Options, fetcher: typeof fetch = fetch): Obje
       }
     },
     async list(folder) {
-      const keys: string[] = [];
+      return (await this.sizes(folder)).map((f) => f.key);
+    },
+    async sizes(folder) {
+      const files: StoredSize[] = [];
       let token: string | null = null;
       do {
         const u = new URL(bucketUrl());
@@ -154,14 +171,21 @@ export function s3Store(options: S3Options, fetcher: typeof fetch = fetch): Obje
         const res = await fetcher(await client.sign(u.href, { method: 'GET' }));
         if (!res.ok) throw new Error(`Storage answered ${String(res.status)}`);
         const xml = await res.text();
-        for (const m of xml.matchAll(/<Key>([^<]*)<\/Key>/g)) keys.push(unescapeXml(m[1] ?? ''));
+        for (const [entry = ''] of xml.matchAll(/<Contents>[\s\S]*?<\/Contents>/g)) {
+          const key = /<Key>([^<]*)<\/Key>/.exec(entry)?.[1];
+          if (key === undefined) continue;
+          files.push({
+            key: unescapeXml(key),
+            size: Number(/<Size>(\d+)<\/Size>/.exec(entry)?.[1] ?? 0),
+          });
+        }
         token = /<IsTruncated>true<\/IsTruncated>/.test(xml)
           ? unescapeXml(
               /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml)?.[1] ?? '',
             ) || null
           : null;
       } while (token);
-      return keys;
+      return files;
     },
     // A fresh MinIO or RustFS has no bucket; create it rather than asking for a setup step.
     async prepare() {
