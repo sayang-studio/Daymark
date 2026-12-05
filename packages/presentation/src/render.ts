@@ -1,4 +1,4 @@
-import type { ImageSource, PresentedDeck, PresentedEvent, Theme } from '@daymark/core';
+import type { ImageSource, PresentedDeck, PresentedEvent, Theme, Video } from '@daymark/core';
 import { fontStack, hasItalic, type FontId } from '@daymark/core/fonts';
 import { YEARS_TOKEN } from '@daymark/core/recurrence';
 import { revealedOn } from '@daymark/core/reveal';
@@ -16,6 +16,11 @@ export type RenderOptions = {
   imageUrl: (source: ImageSource) => string | null;
   /** The sizes an image comes in, as a `srcset`; the browser picks one for the screen. */
   imageSrcset?: (source: ImageSource) => string | null;
+  /**
+   * Where a stored size of an image's video is served from (M27); without it, or `null`, the
+   * image shows as a still.
+   */
+  videoUrl?: (source: ImageSource, format: Video['formats'][number], size: number) => string | null;
   /** Fills its container instead of the viewport, as in the editor's preview. */
   embedded?: boolean;
   /** Where “Made with Daymark” points; left out when `null`. */
@@ -115,6 +120,8 @@ const ICON = {
   list: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
   up: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
   down: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+  pause:
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>',
   close:
     '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   plane:
@@ -204,6 +211,7 @@ function slides(
   eager: boolean,
   imageUrl: RenderOptions['imageUrl'],
   imageSrcset: RenderOptions['imageSrcset'],
+  videoUrl: RenderOptions['videoUrl'],
 ) {
   const images = event.images.flatMap((image) => {
     const url = imageUrl(image.source);
@@ -215,9 +223,39 @@ function slides(
       const fx = `${String(Math.round(image.focus.x * 1000) / 10)}%`;
       const fy = `${String(Math.round(image.focus.y * 1000) / 10)}%`;
       const loading = eager && i === 0 ? 'eager' : 'lazy';
-      return `<div class="dm-slide${i === 0 ? ' is-active' : ''}"><img src="${esc(image.url)}"${image.srcset ? ` srcset="${esc(image.srcset)}" sizes="100vw"` : ''} alt="${esc(image.alt)}" loading="${loading}" decoding="async" style="--fx:${fx};--fy:${fy}"></div>`;
+      const clip =
+        image.video && videoUrl ? videoHtml(image.source, image.video, videoUrl, fx, fy) : '';
+      return `<div class="dm-slide${i === 0 ? ' is-active' : ''}"${clip ? ` data-video="${image.video?.kind ?? 'loop'}"` : ''}><img src="${esc(image.url)}"${image.srcset ? ` srcset="${esc(image.srcset)}" sizes="100vw"` : ''} alt="${esc(image.alt)}" loading="${loading}" decoding="async" style="--fx:${fx};--fy:${fy}">${clip}</div>`;
     })
     .join('');
+}
+
+/**
+ * A photograph's video (M27) over it, its poster: muted, inline, and loading nothing until the
+ * browser script picks a size and decides motion is welcome (`data-src`), so a visitor who
+ * prefers less motion, saves data or has no script downloads only the still.
+ */
+function videoHtml(
+  source: ImageSource,
+  video: Video,
+  videoUrl: NonNullable<RenderOptions['videoUrl']>,
+  fx: string,
+  fy: string,
+): string {
+  const [small, large] = [...video.sizes].sort((a, b) => a - b);
+  // WebM first where there is one: smaller, and a browser that can't play it moves on to MP4.
+  const sources = [...video.formats]
+    .sort((a, b) => (a === 'webm' ? -1 : b === 'webm' ? 1 : 0))
+    .flatMap((format) => {
+      const url = small === undefined ? null : videoUrl(source, format, small);
+      if (!url) return [];
+      const big = large === undefined ? null : videoUrl(source, format, large);
+      return [
+        `<source data-src="${esc(url)}"${big ? ` data-src-large="${esc(big)}"` : ''} type="video/${format}">`,
+      ];
+    });
+  if (sources.length === 0) return '';
+  return `<video class="dm-video" muted playsinline disablepictureinpicture disableremoteplayback preload="none" aria-hidden="true" tabindex="-1" data-seconds="${String(video.seconds)}" style="--fx:${fx};--fy:${fy}">${sources.join('')}</video>`;
 }
 
 const PROVIDERS = {
@@ -348,12 +386,14 @@ function moment(
     now,
     imageUrl,
     imageSrcset,
+    videoUrl,
     eager,
     active,
   }: {
     now: number;
     imageUrl: RenderOptions['imageUrl'];
     imageSrcset: RenderOptions['imageSrcset'];
+    videoUrl: RenderOptions['videoUrl'];
     eager: boolean;
     active: boolean;
   },
@@ -382,7 +422,7 @@ function moment(
     )
     .join('');
   return `<section class="dm-moment dm-cd-${t.countdown} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)} data-state="${state}" data-slide-seconds="${String(t.slideSeconds)}"${revealed} aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
-<div class="dm-stage">${slides(event, eager, imageUrl, imageSrcset)}</div>
+<div class="dm-stage">${slides(event, eager, imageUrl, imageSrcset, videoUrl)}</div>
 <div class="dm-scrim"></div>
 ${veil}<div class="dm-sparks" aria-hidden="true">${sparks}</div>
 <div class="dm-content">
@@ -414,6 +454,7 @@ export function renderDeck(deck: PresentedDeck, options: RenderOptions): string 
     now,
     imageUrl,
     imageSrcset,
+    videoUrl,
     embedded = false,
     homeHref = '/',
     calendar = null,
@@ -443,6 +484,7 @@ ${controls ? `<div class="dm-actions">${reminders && total > 0 ? remindButton() 
         now,
         imageUrl,
         imageSrcset,
+        videoUrl,
         eager: Math.abs(i - opening) <= 1,
         active: i === opening,
       }),
@@ -470,6 +512,7 @@ ${sections}
 </div>
 ${controls && total > 1 ? `<nav class="dm-dots" aria-label="Moments in this deck">${dots}</nav>` : ''}
 ${controls && total > 1 ? `<div class="dm-arrows"><button type="button" class="dm-icon" data-go="prev" aria-label="Previous moment">${ICON.up}</button><button type="button" class="dm-icon" data-go="next" aria-label="Next moment">${ICON.down}</button></div>` : ''}
+${controls && videoUrl && deck.events.some((e) => e.images.some((i) => i.video)) ? `<button type="button" class="dm-icon dm-pausevideo" data-pause-video aria-pressed="false" aria-label="Pause the background video" hidden>${ICON.pause}</button>` : ''}
 ${!controls || homeHref === null ? '' : `<a class="dm-made" href="${esc(homeHref)}">Made with Daymark</a>`}
 ${controls && total > 1 ? `<dialog class="dm-sheet" aria-label="All moments" data-sheet><div class="dm-sheet-body"><div class="dm-sheet-head"><h2>All moments</h2><button type="button" class="dm-icon" data-close aria-label="Close">${ICON.close}</button></div><ul class="dm-rows">${rows}</ul></div></dialog>` : ''}
 ${controls && calendar ? calendarSheet(deck.events, opening, calendar, esc) : ''}

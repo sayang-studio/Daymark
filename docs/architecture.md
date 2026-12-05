@@ -34,7 +34,7 @@ milestone is in [`roadmap.md`](roadmap.md).
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | `packages/core`         | Domain types and zod schemas (decks, events, images, themes, settings), display order, the visitor snapshot, the export format, time-zone-aware countdown math, iCalendar and calendar links (`calendar.ts`), deck templates (`templates.ts`), shared addresses and the words of a link preview (`share.ts`), what search engines are told of a deck its owner opened to them (`discover.ts`)                                                                                                                                                                                                                                                            | everywhere             |
 | `packages/db`           | Drizzle schema, migrations in `drizzle/`, member-scoped queries; SQLite through `better-sqlite3` (`/sqlite`) or a Durable Object (`/durable`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | server                 |
-| `packages/storage`      | object stores (a folder, S3-compatible over signed `fetch`, or an R2 binding), resizing uploads with `sharp` (`/sharp`), and link preview cards: text as outlines from WOFF fonts (`font.ts`), the card's layout (`card.ts`), its backdrop as a PNG for Workers (`backdrop.ts`) and sharp's painter                                                                                                                                                                                                                                                                                                                                                      | server                 |
+| `packages/storage`      | object stores (a folder, S3-compatible over signed `fetch`, or an R2 binding), resizing uploads with `sharp` (`/sharp`), video sizes and posters with `ffmpeg` (`/ffmpeg`) and the MP4 header reader (`video.ts`), and link preview cards: text as outlines from WOFF fonts (`font.ts`), the card's layout (`card.ts`), its backdrop as a PNG for Workers (`backdrop.ts`) and sharp's painter                                                                                                                                                                                                                                                            | server                 |
 | `packages/presentation` | the deck renderer (`renderDeck` on the server, `mountDeck` in the browser): full-screen sections, scroll snapping, Ken Burns slideshow, countdown in five layouts, route arc, arrival state, navigation, “Add to calendar” (`calendar.ts`)                                                                                                                                                                                                                                                                                                                                                                                                               | browser (and SSR)      |
 | `apps/server`           | Hono app on Node: configuration from the environment, the JSON API, auth with Better Auth, public deck pages at `/d/<id or short link>` and their moments at `/d/<deck>/<moment>` with the deck script, their link preview cards (`cards.ts`), their calendar feed and `.ics` files and self-hosted fonts, the admin build, the landing page (its pictures in `landing/`), the content pages and their demo decks (`site.ts`, `content.ts`, `content-pages.ts`, `demos.ts`), its schema.org `Event`s for search engines (`discover.ts`), robots.txt, the sitemap and llms.txt, the icons, manifest and social card (in `icons/`), deck export and import | Node (Docker), Workers |
 | `apps/admin`            | the management app: React and Vite; sign-in, the guided first deck and templates, dashboard, deck editor with a live preview, share and access, the image library, instance settings with the people on the instance, invitations, password links, everyone's own account, export and import                                                                                                                                                                                                                                                                                                                                                             | browser                |
@@ -53,7 +53,9 @@ milestone is in [`roadmap.md`](roadmap.md).
 - `apps/admin` talks to the server only through `/api`; it never imports `packages/db`.
 - Storage keys, not URLs, are stored. Uploads live under `uploads/<owner id>/<random id>`, library
   images under `library/<random id>`, each as `<key>/<width>.webp`; the server serves them at
-  `/media/<key>?w=<width>` from whichever store is configured.
+  `/media/<key>?w=<width>` from whichever store is configured. An upload that is a video's poster
+  (M27) has the clip beside it as `<key>/<960|1920>.<mp4|webm>` (the longest side), served at
+  `/media/<key>?f=<mp4|webm>&w=<size>` with byte ranges; the image row's `video` says which.
 
 ## Data model
 
@@ -63,6 +65,11 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   sign-in. Better Auth keeps its sessions, password hashes (`accounts`) and verification tokens
   (password links, as hashes) in tables of its own beside it. The first account is the admin;
   single-owner mode never allows another.
+- **Second step** (M31): `users.two_factor_enabled`; `two_factors` holds a person's
+  authenticator-app secret (encrypted by Better Auth with a key from `DAYMARK_SECRET`) and their
+  recovery codes (HMAC-SHA-256 hashes); `passkeys` holds each passkey's public key, credential id,
+  name and counter; `sessions.second_step` marks a session that signed in with a passkey or was
+  open when an admin started requiring a second step.
 - **Invite**: a one-time link an admin made: the SHA-256 of its token, an optional email, the
   role it gives, who made it, when it runs out (seven days) and when it was used. A deck's
   owner makes one too (M23): then it also names the deck and the deck role it gives.
@@ -147,10 +154,11 @@ returns only decks any visitor opens by their link anyway.
 and a `version`, beside an `images/` folder for uploaded and library images; external images stay
 URLs. Ids and passwords are never exported. Every older version keeps importing (version 2 added
 the countdown layout to themes, version 3 an event's repeat rule, version 4 a theme's preset and
-tokens, version 5 memories, the deck's `afterDay`, a moment's reveal and photographs' credits; archiving isn't
-exported). The file is a ZIP
+tokens, version 5 memories, the deck's `afterDay`, a moment's reveal and photographs' credits,
+version 6 a photograph's video with its stored sizes as files and the deck's `kioskSeconds`; archiving isn't exported). The file is a ZIP
 (`packages/core/src/zip.ts`, written stored, read stored or deflated); `apps/server/src/transfer.ts`
-exports the largest stored size of each photograph and imports them as the importer's uploads. An
+exports the largest stored size of each photograph and imports them as the importer's uploads;
+a video's files go back in as they are, so importing one needs no ffmpeg. An
 imported deck keeps its short link only when it is free, and a password deck arrives private.
 
 ## Configuration
@@ -169,7 +177,8 @@ with `DAYMARK_S3_ENDPOINT`, `DAYMARK_S3_BUCKET`, `DAYMARK_S3_REGION`, `DAYMARK_S
 with `DAYMARK_BACKUP_ENDPOINT`, `DAYMARK_BACKUP_ACCESS_KEY_ID`, `DAYMARK_BACKUP_SECRET_ACCESS_KEY`,
 `DAYMARK_BACKUP_REGION`, `DAYMARK_BACKUP_VIRTUAL_HOSTED`, `DAYMARK_BACKUP_PREFIX`,
 `DAYMARK_BACKUP_KEEP` and `DAYMARK_BACKUP_HOUR`; optional photo search: `DAYMARK_UNSPLASH_KEY`
-and `DAYMARK_PEXELS_KEY`; and `DAYMARK_RELEASE`, the running release the
+and `DAYMARK_PEXELS_KEY`; `DAYMARK_FFMPEG`, the `ffmpeg` for video backgrounds or `off`; and
+`DAYMARK_RELEASE`, the running release the
 image sets. Each is described in
 [`self-hosting.md`](self-hosting.md#configuration); an empty value counts as unset.
 
@@ -223,6 +232,16 @@ through `/api/admin/*`, which answers 404 to anyone else and calls the admin plu
 `/api/invites/<token>` lets an invited visitor make their account; `/api/account/email` changes
 one's own email with the current password. Password links are Better Auth's reset tokens, stored
 hashed: an admin makes one for someone, or, with mail configured, people ask for one themselves.
+An admin's link for someone else also clears their second step (`clearSecondStep`).
+
+Passkeys and two-step sign-in (`auth.ts`, M31): Better Auth's `passkey` plugin (relying party: the
+hostname of `DAYMARK_BASE_URL`) and `twoFactor` plugin answer `/api/auth/passkey/*` and
+`/api/auth/two-factor/*`; Daymark's own `daymark-second-step` plugin hashes recovery codes and
+marks passkey sessions. When the `secondStep` setting requires one and a person has neither an app
+nor a passkey session, their session is pending: `/api` answers 403 (`code: 'second-step'`) to
+everything but `/api/me` and `/api/account/sign-in` until they add one, and `/api/auth/*` to
+everything but signing out, adding a first step and what acts on no session
+(`SECOND_STEP_AUTH_OPEN` in `app.ts`).
 Mail goes through a `Mailer` (`mail.ts`); on Node it is SMTP through nodemailer (`smtp.ts`).
 
 ## Deployment targets
@@ -262,5 +281,6 @@ Mail goes through a `Mailer` (`mail.ts`); on Node it is SMTP through nodemailer 
   files come from the assets binding; every other request goes to one Durable Object, which opens
   its own SQLite through `@daymark/db/durable` (migrations bundled into
   `packages/db/src/bundled-migrations.ts`) and runs the same Hono app. Photographs are in R2
-  (`r2Store`) and resized by the Images binding (`cf-images.ts`). See
+  (`r2Store`) and resized by the Images binding (`cf-images.ts`); videos, when the optional Media
+  Transformations binding is added, are made by it (`cf-media.ts`, MP4 only). See
   [`self-hosting.md`](self-hosting.md#cloudflare-workers).

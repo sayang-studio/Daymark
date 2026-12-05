@@ -220,7 +220,7 @@ describe('memories', () => {
     const doc = JSON.parse(new TextDecoder().decode((await unzip(archive)).get('deck.json'))) as {
       version: number;
     };
-    expect(doc.version).toBe(5);
+    expect(doc.version).toBe(6);
     const imported = await app.request('/api/decks/import', {
       method: 'POST',
       headers: { origin: BASE.origin, cookie: ben.cookie, 'content-type': 'application/zip' },

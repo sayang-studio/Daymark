@@ -12,6 +12,9 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Daymark"] }],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "daymark-media" }],
   "images": { "binding": "IMAGES" },
+  // Video backgrounds (M27) need the Media Transformations binding, in open beta: uncomment it
+  // once your account has Media Transformations. Without it, video uploads stay off.
+  // "media": { "binding": "VIDEO" },
   "observability": { "enabled": true },
   // One address only: Daymark builds links and cookies for DAYMARK_BASE_URL, so the Worker answers
   // on your own domain, not also on workers.dev or preview addresses. Without a domain, set both

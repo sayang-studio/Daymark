@@ -26,6 +26,14 @@ RUN pnpm build
 RUN pnpm --filter @daymark/server deploy --prod /out
 
 FROM ${NODE_IMAGE}
+# Video backgrounds (M27) need ffmpeg, with libx264 and libvpx, from Debian's own signed packages.
+# `--build-arg DAYMARK_VIDEO=off` makes an image without it, smaller; video uploads are then off.
+ARG DAYMARK_VIDEO=on
+RUN if [ "$DAYMARK_VIDEO" != "off" ]; then \
+    apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*; \
+  fi
 # The release workflow passes the tag (v1.2.0) for the admins' update notice; empty otherwise.
 ARG DAYMARK_RELEASE=
 ENV DAYMARK_RELEASE=${DAYMARK_RELEASE} \

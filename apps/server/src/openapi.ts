@@ -313,6 +313,14 @@ const ROUTES: Route[] = [
       'Upload a photograph (`multipart/form-data`, field `file`); answers the source to put on a moment.',
   },
   {
+    method: 'post',
+    path: '/api/videos',
+    tag: 'Images',
+    access: 'write',
+    summary:
+      'Upload a video of up to 20 seconds as a moving background (`multipart/form-data`: `file`, and for a Live Photo its `still`; `kind` `loop` or `live`). Answers the source and its `video`, to put on a moment together. 503 when the server can’t prepare videos.',
+  },
+  {
     method: 'get',
     path: '/api/library',
     tag: 'Image library',

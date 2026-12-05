@@ -2,19 +2,25 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { makeRecoveryCodes, normalizeRecoveryCode, secondStepRequired } from '@daymark/core';
 import {
   authSchema,
   countAdmins,
   countUsers,
   getUser,
   getSettings,
+  markSecondStep,
   markSignedIn,
+  secondStepOf,
   type Db,
   type User,
 } from '@daymark/db';
-import { APIError, betterAuth } from 'better-auth';
+import { passkey } from '@better-auth/passkey';
+import { APIError, betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { admin } from 'better-auth/plugins/admin';
+import { twoFactor } from 'better-auth/plugins/two-factor';
 
 import type { Mode } from './config';
 import { passwordResetMail, type Mailer } from './mail';
@@ -37,6 +43,104 @@ export const PASSWORD_LINK_HOURS = 24;
 export const passwordLink = (baseUrl: URL, token: string) =>
   new URL(`/app/reset-password?token=${encodeURIComponent(token)}`, baseUrl).href;
 
+const RECOVERY_PREFIX = 'h1:';
+
+/**
+ * Recovery codes are kept as HMAC-SHA-256 hashes keyed from the server's secret (M31), so neither
+ * the database alone nor a backup holds a usable code. Web Crypto, so Node and Workers agree.
+ */
+export function recoveryCodeHasher(secret: string) {
+  const key = (async () => {
+    const material = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(secret),
+      'HKDF',
+      false,
+      ['deriveKey'],
+    );
+    return crypto.subtle.deriveKey(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt: new Uint8Array(),
+        info: new TextEncoder().encode('daymark recovery codes'),
+      },
+      material,
+      { name: 'HMAC', hash: 'SHA-256', length: 256 },
+      false,
+      ['sign'],
+    );
+  })();
+  /** A code as typed, as stored: `null` when it can't be one of ours. */
+  return async (code: string): Promise<string | null> => {
+    const normal = normalizeRecoveryCode(code);
+    if (normal === null) return null;
+    const mac = await crypto.subtle.sign('HMAC', await key, new TextEncoder().encode(normal));
+    return RECOVERY_PREFIX + btoa(String.fromCharCode(...new Uint8Array(mac)));
+  };
+}
+
+/**
+ * Daymark's part of two-step sign-in (M31): recovery codes are compared as hashes, and adding a
+ * passkey counts the session it was added in as more than a password.
+ */
+function secondStepPlugin(db: Db, hash: (code: string) => Promise<string | null>) {
+  return {
+    id: 'daymark-second-step',
+    hooks: {
+      before: [
+        {
+          // A session that owes a second step may add one, unless the account already has a
+          // passkey: then the password alone must not enrol a new factor; sign in with the passkey.
+          matcher: (ctx) =>
+            ctx.path === '/passkey/generate-register-options' || ctx.path === '/two-factor/enable',
+          handler: createAuthMiddleware(async (ctx) => {
+            const found = await getSessionFromCtx<{ twoFactorEnabled?: boolean; role?: string }>(
+              ctx,
+            );
+            if (!found) return;
+            const { user, session } = found as typeof found & {
+              session: { secondStep?: boolean };
+            };
+            const owing =
+              secondStepRequired(
+                getSettings(db).secondStep,
+                user.role === 'admin' ? 'admin' : 'user',
+              ) &&
+              !user.twoFactorEnabled &&
+              !session.secondStep;
+            if (owing && secondStepOf(db, user.id).passkeys > 0) {
+              throw new APIError('FORBIDDEN', {
+                message: 'Sign in with your passkey first.',
+                code: 'PASSKEY_FIRST',
+              });
+            }
+          }),
+        },
+        {
+          matcher: (ctx) => ctx.path === '/two-factor/verify-backup-code',
+          handler: createAuthMiddleware(async (ctx) => {
+            const body = (ctx.body ?? {}) as { code?: unknown };
+            const code = typeof body.code === 'string' ? await hash(body.code) : null;
+            // Something that can't be a code still goes through, to fail and count as a try.
+            return { context: { body: { ...body, code: code ?? '-' } } };
+          }),
+        },
+      ],
+      after: [
+        {
+          matcher: (ctx) => ctx.path === '/passkey/verify-registration',
+          handler: createAuthMiddleware(async (ctx) => {
+            const session = ctx.context.session?.session;
+            if (session && !(ctx.context.returned instanceof Error)) markSecondStep(db, session.id);
+            return Promise.resolve();
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin;
+}
+
 /** Better Auth under `/api/auth`, with email and password and the admin plugin. */
 export function createAuth({
   db,
@@ -46,6 +150,7 @@ export function createAuth({
   rateLimit = true,
   mailer = null,
 }: AuthOptions) {
+  const hashRecoveryCode = recoveryCodeHasher(secret);
   return betterAuth({
     appName: 'Daymark',
     baseURL: baseUrl.origin,
@@ -70,12 +175,42 @@ export function createAuth({
     },
     // Password links and other one-time tokens are kept as hashes, never as they are sent.
     verification: { storeIdentifier: 'hashed' },
+    session: {
+      additionalFields: {
+        secondStep: { type: 'boolean', required: false, defaultValue: false, input: false },
+      },
+    },
     plugins: [
       admin({
         defaultRole: 'user',
         adminRoles: ['admin'],
         bannedUserMessage: 'This account is disabled. Ask an admin of this Daymark.',
       }),
+      // A code from an authenticator app after the password (M31). Better Auth encrypts the app's
+      // secret itself; the recovery codes are stored as our hashes, never as they are shown.
+      twoFactor({
+        issuer: `Daymark (${baseUrl.hostname})`,
+        backupCodeOptions: {
+          customBackupCodesGenerate: () =>
+            makeRecoveryCodes((bytes) => crypto.getRandomValues(bytes)),
+          storeBackupCodes: {
+            encrypt: async (json: string) => {
+              const codes = JSON.parse(json) as string[];
+              const hashed = await Promise.all(
+                codes.map((code) =>
+                  code.startsWith(RECOVERY_PREFIX) ? code : hashRecoveryCode(code),
+                ),
+              );
+              return JSON.stringify(hashed.filter((code) => code !== null));
+            },
+            // The stored list is already what a typed code is compared against, once hashed.
+            decrypt: (stored: string) => Promise.resolve(stored),
+          },
+        },
+      }),
+      // Passkeys (M31): the relying party is the public origin, never what a request claims.
+      passkey({ rpID: baseUrl.hostname, rpName: 'Daymark', origin: baseUrl.origin }),
+      secondStepPlugin(db, hashRecoveryCode),
     ],
     rateLimit: { enabled: rateLimit },
     telemetry: { enabled: false },
@@ -86,6 +221,14 @@ export function createAuth({
     databaseHooks: {
       session: {
         create: {
+          // A passkey is a second step in itself.
+          before: (session, ctx) =>
+            Promise.resolve({
+              data: {
+                ...session,
+                secondStep: ctx?.path === '/passkey/verify-authentication',
+              },
+            }),
           after: (session) => {
             markSignedIn(db, session.userId, new Date());
             return Promise.resolve();
@@ -119,12 +262,31 @@ export function signUpState(db: Db, mode: Mode): 'setup' | 'open' | 'closed' {
   return getSettings(db).registration;
 }
 
-/** The signed-in user behind a request, or `null` for a visitor. */
-export async function sessionUser(auth: Auth, request: Request): Promise<User | null> {
+/**
+ * Who is signed in on a request, and whether they still owe this Daymark a second step (M31): it
+ * asks for one and they signed in with a password alone, without an authenticator app. Such a
+ * session reaches only what adding a second step needs.
+ */
+export async function signedIn(
+  auth: Auth,
+  db: Db,
+  request: Request,
+): Promise<{ user: User; pending: boolean } | null> {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session) return null;
-  const { id, email, name, role } = session.user;
-  return { id, email, name, role: role === 'admin' ? 'admin' : 'user' };
+  const { id, email, name, role, twoFactorEnabled } = session.user;
+  const user: User = { id, email, name, role: role === 'admin' ? 'admin' : 'user' };
+  const pending =
+    secondStepRequired(getSettings(db).secondStep, user.role) &&
+    !twoFactorEnabled &&
+    !session.session.secondStep;
+  return { user, pending };
+}
+
+/** The signed-in user behind a request, or `null` for a visitor or a session owing a second step. */
+export async function sessionUser(auth: Auth, db: Db, request: Request): Promise<User | null> {
+  const found = await signedIn(auth, db, request);
+  return found && !found.pending ? found.user : null;
 }
 
 /**

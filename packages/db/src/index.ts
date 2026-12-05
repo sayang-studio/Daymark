@@ -44,6 +44,16 @@ export {
 } from './users';
 export { authSchema } from './schema';
 export {
+  type SecondStep,
+  clearSecondStep,
+  keepOpenSessions,
+  listPasskeys,
+  markSecondStep,
+  recoveryCodesLeft,
+  secondStepOf,
+  secondSteps,
+} from './second-step';
+export {
   addLibraryImage,
   createCollection,
   deleteCollection,

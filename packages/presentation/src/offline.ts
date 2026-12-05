@@ -51,7 +51,8 @@ export function requestKind(url: URL, origin: string, method: string): RequestKi
   if (path.startsWith('/assets/') || path.startsWith('/fonts/') || SITE_FILES.has(path)) {
     return 'file';
   }
-  if (path.startsWith('/media/')) return 'media';
+  // A video (M27) is fetched in parts and is large: offline, its poster shows instead.
+  if (path.startsWith('/media/')) return url.searchParams.has('f') ? null : 'media';
   return null;
 }
 

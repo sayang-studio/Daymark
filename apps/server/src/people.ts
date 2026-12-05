@@ -6,6 +6,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import {
   addOrRaise,
   claimInvite,
+  clearSecondStep,
+  listPasskeys,
+  recoveryCodesLeft,
+  secondStepOf,
   uploadsInUse,
   createInvite,
   emailTaken,
@@ -220,11 +224,15 @@ export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions
     return summary(c, user.id);
   });
 
+  // The way back in for someone who lost their password, phone or passkeys (M31): the link also
+  // turns off their second step, which the admin's confirmation says. Not for the admin themself,
+  // who turns theirs off in their account, with their password.
   api.post('/users/:id/password-link', async (c) => {
     const user = target(c);
     const link = await makePasswordLink(auth, baseUrl, user.id);
+    const cleared = user.id === c.get('user').id ? null : clearSecondStep(db, user.id);
     const expiresAt = new Date(Date.now() + PASSWORD_LINK_HOURS * 3600 * 1000);
-    return c.json({ link, expiresAt }, 201);
+    return c.json({ link, expiresAt, cleared }, 201);
   });
 
   // What deleting someone takes with it, for the confirmation to name.
@@ -295,6 +303,17 @@ export function accountApi({ db, auth, body }: PeopleOptions) {
       throw error;
     }
     return c.json({ ...me, email: next });
+  });
+
+  // How someone signs in besides their password (M31), for the account screen and for adding a
+  // second step when this Daymark asks for one.
+  api.get('/account/sign-in', (c) => {
+    const me = c.get('user');
+    return c.json({
+      app: secondStepOf(db, me.id).app,
+      recoveryCodesLeft: recoveryCodesLeft(db, me.id),
+      passkeys: listPasskeys(db, me.id),
+    });
   });
 
   return api;

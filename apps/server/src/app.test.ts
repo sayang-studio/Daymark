@@ -423,6 +423,7 @@ describe('accounts', () => {
       baseUrl: 'http://localhost:3000',
       mail: false,
       photos: [],
+      video: false,
     });
     close();
     start('multi-user');
@@ -545,6 +546,7 @@ describe('single-owner mode', () => {
       baseUrl: 'http://localhost:3000',
       mail: false,
       photos: [],
+      video: false,
     });
     const res = await post('/api/auth/sign-in/email', {
       email: owner.email,
