@@ -1354,19 +1354,349 @@ textarea.field {
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
 }
 .library-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 12px;
 }
-.library-add {
+
+/* The library's collections (M43) */
+.library-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.library-collection {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.collection-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.collection-cover {
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--wash);
+  color: var(--rose);
+}
+.collection-cover img,
+.collection-cover .scene {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.collection-title {
+  flex: 1 1 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.collection-title h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 30px;
+  overflow-wrap: anywhere;
+}
+.collection-rename {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.collection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.collection-actions .btn {
+  margin-left: 4px;
+}
+.library-card.on {
+  border-color: var(--rose);
+  box-shadow: 0 0 0 1px var(--rose) inset;
+}
+.library-card[data-over='true'] {
+  outline: 2px dashed var(--rose);
+  outline-offset: 2px;
+}
+.library-card[data-dragging='true'] {
+  opacity: 0.55;
+}
+.library-pick {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  accent-color: var(--rose);
+  cursor: pointer;
+}
+.library-badge {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--cream);
+  font-size: 12px;
+}
+.library-card-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.library-card .grip {
+  cursor: grab;
+  color: var(--grip);
+}
+.image-menu {
+  position: relative;
+}
+.image-menu-list {
+  position: absolute;
+  right: 0;
+  bottom: 50px;
+  z-index: 5;
+  width: 220px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+.btn-plain {
+  justify-content: flex-start;
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+}
+.btn-plain:hover {
+  background: var(--hover);
+}
+.danger-text {
+  color: var(--danger);
+}
+.bulk-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(960px, calc(100vw - 32px));
+  box-sizing: border-box;
+  z-index: 20;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 12px;
+  padding: 12px 14px 12px 20px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--rose);
+  box-shadow: var(--shadow);
 }
-.library-add .field-group {
-  flex: 1 1 260px;
+/* Room below the last collection, so the bar never covers it. */
+.library-page.selecting {
+  padding-bottom: 160px;
+}
+.bulk-count {
+  font-weight: 500;
+  align-self: center;
+  margin-right: auto;
+}
+.bulk-move {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.bulk-move .combo {
+  width: min(280px, 70vw);
+}
+
+/* The collection combobox: one for every place a collection is chosen */
+.combo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.combo-field {
+  position: relative;
+}
+.combo-field .field {
+  padding-right: 40px;
+}
+.combo-chevron {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+  display: flex;
+}
+.combo-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  margin: 6px 0 0;
+  padding: 6px;
+  list-style: none;
+  max-height: 300px;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+/* A dialog scrolls its own content, so there the list takes room instead of floating. */
+.dialog .combo-list {
+  position: static;
+  box-shadow: none;
+}
+.combo-up .combo-list {
+  top: auto;
+  bottom: 100%;
+  margin: 0 0 6px;
+}
+.combo-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.combo-option[aria-selected='true'] {
+  background: var(--rose-wash);
+  outline: 2px solid var(--rose);
+  outline-offset: -2px;
+}
+.combo-option mark {
+  background: transparent;
+  color: var(--rose-deep);
+  font-weight: 500;
+}
+.library-grid mark {
+  background: transparent;
+  color: var(--rose-deep);
+  font-weight: 500;
+}
+.combo-thumb {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--wash);
+  display: grid;
+  place-items: center;
+}
+.combo-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.combo-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.combo-count {
+  font-size: 13px;
+  color: var(--soft);
+}
+.combo-create {
+  color: var(--rose-deep);
+  border-top: 1px solid var(--wash);
+  border-radius: 0 0 10px 10px;
+  margin-top: 4px;
+}
+.combo-empty {
+  padding: 10px;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+/* The owners' library picker (M43): collections by their cover, then their images */
+.library-search {
+  position: relative;
+}
+.library-search .field {
+  padding-left: 42px;
+}
+.library-search svg {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.collection-tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 14px;
+}
+.collection-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.collection-tile .tile-photo {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--ink);
+}
+.collection-tile .tile-photo img,
+.collection-tile .tile-photo .scene {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.collection-tile .tile-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 28px 12px 10px;
+  background: linear-gradient(transparent, rgb(46 31 36 / 0.82));
+  color: var(--cream);
+  font: 500 21px var(--serif);
 }
 
 /* Share and access */

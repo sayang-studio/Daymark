@@ -120,13 +120,16 @@ test('the empty dashboard and library say what to do, and a template fills a dec
   await page.getByRole('link', { name: 'Library' }).click();
   await expect(page.getByRole('heading', { name: 'No pictures yet' })).toBeVisible();
   await expectNoSeriousA11yIssues(page);
-  await page.getByLabel('Collection').fill('Holidays');
+  await page.getByRole('button', { name: 'New collection' }).click();
+  await page.getByRole('dialog', { name: 'New collection' }).getByLabel('Name').fill('Holidays');
+  await page.getByRole('button', { name: 'Make collection' }).click();
+  await expect(page.getByRole('heading', { name: 'Holidays' })).toBeVisible();
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Add images' }).click();
+  await page.getByRole('button', { name: 'Add images to Holidays' }).click();
   await (
     await chooser
   ).setFiles({ name: 'tree.png', mimeType: 'image/png', buffer: await landscapePng() });
-  await expect(page.getByRole('heading', { name: 'Holidays' })).toBeVisible();
+  await expect(page.getByText('1 image', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'No pictures yet' })).toBeHidden();
   const [picture] = (await (await page.request.get(`${fresh.url}/api/library`)).json()) as {
     id: string;
