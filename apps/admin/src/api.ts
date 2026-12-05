@@ -9,7 +9,12 @@ import type {
   InstanceSettings,
   LibraryImage,
   LibraryPatch,
+  ApiToken,
+  PhotoProvider,
+  PhotoResult,
   SettingsPatch,
+  TokenCreate,
+  Webhook,
   UploadedImage,
   UserRole,
 } from '@daymark/core';
@@ -22,6 +27,8 @@ export type Instance = {
   baseUrl: string;
   /** Whether mail is configured, so people may ask for a password link themselves. */
   mail: boolean;
+  /** The photo providers the server has keys for (M29); empty when photo search is off. */
+  photos: PhotoProvider[];
 };
 /** One person on the admins' users list. Dates arrive as ISO strings. */
 export type Person = Me & {
@@ -211,6 +218,29 @@ export const api = {
     request<{ from: string; to: string; decks: Record<string, number> }>('GET', '/api/views'),
   deckViews: (id: string) => request<{ days: ViewDay[] }>('GET', `/api/decks/${id}/views`),
   updateStatus: () => request<UpdateStatus>('GET', '/api/admin/update'),
+
+  // API and integrations (M29): personal access tokens, a deck's webhook, photo search.
+  tokens: () => request<ApiToken[]>('GET', '/api/tokens'),
+  createToken: (input: TokenCreate) =>
+    request<{ token: ApiToken; secret: string }>('POST', '/api/tokens', input),
+  revokeToken: (id: string) => request<null>('DELETE', `/api/tokens/${id}`),
+  webhook: (deck: string) => request<Webhook | null>('GET', `/api/decks/${deck}/webhook`),
+  setWebhook: (deck: string, url: string) =>
+    request<Webhook>('PUT', `/api/decks/${deck}/webhook`, { url }),
+  deleteWebhook: (deck: string) => request<null>('DELETE', `/api/decks/${deck}/webhook`),
+  newWebhookSecret: (deck: string) => request<Webhook>('POST', `/api/decks/${deck}/webhook/secret`),
+  testWebhook: (deck: string) =>
+    request<{ status: number | null; error: string | null }>(
+      'POST',
+      `/api/decks/${deck}/webhook/test`,
+    ),
+  searchPhotos: (provider: PhotoProvider, q: string, page: number) =>
+    request<{ results: PhotoResult[]; pages: number; page: number }>(
+      'GET',
+      `/api/photos/search?${new URLSearchParams({ provider, q, page: String(page) }).toString()}`,
+    ),
+  photoChosen: (id: string) =>
+    request<null>('POST', `/api/photos/unsplash/${encodeURIComponent(id)}/download`),
 };
 
 function formWith(file: File, fields: Record<string, string> = {}): FormData {

@@ -29,6 +29,7 @@ export function PhotoDialog({
   const save = () => {
     onSave({
       source: image.source,
+      ...(image.credit ? { credit: image.credit } : {}),
       ...(focus.x === 0.5 && focus.y === 0.5 ? {} : { focus }),
       ...(alt.trim() ? { alt: alt.trim() } : {}),
     });

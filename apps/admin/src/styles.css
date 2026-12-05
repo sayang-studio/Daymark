@@ -1886,3 +1886,58 @@ textarea.field {
   width: min(100%, 520px);
   text-align: left;
 }
+
+/* Photo search (M29): results with the photographer under each. */
+.photo-result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.photo-by {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+.photo-provider {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+/* Access tokens on the account screen (M29). */
+.token-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+.token-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.token-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.token-made {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.token-secret {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 14px;
+}
+.token-form {
+  gap: 16px;
+}
