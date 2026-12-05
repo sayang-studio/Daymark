@@ -6,6 +6,11 @@ export { fillYears, nthTime, occurrence, YEARS_TOKEN } from './recurrence';
 
 export * from './schema';
 
+export type { Font, FontId } from './fonts';
+export { BASE_FONTS, FONT_IDS, FONTS, fontStack, hasItalic } from './fonts';
+export type { ThemePreset, ThemeTokens } from './themes';
+export { blend, contrastRatio, LOOK_KEYS, THEMES, themeFonts, themePreset } from './themes';
+
 export type { PresentedDeck, PresentedEvent, PresentedImage } from './deck';
 export { byTime, displayOrder, eventInstant, presentDeck, resolveTheme } from './deck';
 
@@ -14,6 +19,7 @@ export {
   DeckExportV1Schema,
   DeckExportV2Schema,
   DeckExportV3Schema,
+  DeckExportV4Schema,
   EXPORT_FORMAT,
   EXPORT_VERSION,
   exportDeck,

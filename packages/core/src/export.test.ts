@@ -71,24 +71,59 @@ describe('parseDeckExport', () => {
     expect(parseDeckExport(doc).ok).toBe(false);
   });
 
-  it('still reads a version 2 file, as version 3 with moments that happen once', () => {
+  it('round-trips a theme preset and its tokens', () => {
+    const deck = sampleDeck();
+    deck.theme = { preset: 'winter', countdown: 'days' };
+    const first = deck.events[0];
+    if (first) first.theme = { preset: 'party', transition: 'quick', display: 'fraunces' };
+    const doc = parseDeckExport(JSON.parse(JSON.stringify(exportDeck(deck, fileFor, at))));
+    expect(doc.ok && doc.value.deck.theme).toEqual({ preset: 'winter', countdown: 'days' });
+    expect(doc.ok && doc.value.deck.events[0]?.theme).toEqual({
+      preset: 'party',
+      transition: 'quick',
+      display: 'fraunces',
+    });
+  });
+
+  it('refuses a theme or font it does not know', () => {
+    for (const theme of [{ preset: 'disco' }, { display: 'comic-sans' }]) {
+      const doc = JSON.parse(JSON.stringify(exportDeck(sampleDeck(), fileFor, at))) as {
+        deck: { theme: Record<string, unknown> };
+      };
+      doc.deck.theme = theme;
+      expect(parseDeckExport(doc).ok).toBe(false);
+    }
+  });
+
+  it('still reads a version 3 file, as version 4 in the default theme', () => {
+    const { deck, ...head } = exportDeck(sampleDeck(), fileFor, at);
+    const v3 = { ...head, version: 3, deck };
+    const result = parseDeckExport(JSON.parse(JSON.stringify(v3)));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.version).toBe(4);
+      expect(result.value.deck.theme.preset).toBeUndefined();
+    }
+  });
+
+  it('still reads a version 2 file, as version 4 with moments that happen once', () => {
     const { deck, ...head } = exportDeck(sampleDeck(), fileFor, at);
     const v2 = { ...head, version: 2, deck };
     const result = parseDeckExport(JSON.parse(JSON.stringify(v2)));
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.version).toBe(3);
+      expect(result.value.version).toBe(4);
       expect(result.value.deck.events).toHaveLength(3);
       expect(result.value.deck.events.every((e) => e.repeat === undefined)).toBe(true);
     }
   });
 
-  it('still reads a version 1 file, as version 3 without layouts', () => {
+  it('still reads a version 1 file, as version 4 without layouts', () => {
     const v1 = { ...exportDeck(sampleDeck(), fileFor, at), version: 1 };
     const result = parseDeckExport(JSON.parse(JSON.stringify(v1)));
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.version).toBe(3);
+      expect(result.value.version).toBe(4);
       expect(result.value.deck.name).toBe(sampleDeck().name);
       expect(result.value.deck.events.every((e) => e.theme?.countdown === undefined)).toBe(true);
     }

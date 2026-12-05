@@ -4,7 +4,7 @@
 import { occurrence } from '@daymark/core/recurrence';
 
 import { arrivedAgo, formatDate, formatWhen, pad2 } from './format';
-import { countdownLabel, countdownView, type CountdownView } from './render';
+import { countdownLabel, countdownView, THEME_PROPERTIES, type CountdownView } from './render';
 
 export type MountOptions = {
   /** The clock; tests and the editor's preview may pass their own. */
@@ -119,7 +119,7 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     if (pos) pos.textContent = `${pad2(i + 1)} / ${pad2(moments.length)}`;
     const style = moments[i]?.style;
     if (style) {
-      for (const name of ['--dm-accent', '--dm-text', '--dm-label']) {
+      for (const name of THEME_PROPERTIES) {
         root.style.setProperty(name, style.getPropertyValue(name));
       }
     }

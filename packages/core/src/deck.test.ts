@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { displayOrder, presentDeck, resolveTheme } from './deck';
 import { sampleDeck, sampleEvent } from './fixtures';
 import { DEFAULT_SETTINGS, DEFAULT_THEME } from './schema';
+import { themePreset } from './themes';
 
 const now = Date.parse('2026-12-04T12:00:00Z');
 const ids = (events: { id: string }[]) => events.map((e) => e.id);
@@ -52,6 +53,43 @@ describe('resolveTheme', () => {
 
   it('is the default theme with no layers', () => {
     expect(resolveTheme()).toEqual(DEFAULT_THEME);
+  });
+
+  // The order the editor promises: moment, then deck, then the instance default, then Classic.
+  const instance = { preset: 'coast' } as const;
+  const deck = { preset: 'winter' } as const;
+  const moment = { preset: 'party' } as const;
+
+  it('takes the moment’s theme over the deck’s and the instance’s', () => {
+    expect(resolveTheme(instance, deck, moment)).toMatchObject({
+      preset: 'party',
+      ...themePreset('party').tokens,
+    });
+  });
+
+  it('falls back to the deck’s theme, then the instance’s, then Classic', () => {
+    expect(resolveTheme(instance, deck, {})).toMatchObject(themePreset('winter').tokens);
+    expect(resolveTheme(instance, {}, undefined)).toMatchObject(themePreset('coast').tokens);
+    expect(resolveTheme({}, {}, {})).toMatchObject({
+      preset: 'classic',
+      ...themePreset('classic').tokens,
+    });
+  });
+
+  it('keeps the countdown layout and slides when a moment picks another theme', () => {
+    const theme = resolveTheme({}, { ...deck, countdown: 'days', slideSeconds: 9 }, moment);
+    expect(theme).toMatchObject({ preset: 'party', countdown: 'days', slideSeconds: 9 });
+  });
+
+  it('lays a layer’s own colours over its theme, but not over a later layer’s theme', () => {
+    expect(resolveTheme({}, { ...deck, accent: '#123456' }).accent).toBe('#123456');
+    expect(resolveTheme({}, { ...deck, accent: '#123456' }, moment).accent).toBe(
+      themePreset('party').tokens.accent,
+    );
+    expect(resolveTheme({ accent: '#123456' }, deck).accent).toBe(
+      themePreset('winter').tokens.accent,
+    );
+    expect(resolveTheme({}, deck, { accent: '#654321' }).accent).toBe('#654321');
   });
 });
 

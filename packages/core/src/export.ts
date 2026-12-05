@@ -18,11 +18,12 @@ import {
  * A deck as a file: `deck.json` holding this document, beside an `images/` folder with the files
  * it names. Ids are left out (the importing instance makes new ones) and so is any password.
  * Raise `EXPORT_VERSION` with every change to the shape, and keep reading every older version.
- * Version 2 added the countdown layout to themes, version 3 an event's repeat rule; older files
- * read as the current version unchanged, their moments happening once.
+ * Version 2 added the countdown layout to themes, version 3 an event's repeat rule, version 4 a
+ * theme's preset and tokens (fonts, ink, transition); older files read as the current version
+ * unchanged, their moments happening once in the default theme.
  */
 export const EXPORT_FORMAT = 'daymark.deck';
-export const EXPORT_VERSION = 3;
+export const EXPORT_VERSION = 4;
 
 /** A file in the export's `images/` folder; a plain name, so it can't point outside it. */
 const ExportFileSchema = z
@@ -81,7 +82,10 @@ export const DeckExportV3Schema = DeckExportV2Schema.extend({
   }),
 });
 
-export type DeckExport = z.infer<typeof DeckExportV3Schema>;
+/** Version 3 with a theme's preset and tokens, which the shared theme schema now carries. */
+export const DeckExportV4Schema = DeckExportV3Schema.extend({ version: z.literal(4) });
+
+export type DeckExport = z.infer<typeof DeckExportV4Schema>;
 export type ExportImage = z.infer<typeof ExportImageSchema>;
 
 /**
@@ -127,7 +131,7 @@ export function exportDeck(
     },
   };
   // Fails loudly on a bad file name from `fileFor` rather than writing an export nobody can read.
-  return DeckExportV3Schema.parse(doc);
+  return DeckExportV4Schema.parse(doc);
 }
 
 export type ParsedExport = { ok: true; value: DeckExport } | { ok: false; error: string };
@@ -144,10 +148,12 @@ export function parseDeckExport(input: unknown): ParsedExport {
   // Each older version only lacks fields that are optional now, so it reads as the current one.
   const parsed =
     head.data.version === 1
-      ? DeckExportV1Schema.transform((v1) => ({ ...v1, version: 3 as const })).safeParse(input)
+      ? DeckExportV1Schema.transform((v1) => ({ ...v1, version: 4 as const })).safeParse(input)
       : head.data.version === 2
-        ? DeckExportV2Schema.transform((v2) => ({ ...v2, version: 3 as const })).safeParse(input)
-        : DeckExportV3Schema.safeParse(input);
+        ? DeckExportV2Schema.transform((v2) => ({ ...v2, version: 4 as const })).safeParse(input)
+        : head.data.version === 3
+          ? DeckExportV3Schema.transform((v3) => ({ ...v3, version: 4 as const })).safeParse(input)
+          : DeckExportV4Schema.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const where = issue?.path.join('.') ?? '';

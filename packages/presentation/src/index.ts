@@ -1,4 +1,12 @@
 export type { RenderOptions } from './render';
-export { countdownDigits, countdownLabel, esc, renderDeck } from './render';
+export {
+  countdownDigits,
+  countdownLabel,
+  deckFonts,
+  esc,
+  renderDeck,
+  THEME_PROPERTIES,
+  themeStyle,
+} from './render';
 export { DECK_CSS, TOKENS, TOKENS_CSS } from './styles';
 export { arrivedAgo, formatDate, formatDay, formatWhen } from './format';

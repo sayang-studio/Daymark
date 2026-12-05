@@ -1,7 +1,7 @@
 // The words of the public site's content pages: the FAQ, the use cases and their demo decks.
 // Every claim here must match the code (docs/milestones/m13.md); names and dates are fictional.
 
-import type { Route } from '@daymark/core';
+import type { Route, ThemeId } from '@daymark/core';
 
 import type { UseCaseSlug } from './site';
 
@@ -73,6 +73,8 @@ export type UseCase = {
   paragraphs: string[];
   closing: string;
   deckName: string;
+  /** The demo deck's theme, one that suits the occasion. */
+  theme: ThemeId;
   moments: DemoMoment[];
 };
 
@@ -96,6 +98,7 @@ export const USE_CASES: Record<UseCaseSlug, UseCase> = {
     ],
     closing: 'Make the next birthday something to look forward to.',
     deckName: 'Birthdays this year',
+    theme: 'party',
     moments: [
       {
         headline: 'Ida turns {years}',
@@ -146,6 +149,7 @@ export const USE_CASES: Record<UseCaseSlug, UseCase> = {
     ],
     closing: 'Let the guests count the days with you.',
     deckName: 'Sofie and Malik’s wedding',
+    theme: 'quiet',
     moments: [
       {
         headline: 'The rehearsal dinner',
@@ -194,6 +198,7 @@ export const USE_CASES: Record<UseCaseSlug, UseCase> = {
     ],
     closing: 'Start counting down to the next departure.',
     deckName: 'Trips ahead',
+    theme: 'summer',
     moments: [
       {
         headline: 'A week of sun',
@@ -242,6 +247,7 @@ export const USE_CASES: Record<UseCaseSlug, UseCase> = {
     ],
     closing: 'Make December something to count down to.',
     deckName: 'The holidays',
+    theme: 'winter',
     moments: [
       {
         headline: 'The tree goes up',
@@ -292,6 +298,7 @@ export const USE_CASES: Record<UseCaseSlug, UseCase> = {
     ],
     closing: 'Give everyone a reason to mark the date.',
     deckName: 'Seeing everyone again',
+    theme: 'coast',
     moments: [
       {
         headline: 'Kopi with old friends',

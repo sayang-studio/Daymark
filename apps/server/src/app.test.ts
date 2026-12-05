@@ -469,6 +469,26 @@ describe('public deck pages', () => {
     expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
   });
 
+  it('renders the deck’s theme, a moment’s own over it, and loads only their fonts', async () => {
+    const deck = await deckWith({ access: 'link', theme: { preset: 'winter' } });
+    let res = await page(null, deck.id);
+    expect(res.html).toContain('<link rel="stylesheet" href="/fonts/fonts.css">');
+    expect(res.html).toContain('<link rel="stylesheet" href="/fonts/playfair-display.css">');
+    expect(res.html).toContain('<link rel="stylesheet" href="/fonts/montserrat.css">');
+    expect(res.html).not.toContain('/fonts/baloo-2.css');
+    expect(res.html).toMatch(/class="dm-moment[^"]*"[^>]*--dm-accent:#e46a6a/);
+
+    const full = (await call(ana, 'GET', `/api/decks/${deck.id}`)).body as Deck;
+    const moment = full.events[0];
+    await call(ana, 'PATCH', `/api/decks/${deck.id}/events/${moment?.id ?? ''}`, {
+      theme: { preset: 'party' },
+    });
+    res = await page(null, deck.id);
+    expect(res.html).toContain('<link rel="stylesheet" href="/fonts/baloo-2.css">');
+    expect(res.html).not.toContain('/fonts/playfair-display.css');
+    expect(res.html).toMatch(/class="dm-moment[^"]*"[^>]*--dm-accent:#ffd23f/);
+  });
+
   it('counts a yearly moment from the past to its next time, with its years', async () => {
     const deck = (await call(ana, 'POST', '/api/decks', { name: 'Birthdays' })).body as Deck;
     const created = await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
@@ -800,6 +820,10 @@ describe('content pages', () => {
     expect(deck).toContain('<meta name="robots" content="noindex, nofollow">');
     expect(deck).toContain('Sofie and Malik say yes');
     expect(deck).toContain('src="/assets/deck.js"');
+    // The wedding's quiet theme loads its own two fonts, beside the default ones.
+    expect(deck).toContain('<link rel="stylesheet" href="/fonts/eb-garamond.css">');
+    expect(deck).toContain('<link rel="stylesheet" href="/fonts/inter.css">');
+    expect(deck).toContain('<meta name="theme-color" content="#161616">');
 
     // With registration open, the button says what it makes.
     await call(admin, 'PATCH', '/api/settings', { registration: 'open' });

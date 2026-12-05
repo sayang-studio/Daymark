@@ -1,6 +1,6 @@
 import {
   COUNTDOWN_LAYOUTS,
-  DEFAULT_THEME,
+  resolveTheme,
   type CountdownLayout,
   type InstanceSettings,
   type SettingsPatch,
@@ -8,12 +8,13 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { api, type Instance, type Me } from '../api';
+import { ThemePicker } from '../ThemePicker';
 import { Switch, announce } from '../ui';
 import { TopBar } from './Dashboard';
 
 const HEADLINES = [
-  ['serif-italic', 'Serif italic'],
-  ['serif', 'Serif'],
+  ['serif-italic', 'Display italic'],
+  ['serif', 'Display'],
   ['sans', 'Sans'],
 ] as const;
 
@@ -75,7 +76,7 @@ export function Settings({
     }
   };
 
-  const theme = { ...DEFAULT_THEME, ...settings?.defaultTheme };
+  const theme = resolveTheme(settings?.defaultTheme);
   const look = (patch: Partial<typeof theme>) =>
     void save({ defaultTheme: { ...settings?.defaultTheme, ...patch } });
   const single = instance.mode === 'single-owner';
@@ -205,6 +206,24 @@ export function Settings({
                 <h2 id="look">Default look</h2>
                 <span className="hint">For every deck and moment that doesn’t choose its own.</span>
               </div>
+              <ThemePicker
+                name="default-theme"
+                legend="Theme"
+                hint="Classic is Daymark’s own look. Accent and headlines below adjust whichever is chosen."
+                value={settings.defaultTheme.preset ?? 'inherit'}
+                inherited="classic"
+                inheritLabel="Daymark’s default"
+                onChange={(choice) => {
+                  // A new theme shows as designed: drop the colour and headline tweaks.
+                  const { preset, accent: tweak, headline, ...keep } = settings.defaultTheme;
+                  void preset;
+                  void tweak;
+                  void headline;
+                  void save({
+                    defaultTheme: choice === 'inherit' ? keep : { ...keep, preset: choice },
+                  });
+                }}
+              />
               <div className="cols">
                 <div className="field-group">
                   <label className="lbl" htmlFor="accent">

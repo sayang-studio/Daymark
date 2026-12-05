@@ -9,6 +9,9 @@ import { basename, dirname, join } from 'node:path';
 
 import { build } from 'esbuild';
 
+// Plain TypeScript with no imports, which Node reads by stripping its types.
+import { BASE_FONTS, FONTS } from '../../packages/core/src/fonts.ts';
+
 rmSync('dist', { recursive: true, force: true });
 await build({
   entryPoints: ['src/main.ts'],
@@ -65,7 +68,8 @@ writeFileSync(
   `${JSON.stringify({ deckScript: `/assets/${basename(deckScript)}` }, null, 2)}\n`,
 );
 
-// Fonts from the design: Cormorant Garamond 400, 500 and 500 italic; Jost 300, 400 and 500.
+// Fonts, self-hosted from @fontsource: one stylesheet per font (`fonts/<id>.css`) for the pages
+// whose deck uses it, and fonts.css with the default theme's two, which every page links.
 const require = createRequire(import.meta.url);
 const RANGES = {
   latin:
@@ -73,24 +77,21 @@ const RANGES = {
   'latin-ext':
     'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF',
 };
-const FACES = [
-  ['Cormorant Garamond', 'cormorant-garamond', 400, 'normal'],
-  ['Cormorant Garamond', 'cormorant-garamond', 500, 'normal'],
-  ['Cormorant Garamond', 'cormorant-garamond', 500, 'italic'],
-  ['Jost', 'jost', 300, 'normal'],
-  ['Jost', 'jost', 400, 'normal'],
-  ['Jost', 'jost', 500, 'normal'],
-];
 mkdirSync('dist/public/fonts', { recursive: true });
-const css = [];
-for (const [family, pkg, weight, style] of FACES) {
-  const files = join(dirname(require.resolve(`@fontsource/${pkg}/package.json`)), 'files');
-  for (const [subset, range] of Object.entries(RANGES)) {
-    const file = `${pkg}-${subset}-${weight}-${style}.woff2`;
-    cpSync(join(files, file), join('dist/public/fonts', file));
-    css.push(
-      `@font-face{font-family:'${family}';font-style:${style};font-weight:${weight};font-display:swap;src:url(./${file}) format('woff2');unicode-range:${range}}`,
-    );
+const sheets = {};
+for (const [id, font] of Object.entries(FONTS)) {
+  const files = join(dirname(require.resolve(`@fontsource/${id}/package.json`)), 'files');
+  const css = [];
+  for (const [weight, style] of font.faces) {
+    for (const [subset, range] of Object.entries(RANGES)) {
+      const file = `${id}-${subset}-${weight}-${style}.woff2`;
+      cpSync(join(files, file), join('dist/public/fonts', file));
+      css.push(
+        `@font-face{font-family:'${font.family}';font-style:${style};font-weight:${weight};font-display:swap;src:url(./${file}) format('woff2');unicode-range:${range}}`,
+      );
+    }
   }
+  sheets[id] = css.join('\n');
+  writeFileSync(`dist/public/fonts/${id}.css`, `${sheets[id]}\n`);
 }
-writeFileSync('dist/public/fonts/fonts.css', `${css.join('\n')}\n`);
+writeFileSync('dist/public/fonts/fonts.css', `${BASE_FONTS.map((id) => sheets[id]).join('\n')}\n`);

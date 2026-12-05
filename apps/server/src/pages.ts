@@ -1,5 +1,5 @@
-import type { ImageSource, PresentedDeck } from '@daymark/core';
-import { DECK_CSS, TOKENS, TOKENS_CSS, esc, renderDeck } from '@daymark/presentation';
+import { BASE_FONTS, type FontId, type ImageSource, type PresentedDeck } from '@daymark/core';
+import { DECK_CSS, TOKENS, TOKENS_CSS, deckFonts, esc, renderDeck } from '@daymark/presentation';
 import { WIDTHS } from '@daymark/storage';
 
 import { ICON_LINKS } from './seo';
@@ -37,6 +37,18 @@ export function imageSrcset(source: ImageSource): string | null {
   return WIDTHS.map((w) => `${mediaPath(source.key)}?w=${String(w)} ${String(w)}w`).join(', ');
 }
 
+/**
+ * Stylesheets for the fonts a deck's themes use beyond the default two in `fonts.css`, which
+ * every page links; each sits beside it as `<font id>.css` (written by build.mjs).
+ */
+export function themeFontLinks(fonts: readonly FontId[], assets: PageAssets): string {
+  const dir = assets.fontsCss.replace(/[^/]*$/, '');
+  return fonts
+    .filter((id) => !BASE_FONTS.includes(id))
+    .map((id) => `<link rel="stylesheet" href="${esc(`${dir}${id}.css`)}">`)
+    .join('\n');
+}
+
 const PAGE_CSS = `${TOKENS_CSS}
 html,body{margin:0;height:100%;background:rgb(var(--dm-ink))}body{overflow:hidden}
 .dm-notice{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);transform:translateX(-50%);z-index:20;margin:0;padding:8px 16px;border-radius:999px;background:rgb(var(--dm-ink) / .9);color:var(--dm-cream);font:400 12px/1.4 var(--dm-sans);letter-spacing:.04em;white-space:nowrap}
@@ -59,7 +71,15 @@ html,body{margin:0;height:100%;background:rgb(var(--dm-ink))}body{overflow:hidde
 .dm-gate a{color:var(--dm-blush)}`;
 
 function document(
-  head: { title: string; description: string; url?: string; image?: string | null },
+  head: {
+    title: string;
+    description: string;
+    url?: string;
+    image?: string | null;
+    /** The fonts the page's deck uses; the default two always load. */
+    fonts?: readonly FontId[];
+    themeColor?: string;
+  },
   body: string,
   assets: PageAssets,
   script: boolean,
@@ -80,10 +100,11 @@ function document(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="${TOKENS.ink}">
+<meta name="theme-color" content="${esc(head.themeColor ?? TOKENS.ink)}">
 ${meta}
 ${ICON_LINKS}
 <link rel="stylesheet" href="${esc(assets.fontsCss)}">
+${themeFontLinks(head.fonts ?? [], assets)}
 <style>${PAGE_CSS}${DECK_CSS}</style>
 </head>
 <body>
@@ -116,7 +137,19 @@ export function deckPage({ deck, now, url, assets = DEFAULT_ASSETS, notice }: De
   const body =
     renderDeck(deck, { now, imageUrl, imageSrcset }) +
     (notice ? `<p class="dm-notice" role="status">${esc(notice)}</p>` : '');
-  return document({ title: deck.name, description, url: url.href, image }, body, assets, true);
+  return document(
+    {
+      title: deck.name,
+      description,
+      url: url.href,
+      image,
+      fonts: deckFonts(deck),
+      ...(opening ? { themeColor: opening.theme.ink } : {}),
+    },
+    body,
+    assets,
+    true,
+  );
 }
 
 /** The same answer for a deck that doesn't exist and one the visitor may not see. */

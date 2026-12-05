@@ -1,7 +1,8 @@
 // The editor's live preview: the real presentation, rendered from the unsaved deck.
 import { presentDeck, type Deck, type ImageSource, type InstanceSettings } from '@daymark/core';
-import { DECK_CSS, renderDeck } from '@daymark/presentation';
+import { DECK_CSS, deckFonts, renderDeck } from '@daymark/presentation';
 import { mountDeck } from '@daymark/presentation/browser';
+import { loadFonts } from './fonts';
 import { mediaUrl } from './media';
 import { useEffect, useRef, useState } from 'react';
 
@@ -37,6 +38,7 @@ export function Preview({
     const timer = window.setTimeout(() => {
       const now = Date.now();
       const presented = presentDeck(deck, settings, now);
+      loadFonts(deckFonts(presented));
       const index = presented.events.findIndex((e) => e.id === selectedId);
       el.innerHTML = renderDeck(presented, { now, imageUrl, embedded: true, homeHref: null });
       const root = el.firstElementChild;

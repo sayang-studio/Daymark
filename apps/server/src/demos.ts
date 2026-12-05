@@ -91,7 +91,7 @@ export function demoDeck(useCase: UseCase, library: readonly LibraryImage[], now
     showOnDashboard: false,
     access: 'link',
     order: 'chronological',
-    theme: {},
+    theme: { preset: useCase.theme },
     events,
   };
 }
