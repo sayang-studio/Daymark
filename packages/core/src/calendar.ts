@@ -88,13 +88,17 @@ export function rrule(local: LocalDateTime, repeat: Repeat): string {
   return `FREQ=MONTHLY;BYMONTHDAY=${days};BYSETPOS=-1`;
 }
 
-/** Escapes a TEXT value: backslash, semicolon, comma and line breaks. */
+/** Escapes a TEXT value: backslash, semicolon, comma and line breaks; other controls go. */
 export function escapeText(value: string): string {
-  return value
-    .replace(/\\/g, '\\\\')
-    .replace(/;/g, '\\;')
-    .replace(/,/g, '\\,')
-    .replace(/\r\n|\r|\n/g, '\\n');
+  return (
+    value
+      // eslint-disable-next-line no-control-regex -- RFC 5545 allows no control characters in TEXT.
+      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
+      .replace(/\\/g, '\\\\')
+      .replace(/;/g, '\\;')
+      .replace(/,/g, '\\,')
+      .replace(/\r\n|\r|\n/g, '\\n')
+  );
 }
 
 const encoder = new TextEncoder();

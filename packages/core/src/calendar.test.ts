@@ -165,6 +165,7 @@ const event = (overrides: Partial<CalendarEvent> = {}): CalendarEvent => ({
 describe('text', () => {
   it('escapes backslashes, semicolons, commas and line breaks', () => {
     expect(escapeText('a\\b; c, d\ne\r\nf')).toBe('a\\\\b\\; c\\, d\\ne\\nf');
+    expect(escapeText('tab\there\u0007')).toBe('tabhere');
   });
 
   it('folds lines at 75 octets without splitting a character', () => {
