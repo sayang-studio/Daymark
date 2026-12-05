@@ -37,10 +37,6 @@ export const PASSWORD_LINK_HOURS = 24;
 export const passwordLink = (baseUrl: URL, token: string) =>
   new URL(`/app/reset-password?token=${encodeURIComponent(token)}`, baseUrl).href;
 
-// Admin-made password links: Better Auth hands each new token to `sendResetPassword`, which
-// passes it here instead of mailing it while an admin's request for that person is waiting.
-const waitingForLink = new Map<string, (link: string) => void>();
-
 /** Better Auth under `/api/auth`, with email and password and the admin plugin. */
 export function createAuth({
   db,
@@ -64,10 +60,8 @@ export function createAuth({
       resetPasswordTokenExpiresIn: PASSWORD_LINK_HOURS * 3600,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, token }) => {
-        const link = passwordLink(baseUrl, token);
-        const give = waitingForLink.get(user.id);
-        if (give) return give(link);
         if (!mailer) return;
+        const link = passwordLink(baseUrl, token);
         // A failure is logged, never answered: the answer must not say whether the address exists.
         await mailer
           .send(passwordResetMail(user.email, user.name, link, baseUrl.host))
@@ -134,21 +128,19 @@ export async function sessionUser(auth: Auth, request: Request): Promise<User | 
 }
 
 /**
- * A one-time link for an admin to pass on, with which someone chooses a new password. Made by
- * Better Auth's own reset flow, so the token is stored hashed and used up like a mailed one.
+ * A one-time link for an admin to pass on, with which someone chooses a new password. It is the
+ * same kind of token Better Auth's reset flow makes and checks (`reset-password:<token>`), stored
+ * through its adapter, so it is hashed and used up exactly like a mailed one.
  */
-export async function makePasswordLink(auth: Auth, user: { id: string; email: string }) {
-  let link: string | null = null;
-  waitingForLink.set(user.id, (made) => {
-    link = made;
+export async function makePasswordLink(auth: Auth, baseUrl: URL, userId: string) {
+  const ctx = await auth.$context;
+  const token = randomBytes(18).toString('base64url');
+  await ctx.internalAdapter.createVerificationValue({
+    value: userId,
+    identifier: `reset-password:${token}`,
+    expiresAt: new Date(Date.now() + PASSWORD_LINK_HOURS * 3600 * 1000),
   });
-  try {
-    await auth.api.requestPasswordReset({ body: { email: user.email } });
-  } finally {
-    waitingForLink.delete(user.id);
-  }
-  if (!link) throw new Error('Better Auth made no password link');
-  return link as string;
+  return passwordLink(baseUrl, token);
 }
 
 /** Creates the owner from the environment when the instance has no account yet. */

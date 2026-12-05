@@ -295,6 +295,20 @@ describe('roles', () => {
   });
 });
 
+describe('two admins at once', () => {
+  it('can’t demote each other into having no admin', async () => {
+    await call(admin, 'PUT', `/api/admin/users/${ana.id}/role`, { role: 'admin' });
+    const anaAdmin = { ...ana, role: 'admin' as const };
+    const results = await Promise.all([
+      call(admin, 'PUT', `/api/admin/users/${ana.id}/role`, { role: 'user' }),
+      call(anaAdmin, 'PUT', `/api/admin/users/${admin.id}/role`, { role: 'user' }),
+    ]);
+    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    const users = (await call(admin, 'GET', '/api/admin/users')).body?.users as { role: string }[];
+    expect(users.filter((u) => u.role === 'admin')).toHaveLength(1);
+  });
+});
+
 describe('deleting', () => {
   it('names what goes, then removes the account, its decks and its uploads only', async () => {
     const deck = await sharedDeck(ana);
@@ -359,6 +373,23 @@ describe('password links', () => {
     expect(twice.status).toBe(400);
   });
 
+  it('works for each of two admins making one for the same person at once', async () => {
+    await call(admin, 'PUT', `/api/admin/users/${ben.id}/role`, { role: 'admin' });
+    const benAdmin = { ...ben, role: 'admin' as const };
+    const made = await Promise.all([
+      call(admin, 'POST', `/api/admin/users/${ana.id}/password-link`),
+      call(benAdmin, 'POST', `/api/admin/users/${ana.id}/password-link`),
+    ]);
+    expect(made.map((m) => m.status)).toEqual([201, 201]);
+    const tokens = made.map((m) => new URL(m.body?.link as string).searchParams.get('token'));
+    expect(tokens[0]).not.toBe(tokens[1]);
+    const reset = await call(null, 'POST', '/api/auth/reset-password', {
+      token: tokens[1],
+      newPassword: 'a brand new password',
+    });
+    expect(reset.status).toBe(200);
+  });
+
   it('can’t be asked for by mail when no mail is configured', async () => {
     const res = await call(null, 'POST', '/api/auth/request-password-reset', {
       email: 'ana@example.com',
@@ -418,6 +449,16 @@ describe('your account', () => {
       password: PASSWORD,
     });
     expect(taken.status).toBe(409);
+    for (let i = 0; i < 10; i++) {
+      await call(ana, 'PUT', '/api/account/email', { email: 'x@example.com', password: 'wrong' });
+    }
+    const limited = await call(ana, 'PUT', '/api/account/email', {
+      email: 'x@example.com',
+      password: PASSWORD,
+    });
+    expect(limited.status).toBe(429);
+    close();
+    await people();
     const ok = await call(ana, 'PUT', '/api/account/email', {
       email: 'Ana.New@example.com',
       password: PASSWORD,

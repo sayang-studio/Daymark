@@ -23,7 +23,8 @@ import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 
-import { PASSWORD_LINK_HOURS, isLastAdmin, makePasswordLink, type Auth } from './auth';
+import { attemptLimiter } from './access';
+import { PASSWORD_LINK_HOURS, isLastAdmin, makePasswordLink, serially, type Auth } from './auth';
 import type { Mode } from './config';
 import { uploadFolder } from './media';
 
@@ -97,6 +98,7 @@ export function inviteApi({ db, mode, body, signIn, oneAtATime, auth }: PeopleOp
       }
       const invite = claimInvite(db, hashToken(token), new Date());
       if (!invite) throw notFound();
+      let userId: string;
       try {
         const { user } = await auth.api.createUser({
           body: {
@@ -106,11 +108,12 @@ export function inviteApi({ db, mode, body, signIn, oneAtATime, auth }: PeopleOp
             role: invite.role,
           },
         });
-        finishInvite(db, invite.id, user.id);
+        userId = user.id;
       } catch (error) {
         releaseInvite(db, invite.id);
         throw error;
       }
+      finishInvite(db, invite.id, userId);
       return signIn(c, input.email, input.password);
     });
   });
@@ -149,6 +152,9 @@ export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions
     return c.json(row);
   };
   const headers = (c: Context) => c.req.raw.headers;
+  // Changes that could remove an admin run one at a time, so two admins demoting or disabling
+  // each other at once can't both pass the last-admin check.
+  const oneAtATime = serially();
 
   api.get('/users', (c) =>
     c.json({ users: listUsers(db), invites: listOpenInvites(db, new Date()) }),
@@ -178,8 +184,10 @@ export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions
   // Disabling ends every session at once; their public decks then answer like missing ones.
   api.post('/users/:id/disable', async (c) => {
     const user = target(c, { notSelf: true });
-    keepAnAdmin(user.id);
-    await auth.api.banUser({ headers: headers(c), body: { userId: user.id } });
+    await oneAtATime(async () => {
+      keepAnAdmin(user.id);
+      await auth.api.banUser({ headers: headers(c), body: { userId: user.id } });
+    });
     return summary(c, user.id);
   });
   api.post('/users/:id/enable', async (c) => {
@@ -190,14 +198,16 @@ export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions
   api.put('/users/:id/role', async (c) => {
     const { role } = await body(c, RoleSchema);
     const user = target(c);
-    if (role !== 'admin') keepAnAdmin(user.id);
-    await auth.api.setRole({ headers: headers(c), body: { userId: user.id, role } });
+    await oneAtATime(async () => {
+      if (role !== 'admin') keepAnAdmin(user.id);
+      await auth.api.setRole({ headers: headers(c), body: { userId: user.id, role } });
+    });
     return summary(c, user.id);
   });
 
   api.post('/users/:id/password-link', async (c) => {
     const user = target(c);
-    const link = await makePasswordLink(auth, user);
+    const link = await makePasswordLink(auth, baseUrl, user.id);
     const expiresAt = new Date(Date.now() + PASSWORD_LINK_HOURS * 3600 * 1000);
     return c.json({ link, expiresAt }, 201);
   });
@@ -211,9 +221,11 @@ export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions
   });
   api.delete('/users/:id', async (c) => {
     const user = target(c, { notSelf: true });
-    keepAnAdmin(user.id);
-    // Their decks, moments and invitations go with the account (foreign keys); files after.
-    await auth.api.removeUser({ headers: headers(c), body: { userId: user.id } });
+    await oneAtATime(async () => {
+      keepAnAdmin(user.id);
+      await auth.api.removeUser({ headers: headers(c), body: { userId: user.id } });
+    });
+    // Their decks, moments and invitations went with the account (foreign keys); files after.
     const files = await uploadsOf(user.id).catch(() => []);
     await store?.delete(files).catch((error: unknown) => {
       console.error(`Couldn’t delete the uploads of a deleted account: ${String(error)}`);
@@ -227,11 +239,17 @@ export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions
 /** `/api/account/*`: what everyone signed in may change about themselves beyond Better Auth's. */
 export function accountApi({ db, auth, body }: PeopleOptions) {
   const api = new Hono<Env>();
+  // Ten wrong passwords per account every quarter of an hour, as for deck passwords.
+  const attempts = attemptLimiter();
 
   // A new email needs the current password: it is what signs in, and what a reset link goes to.
   api.put('/account/email', async (c) => {
     const { email, password } = await body(c, EmailChangeSchema);
     const me = c.get('user');
+    if (attempts.blocked(me.id)) {
+      return c.json({ error: 'Too many tries. Wait a quarter of an hour and try again.' }, 429);
+    }
+    attempts.fail(me.id);
     const ctx = await auth.$context;
     const account = (await ctx.internalAdapter.findAccounts(me.id)).find(
       (a) => a.providerId === 'credential',
@@ -241,11 +259,18 @@ export function accountApi({ db, auth, body }: PeopleOptions) {
     if (!right) {
       return c.json({ error: 'That password isn’t right', code: 'wrong-password' }, 400);
     }
+    attempts.clear(me.id);
     const next = email.trim().toLowerCase();
-    if (next !== me.email && emailTaken(db, next)) {
-      return c.json({ error: 'An account already uses that email', code: 'email-taken' }, 409);
+    const taken = () =>
+      c.json({ error: 'An account already uses that email', code: 'email-taken' }, 409);
+    if (next !== me.email && emailTaken(db, next)) return taken();
+    try {
+      await ctx.internalAdapter.updateUser(me.id, { email: next, emailVerified: false });
+    } catch (error) {
+      // Someone took it between the check and the change: the unique index refused it.
+      if (emailTaken(db, next)) return taken();
+      throw error;
     }
-    await ctx.internalAdapter.updateUser(me.id, { email: next, emailVerified: false });
     return c.json({ ...me, email: next });
   });
 
