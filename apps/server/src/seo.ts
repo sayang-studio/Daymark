@@ -58,9 +58,26 @@ export function crawlable(settings: InstanceSettings): boolean {
   return indexable(settings) || settings.discoverableDecks;
 }
 
-/** robots.txt: everything off limits, or the public pages open with the sitemap beside them. */
-export function robotsTxt(baseUrl: URL, settings: InstanceSettings): string {
+/**
+ * robots.txt: everything off limits; or the public pages open with the sitemap beside them; or,
+ * while only discoverable decks are allowed (M30), those decks' pages and cards alone.
+ */
+export function robotsTxt(
+  baseUrl: URL,
+  settings: InstanceSettings,
+  deckPaths: readonly string[] = [],
+): string {
   if (!crawlable(settings)) return 'User-agent: *\nDisallow: /\n';
+  const sitemap = `Sitemap: ${new URL('/sitemap.xml', baseUrl).href}`;
+  if (!indexable(settings)) {
+    // The longest matching rule wins, so each deck's own lines beat the `Disallow: /`.
+    const allow = deckPaths.flatMap((path) => [
+      `Allow: ${path}$`,
+      `Allow: ${path}/card.jpg`,
+      `Allow: ${path}/*/card.jpg`,
+    ]);
+    return ['User-agent: *', ...allow, 'Disallow: /', '', sitemap, ''].join('\n');
+  }
   // Decks stay crawlable so crawlers read their `noindex`; a disallowed page can still be listed.
   return [
     'User-agent: *',
@@ -70,20 +87,17 @@ export function robotsTxt(baseUrl: URL, settings: InstanceSettings): string {
     'Disallow: /api/',
     'Disallow: /media/',
     '',
-    `Sitemap: ${new URL('/sitemap.xml', baseUrl).href}`,
+    sitemap,
     '',
   ].join('\n');
 }
-
-/** Where the gallery of discoverable decks lives (M30). */
-export const EXPLORE_PATH = '/explore';
 
 /** A discoverable deck in the sitemap: its address and its preview image, as paths. */
 export type SitemapDeck = { path: string; image: string | null };
 
 /**
- * The sitemap of the indexed pages, and with discoverable decks allowed the gallery and each such
- * deck with its preview image; null while search engines are kept out.
+ * The sitemap of the indexed pages, and with discoverable decks allowed each such deck with its
+ * preview image; null while search engines are kept out.
  */
 export function sitemapXml(
   baseUrl: URL,
@@ -96,13 +110,10 @@ export function sitemapXml(
   const urls = [
     ...pages.map((path) => `<url><loc>${loc(path)}</loc></url>`),
     ...(settings.discoverableDecks
-      ? [
-          `<url><loc>${loc(EXPLORE_PATH)}</loc></url>`,
-          ...decks.map(
-            (deck) =>
-              `<url><loc>${loc(deck.path)}</loc>${deck.image ? `<image:image><image:loc>${loc(deck.image)}</image:loc></image:image>` : ''}</url>`,
-          ),
-        ]
+      ? decks.map(
+          (deck) =>
+            `<url><loc>${loc(deck.path)}</loc>${deck.image ? `<image:image><image:loc>${loc(deck.image)}</image:loc></image:image>` : ''}</url>`,
+        )
       : []),
   ].join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>

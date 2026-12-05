@@ -90,14 +90,8 @@ export {
   revealedOn,
   revealInstant,
 } from './reveal';
-export type { GalleryEntry, GalleryMoment } from './discover';
-export {
-  canBeDiscoverable,
-  compareGallery,
-  galleryEntry,
-  isDiscoverable,
-  zonedIso,
-} from './discover';
+export type { IndexedDeck, IndexedMoment } from './discover';
+export { canBeDiscoverable, indexedDeck, isDiscoverable, zonedIso } from './discover';
 export type { DueReminder, RemindedEvent, ReminderOffset } from './reminders';
 export {
   DEFAULT_REMINDER_OFFSETS,

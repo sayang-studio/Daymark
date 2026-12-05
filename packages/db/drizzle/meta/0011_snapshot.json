@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "352b0f8b-93f1-4fca-9cfa-37a8c16f9d71",
+  "id": "75d662f6-d89f-48a6-91d3-ca1d2eeff3a7",
   "prevId": "a7016187-f41a-44d9-8463-26aa97e2f494",
   "tables": {
     "accounts": {
@@ -405,14 +405,6 @@
         },
         "discoverable": {
           "name": "discoverable",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": false
-        },
-        "gallery_hidden": {
-          "name": "gallery_hidden",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,

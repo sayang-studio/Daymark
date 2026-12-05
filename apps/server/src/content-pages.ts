@@ -23,8 +23,6 @@ export type ContentOptions = {
   baseUrl: URL;
   indexed: boolean;
   assets: PageAssets;
-  /** Whether the header links the gallery of discoverable decks (M30). */
-  explore?: boolean;
 };
 
 const PICTURES = '/assets/landing';
@@ -102,7 +100,7 @@ export function useCasePage(
     head: fontPreloads(options.assets),
   })}
 <body>
-${siteHeader(options.canJoin, { how: '/#how', selfHost: '/self-hosting', explore: !!options.explore })}
+${siteHeader(options.canJoin, { how: '/#how', selfHost: '/self-hosting' })}
 <main>
 <section class="wrap hero">
 <div class="hero-text">
@@ -193,12 +191,7 @@ export function selfHostingPage(options: ContentOptions): string {
     head: fontPreloads(options.assets),
   })}
 <body>
-${siteHeader(options.canJoin, {
-  how: '/#how',
-  selfHost: '/self-hosting',
-  explore: !!options.explore,
-  current: 'self-hosting',
-})}
+${siteHeader(options.canJoin, { how: '/#how', selfHost: '/self-hosting', current: 'self-hosting' })}
 <main>
 <section class="wrap intro">
 <h1><span class="eyebrow">Self-hosting</span> Run your own <em>countdown site</em>.</h1>

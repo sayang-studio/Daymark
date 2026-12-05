@@ -366,7 +366,7 @@ describe('0009_after', () => {
 });
 
 describe('0011_discoverable', () => {
-  it('keeps the decks made under 0010_reminders, none of them discoverable or hidden', () => {
+  it('keeps the decks made under 0010_reminders, none of them open to search engines', () => {
     const path = join(dir, 'daymark.db');
     openDatabase({ path, migrationsFolder: firstMigrations(dir, 11) }).close();
     const raw = new Database(path);
@@ -397,7 +397,6 @@ describe('0011_discoverable', () => {
       slug: 'harbour',
       access: 'link',
       discoverable: false,
-      galleryHidden: false,
     });
     expect(discoverableDecks(db)).toEqual([]);
     updateDeck(db, 'u1', 'd1', { discoverable: true });

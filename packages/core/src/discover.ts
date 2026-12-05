@@ -1,38 +1,36 @@
-// Discoverable decks (M30): which decks the gallery at `/explore`, the sitemap and search engines
-// may show, and what of a deck they show. Built on the presented deck, so a covered moment (M25)
-// is already reduced to its cover and is left out here altogether. Takes `now`, like all
-// countdown math. No zod, so any bundle may import it.
+// Decks search engines may find (M30): which decks lose `noindex` and sit in the sitemap, and
+// what of a deck the sitemap and its structured data show. Built on the presented deck, so a
+// covered moment (M25) is already reduced to its cover and is left out here altogether. Takes
+// `now`, like all countdown math. No zod, so any bundle may import it.
 import type { PresentedDeck, PresentedEvent, PresentedImage } from './deck';
 import type { Deck, InstanceSettings } from './schema';
 import { offsetAt } from './time';
 
 /**
- * Whether visitors may find a deck: its owner made it discoverable, the instance allows that, an
- * admin hasn't hidden it from the gallery, it isn't archived (M26), and anyone with the link may
- * open it (enabled, shared by link without a password). Its owner's account being disabled is the
- * caller's to check.
+ * Whether search engines may find a deck: its owner chose so, the instance allows it, it isn't
+ * archived (M26), and anyone with the link may open it (enabled, shared by link without a
+ * password). Its owner's account being disabled is the caller's to check.
  */
 export function isDiscoverable(
-  deck: Pick<Deck, 'enabled' | 'access' | 'discoverable' | 'galleryHidden' | 'archived'>,
+  deck: Pick<Deck, 'enabled' | 'access' | 'discoverable' | 'archived'>,
   settings: Pick<InstanceSettings, 'discoverableDecks'>,
 ): boolean {
   return (
     settings.discoverableDecks &&
     deck.discoverable === true &&
-    deck.galleryHidden !== true &&
     deck.archived === undefined &&
     deck.enabled &&
     deck.access === 'link'
   );
 }
 
-/** Whether an owner may switch “Discoverable” on: only a deck anyone with the link may open. */
+/** Whether an owner may let search engines find a deck: only one anyone with the link opens. */
 export function canBeDiscoverable(deck: Pick<Deck, 'enabled' | 'access'>): boolean {
   return deck.enabled && deck.access === 'link';
 }
 
-/** One upcoming moment as the gallery and structured data show it. */
-export type GalleryMoment = {
+/** One upcoming moment as the sitemap and structured data show it. */
+export type IndexedMoment = {
   id: string;
   eyebrow: string;
   headline: string;
@@ -41,19 +39,18 @@ export type GalleryMoment = {
   image: PresentedImage | null;
 };
 
-/** A discoverable deck in the gallery: never anything of a covered moment. */
-export type GalleryEntry = {
+/** What search engines are told of a deck: never anything of a covered moment. */
+export type IndexedDeck = {
   name: string;
-  description: string;
   /** The soonest moment still to come that isn't covered, or null. */
-  next: GalleryMoment | null;
+  next: IndexedMoment | null;
   /** Every moment still to come that isn't covered, soonest first. */
-  upcoming: GalleryMoment[];
+  upcoming: IndexedMoment[];
   /** The next moment's first photograph, else one from any uncovered moment, else null. */
   image: PresentedImage | null;
 };
 
-const moment = (event: PresentedEvent): GalleryMoment => ({
+const moment = (event: PresentedEvent): IndexedMoment => ({
   id: event.id,
   eyebrow: event.eyebrow,
   headline: event.headline,
@@ -62,8 +59,8 @@ const moment = (event: PresentedEvent): GalleryMoment => ({
   image: event.images[0] ?? null,
 });
 
-/** What the gallery shows of a presented deck at `now`. */
-export function galleryEntry(deck: PresentedDeck, now: number): GalleryEntry {
+/** What search engines may be told of a presented deck at `now`. */
+export function indexedDeck(deck: PresentedDeck, now: number): IndexedDeck {
   // A covered moment's time is its reveal's and its words a placeholder: none of it goes out.
   const open = deck.events.filter((event) => !event.covered);
   const upcoming = open
@@ -76,15 +73,7 @@ export function galleryEntry(deck: PresentedDeck, now: number): GalleryEntry {
     upcoming.find((m) => m.image)?.image ??
     open.find((e) => e.images.length > 0)?.images[0] ??
     null;
-  return { name: deck.name, description: deck.description, next, upcoming, image };
-}
-
-/** Soonest next moment first; decks with nothing to come last, by name. */
-export function compareGallery(a: GalleryEntry, b: GalleryEntry): number {
-  if (a.next && b.next) return a.next.instant - b.next.instant || a.name.localeCompare(b.name);
-  if (a.next) return -1;
-  if (b.next) return 1;
-  return a.name.localeCompare(b.name);
+  return { name: deck.name, next, upcoming, image };
 }
 
 /** An instant as ISO 8601 with the zone's offset at that time: `2027-03-14T18:00:00+01:00`. */

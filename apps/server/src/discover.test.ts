@@ -1,7 +1,7 @@
-// M30: discoverable decks. Owners may make a deck shared by link discoverable while the instance
-// allows it; then it is in the gallery at /explore and the sitemap, and search engines may index
-// it. Nothing else ever is, a covered moment (M25) never shows, and the owner never loses access.
-import type { Deck, GalleryDeckSummary } from '@daymark/core';
+// M30: decks search engines may find. Owners may let search engines find a deck shared by link
+// while the instance allows it; then it is in the sitemap and its page may be indexed. Nothing
+// else ever is, a covered moment (M25) never shows, and the owner never loses access.
+import type { Deck } from '@daymark/core';
 import type { Db, User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import type { CardRenderer } from '@daymark/storage';
@@ -132,8 +132,7 @@ beforeEach(async () => {
 afterEach(() => close());
 
 describe('while the instance doesn’t allow it (the default)', () => {
-  it('has no gallery, refuses the switch and keeps every deck out of search engines', async () => {
-    expect((await text('/explore')).status).toBe(404);
+  it('refuses the switch and keeps every deck out of search engines', async () => {
     const refused = await patchDeck(ana, deck.id, { discoverable: true });
     expect(refused.status).toBe(400);
     expect((await text('/robots.txt')).body).toBe('User-agent: *\nDisallow: /\n');
@@ -159,7 +158,7 @@ describe('with discoverable decks allowed', () => {
     expect((await patchDeck(ana, locked.id, { discoverable: true })).status).toBe(400);
     const on = await patchDeck(ana, deck.id, { discoverable: true });
     expect(on.status).toBe(200);
-    expect(on.body).toMatchObject({ discoverable: true, galleryHidden: false });
+    expect(on.body).toMatchObject({ discoverable: true });
   });
 
   describe('a discoverable deck', () => {
@@ -167,26 +166,22 @@ describe('with discoverable decks allowed', () => {
       expect((await patchDeck(ana, deck.id, { discoverable: true })).status).toBe(200);
     });
 
-    it('is in the gallery with its next uncovered moment and no owner’s name', async () => {
-      const page = await text('/explore');
-      expect(page.status).toBe(200);
-      expect(page.headers.get('x-robots-tag')).toBeNull();
-      expect(page.body).toContain('index, follow');
-      expect(page.body).toContain('href="/d/harbour"');
-      expect(page.body).toContain('Harbour Lights Festival');
-      expect(page.body).toContain('Next: Lanterns on the water');
-      expect(page.body).toContain('https://images.example.com/lanterns.jpg');
-      expect(page.body).not.toMatch(SECRET);
-      expect(page.body).not.toMatch(/Ana|ana@example\.com/);
-    });
-
-    it('is in the sitemap with its card, and robots.txt points there', async () => {
-      const robots = await text('/robots.txt');
-      expect(robots.body).toContain('Allow: /\n');
-      expect(robots.body).toContain('Sitemap: http://localhost:3000/sitemap.xml');
+    it('is in the sitemap with its card, and robots.txt opens for it alone', async () => {
+      const robots = (await text('/robots.txt')).body;
+      expect(robots).toBe(
+        [
+          'User-agent: *',
+          'Allow: /d/harbour$',
+          'Allow: /d/harbour/card.jpg',
+          'Allow: /d/harbour/*/card.jpg',
+          'Disallow: /',
+          '',
+          'Sitemap: http://localhost:3000/sitemap.xml',
+          '',
+        ].join('\n'),
+      );
       const sitemap = await text('/sitemap.xml');
       expect(sitemap.status).toBe(200);
-      expect(sitemap.body).toContain('<loc>http://localhost:3000/explore</loc>');
       expect(sitemap.body).toContain('<loc>http://localhost:3000/d/harbour</loc>');
       expect(sitemap.body).toMatch(
         /<image:loc>http:\/\/localhost:3000\/d\/harbour\/[^<]+\/card\.jpg/,
@@ -216,84 +211,44 @@ describe('with discoverable decks allowed', () => {
 
     it('shows a covered moment only once it is revealed', async () => {
       clock = Date.parse('2026-12-18T06:00:00Z');
-      const page = await text('/explore');
-      expect(page.body).toContain('Next: SECRET-HEADLINE');
+      const page = await text('/d/harbour');
+      const ld = /<script type="application\/ld\+json">(.+?)<\/script>/.exec(page.body)?.[1];
+      expect(ld).toContain('SECRET-HEADLINE');
     });
 
     it('is hidden at once when the instance switches discovery off, and the owner keeps it', async () => {
       await allow(false);
-      expect((await text('/explore')).status).toBe(404);
+      expect((await text('/robots.txt')).body).toBe('User-agent: *\nDisallow: /\n');
       expect((await text('/d/harbour')).headers.get('x-robots-tag')).toBe('noindex, nofollow');
       expect((await text('/sitemap.xml')).status).toBe(404);
       const own = await call(`/api/decks/${deck.id}`, { cookie: ana.cookie });
       expect(own.body).toMatchObject({ discoverable: true });
     });
 
-    it('leaves the gallery when shared another way or disabled', async () => {
+    it('drops out when disabled or shared another way, and stays off', async () => {
+      const listed = async () => (await text('/sitemap.xml')).body.includes('/d/harbour');
       await patchDeck(ana, deck.id, { enabled: false });
-      expect((await text('/explore')).body).not.toContain('Harbour');
-      expect((await text('/sitemap.xml')).body).not.toContain('/d/harbour');
+      expect(await listed()).toBe(false);
+      expect((await text('/d/harbour', ana)).status).toBe(200);
       await patchDeck(ana, deck.id, { enabled: true });
-      expect((await text('/explore')).body).toContain('Harbour');
+      expect(await listed()).toBe(true);
       await patchDeck(ana, deck.id, { access: 'private' });
-      expect((await text('/explore')).body).not.toContain('Harbour');
+      expect(await listed()).toBe(false);
       await patchDeck(ana, deck.id, { access: 'link' });
-      // Sharing it another way switched it off; it isn't listed again unasked.
-      expect((await text('/explore')).body).not.toContain('Harbour');
-    });
-
-    it('lets an admin hide it, while the owner still reaches it and sees why', async () => {
-      const list = await call('/api/admin/gallery', { cookie: ana.cookie });
-      expect(list.body).toEqual([
-        {
-          id: deck.id,
-          name: 'Harbour Lights Festival',
-          path: '/d/harbour',
-          hidden: false,
-          next: 'Lanterns on the water, in 36 days',
-        },
-      ] satisfies GalleryDeckSummary[]);
-      expect(JSON.stringify(list.body)).not.toMatch(SECRET);
-      // Not for anyone but admins.
-      expect((await call('/api/admin/gallery', { cookie: ben.cookie })).status).toBe(404);
-      const hide = (json: unknown, who = ana) =>
-        call(`/api/admin/gallery/${deck.id}`, { method: 'PATCH', cookie: who.cookie, json });
-      expect((await hide({ hidden: true }, ben)).status).toBe(404);
-      expect((await hide({ hidden: true })).status).toBe(204);
-      expect((await text('/explore')).body).toContain('Nothing to explore yet.');
+      // Sharing it another way switched it off; it isn't found again unasked.
+      expect(await listed()).toBe(false);
       expect((await text('/d/harbour')).headers.get('x-robots-tag')).toBe('noindex, nofollow');
-      expect((await text('/d/harbour')).status).toBe(200);
       const own = await call(`/api/decks/${deck.id}`, { cookie: ana.cookie });
-      expect(own.body).toMatchObject({ discoverable: true, galleryHidden: true });
-      expect((await call('/api/admin/gallery', { cookie: ana.cookie })).body).toMatchObject([
-        { hidden: true },
-      ]);
-      expect((await hide({ hidden: false })).status).toBe(204);
-      expect((await text('/explore')).body).toContain('Harbour');
-      expect(
-        (
-          await call('/api/admin/gallery/missing', {
-            method: 'PATCH',
-            cookie: ana.cookie,
-            json: { hidden: true },
-          })
-        ).status,
-      ).toBe(404);
+      expect(own.body).toMatchObject({ discoverable: false });
     });
 
-    it('sorts the gallery by what comes next', async () => {
-      const soon = await makeDeck(ben, 'Long Table Supper', [
-        { ...lanterns, localDateTime: '2026-12-10T18:00', headline: 'Doors open' },
-      ]);
-      await patchDeck(ben, soon.id, { discoverable: true });
-      const page = (await text('/explore')).body;
-      expect(page.indexOf('Long Table Supper')).toBeLessThan(page.indexOf('Harbour Lights'));
-    });
-
-    it('links the gallery from the landing page', async () => {
-      expect((await text('/')).body).toContain('href="/explore"');
-      await allow(false);
-      expect((await text('/')).body).not.toContain('href="/explore"');
+    it('leaves other decks out of robots.txt and the sitemap', async () => {
+      const other = await makeDeck(ben, 'Long Table Supper', [lanterns], 'supper');
+      expect((await text('/robots.txt')).body).not.toContain('supper');
+      expect((await text('/sitemap.xml')).body).not.toContain('supper');
+      expect((await text('/d/supper')).headers.get('x-robots-tag')).toBe('noindex, nofollow');
+      await patchDeck(ben, other.id, { discoverable: true });
+      expect((await text('/robots.txt')).body).toContain('Allow: /d/supper$');
     });
   });
 });

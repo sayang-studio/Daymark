@@ -87,8 +87,6 @@ export type LandingOptions = {
   baseUrl: URL;
   /** Whether search engines may index the page (the instance setting). */
   indexed: boolean;
-  /** Whether the header links the gallery of discoverable decks (M30). */
-  explore?: boolean;
 };
 
 const PICTURES = '/assets/landing';
@@ -176,14 +174,7 @@ function structuredData(url: string, image: string): string {
   ]);
 }
 
-export function landingPage({
-  signUp,
-  now,
-  assets,
-  baseUrl,
-  indexed,
-  explore = false,
-}: LandingOptions): string {
+export function landingPage({ signUp, now, assets, baseUrl, indexed }: LandingOptions): string {
   const url = new URL('/', baseUrl).href;
   const image = new URL(SOCIAL_CARD.path, baseUrl).href;
   const canJoin = signUp !== 'closed';
@@ -206,7 +197,7 @@ export function landingPage({
     head: `${fontPreloads(assets)}\n${structuredData(url, image)}`,
   })}
 <body>
-${siteHeader(canJoin, { how: '#how', selfHost: '#self-host', explore })}
+${siteHeader(canJoin, { how: '#how', selfHost: '#self-host' })}
 <main>
 <section class="wrap hero">
 <div class="hero-text">

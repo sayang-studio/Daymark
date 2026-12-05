@@ -2,7 +2,6 @@ import {
   COUNTDOWN_LAYOUTS,
   resolveTheme,
   type CountdownLayout,
-  type GalleryDeckSummary,
   type InstanceSettings,
   type SettingsPatch,
 } from '@daymark/core';
@@ -96,81 +95,6 @@ function Updates({ on, onChange }: { on: boolean; onChange: (on: boolean) => Pro
         <p className="hint" style={{ margin: 0 }}>
           {running ? `This Daymark runs ${running}.` : 'This Daymark is built from source.'}
         </p>
-      )}
-    </section>
-  );
-}
-
-/**
- * The decks owners made discoverable (M30), for admins to take one out of the gallery or put it
- * back. Shown while discoverable decks are allowed.
- */
-function Gallery() {
-  const [decks, setDecks] = useState<GalleryDeckSummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = () =>
-    api.gallery().then(setDecks, (err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Couldn’t load the gallery.');
-    });
-  useEffect(() => {
-    void load();
-  }, []);
-  const toggle = async (deck: GalleryDeckSummary) => {
-    setError(null);
-    try {
-      await api.hideFromGallery(deck.id, !deck.hidden);
-      announce(deck.hidden ? `${deck.name} is back in the gallery` : `${deck.name} is hidden`);
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Couldn’t save.');
-    }
-  };
-  return (
-    <section className="panel form-panel" aria-labelledby="gallery">
-      <div>
-        <h2 id="gallery">Gallery</h2>
-        <span className="hint">
-          Decks their owners made discoverable. Hiding one takes it out of the gallery and search
-          results; it still opens by its link, and its owners see that it was hidden.
-        </span>
-      </div>
-      {error && (
-        <p className="notice error" role="alert">
-          {error}
-        </p>
-      )}
-      {decks === null ? (
-        !error && <p className="loading">Loading the gallery…</p>
-      ) : decks.length === 0 ? (
-        <p className="hint" style={{ margin: 0 }}>
-          No deck is discoverable yet. Owners switch it on in Share and access.
-        </p>
-      ) : (
-        <ul className="gallery-list">
-          {decks.map((deck) => (
-            <li key={deck.id}>
-              <div className="field-group" style={{ gap: 2, minWidth: 0 }}>
-                <span className="gallery-name">
-                  <a href={deck.path} target="_blank" rel="noopener">
-                    {deck.name}
-                  </a>
-                  {deck.hidden && <span className="chip off">Hidden</span>}
-                </span>
-                <span className="hint">
-                  {deck.next ? `Next: ${deck.next}` : 'Nothing coming up'}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="btn btn-quiet"
-                aria-label={`${deck.hidden ? 'Show again' : 'Hide'}: ${deck.name}`}
-                onClick={() => void toggle(deck)}
-              >
-                {deck.hidden ? 'Show again' : 'Hide'}
-              </button>
-            </li>
-          ))}
-        </ul>
       )}
     </section>
   );
@@ -339,18 +263,12 @@ export function Settings({
                 />
               </Setting>
               <Setting
-                title="Discoverable decks"
-                hint={
-                  <>
-                    Owners may list a deck shared by link in the gallery at{' '}
-                    <a href="/explore">/explore</a>, where search engines find it too. Off: every
-                    deck is unlisted again at once.
-                  </>
-                }
+                title="Decks in search results"
+                hint="Owners may let search engines find a deck shared by link. Off: every deck is out of search results again at once."
               >
                 <Switch
                   on={settings.discoverableDecks}
-                  label="Allow discoverable decks"
+                  label="Let owners open decks to search engines"
                   onChange={(on) => void save({ discoverableDecks: on })}
                 />
               </Setting>
@@ -365,8 +283,6 @@ export function Settings({
                 />
               </Setting>
             </section>
-
-            {settings.discoverableDecks && <Gallery />}
 
             <section className="panel form-panel" aria-labelledby="look">
               <div>

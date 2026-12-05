@@ -28,7 +28,6 @@ import {
   listDecks,
   reorderDecks,
   reorderEvents,
-  setGalleryHidden,
   updateDeck,
   updateEvent,
 } from './decks';
@@ -316,13 +315,13 @@ describe('openDatabase', () => {
   });
 });
 
-describe('discoverable decks (M30)', () => {
+describe('decks search engines may find (M30)', () => {
   const linked = (name: string, owner: User = ana) => {
     const deck = createDeck(db, owner.id, { name });
     return updateDeck(db, owner.id, deck.id, { access: 'link', discoverable: true });
   };
 
-  it('lists only enabled decks shared by link whose owner made them discoverable', () => {
+  it('lists only enabled decks shared by link whose owner chose so', () => {
     const open = linked('Harbour Lights');
     const off = linked('Bake sale');
     const quiet = createDeck(db, ana.id, { name: 'Family' });
@@ -342,32 +341,17 @@ describe('discoverable decks (M30)', () => {
     expect(discoverableDecks(db)).toEqual([]);
   });
 
-  it('leaves out decks an admin hid, unless asked for them, and a disabled owner’s decks', () => {
-    const hidden = linked('Harbour Lights');
+  it('leaves out a disabled owner’s decks', () => {
+    linked('Harbour Lights');
     linked('Club season', ben);
-    if (!hidden) throw new Error('no deck');
-    expect(setGalleryHidden(db, hidden.id, true)).toBe(true);
-    expect(discoverableDecks(db).map((d) => d.name)).toEqual(['Club season']);
-    expect(
-      discoverableDecks(db, { withHidden: true })
-        .map((d) => [d.name, d.galleryHidden])
-        .sort(),
-    ).toEqual([
-      ['Club season', false],
-      ['Harbour Lights', true],
-    ]);
     db.update(users).set({ banned: true }).where(eq(users.id, ben.id)).run();
-    expect(discoverableDecks(db, { withHidden: true }).map((d) => d.name)).toEqual([
-      'Harbour Lights',
-    ]);
-    expect(setGalleryHidden(db, 'missing', true)).toBe(false);
+    expect(discoverableDecks(db).map((d) => d.name)).toEqual(['Harbour Lights']);
   });
 
-  it('starts a copy undiscoverable, keeping an admin’s hiding', () => {
+  it('starts a copy off', () => {
     const deck = linked('Harbour Lights');
     if (!deck) throw new Error('no deck');
-    setGalleryHidden(db, deck.id, true);
     const copy = duplicateDeck(db, ana.id, deck.id);
-    expect(copy).toMatchObject({ access: 'link', discoverable: false, galleryHidden: true });
+    expect(copy).toMatchObject({ access: 'link', discoverable: false });
   });
 });

@@ -1,6 +1,5 @@
 // Every call to the server goes through here: JSON in and out, errors as ApiError.
 import type {
-  GalleryDeckSummary,
   DeckCreate,
   DeckEvent,
   DeckInvitation,
@@ -232,11 +231,6 @@ export const api = {
     request<{ from: string; to: string; decks: Record<string, number> }>('GET', '/api/views'),
   deckViews: (id: string) => request<{ days: ViewDay[] }>('GET', `/api/decks/${id}/views`),
   updateStatus: () => request<UpdateStatus>('GET', '/api/admin/update'),
-
-  // Discoverable decks (M30): the admins' list, and taking a deck out of the gallery or back in.
-  gallery: () => request<GalleryDeckSummary[]>('GET', '/api/admin/gallery'),
-  hideFromGallery: (id: string, hidden: boolean) =>
-    request<null>('PATCH', `/api/admin/gallery/${id}`, { hidden }),
 
   // Shared decks (M23): members, adding by email, one-time links, joining and leaving.
   members: (deck: string) =>

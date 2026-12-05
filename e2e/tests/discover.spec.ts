@@ -1,22 +1,8 @@
-// M30: an admin allows discoverable decks, an owner makes a deck discoverable in Share and access,
-// visitors find it at /explore, and an admin takes it out of the gallery again.
-import type { Browser } from '@playwright/test';
-
-import { expectNoSeriousA11yIssues } from '../support/axe';
+// M30: an admin lets owners open decks to search engines, an owner turns it on for a deck in Share
+// and access, and the deck's page loses `noindex` and joins the sitemap, without its covered moment.
 import { expect, test, unique } from '../support/fixtures';
 
-async function visitor(browser: Browser, baseURL: string) {
-  const context = await browser.newContext({ baseURL });
-  return context.newPage();
-}
-
-test('make a deck discoverable and find it in the gallery', async ({
-  page,
-  owner,
-  api,
-  browser,
-  daymark,
-}) => {
+test('let search engines find a deck', async ({ page, owner, api, browser, daymark }) => {
   const name = unique('Harbour Lights');
   const deck = await owner.createDeck({
     name,
@@ -30,54 +16,47 @@ test('make a deck discoverable and find it in the gallery', async ({
       { headline: 'Lanterns on the water', localDateTime: '2031-06-21T21:00' },
     ],
   });
+  const path = `/d/${deck.id}`;
   const before = await owner.settings();
-  const guest = await visitor(browser, daymark.url);
+  const context = await browser.newContext({ baseURL: daymark.url });
+  const guest = await context.newPage();
+  const robots = () => guest.locator('meta[name="robots"]').getAttribute('content');
   try {
-    // Off by default: no gallery, and the dialog offers no switch.
-    expect((await guest.goto('/explore'))?.status()).toBe(404);
+    // Off by default: the deck says noindex.
+    await guest.goto(path);
+    expect(await robots()).toBe('noindex, nofollow');
 
     await page.goto('/app/settings');
-    const allow = page.getByRole('button', { name: 'Allow discoverable decks' });
+    const allow = page.getByRole('button', { name: 'Let owners open decks to search engines' });
     await expect(allow).toHaveAttribute('aria-pressed', 'false');
     await allow.click();
     await expect(allow).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('heading', { name: 'Gallery' })).toBeVisible();
 
     await page.goto(`/app/decks/${deck.id}`);
     await page.getByRole('button', { name: 'Share', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Share and access' });
-    const discoverable = dialog.getByRole('button', { name: 'Discoverable' });
-    await expect(discoverable).toHaveAttribute('aria-pressed', 'false');
-    await discoverable.click();
-    await expect(discoverable).toHaveAttribute('aria-pressed', 'true');
+    const findable = dialog.getByRole('button', { name: 'Let search engines find this deck' });
+    await expect(findable).toHaveAttribute('aria-pressed', 'false');
+    await findable.click();
+    await expect(findable).toHaveAttribute('aria-pressed', 'true');
     await dialog.getByRole('button', { name: 'Done' }).click();
 
-    await guest.goto('/explore');
-    const tile = guest.getByRole('link', { name: new RegExp(name) });
-    await expect(tile).toBeVisible();
-    await expect(tile).toContainText('Next: Lanterns on the water');
-    await expect(guest.getByText('A covered surprise')).toHaveCount(0);
-    await expectNoSeriousA11yIssues(guest);
-    await tile.click();
-    await expect(guest.getByRole('heading', { name, level: 1 })).toBeVisible();
+    await guest.goto(path);
+    expect(await robots()).toContain('index, follow');
+    const ld = await guest.locator('script[type="application/ld+json"]').textContent();
+    expect(ld).toContain('Lanterns on the water');
+    expect(ld).not.toContain('A covered surprise');
 
-    // An admin takes it out; the owner still has it and sees why.
-    await page.goto('/app/settings');
-    await page.getByRole('button', { name: `Hide: ${name}` }).click();
-    await expect(page.getByRole('button', { name: `Show again: ${name}` })).toBeVisible();
-    await guest.goto('/explore');
-    await expect(guest.getByRole('link', { name: new RegExp(name) })).toHaveCount(0);
-    await page.goto(`/app/decks/${deck.id}`);
-    await page.getByRole('button', { name: 'Share', exact: true }).click();
-    await expect(page.getByText('An admin took this deck out of the gallery.')).toBeVisible();
+    const sitemap = await (await context.request.get('/sitemap.xml')).text();
+    expect(sitemap).toContain(path);
   } finally {
     await api.updateDeck(deck.id, { discoverable: false });
     await api.updateSettings({ discoverableDecks: before.discoverableDecks });
-    await guest.context().close();
+    await context.close();
   }
 });
 
-test('a password deck can’t be made discoverable', async ({ page, owner, api }) => {
+test('a password deck can’t be found by search engines', async ({ page, owner, api }) => {
   const deck = await owner.createDeck({
     name: unique('Family only'),
     access: 'password',
@@ -90,8 +69,10 @@ test('a password deck can’t be made discoverable', async ({ page, owner, api }
     await page.goto(`/app/decks/${deck.id}`);
     await page.getByRole('button', { name: 'Share', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Share and access' });
-    await expect(dialog.getByRole('button', { name: 'Discoverable' })).toBeDisabled();
-    await expect(dialog.getByText(/without a password, can be discoverable/)).toBeVisible();
+    await expect(
+      dialog.getByRole('button', { name: 'Let search engines find this deck' }),
+    ).toBeDisabled();
+    await expect(dialog.getByText(/without a password, can be found/)).toBeVisible();
   } finally {
     await api.updateSettings({ discoverableDecks: before.discoverableDecks });
   }

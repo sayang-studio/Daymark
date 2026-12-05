@@ -7,17 +7,15 @@ import {
   EventCreateSchema,
   EventPatchSchema,
   ReorderSchema,
-  GalleryHideSchema,
   SettingsPatchSchema,
   YearReviewSchema,
   canArchive,
   canBeDiscoverable,
-  compareGallery,
   countsAsView,
-  galleryEntry,
+  indexedDeck,
   isDiscoverable,
   opensToVisitors,
-  type GalleryEntry,
+  type IndexedDeck,
   viewDay,
   viewDays,
 } from '@daymark/core';
@@ -48,7 +46,6 @@ import {
   soleUserEmail,
   reorderDecks,
   reorderEvents,
-  setGalleryHidden,
   updateDeck,
   updateEvent,
   updateSettings,
@@ -110,7 +107,7 @@ import type { UpdateStatus } from './update';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
 import { memberApi, requireRole } from './members';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
-import { deckEventsLd, explorePage } from './explore';
+import { deckEventsLd } from './discover';
 import { landingPage } from './landing';
 import { nextApi, type Asker } from './next';
 import { apiDocsPage, openApiDocument } from './openapi';
@@ -337,13 +334,17 @@ export function createApp({
   // What search engines may read follows the instance setting, read on every request.
   app.get('/robots.txt', (c) => {
     c.header('Cache-Control', 'no-cache');
-    return c.text(robotsTxt(baseUrl, getSettings(db)));
+    const settings = getSettings(db);
+    const decks = settings.discoverableDecks
+      ? discoverableDecks(db).map((deck) => deckPath(deck.slug ?? deck.id))
+      : [];
+    return c.text(robotsTxt(baseUrl, settings, decks));
   });
   app.get('/sitemap.xml', (c) => {
     const settings = getSettings(db);
     const t = now();
     const decks = settings.discoverableDecks
-      ? gallery(t).map(({ ref, entry }) => ({
+      ? discoverable(t).map(({ ref, entry }) => ({
           path: deckPath(ref),
           image: paint
             ? cardPath(ref, entry.next?.id ?? null)
@@ -383,7 +384,6 @@ export function createApp({
         assets,
         baseUrl,
         indexed,
-        explore: settings.discoverableDecks,
       }),
     );
   });
@@ -403,7 +403,6 @@ export function createApp({
         baseUrl,
         indexed,
         assets,
-        explore: settings.discoverableDecks,
       },
     };
   };
@@ -415,23 +414,6 @@ export function createApp({
     if (!indexable(getSettings(db))) return c.notFound();
     c.header('Cache-Control', 'no-cache');
     return c.body(llmsTxt(baseUrl), 200, { 'Content-Type': 'text/markdown; charset=utf-8' });
-  });
-  // The gallery of discoverable decks (M30): there only while the instance allows them.
-  app.get('/explore', (c) => {
-    const settings = getSettings(db);
-    if (!settings.discoverableDecks) return c.notFound();
-    c.header('Cache-Control', 'no-cache');
-    c.header('Content-Security-Policy', PAGE_CSP);
-    const t = now();
-    return c.html(
-      explorePage({
-        decks: gallery(t).map(({ ref, entry }) => ({ entry, path: deckPath(ref) })),
-        now: t,
-        canJoin: signUpState(db, mode) !== 'closed',
-        baseUrl,
-        assets,
-      }),
-    );
   });
   app.get('/self-hosting', (c) => {
     const page = sitePage(c);
@@ -542,20 +524,16 @@ export function createApp({
     return c.body(body);
   };
 
-  /** A line only the deck's members see on its page, saying who else can open it. */
-  // Discoverable decks (M30), as the gallery, the sitemap and the admins' list show them: built
-  // from the presented deck, so a covered moment never shows.
-  const gallery = (t: number, options: { withHidden?: boolean } = {}) => {
+  // Decks search engines may find (M30), as the sitemap lists them: built from the presented
+  // deck, so a covered moment never shows.
+  const discoverable = (t: number) => {
     const settings = getSettings(db);
-    return discoverableDecks(db, options)
-      .map((deck) => ({
-        deck,
-        ref: deck.slug ?? deck.id,
-        entry: galleryEntry(presentDeck(deck, settings, t), t),
-      }))
-      .sort((a, b) => compareGallery(a.entry, b.entry));
+    return discoverableDecks(db).map((deck) => ({
+      ref: deck.slug ?? deck.id,
+      entry: indexedDeck(presentDeck(deck, settings, t), t),
+    }));
   };
-  const discoverHead = (deck: Deck, entry: GalleryEntry): DiscoverHead => {
+  const discoverHead = (deck: Deck, entry: IndexedDeck): DiscoverHead => {
     const ref = deck.slug ?? deck.id;
     return {
       canonical: new URL(deckPath(ref), baseUrl).href,
@@ -563,6 +541,7 @@ export function createApp({
     };
   };
 
+  /** A line only the deck's members see on its page, saying who else can open it. */
   const ownerNotice = (deck: Deck, isMember: boolean, t: number): string | null => {
     if (!isMember) return null;
     const who = memberIds(db, deck.id).length > 1 ? 'Only its members' : 'Only you';
@@ -657,7 +636,7 @@ export function createApp({
     markKeepable(c, deck);
     // A discoverable deck (M30) may be indexed, under its short link when it has one.
     const discover = isDiscoverable(deck, settings)
-      ? discoverHead(deck, galleryEntry(presented, t))
+      ? discoverHead(deck, indexedDeck(presented, t))
       : null;
     if (discover) c.header('X-Robots-Tag', undefined);
     const page = deckPage({
@@ -1301,27 +1280,6 @@ export function createApp({
         ? await updateStatus(enabled)
         : { enabled, current: null, latest: null, newer: false, checkedAt: null, url: null },
     );
-  });
-
-  // The gallery's decks for admins (M30), hidden ones too, so they can take one out or put it back.
-  api.get('/admin/gallery', (c) => {
-    if (c.get('user').role !== 'admin') throw notFound();
-    const t = now();
-    return c.json(
-      gallery(t, { withHidden: true }).map(({ deck, ref, entry }) => ({
-        id: deck.id,
-        name: deck.name,
-        path: deckPath(ref),
-        hidden: !!deck.galleryHidden,
-        next: entry.next ? momentTitle(entry.next, t) : null,
-      })),
-    );
-  });
-  api.patch('/admin/gallery/:deck', async (c) => {
-    if (c.get('user').role !== 'admin') throw notFound();
-    const { hidden } = await body(c, GalleryHideSchema);
-    if (!setGalleryHidden(db, c.req.param('deck'), hidden)) throw notFound();
-    return c.body(null, 204);
   });
 
   const images = imageSaver(store, prepareImage);

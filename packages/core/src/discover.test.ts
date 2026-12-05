@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { presentDeck } from './deck';
-import {
-  canBeDiscoverable,
-  compareGallery,
-  galleryEntry,
-  isDiscoverable,
-  zonedIso,
-} from './discover';
+import { canBeDiscoverable, indexedDeck, isDiscoverable, zonedIso } from './discover';
 import { sampleDeck, sampleEvent } from './fixtures';
 import { DEFAULT_SETTINGS, type Deck } from './schema';
 
@@ -35,7 +29,6 @@ describe('isDiscoverable', () => {
     expect(isDiscoverable({ ...deck, access: 'password' }, ON)).toBe(false);
     expect(isDiscoverable({ ...deck, access: 'private' }, ON)).toBe(false);
     expect(isDiscoverable({ ...deck, enabled: false }, ON)).toBe(false);
-    expect(isDiscoverable({ ...deck, galleryHidden: true }, ON)).toBe(false);
     const archived = { at: '2027-01-02T00:00:00.000Z', link: true };
     expect(isDiscoverable({ ...deck, archived }, ON)).toBe(false);
   });
@@ -47,8 +40,8 @@ describe('isDiscoverable', () => {
   });
 });
 
-describe('galleryEntry', () => {
-  const entry = (deck: Deck, now = NOW) => galleryEntry(presentDeck(deck, ON, now), now);
+describe('indexedDeck', () => {
+  const entry = (deck: Deck, now = NOW) => indexedDeck(presentDeck(deck, ON, now), now);
 
   it('shows the soonest moment still to come with its photograph', () => {
     const shown = entry(sampleDeck());
@@ -88,25 +81,6 @@ describe('galleryEntry', () => {
   it('leaves out hidden moments', () => {
     const shown = entry(sampleDeck({ events: [sampleEvent({ visible: false })] }));
     expect(shown.upcoming).toEqual([]);
-  });
-});
-
-describe('compareGallery', () => {
-  it('puts the soonest first and decks with nothing to come last, by name', () => {
-    const at = (name: string, instant: number | null) => ({
-      name,
-      description: '',
-      image: null,
-      upcoming: [],
-      next:
-        instant === null
-          ? null
-          : { id: name, eyebrow: '', headline: name, instant, timeZone: 'UTC', image: null },
-    });
-    const sorted = [at('Zed', null), at('Late', 20), at('Alpha', null), at('Soon', 10)].sort(
-      compareGallery,
-    );
-    expect(sorted.map((e) => e.name)).toEqual(['Soon', 'Late', 'Alpha', 'Zed']);
   });
 });
 

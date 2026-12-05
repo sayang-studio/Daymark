@@ -539,26 +539,20 @@ export function ShareDialog({
               <div className="field-group share-discover">
                 <div className="toggle-row">
                   <div>
-                    <span className="lbl">Discoverable</span>
+                    <span className="lbl">Let search engines find this deck</span>
                     <span className="hint">
                       {canBeDiscoverable(current)
-                        ? 'List it in the gallery at /explore and let search engines find it.'
-                        : 'Only an enabled deck anyone with the link can open, without a password, can be discoverable.'}
+                        ? 'Its page may show in search results, and it is in the sitemap.'
+                        : 'Only an enabled deck anyone with the link can open, without a password, can be found by search engines.'}
                     </span>
                   </div>
                   <Switch
                     on={!!current.discoverable && canBeDiscoverable(current)}
-                    label="Discoverable"
+                    label="Let search engines find this deck"
                     disabled={busy || !canBeDiscoverable(current)}
                     onChange={(on) => void save({ discoverable: on }, 'discover')}
                   />
                 </div>
-                {current.discoverable && current.galleryHidden && (
-                  <p className="notice" role="status">
-                    An admin took this deck out of the gallery. It still opens by its link, and
-                    search engines keep away.
-                  </p>
-                )}
                 {err('discover')}
               </div>
             )}

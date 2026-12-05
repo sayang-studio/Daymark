@@ -14,7 +14,6 @@ export {
   deleteDeck,
   deckById,
   discoverableDecks,
-  setGalleryHidden,
   uploadsInUse,
   deleteEvent,
   duplicateDeck,

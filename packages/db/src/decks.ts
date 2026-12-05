@@ -92,7 +92,6 @@ function toDeck(row: DeckRow, eventRows: EventRow[], imageRows: ImageRow[]): Dec
     showOnDashboard: row.showOnDashboard,
     access: row.access,
     discoverable: row.discoverable,
-    galleryHidden: row.galleryHidden,
     hasPassword: row.passwordHash !== null,
     order: row.order,
     afterDay: row.afterDay,
@@ -223,12 +222,11 @@ export function findDeckByRef(
 }
 
 /**
- * The decks owners made discoverable (M30) that anyone with the link may open, whose maker's
- * account isn't disabled: for the public gallery and sitemap, or with `withHidden` for the admins'
- * list, which also has the decks an admin took out. No membership check: these are exactly the
+ * The decks owners let search engines find (M30) that anyone with the link may open, whose
+ * maker's account isn't disabled, for the sitemap. No membership check: these are exactly the
  * decks any visitor opens by their link; what the instance allows is the caller's to check.
  */
-export function discoverableDecks(db: Db, { withHidden = false } = {}): Deck[] {
+export function discoverableDecks(db: Db): Deck[] {
   const rows = db
     .select({ deck: decks })
     .from(decks)
@@ -241,23 +239,11 @@ export function discoverableDecks(db: Db, { withHidden = false } = {}): Deck[] {
         // An archived deck (M26) is put away, even where its link still opens it.
         isNull(decks.archivedAt),
         or(isNull(users.banned), eq(users.banned, false)),
-        withHidden ? undefined : eq(decks.galleryHidden, false),
       ),
     )
     .all()
     .map((r) => r.deck);
   return loadDecks(db, rows);
-}
-
-/** Takes a deck out of the gallery or puts it back, for an admin (M30); false when it's gone. */
-export function setGalleryHidden(db: Db, deckId: string, hidden: boolean): boolean {
-  const changed = db
-    .update(decks)
-    .set({ galleryHidden: hidden })
-    .where(eq(decks.id, deckId))
-    .returning({ id: decks.id })
-    .all();
-  return changed.length > 0;
 }
 
 /**
@@ -374,7 +360,7 @@ export function duplicateDeck(db: Db, userId: string, deckId: string): MemberDec
         ownerId: userId,
         name: source.name.slice(0, 80 - suffix.length) + suffix,
         slug: null,
-        // A copy is found only once its owner chooses so again; an admin's hiding stays with it.
+        // A copy is found by search engines only once its owner chooses so again.
         discoverable: false,
         ...(owner ? {} : { access: 'private' as const, passwordHash: null }),
         archivedAt: null,
