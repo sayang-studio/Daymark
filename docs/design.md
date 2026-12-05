@@ -6,7 +6,8 @@ It has two pages:
 
 - **Presentation**: the deck on desktop (interactive), on a phone, its arrival state and the
   password gate.
-- **Management**: landing page, sign in (with single-owner and closed-registration variants),
+- **Management**: landing page and its FAQ section, the content pages (a use-case page, shown
+  for the birthday, and the self-hosting page, M13), sign in (with single-owner and closed-registration variants),
   dashboard, deck editor and share and access.
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:

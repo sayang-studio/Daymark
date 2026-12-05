@@ -94,8 +94,10 @@ management app, not variables.
 
 A new instance keeps search engines out: `/robots.txt` disallows everything, there is no
 `/sitemap.xml`, and the landing page says `noindex`. To let your landing page be found, turn on
-**Settings → Front page → Search engines**; robots.txt then allows the landing page and points to
-the sitemap, both built from `DAYMARK_BASE_URL`. Shared decks stay out of search results either
+**Settings → Front page → Search engines**; robots.txt then allows the landing page and the
+content pages (the use cases under `/countdown/` and `/self-hosting`), points to the sitemap that
+lists them, and `/llms.txt` describes Daymark for AI assistants, all built from
+`DAYMARK_BASE_URL`. Shared decks stay out of search results either
 way: they answer `noindex` whatever their access.
 
 ## Upgrade

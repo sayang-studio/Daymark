@@ -6,7 +6,15 @@ import type { InstanceSettings } from '@daymark/core';
 import { esc } from '@daymark/presentation';
 
 /** Pages search engines may list when indexing is on, as paths from the base URL. */
-export const INDEXED_PAGES: readonly string[] = ['/'];
+export const INDEXED_PAGES: readonly string[] = [
+  '/',
+  '/countdown/birthday',
+  '/countdown/wedding',
+  '/countdown/trip',
+  '/countdown/christmas',
+  '/countdown/reunion',
+  '/self-hosting',
+];
 
 /**
  * Files at the site root, built from `icons/` (build.mjs copies the same list). On Workers the
