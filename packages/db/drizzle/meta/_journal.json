@@ -64,13 +64,6 @@
       "when": 1796494662074,
       "tag": "0008_reveals",
       "breakpoints": true
-    },
-    {
-      "idx": 9,
-      "version": "6",
-      "when": 1796496898062,
-      "tag": "0009_discoverable",
-      "breakpoints": true
     }
   ]
 }
