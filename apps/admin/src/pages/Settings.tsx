@@ -7,7 +7,7 @@ import {
 } from '@daymark/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-import { api, type Instance, type Me } from '../api';
+import { api, type Instance, type Me, type UpdateStatus } from '../api';
 import { ThemePicker, withTheme } from '../ThemePicker';
 import { Switch, announce } from '../ui';
 import { TopBar } from './Dashboard';
@@ -36,6 +36,61 @@ function Setting({
       </div>
       {children}
     </div>
+  );
+}
+
+/** The update notice (M22): off until an admin turns it on, as it asks GitHub once a day. */
+function Updates({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  const [status, setStatus] = useState<UpdateStatus | null>(null);
+  useEffect(() => {
+    api.updateStatus().then(setStatus, () => setStatus(null));
+  }, [on]);
+  const running = status?.current ?? null;
+  let line: ReactNode = null;
+  if (on && status?.enabled) {
+    if (status.newer && status.latest) {
+      line = (
+        <p className="notice" role="status">
+          Daymark {status.latest} is out; this one runs {running}.{' '}
+          {status.url && (
+            <a href={status.url} target="_blank" rel="noopener">
+              See the releases
+            </a>
+          )}
+        </p>
+      );
+    } else if (status.error && !status.latest) {
+      line = (
+        <p className="hint" style={{ margin: 0 }}>
+          Couldn’t reach GitHub just now: {status.error}.
+        </p>
+      );
+    } else if (status.latest) {
+      line = (
+        <p className="hint" style={{ margin: 0 }}>
+          {running
+            ? `Up to date: ${running} is the newest release.`
+            : `The newest release is ${status.latest}; this Daymark is built from source.`}
+        </p>
+      );
+    }
+  }
+  return (
+    <section className="panel form-panel" aria-labelledby="updates">
+      <h2 id="updates">Updates</h2>
+      <Setting
+        title="Tell me about new versions"
+        hint="Once a day at most, Daymark asks GitHub for its newest release. Nothing about this Daymark is sent."
+      >
+        <Switch on={on} label="Tell me about new versions" onChange={onChange} />
+      </Setting>
+      {line}
+      {status && (
+        <p className="hint" style={{ margin: 0 }}>
+          {running ? `This Daymark runs ${running}.` : 'This Daymark is built from source.'}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -316,6 +371,8 @@ export function Settings({
                 </div>
               )}
             </section>
+
+            <Updates on={settings.updateCheck} onChange={(on) => void save({ updateCheck: on })} />
           </div>
         )}
       </main>

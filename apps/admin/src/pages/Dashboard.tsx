@@ -9,6 +9,7 @@ import { useReorder } from '../reorder';
 import { Link, navigate, usePath } from '../router';
 import { mediaUrl } from '../media';
 import { Brand, Dialog, Dots, Icon, Photo, announce } from '../ui';
+import { viewsText } from '../ViewsChart';
 
 const SCENES = ['--scene-snow', '--scene-blossom', '--scene-dusk', '--scene-sea'];
 
@@ -163,10 +164,13 @@ function DeckCard({
   dragProps,
   onMove,
   onAction,
+  views,
 }: {
   deck: Deck;
   index: number;
   now: number;
+  /** Visits in the last 30 days, once loaded. */
+  views?: number | undefined;
   arranging: boolean;
   dragProps: object;
   onMove: (delta: number) => void;
@@ -253,6 +257,11 @@ function DeckCard({
             <Icon name="link" size={16} />
             Share
           </button>
+          {views !== undefined && (
+            <span className="card-views" title="Visits in the last 30 days">
+              {viewsText(views)} <span className="sr-only">in the last 30 days</span>
+            </span>
+          )}
         </div>
       </div>
     </article>
@@ -354,6 +363,15 @@ export function Dashboard({
       setImporting(false);
     }
   };
+
+  // View counts are a nicety: if they fail to load, the cards just go without.
+  const [views, setViews] = useState<Record<string, number> | null>(null);
+  useEffect(() => {
+    api.views().then(
+      (r) => setViews(r.decks),
+      () => undefined,
+    );
+  }, []);
 
   useEffect(() => {
     api.decks().then(setDecks, (err: unknown) => {
@@ -493,6 +511,7 @@ export function Dashboard({
                 dragProps={reorder.itemProps(deck.id, arranging)}
                 onMove={(delta) => reorder.move(deck.id, delta)}
                 onAction={(a) => void act(deck, a)}
+                views={views ? (views[deck.id] ?? 0) : undefined}
               />
             ))}
             {!arranging && (
