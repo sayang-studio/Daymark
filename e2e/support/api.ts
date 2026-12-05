@@ -20,6 +20,7 @@ export type Deck = {
   name: string;
   slug: string | null;
   access: 'private' | 'link' | 'password';
+  kioskSeconds?: number;
   events: { id: string; headline: string }[];
 };
 

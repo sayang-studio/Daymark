@@ -613,6 +613,50 @@ export const DECK_CSS = `
   to { opacity: 1; transform: none; }
 }
 
+/* TV and kiosk mode (M36): read from across a room, inside a 5% margin a TV may crop (overscan),
+   with nothing to press; the words drift a few pixels (the script moves --dm-drift-*) so nothing
+   burns in. Sizes follow the screen without the caps made for a desk. */
+.dm-kiosk { cursor: none; }
+.dm-kiosk .dm-top { padding: 5cqh 5cqw 0; }
+.dm-kiosk .dm-content, .dm-kiosk .dm-cd-quiet .dm-content { padding: 5cqh 5cqw 7cqh; }
+.dm-kiosk .dm-top, .dm-kiosk .dm-content {
+  translate: var(--dm-drift-x, 0) var(--dm-drift-y, 0);
+  transition: translate 40s linear;
+}
+.dm-kiosk .dm-name { font-size: clamp(12px, 1.15cqw, 40px); }
+.dm-kiosk .dm-pos { font-size: clamp(13px, 1.15cqw, 40px); }
+.dm-kiosk .dm-eyebrow { font-size: clamp(13px, 1.2cqw, 42px); }
+.dm-kiosk .dm-headline { font-size: clamp(34px, 5.6cqw, 200px); max-width: 24ch; }
+.dm-kiosk .dm-unit { min-width: clamp(64px, 10cqw, 340px); }
+.dm-kiosk .dm-num { font-size: clamp(54px, 8.6cqw, 300px); }
+.dm-kiosk .dm-sep { font-size: clamp(40px, 5.4cqw, 190px); }
+.dm-kiosk .dm-lbl { font-size: clamp(11px, 1cqw, 34px); }
+.dm-kiosk .dm-when, .dm-kiosk .dm-since, .dm-kiosk .dm-city { font-size: clamp(14px, 1.2cqw, 42px); }
+.dm-kiosk .dm-big-num { font-size: clamp(110px, 15cqw, 520px); }
+.dm-kiosk .dm-big-unit, .dm-kiosk .dm-quiet-unit { font-size: clamp(12px, 1.1cqw, 38px); }
+.dm-kiosk .dm-split-num { font-size: clamp(76px, 11cqw, 380px); }
+.dm-kiosk .dm-split-word { font-size: clamp(32px, 3.8cqw, 130px); }
+.dm-kiosk .dm-clock { font-size: clamp(16px, 1.5cqw, 52px); }
+.dm-kiosk .dm-words { font-size: clamp(44px, 6.4cqw, 220px); }
+.dm-kiosk .dm-quiet-num { font-size: clamp(48px, 5.2cqw, 180px); }
+.dm-kiosk .dm-arrived { font-size: clamp(54px, 6.2cqw, 220px); }
+.dm-kiosk .dm-ago { font-size: clamp(30px, 3.4cqw, 120px); }
+.dm-kiosk .dm-note { font-size: clamp(16px, 1.5cqw, 52px); }
+.dm-kiosk .dm-moment[data-state] .dm-next { display: none; }
+/* Photographers stay credited (M29), large enough to read from the sofa. */
+.dm-kiosk .dm-credit { font-size: clamp(11px, 0.9cqw, 30px); }
+.dm-kiosk-status {
+  margin: 0;
+  padding: 0.5em 1.1em;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--dm-text) 22%, transparent);
+  background: rgb(var(--dm-ink) / 0.78);
+  font-size: clamp(12px, 1.05cqw, 36px);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.dm-kiosk-status[hidden] { display: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .dm-kb .dm-slide.is-active img, .dm-moment.is-active .dm-plane, .dm-spark { animation: none; }
   .dm-spark { display: none; }
@@ -621,5 +665,6 @@ export const DECK_CSS = `
   .dm-track { scroll-behavior: auto; }
   .dm-unveil .dm-veil { display: none; }
   .dm-unveil .dm-content { animation: none; }
+  .dm-kiosk .dm-top, .dm-kiosk .dm-content { transition: none; }
 }
 `;

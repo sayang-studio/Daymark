@@ -405,6 +405,43 @@ describe('0011_discoverable', () => {
   });
 });
 
+describe('0012_kiosk', () => {
+  it('gives the decks made under 0011_discoverable a minute per moment on a TV', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 12) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'admin', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into decks (id, owner_id, name, slug, enabled, show_on_dashboard, access,
+           discoverable, order_mode, theme, created_at, updated_at)
+         values ('d1', 'u1', 'Harbour Lights', 'harbour', 1, 1, 'link', 1, 'chronological', '{}', 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into deck_members (deck_id, user_id, role, position, created_at)
+         values ('d1', 'u1', 'owner', 0, 1)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    expect(getDeck(db, 'u1', 'd1')).toMatchObject({
+      name: 'Harbour Lights',
+      discoverable: true,
+      kioskSeconds: 60,
+    });
+    expect(updateDeck(db, 'u1', 'd1', { kioskSeconds: 15 })?.kioskSeconds).toBe(15);
+    close();
+  });
+});
+
 describe('bundled migrations', () => {
   it('match the files in drizzle/, so the Durable Object migrates like Node does', () => {
     const folder = join(import.meta.dirname, '..', 'drizzle');

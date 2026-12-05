@@ -24,6 +24,18 @@ export type RenderOptions = {
   calendar?: CalendarOptions | null;
   /** The bell (M24), for a deck shared by link; left out when `null`. */
   reminders?: ReminderOptions | null;
+  /** TV and kiosk mode (M36): no controls; the script moves on by itself. */
+  kiosk?: KioskOptions | null;
+};
+
+/** What a kiosk's script needs (M36), carried on the deck's element. */
+export type KioskOptions = {
+  /** How long each moment shows before the next. */
+  seconds: number;
+  /** The version of the deck this page was drawn from. */
+  version: string;
+  /** Where to ask for the deck's current version. */
+  poll: string;
 };
 
 const ESCAPES: Record<string, string> = {
@@ -406,17 +418,24 @@ export function renderDeck(deck: PresentedDeck, options: RenderOptions): string 
     homeHref = '/',
     calendar = null,
     reminders = null,
+    kiosk = null,
   } = options;
   const total = deck.events.length;
+  // A kiosk (M36) has nothing to press: no buttons, dots, sheets or links of ours.
+  const controls = !kiosk;
+  const kioskData = kiosk
+    ? ` data-kiosk="${String(kiosk.seconds)}" data-kiosk-version="${esc(kiosk.version)}" data-kiosk-poll="${esc(kiosk.poll)}"`
+    : '';
+  const deckClass = `dm-deck${embedded ? ' dm-embedded' : ''}${kiosk ? ' dm-kiosk' : ''}`;
   const opening = Math.max(0, deck.opening);
   const first = deck.events[opening];
   const chrome = first ? themeStyle(first.theme) : '';
   const head = `<header class="dm-top">
 <div class="dm-title"><h1 class="dm-name">${esc(deck.name)}</h1>${total > 0 ? `<span class="dm-pos" data-pos>${pad2(opening + 1)} / ${pad2(total)}</span>` : ''}</div>
-<div class="dm-actions">${reminders && total > 0 ? remindButton() : ''}${calendar && total > 0 ? calendarButton() : ''}${total > 1 ? `<button type="button" class="dm-ghost" data-all aria-haspopup="dialog" aria-label="All moments">${ICON.list}<span class="dm-ghost-label" aria-hidden="true">All moments</span></button>` : ''}</div>
+${controls ? `<div class="dm-actions">${reminders && total > 0 ? remindButton() : ''}${calendar && total > 0 ? calendarButton() : ''}${total > 1 ? `<button type="button" class="dm-ghost" data-all aria-haspopup="dialog" aria-label="All moments">${ICON.list}<span class="dm-ghost-label" aria-hidden="true">All moments</span></button>` : ''}</div>` : '<p class="dm-kiosk-status" data-kiosk-status role="status" hidden></p>'}
 </header>`;
   if (total === 0) {
-    return `<div class="dm-deck${embedded ? ' dm-embedded' : ''}" data-daymark-deck>${head}<div class="dm-stage"><div class="dm-fallback"></div></div><div class="dm-scrim"></div><div class="dm-empty"><p>Nothing to count down to yet.</p></div></div>`;
+    return `<div class="${deckClass}" data-daymark-deck${kioskData}>${head}<div class="dm-stage"><div class="dm-fallback"></div></div><div class="dm-scrim"></div><div class="dm-empty"><p>Nothing to count down to yet.</p></div></div>`;
   }
   const sections = deck.events
     .map((event, i) =>
@@ -444,16 +463,16 @@ export function renderDeck(deck: PresentedDeck, options: RenderOptions): string 
       return `<li><button type="button" class="dm-row" data-index="${String(i)}" aria-current="${String(i === opening)}"><span class="dm-badge">${pad2(i + 1)}</span><span class="dm-row-text"><span class="dm-row-title">${esc(event.headline)}</span><span class="dm-row-sub">${esc(sub)}</span></span></button></li>`;
     })
     .join('');
-  return `<div class="dm-deck${embedded ? ' dm-embedded' : ''}" data-daymark-deck data-opening="${String(opening)}" style="${chrome}">
+  return `<div class="${deckClass}" data-daymark-deck data-opening="${String(opening)}"${kioskData} style="${chrome}">
 ${head}
 <div class="dm-track" data-track tabindex="0" role="group" aria-label="Moments">
 ${sections}
 </div>
-${total > 1 ? `<nav class="dm-dots" aria-label="Moments in this deck">${dots}</nav>` : ''}
-${total > 1 ? `<div class="dm-arrows"><button type="button" class="dm-icon" data-go="prev" aria-label="Previous moment">${ICON.up}</button><button type="button" class="dm-icon" data-go="next" aria-label="Next moment">${ICON.down}</button></div>` : ''}
-${homeHref === null ? '' : `<a class="dm-made" href="${esc(homeHref)}">Made with Daymark</a>`}
-${total > 1 ? `<dialog class="dm-sheet" aria-label="All moments" data-sheet><div class="dm-sheet-body"><div class="dm-sheet-head"><h2>All moments</h2><button type="button" class="dm-icon" data-close aria-label="Close">${ICON.close}</button></div><ul class="dm-rows">${rows}</ul></div></dialog>` : ''}
-${calendar ? calendarSheet(deck.events, opening, calendar, esc) : ''}
-${reminders ? remindSheet(deck.events, opening, reminders, esc) : ''}
+${controls && total > 1 ? `<nav class="dm-dots" aria-label="Moments in this deck">${dots}</nav>` : ''}
+${controls && total > 1 ? `<div class="dm-arrows"><button type="button" class="dm-icon" data-go="prev" aria-label="Previous moment">${ICON.up}</button><button type="button" class="dm-icon" data-go="next" aria-label="Next moment">${ICON.down}</button></div>` : ''}
+${!controls || homeHref === null ? '' : `<a class="dm-made" href="${esc(homeHref)}">Made with Daymark</a>`}
+${controls && total > 1 ? `<dialog class="dm-sheet" aria-label="All moments" data-sheet><div class="dm-sheet-body"><div class="dm-sheet-head"><h2>All moments</h2><button type="button" class="dm-icon" data-close aria-label="Close">${ICON.close}</button></div><ul class="dm-rows">${rows}</ul></div></dialog>` : ''}
+${controls && calendar ? calendarSheet(deck.events, opening, calendar, esc) : ''}
+${controls && reminders ? remindSheet(deck.events, opening, reminders, esc) : ''}
 </div>`;
 }

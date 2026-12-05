@@ -62,6 +62,8 @@ import {
   deckPath,
   embedOptions,
   googleCalendarUrl,
+  KIOSK_DEFAULT,
+  kioskVersionPath,
   longDate,
   momentPath,
   momentTitle,
@@ -108,6 +110,7 @@ import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
 import { memberApi, requireRole } from './members';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
 import { deckEventsLd } from './discover';
+import { deckVersion } from './kiosk';
 import { landingPage } from './landing';
 import { nextApi, type Asker } from './next';
 import { apiDocsPage, openApiDocument } from './openapi';
@@ -632,7 +635,17 @@ export function createApp({
     const presented = presentDeck(deck, settings, t);
     const opening = presented.events[presented.opening] ?? null;
     const count = presented.events.length;
-    countView(c, deck.id, isMember, t);
+    // TV and kiosk mode (M36): the same deck, behind the same access, for a screen on the wall.
+    // It reloads itself every day and after changes, so it isn't counted as a visit.
+    const kiosk =
+      c.req.query('kiosk') === undefined
+        ? null
+        : {
+            seconds: deck.kioskSeconds ?? KIOSK_DEFAULT,
+            version: await deckVersion(deck, settings),
+            poll: kioskVersionPath(c.req.param('ref')),
+          };
+    if (!kiosk) countView(c, deck.id, isMember, t);
     markKeepable(c, deck);
     // A discoverable deck (M30) may be indexed, under its short link when it has one.
     const discover = isDiscoverable(deck, settings)
@@ -645,10 +658,12 @@ export function createApp({
       now: t,
       url: new URL(c.req.path, baseUrl),
       assets,
-      notice: ownerNotice(deck, isMember, t),
-      calendar: calendarFor(c, deck, t),
+      kiosk,
+      // A screen on the wall shows no buttons and no notes, the owner's included.
+      notice: kiosk ? null : ownerNotice(deck, isMember, t),
+      calendar: kiosk ? null : calendarFor(c, deck, t),
       install: await installFor(c, presented),
-      reminders: remindersFor(c, deck),
+      reminders: kiosk ? null : remindersFor(c, deck),
       share: {
         title: deck.name,
         description:
@@ -711,6 +726,17 @@ export function createApp({
     return c.body(bytes as Uint8Array<ArrayBuffer>);
   };
   app.get('/d/:ref/card.jpg', (c) => card(c, null));
+
+  // What a kiosk (M36) asks every few minutes: the version of the deck it may see, or 404 once it
+  // may not (made private, a new password, disabled), so it reloads into the gate or the
+  // missing page. Its last part has a dot, so the offline worker leaves it to the network.
+  app.get('/d/:ref/kiosk.json', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+    const { found, gate: gated } = await deckAccess(c);
+    if (!found || gated) return c.json({ error: 'Not found' }, 404);
+    return c.json({ version: await deckVersion(found.deck, getSettings(db)) });
+  });
 
   // The deck's web app manifest: “Add to Home Screen” opens it full screen under its own name.
   app.get('/d/:ref/manifest.webmanifest', async (c) => {

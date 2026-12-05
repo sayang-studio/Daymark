@@ -6,6 +6,7 @@ import {
   cardPath,
   deckPath,
   embedPath,
+  kioskPath,
   momentPath,
   type Deck,
   type EmbedOptions,
@@ -28,6 +29,18 @@ export function shareUrl(
   return `${origin}${
     target.moment ? momentPath(ref(deck), target.moment, target.alone) : deckPath(ref(deck))
   }`;
+}
+
+/** The deck for a TV or a tablet on the wall (M36). */
+export function kioskUrl(origin: string, deck: Pick<Deck, 'id' | 'slug'>): string {
+  return `${origin}${kioskPath(ref(deck))}`;
+}
+
+/** How each choice of a kiosk's pace reads (M36). */
+export function kioskIntervalName(seconds: number): string {
+  if (seconds < 60) return `${String(seconds)} seconds`;
+  const minutes = Math.round(seconds / 60);
+  return minutes === 1 ? '1 minute' : `${String(minutes)} minutes`;
 }
 
 /** The link preview card of what is shared. */

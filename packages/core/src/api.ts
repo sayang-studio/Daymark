@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   AfterDaySchema,
+  KioskSecondsSchema,
   DeckAccessSchema,
   DeckOrderSchema,
   DeckRoleSchema,
@@ -57,6 +58,8 @@ export const DeckPatchSchema = z
      * Only once every moment has arrived, and only for its owners.
      */
     archive: z.object({ link: z.boolean() }).strict().nullable(),
+    /** How long a TV or kiosk shows each moment (M36). */
+    kioskSeconds: KioskSecondsSchema,
   })
   .partial()
   .strict();

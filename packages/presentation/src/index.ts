@@ -1,4 +1,4 @@
-export type { RenderOptions } from './render';
+export type { KioskOptions, RenderOptions } from './render';
 export {
   countdownDigits,
   countdownLabel,

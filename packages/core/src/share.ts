@@ -14,6 +14,19 @@ export const deckPath = (ref: string): string => `/d/${encodeURIComponent(ref)}`
 export const momentPath = (ref: string, eventId: string, alone = false): string =>
   `${deckPath(ref)}/${encodeURIComponent(eventId)}${alone ? '?alone' : ''}`;
 
+/**
+ * A deck for a TV or a tablet on the wall (M36): full screen, no controls, moving on by itself.
+ * Access is the deck's own; the query only changes how the page looks and behaves.
+ */
+export const kioskPath = (ref: string): string => `${deckPath(ref)}?kiosk`;
+
+/** What a kiosk asks every few minutes to learn whether the deck changed (M36). */
+export const kioskVersionPath = (ref: string): string => `${deckPath(ref)}/kiosk.json`;
+
+/** How long a kiosk shows each moment, in seconds (M36): the choices, and the default. */
+export const KIOSK_INTERVALS = [15, 30, 60, 300, 900] as const;
+export const KIOSK_DEFAULT = 60;
+
 /** The preview image (`og:image`) of a deck, or of one of its moments. */
 export const cardPath = (ref: string, eventId?: string | null): string =>
   eventId

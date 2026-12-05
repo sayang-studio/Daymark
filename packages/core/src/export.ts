@@ -141,6 +141,8 @@ export function exportDeck(
       access: deck.access,
       order: deck.order,
       ...(deck.afterDay === undefined ? {} : { afterDay: deck.afterDay }),
+      // The kiosk's pace (M36) stays out until the format's next version (M27 raises it), so
+      // files keep importing on servers that don't know it; an imported deck gets the default.
       theme: deck.theme,
       events: deck.events.map((event) => {
         // The version only guards saves on this server (M23); it means nothing in a file.
