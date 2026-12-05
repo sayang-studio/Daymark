@@ -1,13 +1,21 @@
 // Deck settings: its name and words, and deleting it. Sharing lives in the share dialog.
-import { COUNTDOWN_LAYOUTS, DeckPatchSchema, type CountdownLayout, type Deck } from '@daymark/core';
+import {
+  COUNTDOWN_LAYOUTS,
+  DeckPatchSchema,
+  type CountdownLayout,
+  type Deck,
+  type ThemeId,
+} from '@daymark/core';
 import { useState, type FormEvent } from 'react';
 
 import { ApiError, api } from './api';
+import { ThemePicker, withTheme, type ThemeChoice } from './ThemePicker';
 import { Dialog } from './ui';
 
 export function DeckSettings({
   deck,
   instanceLayout,
+  instanceTheme = 'classic',
   onClose,
   onSaved,
   onDelete,
@@ -15,6 +23,8 @@ export function DeckSettings({
   deck: Deck;
   /** The countdown layout this Daymark gives decks that choose none, when known here. */
   instanceLayout?: CountdownLayout;
+  /** The theme this Daymark gives decks that choose none. */
+  instanceTheme?: ThemeId;
   onClose: () => void;
   onSaved: (deck: Deck) => void;
   onDelete: () => void;
@@ -24,21 +34,27 @@ export function DeckSettings({
   const [layout, setLayout] = useState<CountdownLayout | 'inherit'>(
     deck.theme.countdown ?? 'inherit',
   );
+  const [preset, setPreset] = useState<ThemeChoice>(deck.theme.preset ?? 'inherit');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    const { countdown, ...theme } = deck.theme;
-    // Only a changed layout sends the theme, so an older tab can't undo other theme changes.
-    const layoutChanged = layout !== (countdown ?? 'inherit');
+    const { countdown, preset: saved, ...rest } = deck.theme;
+    // Only a changed choice sends the theme, so an older tab can't undo other theme changes.
+    const themeChanged = preset !== (saved ?? 'inherit');
+    const changed = layout !== (countdown ?? 'inherit') || themeChanged;
+    const theme = {
+      ...(themeChanged
+        ? withTheme(rest, preset)
+        : { ...rest, ...(saved ? { preset: saved } : {}) }),
+      ...(layout === 'inherit' ? {} : { countdown: layout }),
+    };
     const patch = {
       name: name.trim(),
       description: description.trim() || null,
-      ...(layoutChanged
-        ? { theme: layout === 'inherit' ? theme : { ...theme, countdown: layout } }
-        : {}),
+      ...(changed ? { theme } : {}),
     };
     const parsed = DeckPatchSchema.safeParse(patch);
     if (!parsed.success) {
@@ -114,6 +130,18 @@ export function DeckSettings({
               </option>
             ))}
           </select>
+        </div>
+        <div className="field-group">
+          <ThemePicker
+            name="deck-theme"
+            legend="Theme"
+            hint="Colours, type and motion for every moment that doesn’t choose its own."
+            value={preset}
+            inherited={instanceTheme}
+            inheritLabel="Default"
+            compact
+            onChange={setPreset}
+          />
         </div>
         {error('form')}
         <div className="dialog-actions" style={{ justifyContent: 'space-between' }}>

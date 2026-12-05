@@ -8,7 +8,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./time": "./src/time.ts",
-    "./recurrence": "./src/recurrence.ts"
+    "./recurrence": "./src/recurrence.ts",
+    "./fonts": "./src/fonts.ts",
+    "./themes": "./src/themes.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",

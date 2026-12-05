@@ -1,3 +1,4 @@
+import { themePreset } from './themes';
 import {
   DEFAULT_THEME,
   type Deck,
@@ -42,11 +43,16 @@ export function displayOrder(deck: Pick<Deck, 'events' | 'order'>, now: number):
   return deck.order === 'manual' ? visible : byTime(visible, now);
 }
 
-/** Lays theme choices over `DEFAULT_THEME`, later layers winning; unset fields fall through. */
+/**
+ * Lays theme choices over `DEFAULT_THEME`, later layers winning; unset fields fall through. A
+ * layer that picks a theme first puts that theme's whole look in place, so a deck's own colours
+ * don't leak into a moment that chose another theme; its other fields then apply on top.
+ */
 export function resolveTheme(...layers: (ThemeOverride | undefined)[]): Theme {
   const theme: Theme = { ...DEFAULT_THEME };
   for (const layer of layers) {
     if (!layer) continue;
+    if (layer.preset) Object.assign(theme, themePreset(layer.preset).tokens);
     for (const key of Object.keys(layer) as (keyof Theme)[]) {
       const value = layer[key];
       if (value !== undefined) (theme as Record<keyof Theme, unknown>)[key] = value;

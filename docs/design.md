@@ -15,6 +15,10 @@ It has two pages:
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).
 
+The themes (M28) and the theme picker in deck settings and on a moment are on a third canvas:
+[Daymark — themes](https://claude.ai/artifact/Jm45ePgbiKosBmwyLK1Y6U). The picker in instance
+settings is the same tiles without the first, “Default”, tile.
+
 Not on the canvas yet: the image library picker, the photograph details dialog and the Library
 page (M6), the admin settings screen (M9), built from the canvas's panels, switches and fields;
 and the landing page's drawn pictures and its gallery of moments with “See more” (#15). Add them
@@ -53,6 +57,24 @@ photo. Photos drift with a 16-second Ken Burns zoom and cross-fade over 1.8 s; b
 | `muted`   | `#5c4a51` | secondary text                    |
 | `rose`    | `#9e4f68` | primary actions, focus, selection |
 | `brass`   | `#c48a35` | decorative numerals and the mark  |
+
+**Themes.** The presentation's tokens above are the **Classic** theme. A deck or a moment may
+pick another (`packages/core/src/themes.ts`); each sets the ink (the ground and the scrim's tint),
+text, label, accent and soft accent (arrival words), a display and a body font, the headline
+style, the numerals' face, the photo transition and the Ken Burns drift. Every theme keeps text,
+labels and arrival words at 4.5:1 over its scrim at full strength on a white or black photo.
+
+| Theme   | Ink       | Text      | Label     | Accent    | Soft      | Display, body                | Headline, numerals          | Photos                    |
+| ------- | --------- | --------- | --------- | --------- | --------- | ---------------------------- | --------------------------- | ------------------------- |
+| Classic | `#2e1f24` | `#fbf3ef` | `#f6d9d8` | `#d8a657` | `#f0c896` | Cormorant Garamond, Jost     | display italic, display     | fade 1.8 s, drift 12 %    |
+| Summer  | `#0f2f3a` | `#fffaf0` | `#ffe2bf` | `#ff9f5a` | `#ffd27a` | Fraunces, DM Sans            | display italic, display     | bloom (fade + zoom), 20 % |
+| Winter  | `#13241f` | `#f7f4ee` | `#e3ecdf` | `#e46a6a` | `#f3d488` | Playfair Display, Montserrat | display italic, display     | slow fade 3 s, 6 %        |
+| Quiet   | `#161616` | `#f4f4f2` | `#d2d2ce` | `#e8e6e1` | `#ffffff` | EB Garamond, Inter           | display upright, body light | quick fade 0.8 s, 6 %     |
+| Party   | `#2a1846` | `#fffaf2` | `#ffd6ec` | `#ffd23f` | `#8fe6d6` | Baloo 2, Nunito              | display upright, display    | bloom, 20 %               |
+| Coast   | `#0f1b2d` | `#f3f7fb` | `#d3e3f2` | `#7cc6d6` | `#bfe6ef` | DM Serif Display, DM Sans    | body light, display         | fade 1.8 s, 12 %          |
+
+A moment without photos shows a gradient in its theme's three glow colours. The countdown layout
+(M11) is not part of a theme.
 
 Radii: 10–12 px for fields and buttons, 18 px for cards and panels, pill for public-facing
 buttons. Hit targets are at least 44 px.

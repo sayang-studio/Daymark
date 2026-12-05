@@ -13,6 +13,7 @@ import {
   type EventPatch,
   type ImageInput,
   type InstanceSettings,
+  type ThemeId,
 } from '@daymark/core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -24,6 +25,7 @@ import { LibraryPicker } from '../LibraryPicker';
 import { mediaUrl } from '../media';
 import { PhotoDialog } from '../PhotoDialog';
 import { Preview } from '../Preview';
+import { ThemePicker, withTheme } from '../ThemePicker';
 import { useReorder } from '../reorder';
 import { Link, navigate } from '../router';
 import { Grip, Icon, Photo, Switch, announce } from '../ui';
@@ -161,6 +163,7 @@ function MomentForm({
   event,
   settings,
   inherited,
+  inheritedTheme,
   onChange,
   onDuplicate,
   onDelete,
@@ -170,6 +173,8 @@ function MomentForm({
   settings: InstanceSettings;
   /** The countdown layout the moment gets from its deck (or the instance) when it picks none. */
   inherited: CountdownLayout;
+  /** The theme the moment gets from its deck (or the instance) when it picks none. */
+  inheritedTheme: ThemeId;
   onChange: (patch: EventPatch) => void;
   /** Appends to the moment's images as they are when the call lands, after an upload too. */
   onAddImages: (images: ImageInput[]) => void;
@@ -647,6 +652,18 @@ function MomentForm({
       </div>
 
       <div className="panel form-panel">
+        <ThemePicker
+          name={`theme-${event.id}`}
+          legend="Theme"
+          hint="Colours and type for this moment; the rest of the deck keeps its own."
+          value={event.theme?.preset ?? 'inherit'}
+          inherited={inheritedTheme}
+          inheritLabel="Deck’s theme"
+          onChange={(choice) => change({ theme: withTheme(event.theme ?? {}, choice) })}
+        />
+      </div>
+
+      <div className="panel form-panel">
         <fieldset className="radios">
           <legend>
             <h2 style={{ margin: 0 }}>Countdown</h2>
@@ -994,6 +1011,7 @@ export function Editor({ deckId, origin }: { deckId: string; origin: string }) {
             event={selected}
             settings={settings}
             inherited={resolveTheme(settings.defaultTheme, deck.theme).countdown}
+            inheritedTheme={resolveTheme(settings.defaultTheme, deck.theme).preset}
             onChange={(patch) => editEvent(selected.id, patch)}
             onDuplicate={() => void duplicate(selected.id)}
             onDelete={() => void remove(selected.id)}
@@ -1028,6 +1046,7 @@ export function Editor({ deckId, origin }: { deckId: string; origin: string }) {
         <DeckSettings
           deck={deck}
           instanceLayout={resolveTheme(settings.defaultTheme).countdown}
+          instanceTheme={resolveTheme(settings.defaultTheme).preset}
           onClose={() => setEditingSettings(false)}
           onSaved={(d) => {
             setDeck((current) => ({ ...d, events: current?.events ?? d.events }));

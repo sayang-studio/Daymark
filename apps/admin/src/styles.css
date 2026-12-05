@@ -1416,6 +1416,80 @@ textarea.field {
   cursor: pointer;
 }
 
+/* The theme picker (ThemePicker.tsx): tiles with a small preview in each theme's own colours. */
+.theme-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+}
+.theme-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.theme-tile input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.theme-tile:has(input:checked) {
+  border-color: var(--rose);
+  box-shadow:
+    0 0 0 1px var(--rose),
+    0 0 0 4px rgb(158 79 104 / 0.12);
+}
+.theme-tile:has(input:focus-visible) {
+  outline: 2px solid var(--rose);
+  outline-offset: 2px;
+}
+.theme-swatch {
+  height: 64px;
+  border-radius: 8px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 8px 10px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.theme-aa {
+  font-size: 26px;
+  line-height: 1;
+}
+.theme-count {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  font-size: 18px;
+  line-height: 1;
+}
+.theme-rule {
+  width: 18px;
+  height: 3px;
+  border-radius: 2px;
+}
+.theme-name {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 2px 2px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.theme-name small {
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 400;
+}
+
 /* People and accounts (M21) */
 /* No overflow on the wrapper: it would clip each row's menu. On a phone the table drops the
    Decks and Last signed in columns and wraps names, so it fits without scrolling. */

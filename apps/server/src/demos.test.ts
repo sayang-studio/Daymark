@@ -100,4 +100,18 @@ describe('demo decks', () => {
     expect(ida?.localDateTime).toBe('1998-02-28T15:00');
     expect(ida && eventInstant(ida, leap)).toBeGreaterThan(leap);
   });
+
+  it('gives each use case a theme that suits it', () => {
+    const themes = Object.values(USE_CASES).map((u) => [
+      u.slug,
+      presentDeck(demoDeck(u, library, NOW), settings, NOW).events[0]?.theme.preset,
+    ]);
+    expect(Object.fromEntries(themes)).toEqual({
+      birthday: 'party',
+      wedding: 'quiet',
+      trip: 'summer',
+      christmas: 'winter',
+      reunion: 'coast',
+    });
+  });
 });

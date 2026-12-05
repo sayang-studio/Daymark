@@ -1,8 +1,22 @@
-import { DEFAULT_THEME, type PresentedDeck, type PresentedEvent } from '@daymark/core';
+import {
+  DEFAULT_THEME,
+  resolveTheme,
+  type PresentedDeck,
+  type PresentedEvent,
+} from '@daymark/core';
 import { describe, expect, it } from 'vitest';
 
 import { arrivedAgo, formatDate, formatDay, formatWhen, inWords } from './format';
-import { countdownDigits, countdownLabel, countdownView, esc, renderDeck } from './render';
+import {
+  countdownDigits,
+  countdownLabel,
+  countdownView,
+  deckFonts,
+  esc,
+  renderDeck,
+  themeStyle,
+} from './render';
+import { DECK_CSS } from './styles';
 
 const at = (iso: string) => Date.parse(iso);
 const NOW = at('2026-12-04T12:00:00Z');
@@ -95,7 +109,9 @@ describe('renderDeck', () => {
     expect(html).toContain('data-opening="1"');
     expect(html).toContain('<span class="dm-pos" data-pos>02 / 03</span>');
     expect(html).toMatch(/id="moment-2"[^>]*data-state="counting"/);
-    expect(html).toMatch(/class="dm-moment dm-cd-full dm-kb is-active" id="moment-2"/);
+    expect(html).toMatch(
+      /class="dm-moment dm-cd-full dm-tr-fade dm-kb dm-kb-standard is-active" id="moment-2"/,
+    );
   });
 
   it('shows the arrival for a moment that has passed', () => {
@@ -121,7 +137,9 @@ describe('renderDeck', () => {
   it('draws the route with its stop, and applies the theme', () => {
     expect(html).toContain('aria-label="From AAL via AMS to LIS"');
     expect(html).toContain('<span class="dm-via">AMS</span>');
-    expect(html).toMatch(/class="dm-moment dm-cd-full" id="moment-3"[^>]*--dm-accent:#112233/);
+    expect(html).toMatch(
+      /class="dm-moment dm-cd-full dm-tr-fade" id="moment-3"[^>]*--dm-accent:#112233/,
+    );
     expect(html).toContain('dm-headline dm-h-sans');
   });
 
@@ -142,6 +160,48 @@ describe('renderDeck', () => {
       { now: NOW, imageUrl: () => null },
     );
     expect(empty).toContain('Nothing to count down to yet.');
+  });
+});
+
+describe('themes', () => {
+  const winter = resolveTheme({ preset: 'winter' });
+  const party = resolveTheme({ preset: 'party', kenBurns: false });
+  const themed: PresentedDeck = {
+    name: 'Themes',
+    description: '',
+    opening: 0,
+    events: [event({ id: 'a', theme: winter }), event({ id: 'b', theme: party })],
+  };
+
+  it('sets each moment’s tokens, fonts and motion, and the header from the opening one', () => {
+    const html = renderDeck(themed, { now: NOW, imageUrl: () => null });
+    expect(html).toMatch(/data-daymark-deck[^>]*--dm-ink:19 36 31;--dm-accent:#e46a6a/);
+    expect(html).toMatch(/dm-tr-slow dm-kb dm-kb-subtle is-active" id="moment-1"/);
+    expect(html).toMatch(/dm-tr-bloom" id="moment-2"[^>]*--dm-accent:#ffd23f/);
+    expect(html).toContain('--dm-display:&#39;Playfair Display&#39;');
+    expect(html).toContain('--dm-body:&#39;Nunito&#39;');
+    expect(html).toContain('--dm-glow1:#2f5446');
+  });
+
+  it('keeps arrival words upright in a face without italics, and sets light numerals', () => {
+    expect(themeStyle(party)).toContain('--dm-flourish:normal');
+    expect(themeStyle(winter)).toContain('--dm-flourish:italic');
+    expect(themeStyle(resolveTheme({ preset: 'quiet' }))).toContain(
+      '--dm-digits:&#39;Inter&#39;, system-ui, -apple-system, &#39;Segoe UI&#39;, sans-serif;--dm-digits-weight:300',
+    );
+  });
+
+  it('stops the bloom transition under reduced motion', () => {
+    const reduced = DECK_CSS.slice(DECK_CSS.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduced).toContain('.dm-tr-bloom .dm-slide { transform: none; }');
+    expect(reduced).toMatch(
+      /\.dm-tr-bloom \.dm-slide \{ transition: none; \}|\.dm-tr-bloom \.dm-slide[^{]*\{ transition: none; \}/,
+    );
+  });
+
+  it('lists the fonts a deck uses, once each', () => {
+    expect(deckFonts(themed)).toEqual(['playfair-display', 'montserrat', 'baloo-2', 'nunito']);
+    expect(deckFonts({ ...themed, events: [] })).toEqual([]);
   });
 });
 

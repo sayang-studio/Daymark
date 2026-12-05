@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { FONT_IDS } from './fonts';
+import { themePreset } from './themes';
 import { isLocalDateTime, isTimeZone } from './time';
 
 /** An opaque identifier, made by the server. */
@@ -54,21 +56,40 @@ export const COUNTDOWN_LAYOUTS = [
   hint: string;
 }[];
 
+/** The curated themes (`themes.ts`), by id; `classic` is the look from the first design. */
+export const ThemeIdSchema = z.enum(['classic', 'summer', 'winter', 'quiet', 'party', 'coast']);
+
 /**
  * How a deck or an event looks. Every field is optional: an event's choices win over its deck's,
- * which win over the instance's defaults, which win over `DEFAULT_THEME`.
+ * which win over the instance's defaults, which win over `DEFAULT_THEME`. Choosing a `preset`
+ * puts that theme's tokens in place of everything chosen below it (see `resolveTheme`).
  */
 export const ThemeOverrideSchema = z.object({
+  preset: ThemeIdSchema.optional(),
   layout: z.enum(['cinematic']).optional(),
+  /** The ground behind photos and the scrim's tint. */
+  ink: HexColorSchema.optional(),
   accent: HexColorSchema.optional(),
+  /** The arrival words, a flight's stop and the sparks. */
+  accentSoft: HexColorSchema.optional(),
   text: HexColorSchema.optional(),
   label: HexColorSchema.optional(),
+  /** The face for headlines and numerals, and the one for everything else. */
+  display: z.enum(FONT_IDS).optional(),
+  body: z.enum(FONT_IDS).optional(),
+  /** `serif-italic` and `serif` set the headline in the display face, `sans` in the body face. */
   headline: z.enum(['serif-italic', 'serif', 'sans']).optional(),
+  /** The countdown's numerals: the display face, the body face, or the body face light. */
+  digits: z.enum(['display', 'body', 'light']).optional(),
   countdown: CountdownLayoutSchema.optional(),
   /** How dark the gradient behind the text gets at the bottom, 0 to 1. */
   scrim: z.number().min(0).max(1).optional(),
   slideSeconds: z.number().int().min(3).max(60).optional(),
+  /** How photos cross-fade: 1.8 s, 3 s, 0.8 s, or 1.8 s with a gentle zoom in. */
+  transition: z.enum(['fade', 'slow', 'quick', 'bloom']).optional(),
   kenBurns: z.boolean().optional(),
+  /** How far photos drift while Ken Burns is on: 6, 12 or 20 percent. */
+  kenBurnsStrength: z.enum(['subtle', 'standard', 'strong']).optional(),
 });
 
 export const ImageSourceSchema = z.discriminatedUnion('kind', [
@@ -173,6 +194,7 @@ export const InstanceSettingsSchema = z.object({
 
 export type Id = z.infer<typeof IdSchema>;
 export type CountdownLayout = z.infer<typeof CountdownLayoutSchema>;
+export type ThemeId = z.infer<typeof ThemeIdSchema>;
 export type ThemeOverride = z.infer<typeof ThemeOverrideSchema>;
 /** Every theme field set: zod types optional fields as `T | undefined`, which this drops. */
 export type Theme = { [K in keyof ThemeOverride]-?: Exclude<ThemeOverride[K], undefined> };
@@ -189,13 +211,10 @@ export type InstanceSettings = z.infer<typeof InstanceSettingsSchema>;
 
 /** The look from the design canvas (`docs/design.md`). */
 export const DEFAULT_THEME: Theme = {
+  preset: 'classic',
+  ...themePreset('classic').tokens,
   layout: 'cinematic',
-  accent: '#d8a657',
-  text: '#fbf3ef',
-  label: '#f6d9d8',
-  headline: 'serif-italic',
   countdown: 'full',
-  scrim: 0.86,
   slideSeconds: 6,
   kenBurns: true,
 };

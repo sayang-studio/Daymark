@@ -78,7 +78,14 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   Deployment configuration stays in the environment.
 
 **Themes** layer field by field: an event's choices over its deck's, over the instance's defaults,
-over `DEFAULT_THEME` (the design canvas's look). **Presenting** a deck (`presentDeck`) leaves out
+over `DEFAULT_THEME` (the design canvas's look). A layer that picks one of the curated themes
+(`preset`, from `packages/core/src/themes.ts`) first puts that theme's whole look in place, then
+its own fields apply; the countdown layout, slide length and Ken Burns switch are not part of a
+theme's look and fall through. The fonts themes may use are listed in
+`packages/core/src/fonts.ts`; the build writes a stylesheet for each (`/fonts/<id>.css`), every
+page links `fonts.css` (the default two) and a deck page links only the others its moments use.
+The presentation sets a moment's theme as `--dm-*` custom properties on its section, and the
+deck's header and controls take those of the moment on screen. **Presenting** a deck (`presentDeck`) leaves out
 hidden events, sorts chronological decks by the time each event shows at `now`, picks the opening
 event, resolves themes and drops images from sources an admin switched off; it carries nothing
 about access. **Repeating** events (`packages/core/src/recurrence.ts`, free of zod for the
@@ -88,7 +95,8 @@ lacks falls on its last day, and a start year fills `{years}` in the event's tex
 **Export** (`packages/core/src/export.ts`): a `deck.json` document with `format: "daymark.deck"`
 and a `version`, beside an `images/` folder for uploaded and library images; external images stay
 URLs. Ids and passwords are never exported. Every older version keeps importing (version 2 added
-the countdown layout to themes, version 3 an event's repeat rule). The file is a ZIP
+the countdown layout to themes, version 3 an event's repeat rule, version 4 a theme's preset and
+tokens). The file is a ZIP
 (`packages/core/src/zip.ts`, written stored, read stored or deflated); `apps/server/src/transfer.ts`
 exports the largest stored size of each photograph and imports them as the importer's uploads. An
 imported deck keeps its short link only when it is free, and a password deck arrives private.

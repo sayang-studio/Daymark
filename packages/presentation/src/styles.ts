@@ -1,5 +1,6 @@
 // The presentation's look, from the design canvas (docs/design.md). Tokens live here once; a
-// moment's theme overrides --dm-accent, --dm-text, --dm-label and --dm-scrim on its section.
+// moment's theme (render.ts, `themeStyle`) sets the --dm-* properties below on its section, and
+// the deck's header and controls follow the moment on screen.
 
 /** The presentation tokens, for pages around a deck (the not-found page, the password gate). */
 export const TOKENS = {
@@ -25,11 +26,19 @@ export const DECK_CSS = `
   --dm-rose: ${TOKENS.rose};
   --dm-plum: ${TOKENS.plum};
   --dm-accent: var(--dm-gold);
+  --dm-accent-soft: var(--dm-gold-soft);
   --dm-text: var(--dm-cream);
   --dm-label: var(--dm-blush);
   --dm-scrim: 0.86;
-  --dm-serif: 'Cormorant Garamond', 'Cormorant', Georgia, 'Times New Roman', serif;
-  --dm-sans: 'Jost', 'Futura', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --dm-display: 'Cormorant Garamond', 'Cormorant', Georgia, 'Times New Roman', serif;
+  --dm-body: 'Jost', 'Futura', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --dm-digits: var(--dm-display);
+  --dm-digits-weight: 500;
+  /* The arrival words and the sheet's title: italic where the display face has one. */
+  --dm-flourish: italic;
+  --dm-glow1: var(--dm-plum);
+  --dm-glow2: var(--dm-rose);
+  --dm-glow3: var(--dm-gold-soft);
   position: relative;
   height: 100vh;
   height: 100dvh;
@@ -37,7 +46,7 @@ export const DECK_CSS = `
   overflow: hidden;
   background: rgb(var(--dm-ink));
   color: var(--dm-text);
-  font-family: var(--dm-sans);
+  font-family: var(--dm-body);
   -webkit-font-smoothing: antialiased;
   /* Cormorant's default figures are old-style and dip below the line: use capital-height ones. */
   font-variant-numeric: lining-nums;
@@ -70,8 +79,12 @@ export const DECK_CSS = `
 }
 
 .dm-stage { position: absolute; inset: 0; overflow: hidden; }
-.dm-slide { position: absolute; inset: 0; opacity: 0; transition: opacity 1.8s ease; }
+.dm-slide { position: absolute; inset: 0; opacity: 0; transition: opacity var(--dm-fade, 1.8s) ease; }
 .dm-slide.is-active { opacity: 1; z-index: 1; }
+.dm-tr-slow { --dm-fade: 3s; }
+.dm-tr-quick { --dm-fade: 0.8s; }
+.dm-tr-bloom .dm-slide { transform: scale(1.06); transition: opacity 1.8s ease, transform 2.6s ease; }
+.dm-tr-bloom .dm-slide.is-active { transform: none; }
 .dm-slide img {
   width: 100%;
   height: 100%;
@@ -85,12 +98,22 @@ export const DECK_CSS = `
   0% { transform: scale(1) translate(0, 0); }
   100% { transform: scale(1.12) translate(-1.5%, -1.5%); }
 }
+.dm-kb-subtle .dm-slide.is-active img { animation-name: dm-kenburns-subtle; }
+.dm-kb-strong .dm-slide.is-active img { animation-name: dm-kenburns-strong; }
+@keyframes dm-kenburns-subtle {
+  0% { transform: scale(1) translate(0, 0); }
+  100% { transform: scale(1.06) translate(-0.8%, -0.8%); }
+}
+@keyframes dm-kenburns-strong {
+  0% { transform: scale(1) translate(0, 0); }
+  100% { transform: scale(1.2) translate(-2.5%, -2.5%); }
+}
 .dm-fallback {
   position: absolute;
   inset: -4%;
   background:
     radial-gradient(120% 70% at 70% 30%, rgb(var(--dm-ink) / 0) 0%, rgb(var(--dm-ink) / 0.55) 100%),
-    linear-gradient(160deg, var(--dm-plum) 0%, var(--dm-rose) 48%, var(--dm-gold-soft) 72%, rgb(var(--dm-ink)) 100%);
+    linear-gradient(160deg, var(--dm-glow1) 0%, var(--dm-glow2) 48%, var(--dm-glow3) 72%, rgb(var(--dm-ink)) 100%);
 }
 .dm-scrim {
   position: absolute;
@@ -127,7 +150,7 @@ export const DECK_CSS = `
 .dm-headline {
   margin: 0 0 clamp(26px, 4.4cqh, 40px);
   max-width: 22ch;
-  font-family: var(--dm-serif);
+  font-family: var(--dm-display);
   font-weight: 500;
   font-size: clamp(30px, 4.45cqw, 64px);
   line-height: 1.1;
@@ -135,7 +158,7 @@ export const DECK_CSS = `
   text-shadow: 0 2px 24px rgba(0, 0, 0, 0.35);
 }
 .dm-h-serif-italic { font-style: italic; }
-.dm-h-sans { font-family: var(--dm-sans); font-weight: 300; letter-spacing: 0.01em; }
+.dm-h-sans { font-family: var(--dm-body); font-weight: 300; letter-spacing: 0.01em; }
 
 .dm-count {
   display: flex;
@@ -151,8 +174,8 @@ export const DECK_CSS = `
   min-width: clamp(56px, 8.3cqw, 120px);
 }
 .dm-num {
-  font-family: var(--dm-serif);
-  font-weight: 500;
+  font-family: var(--dm-digits);
+  font-weight: var(--dm-digits-weight);
   font-size: clamp(48px, 7.2cqw, 104px);
   line-height: 0.92;
   font-variant-numeric: lining-nums tabular-nums;
@@ -166,7 +189,7 @@ export const DECK_CSS = `
 }
 .dm-short { display: none; }
 .dm-sep {
-  font-family: var(--dm-serif);
+  font-family: var(--dm-display);
   font-size: clamp(36px, 4.45cqw, 64px);
   line-height: 1.1;
   color: var(--dm-accent);
@@ -176,14 +199,14 @@ export const DECK_CSS = `
   margin: 0;
   font-size: clamp(12px, 0.9cqw, 13px);
   letter-spacing: 0.14em;
-  color: rgb(251 243 239 / 0.85);
+  color: color-mix(in srgb, var(--dm-text) 85%, transparent);
 }
 
 /* The other countdown layouts; the full clock above is the default. */
 .dm-big, .dm-split { display: flex; flex-direction: column; align-items: center; margin-bottom: clamp(20px, 3.3cqh, 30px); }
 .dm-big-num, .dm-split-num, .dm-quiet-num {
-  font-family: var(--dm-serif);
-  font-weight: 500;
+  font-family: var(--dm-digits);
+  font-weight: var(--dm-digits-weight);
   line-height: 0.9;
   font-variant-numeric: lining-nums tabular-nums;
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.4);
@@ -198,7 +221,7 @@ export const DECK_CSS = `
 }
 .dm-split-days { display: flex; align-items: baseline; gap: clamp(8px, 1cqw, 16px); }
 .dm-split-num { font-size: clamp(68px, 9.5cqw, 136px); }
-.dm-split-word { font-family: var(--dm-serif); font-style: italic; font-weight: 500; font-size: clamp(28px, 3.2cqw, 46px); }
+.dm-split-word { font-family: var(--dm-display); font-style: var(--dm-flourish); font-weight: 500; font-size: clamp(28px, 3.2cqw, 46px); }
 .dm-clock {
   display: flex;
   align-items: center;
@@ -212,8 +235,8 @@ export const DECK_CSS = `
 .dm-clock-rule { width: 28px; height: 1px; background: var(--dm-accent); }
 .dm-words {
   margin: 0 0 clamp(18px, 3cqh, 28px);
-  font-family: var(--dm-serif);
-  font-weight: 500;
+  font-family: var(--dm-digits);
+  font-weight: var(--dm-digits-weight);
   font-size: clamp(40px, 5.6cqw, 80px);
   line-height: 1.02;
   text-wrap: balance;
@@ -251,19 +274,19 @@ export const DECK_CSS = `
 .dm-rule { width: 48px; height: 1px; background: var(--dm-accent); margin-bottom: 26px; }
 .dm-arrived {
   margin: 0 0 16px;
-  font-family: var(--dm-serif);
-  font-style: italic;
+  font-family: var(--dm-display);
+  font-style: var(--dm-flourish);
   font-weight: 500;
   font-size: clamp(48px, 5cqw, 72px);
   line-height: 1;
-  color: var(--dm-gold-soft);
+  color: var(--dm-accent-soft);
 }
 .dm-since {
   margin: 0;
   font-size: clamp(11px, 0.9cqw, 13px);
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: rgb(251 243 239 / 0.82);
+  color: color-mix(in srgb, var(--dm-text) 82%, transparent);
 }
 .dm-next {
   margin-top: 24px;
@@ -286,7 +309,7 @@ export const DECK_CSS = `
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--dm-gold-soft);
+  background: var(--dm-accent-soft);
   opacity: 0;
   animation: dm-rise 6s ease-in infinite;
 }
@@ -307,7 +330,7 @@ export const DECK_CSS = `
   right: 0;
   font-size: 11px;
   letter-spacing: 0.22em;
-  color: var(--dm-gold-soft);
+  color: var(--dm-accent-soft);
 }
 .dm-plane {
   position: absolute;
@@ -315,7 +338,7 @@ export const DECK_CSS = `
   left: 0;
   width: 16px;
   height: 16px;
-  fill: var(--dm-cream);
+  fill: var(--dm-text);
   offset-path: path('M6,30 Q110,-18 214,30');
   offset-rotate: auto;
   offset-distance: 50%;
@@ -350,12 +373,12 @@ export const DECK_CSS = `
   font-weight: 400;
   letter-spacing: 0.34em;
   text-transform: uppercase;
-  color: var(--dm-blush);
+  color: var(--dm-label);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dm-pos { font-size: clamp(12px, 0.9cqw, 13px); color: rgb(251 243 239 / 0.78); font-variant-numeric: lining-nums tabular-nums; }
+.dm-pos { font-size: clamp(12px, 0.9cqw, 13px); color: color-mix(in srgb, var(--dm-text) 78%, transparent); font-variant-numeric: lining-nums tabular-nums; }
 .dm-ghost {
   display: flex;
   align-items: center;
@@ -363,8 +386,8 @@ export const DECK_CSS = `
   height: 44px;
   padding: 0 20px;
   border-radius: 999px;
-  border: 1px solid rgb(251 243 239 / 0.28);
-  background: rgb(251 243 239 / 0.08);
+  border: 1px solid color-mix(in srgb, var(--dm-text) 28%, transparent);
+  background: color-mix(in srgb, var(--dm-text) 8%, transparent);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   font-size: 12px;
@@ -373,13 +396,13 @@ export const DECK_CSS = `
   cursor: pointer;
   flex: none;
 }
-.dm-ghost:hover, .dm-icon:hover { background: rgb(251 243 239 / 0.16); }
+.dm-ghost:hover, .dm-icon:hover { background: color-mix(in srgb, var(--dm-text) 16%, transparent); }
 .dm-icon {
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  border: 1px solid rgb(251 243 239 / 0.28);
-  background: rgb(251 243 239 / 0.06);
+  border: 1px solid color-mix(in srgb, var(--dm-text) 28%, transparent);
+  background: color-mix(in srgb, var(--dm-text) 6%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -417,7 +440,7 @@ export const DECK_CSS = `
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: rgb(251 243 239 / 0.4);
+  background: color-mix(in srgb, var(--dm-text) 40%, transparent);
   transition: transform 0.35s ease, background-color 0.35s ease;
 }
 .dm-dotbtn[aria-current='true'] .dm-dot { background: var(--dm-accent); transform: scale(1.6); }
@@ -432,10 +455,10 @@ export const DECK_CSS = `
   letter-spacing: 0.28em;
   text-transform: uppercase;
   text-decoration: none;
-  color: var(--dm-blush);
+  color: var(--dm-label);
   opacity: 0.75;
 }
-.dm-made:hover { opacity: 1; color: var(--dm-cream); }
+.dm-made:hover { opacity: 1; color: var(--dm-text); }
 
 .dm-sheet {
   margin: 0 0 0 auto;
@@ -445,14 +468,15 @@ export const DECK_CSS = `
   max-height: 100%;
   border: 0;
   padding: 0;
-  background: rgb(36 24 29 / 0.94);
-  color: var(--dm-cream);
-  font-family: var(--dm-sans);
+  /* A shade darker than the ink, nearly opaque. */
+  background: color-mix(in srgb, color-mix(in srgb, rgb(var(--dm-ink)) 78%, black) 94%, transparent);
+  color: var(--dm-text);
+  font-family: var(--dm-body);
 }
 .dm-sheet-body { min-height: 100%; padding: 36px 28px; }
 .dm-sheet::backdrop { background: rgb(20 12 16 / 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .dm-sheet-head { display: flex; justify-content: space-between; align-items: center; padding: 0 8px; margin-bottom: 24px; }
-.dm-sheet h2 { margin: 0; font-family: var(--dm-serif); font-style: italic; font-weight: 500; font-size: 32px; }
+.dm-sheet h2 { margin: 0; font-family: var(--dm-display); font-style: var(--dm-flourish); font-weight: 500; font-size: 32px; }
 .dm-rows { display: flex; flex-direction: column; gap: 4px; list-style: none; margin: 0; padding: 0; }
 .dm-row {
   display: flex;
@@ -467,15 +491,15 @@ export const DECK_CSS = `
   text-align: left;
   cursor: pointer;
 }
-.dm-row:hover { background: rgb(251 243 239 / 0.08); }
-.dm-row[aria-current='true'] { background: rgb(216 166 87 / 0.14); }
-.dm-badge { width: 52px; font-family: var(--dm-serif); font-size: 30px; line-height: 1; color: var(--dm-gold); font-variant-numeric: lining-nums tabular-nums; flex: none; }
+.dm-row:hover { background: color-mix(in srgb, var(--dm-text) 8%, transparent); }
+.dm-row[aria-current='true'] { background: color-mix(in srgb, var(--dm-accent) 14%, transparent); }
+.dm-badge { width: 52px; font-family: var(--dm-display); font-size: 30px; line-height: 1; color: var(--dm-accent); font-variant-numeric: lining-nums tabular-nums; flex: none; }
 .dm-row-text { display: flex; flex-direction: column; gap: 4px; }
 .dm-row-title { font-size: 16px; }
-.dm-row-sub { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: #e6c6c5; }
+.dm-row-sub { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: color-mix(in srgb, var(--dm-label) 88%, rgb(var(--dm-ink))); }
 
 .dm-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 32px; gap: 12px; }
-.dm-empty p { margin: 0; color: rgb(251 243 239 / 0.8); }
+.dm-empty p { margin: 0; color: color-mix(in srgb, var(--dm-text) 80%, transparent); }
 
 @container dm-deck (max-width: 640px) {
   .dm-long { display: none; }
@@ -490,12 +514,18 @@ export const DECK_CSS = `
   .dm-cd-quiet .dm-counting { justify-self: start; margin-top: 10px; }
   .dm-cd-quiet .dm-content { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 56px); }
   .dm-sheet-body { padding: 28px 16px; }
+  /* Room for the full clock below 390 px (a small phone, the editor's phone frame), in wider
+     faces too; from 390 px up these give the sizes above, so the look there is unchanged. */
+  .dm-count { gap: clamp(4px, 2.06cqw, 8px); }
+  .dm-unit { min-width: clamp(44px, 14.36cqw, 56px); }
+  .dm-num { font-size: clamp(34px, 12.31cqw, 48px); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .dm-kb .dm-slide.is-active img, .dm-moment.is-active .dm-plane, .dm-spark { animation: none; }
   .dm-spark { display: none; }
-  .dm-slide, .dm-dot { transition: none; }
+  .dm-slide, .dm-dot, .dm-tr-bloom .dm-slide { transition: none; }
+  .dm-tr-bloom .dm-slide { transform: none; }
   .dm-track { scroll-behavior: auto; }
 }
 `;

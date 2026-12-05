@@ -1,6 +1,6 @@
 import {
   COUNTDOWN_LAYOUTS,
-  DEFAULT_THEME,
+  resolveTheme,
   type CountdownLayout,
   type InstanceSettings,
   type SettingsPatch,
@@ -8,13 +8,14 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { api, type Instance, type Me } from '../api';
+import { ThemePicker, withTheme } from '../ThemePicker';
 import { Switch, announce } from '../ui';
 import { TopBar } from './Dashboard';
 import { People } from './People';
 
 const HEADLINES = [
-  ['serif-italic', 'Serif italic'],
-  ['serif', 'Serif'],
+  ['serif-italic', 'Display italic'],
+  ['serif', 'Display'],
   ['sans', 'Sans'],
 ] as const;
 
@@ -76,7 +77,7 @@ export function Settings({
     }
   };
 
-  const theme = { ...DEFAULT_THEME, ...settings?.defaultTheme };
+  const theme = resolveTheme(settings?.defaultTheme);
   const look = (patch: Partial<typeof theme>) =>
     void save({ defaultTheme: { ...settings?.defaultTheme, ...patch } });
   const single = instance.mode === 'single-owner';
@@ -207,6 +208,17 @@ export function Settings({
                 <h2 id="look">Default look</h2>
                 <span className="hint">For every deck and moment that doesn’t choose its own.</span>
               </div>
+              <ThemePicker
+                name="default-theme"
+                legend="Theme"
+                hint="Classic is Daymark’s own look. Accent and headlines below adjust whichever is chosen."
+                value={settings.defaultTheme.preset ?? 'inherit'}
+                inherited="classic"
+                compact
+                onChange={(choice) =>
+                  void save({ defaultTheme: withTheme(settings.defaultTheme, choice) })
+                }
+              />
               <div className="cols">
                 <div className="field-group">
                   <label className="lbl" htmlFor="accent">

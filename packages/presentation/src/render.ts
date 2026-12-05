@@ -1,5 +1,7 @@
-import type { ImageSource, PresentedDeck, PresentedEvent } from '@daymark/core';
+import type { ImageSource, PresentedDeck, PresentedEvent, Theme } from '@daymark/core';
+import { fontStack, hasItalic, type FontId } from '@daymark/core/fonts';
 import { YEARS_TOKEN } from '@daymark/core/recurrence';
+import { themeFonts, themePreset } from '@daymark/core/themes';
 import { countdown } from '@daymark/core/time';
 
 import { calendarButton, calendarSheet, type CalendarOptions } from './calendar';
@@ -31,6 +33,66 @@ const ESCAPES: Record<string, string> = {
 /** Escapes text for HTML content and quoted attributes. */
 export function esc(value: string): string {
   return value.replace(/[&<>"']/g, (c) => ESCAPES[c] ?? c);
+}
+
+/** The custom properties a theme sets, on a moment and on the deck's header and controls. */
+export const THEME_PROPERTIES = [
+  '--dm-ink',
+  '--dm-accent',
+  '--dm-accent-soft',
+  '--dm-text',
+  '--dm-label',
+  '--dm-scrim',
+  '--dm-display',
+  '--dm-body',
+  '--dm-digits',
+  '--dm-digits-weight',
+  '--dm-flourish',
+  '--dm-glow1',
+  '--dm-glow2',
+  '--dm-glow3',
+] as const;
+
+const rgbTriple = (hex: string) =>
+  [1, 3, 5].map((i) => String(parseInt(hex.slice(i, i + 2), 16))).join(' ');
+
+/**
+ * A theme as an inline style. Every value comes from the theme schema (hex colours, a number,
+ * fonts from a fixed list), so nothing here needs escaping beyond what `esc` does for quotes.
+ */
+export function themeStyle(t: Theme): string {
+  const glow = themePreset(t.preset).glow;
+  const props: Record<(typeof THEME_PROPERTIES)[number], string> = {
+    '--dm-ink': rgbTriple(t.ink),
+    '--dm-accent': t.accent,
+    '--dm-accent-soft': t.accentSoft,
+    '--dm-text': t.text,
+    '--dm-label': t.label,
+    '--dm-scrim': String(t.scrim),
+    '--dm-display': fontStack(t.display),
+    '--dm-body': fontStack(t.body),
+    '--dm-digits': fontStack(t.digits === 'display' ? t.display : t.body),
+    '--dm-digits-weight': t.digits === 'light' ? '300' : '500',
+    '--dm-flourish': hasItalic(t.display) ? 'italic' : 'normal',
+    '--dm-glow1': glow[0],
+    '--dm-glow2': glow[1],
+    '--dm-glow3': glow[2],
+  };
+  return esc(
+    Object.entries(props)
+      .map(([k, v]) => `${k}:${v}`)
+      .join(';'),
+  );
+}
+
+/** The classes for a theme's motion: how photos cross-fade and drift. */
+function motionClasses(t: Theme): string {
+  return `dm-tr-${t.transition}${t.kenBurns ? ` dm-kb dm-kb-${t.kenBurnsStrength}` : ''}`;
+}
+
+/** Every font the deck's moments use, so a page loads those and no others. */
+export function deckFonts(deck: PresentedDeck): FontId[] {
+  return [...new Set(deck.events.flatMap((event) => themeFonts(event.theme)))];
 }
 
 const ICON = {
@@ -173,7 +235,7 @@ function moment(
   const arrived = countdown(event.instant, now).arrived;
   const view = countdownView(event.instant, now);
   const t = event.theme;
-  const style = `--dm-accent:${t.accent};--dm-text:${t.text};--dm-label:${t.label};--dm-scrim:${String(t.scrim)}`;
+  const style = themeStyle(t);
   const units = UNITS.map(
     (u, i) =>
       `${i > 0 ? '<span class="dm-sep" aria-hidden="true">·</span>' : ''}<div class="dm-unit"><span class="dm-num" data-cd="${u.key}">${view[u.key]}</span><span class="dm-lbl"><span class="dm-long">${u.long}</span><span class="dm-short">${u.short}</span></span></div>`,
@@ -201,7 +263,7 @@ function moment(
         `<span class="dm-spark" style="left:${String(left)}%;bottom:${String(bottom)}px;animation-delay:${String(delay)}s"></span>`,
     )
     .join('');
-  return `<section class="dm-moment dm-cd-${layout}${t.kenBurns ? ' dm-kb' : ''}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)} data-state="${arrived ? 'arrived' : 'counting'}" data-slide-seconds="${String(t.slideSeconds)}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
+  return `<section class="dm-moment dm-cd-${layout} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)} data-state="${arrived ? 'arrived' : 'counting'}" data-slide-seconds="${String(t.slideSeconds)}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
 <div class="dm-stage">${slides(event, eager, imageUrl, imageSrcset)}</div>
 <div class="dm-scrim"></div>
 <div class="dm-sparks" aria-hidden="true">${sparks}</div>
@@ -232,9 +294,7 @@ export function renderDeck(deck: PresentedDeck, options: RenderOptions): string 
   const total = deck.events.length;
   const opening = Math.max(0, deck.opening);
   const first = deck.events[opening];
-  const chrome = first
-    ? `--dm-accent:${first.theme.accent};--dm-text:${first.theme.text};--dm-label:${first.theme.label}`
-    : '';
+  const chrome = first ? themeStyle(first.theme) : '';
   const head = `<header class="dm-top">
 <div class="dm-title"><h1 class="dm-name">${esc(deck.name)}</h1>${total > 0 ? `<span class="dm-pos" data-pos>${pad2(opening + 1)} / ${pad2(total)}</span>` : ''}</div>
 <div class="dm-actions">${calendar && total > 0 ? calendarButton() : ''}${total > 1 ? `<button type="button" class="dm-ghost" data-all aria-haspopup="dialog" aria-label="All moments">${ICON.list}<span class="dm-ghost-label" aria-hidden="true">All moments</span></button>` : ''}</div>
