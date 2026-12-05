@@ -1,4 +1,4 @@
-import { displayOrder, type Deck } from '@daymark/core';
+import { displayOrder, fillYears, occurrence, type Deck } from '@daymark/core';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { api, type Me } from '../api';
@@ -173,7 +173,7 @@ function DeckCard({
   onAction: Parameters<typeof DeckMenu>[0]['onAction'];
 }) {
   const next = nextMoment(deck, now);
-  const shown = displayOrder(deck);
+  const shown = displayOrder(deck, now);
   const last = shown.at(-1);
   const cover = (next?.event ?? last)?.images[0]?.source;
   const scene = SCENES[index % SCENES.length] ?? '--scene-dusk';
@@ -196,7 +196,9 @@ function DeckCard({
         <div className="shade" />
         <div className="over">
           <span className="next">
-            {next?.event.headline ?? last?.headline ?? 'Add your first moment'}
+            {next?.headline ??
+              (last ? fillYears(last.headline, occurrence(last, now).years) : null) ??
+              'Add your first moment'}
           </span>
           <span className="days">
             <span>{next ? String(daysUntil(next.at, now)) : '—'}</span>

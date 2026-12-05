@@ -469,6 +469,32 @@ describe('public deck pages', () => {
     expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
   });
 
+  it('counts a yearly moment from the past to its next time, with its years', async () => {
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Birthdays' })).body as Deck;
+    const created = await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+      ...event,
+      localDateTime: '2000-06-14T00:00',
+      headline: 'Ana turns {years}',
+      repeat: { every: 'year', startYear: 1990 },
+    });
+    expect(created.status).toBe(201);
+    expect((created.body as { repeat: unknown }).repeat).toEqual({
+      every: 'year',
+      startYear: 1990,
+    });
+    const bad = await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+      ...event,
+      repeat: { every: 'month', startYear: 1990 },
+    });
+    expect(bad.status).toBe(400);
+    await call(ana, 'PATCH', `/api/decks/${deck.id}`, { access: 'link' });
+    const res = await page(null, deck.id);
+    expect(res.html).toContain('data-every="year" data-start-year="1990"');
+    expect(res.html).toMatch(/Ana turns <span data-years>\d{2}<\/span>/);
+    expect(res.html).toContain('data-first="2000-06-14T00:00"');
+    expect(res.html).not.toContain('<time datetime="2000');
+  });
+
   it('hides private and disabled decks from visitors exactly like missing ones', async () => {
     const hidden = await deckWith({ slug: 'secret' });
     const disabled = await deckWith({ access: 'link', slug: 'off', enabled: false });

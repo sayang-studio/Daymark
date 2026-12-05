@@ -3,7 +3,8 @@ import {
   EventPatchSchema,
   ImageUrlSchema,
   RouteSchema,
-  eventInstant,
+  byTime,
+  occurrence,
   resolveTheme,
   isLocalDateTime,
   type Deck,
@@ -140,6 +141,22 @@ function useAutosave(deckId: string, onSaved: (event: DeckEvent, imagesQueued: b
   return { status, queue, flush };
 }
 
+/** What the editor says under Repeat: when it moves on, short months, and the count of years. */
+function repeatHint(every: 'year' | 'month', date: string, counted: number | null): string {
+  const day = Number(date.slice(8, 10));
+  const short =
+    every === 'month' && day > 28
+      ? ` In months without the ${String(day)}${day === 31 ? 'st' : 'th'} it falls on their last day.`
+      : every === 'year' && date.slice(5) === '02-29'
+        ? ' In other years it falls on 28 February.'
+        : '';
+  const count =
+    counted === null
+      ? ''
+      : ` Write {years} in the text to show ${String(counted)} for the next one.`;
+  return `After the day, it counts to the next one.${short}${count}`;
+}
+
 function MomentForm({
   event,
   settings,
@@ -170,6 +187,7 @@ function MomentForm({
     to: event.route?.to ?? '',
   });
   const [url, setUrl] = useState('');
+  const [startYear, setStartYear] = useState(String(event.repeat?.startYear ?? ''));
 
   /** Sends the fields that are valid; marks the rest. */
   const change = (patch: EventPatch) => {
@@ -189,6 +207,26 @@ function MomentForm({
     if (isLocalDateTime(local)) change({ localDateTime: local });
     else setErrors({ ...errors, localDateTime: 'Pick a date and a time' });
   };
+
+  const setRepeat = (every: string, year: string) => {
+    setStartYear(year);
+    if (every !== 'year' && every !== 'month') {
+      change({ repeat: null });
+      return;
+    }
+    if (every === 'month' || !year.trim()) {
+      change({ repeat: { every } });
+      return;
+    }
+    const n = Number(year);
+    if (Number.isInteger(n) && n >= 1 && n <= Number(when.date.slice(0, 4))) {
+      change({ repeat: { every, startYear: n } });
+    } else {
+      setErrors({ ...errors, repeat: 'Use a year no later than the date, such as 1996' });
+    }
+  };
+  const now = useMemo(() => Date.now(), [event]);
+  const counted = event.repeat?.startYear === undefined ? null : occurrence(event, now).years;
 
   const setRouteField = (next: typeof route) => {
     setRoute(next);
@@ -366,6 +404,47 @@ function MomentForm({
         <p className="hint" style={{ margin: '-6px 0 0' }}>
           Counts down to {when.time || '00:00'} in {placeOf(event.timeZone)}, wherever the viewer
           is.
+        </p>
+        <div className="cols">
+          <div className="field-group">
+            <label className="lbl" htmlFor="repeat">
+              Repeat
+            </label>
+            <select
+              className="field"
+              id="repeat"
+              value={event.repeat?.every ?? 'once'}
+              onChange={(e) => setRepeat(e.target.value, startYear)}
+              aria-describedby="repeat-hint"
+            >
+              <option value="once">Once</option>
+              <option value="year">Every year</option>
+              <option value="month">Every month</option>
+            </select>
+          </div>
+          {event.repeat?.every === 'year' ? (
+            <div className="field-group">
+              <label className="lbl" htmlFor="start-year">
+                Count years from (optional)
+              </label>
+              <input
+                className="field"
+                id="start-year"
+                inputMode="numeric"
+                maxLength={4}
+                placeholder="1996"
+                value={startYear}
+                onChange={(e) => setRepeat('year', e.target.value.replace(/\D/g, ''))}
+                {...invalid('repeat')}
+              />
+            </div>
+          ) : null}
+        </div>
+        {err('repeat')}
+        <p className="hint" id="repeat-hint" style={{ margin: '-6px 0 0' }}>
+          {event.repeat
+            ? repeatHint(event.repeat.every, when.date, counted)
+            : 'Birthdays and anniversaries can come back every year.'}
         </p>
         <div className="field-group">
           <label className="lbl" htmlFor="arrival">
@@ -682,11 +761,8 @@ export function Editor({ deckId, origin }: { deckId: string; origin: string }) {
   const listed = useMemo(() => {
     if (!deck) return [];
     if (deck.order === 'manual') return deck.events;
-    return deck.events
-      .map((e, i) => ({ e, i, at: eventInstant(e) }))
-      .sort((a, b) => a.at - b.at || a.i - b.i)
-      .map(({ e }) => e);
-  }, [deck]);
+    return byTime(deck.events, now);
+  }, [deck, now]);
   const listedIds = useMemo(() => listed.map((e) => e.id), [listed]);
 
   const reorder = useReorder(listedIds, (ids, moved) => {
