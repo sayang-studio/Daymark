@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MIGRATIONS as BUNDLED } from './bundled-migrations';
 import { openDatabase } from './client';
 import { discoverableDecks, getDeck, listDecks, updateDeck, updateEvent } from './decks';
-import { listLibrary } from './library';
+import { addLibraryImage, deleteCollection, listCollections, listLibrary } from './library';
 import { claimInvite, createInvite, findOpenInvite } from './invites';
 import { getUser, listUsers } from './users';
 import { clearSecondStep, keepOpenSessions, recoveryCodesLeft, secondStepOf } from './second-step';
@@ -538,10 +538,141 @@ describe('0014_passkeys', () => {
   });
 });
 
-describe('0015_programme', () => {
-  it('keeps the moments made under 0014_passkeys without a programme, and stores one', () => {
+describe('library_collections', () => {
+  it('makes a collection of each name the images shared, keeping their order and decks', () => {
+    // Found by name: the number changes when other milestones' migrations land first.
+    const journal = JSON.parse(
+      readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'),
+    ) as Journal;
+    const at = journal.entries.findIndex((e) => e.tag.endsWith('_library_collections'));
+    expect(at).toBeGreaterThan(0);
     const path = join(dir, 'daymark.db');
-    openDatabase({ path, migrationsFolder: firstMigrations(dir, 15) }).close();
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, at) }).close();
+    const raw = new Database(path);
+    const insert = raw.prepare(
+      `insert into library_images (id, key, collection, position, alt, focus_x, focus_y, width,
+         height, created_at) values (?, ?, ?, ?, ?, ?, ?, 800, 600, ?)`,
+    );
+    insert.run('w2', 'library/w2', 'Winter', 1, 'Lights', null, null, 5);
+    insert.run('w1', 'library/w1', 'Winter', 0, 'Snow', 0.25, 0.75, 4);
+    insert.run('t1', 'library/t1', 'Travel', 0, null, null, null, 3);
+    insert.run('a1', 'library/a1', 'Autumn leaves', 0, 'Leaves', null, null, 9);
+    // Told apart by letter case only: one collection now, the capitalised name's images first.
+    insert.run('a2', 'library/a2', 'autumn leaves', 0, 'Acorns', null, null, 10);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'admin', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into decks (id, owner_id, name, enabled, show_on_dashboard, access, order_mode,
+           theme, created_at, updated_at)
+         values ('d1', 'u1', 'Winter break', 1, 1, 'link', 'chronological', '{}', 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into deck_members (deck_id, user_id, role, position, created_at)
+         values ('d1', 'u1', 'owner', 0, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into events (id, deck_id, position, local_date_time, time_zone, headline, visible)
+         values ('e1', 'd1', 0, '2026-12-24T18:00', 'Europe/Oslo', 'Christmas Eve', 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into images (id, event_id, position, source)
+         values ('i1', 'e1', 0, '{"kind":"library","key":"library/w1"}')`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    // The old library listed collections by name; that order is kept.
+    const collections = listCollections(db);
+    expect(collections.map((c) => [c.name, c.position, c.count, c.coverId])).toEqual([
+      ['Autumn leaves', 0, 2, null],
+      ['Travel', 1, 1, null],
+      ['Winter', 2, 2, null],
+    ]);
+    expect(collections[2]?.cover?.key).toBe('library/w1');
+    expect(collections.every((c) => /^[0-9a-f]{32}$/.test(c.id))).toBe(true);
+    expect(listLibrary(db)).toEqual([
+      {
+        id: 'a1',
+        key: 'library/a1',
+        collectionId: collections[0]?.id,
+        collection: 'Autumn leaves',
+        alt: 'Leaves',
+        width: 800,
+        height: 600,
+      },
+      {
+        id: 'a2',
+        key: 'library/a2',
+        collectionId: collections[0]?.id,
+        collection: 'Autumn leaves',
+        alt: 'Acorns',
+        width: 800,
+        height: 600,
+      },
+      {
+        id: 't1',
+        key: 'library/t1',
+        collectionId: collections[1]?.id,
+        collection: 'Travel',
+        width: 800,
+        height: 600,
+      },
+      {
+        id: 'w1',
+        key: 'library/w1',
+        collectionId: collections[2]?.id,
+        collection: 'Winter',
+        alt: 'Snow',
+        focus: { x: 0.25, y: 0.75 },
+        width: 800,
+        height: 600,
+      },
+      {
+        id: 'w2',
+        key: 'library/w2',
+        collectionId: collections[2]?.id,
+        collection: 'Winter',
+        alt: 'Lights',
+        width: 800,
+        height: 600,
+      },
+    ]);
+    // Decks point at the image, not its collection.
+    expect(getDeck(db, 'u1', 'd1')?.events[0]?.images[0]?.source).toEqual({
+      kind: 'library',
+      key: 'library/w1',
+    });
+    // The foreign key holds: a collection with images can't simply go.
+    expect(deleteCollection(db, collections[2]?.id ?? '')).toBe('not-empty');
+    expect(() => db.run(sql`delete from library_collections`)).toThrow();
+    expect(
+      addLibraryImage(db, {
+        key: 'library/w3',
+        collectionId: collections[2]?.id ?? '',
+        width: 1,
+        height: 1,
+      }),
+    ).toMatchObject({ collection: 'Winter' });
+    close();
+  });
+});
+
+describe('0016_programme', () => {
+  it('keeps the moments made under 0015_library_collections without a programme, and stores one', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 16) }).close();
     const raw = new Database(path);
     raw
       .prepare(

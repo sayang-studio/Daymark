@@ -367,6 +367,11 @@ describe('the API described', () => {
       expect.arrayContaining(['name', 'access', 'events']),
     );
     expect(doc.components.schemas.TokenCreate?.properties).toHaveProperty('scope');
+    expect(Object.keys(doc.paths)).toEqual(
+      expect.arrayContaining(['/api/library/collections', '/api/library/collections/{id}/order']),
+    );
+    expect(doc.components.schemas.LibraryImage?.properties).toHaveProperty('collectionId');
+    expect(doc.components.schemas.CollectionPatch?.properties).toHaveProperty('coverId');
   });
 
   it('has a page at /api/docs with the Home Assistant example and signature check', async () => {

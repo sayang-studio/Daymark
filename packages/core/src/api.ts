@@ -149,11 +149,29 @@ export type YearReview = z.infer<typeof YearReviewSchema>;
 export type Reorder = z.infer<typeof ReorderSchema>;
 export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;
 
-/** A collection in the image library, such as “Winter” or “Travel”. */
+/** A collection's name in the image library, such as “Winter” or “Travel”. */
 export const CollectionSchema = text(60).min(1, 'Name the collection');
+
+/** A new collection (M43): made first, then filled with images. */
+export const CollectionCreateSchema = z
+  .object({ name: CollectionSchema, description: text(200).optional() })
+  .strict();
+
+/** A collection renamed, described or given a cover (one of its own images; `null`: the first). */
+export const CollectionPatchSchema = z
+  .object({
+    name: CollectionSchema,
+    description: text(200).nullable(),
+    coverId: IdSchema.nullable(),
+  })
+  .partial()
+  .strict();
 
 export const LibraryPatchSchema = z
   .object({
+    /** Moves the image to the end of that collection. */
+    collectionId: IdSchema,
+    /** Moves it by name, making the collection when there is none (for older clients and scripts). */
     collection: CollectionSchema,
     alt: text(200).nullable(),
     focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).nullable(),
@@ -161,16 +179,43 @@ export const LibraryPatchSchema = z
   .partial()
   .strict();
 
+/** Several library images at once: moved to the end of a collection, in this order. */
+export const LibraryMoveSchema = z
+  .object({ ids: z.array(IdSchema).min(1).max(500), collectionId: IdSchema })
+  .strict();
+
+/** Several library images deleted at once. */
+export const LibraryDeleteSchema = z.object({ ids: z.array(IdSchema).min(1).max(500) }).strict();
+
 /** An image in the library, as the API returns it. */
 export type LibraryImage = {
   id: string;
   key: string;
+  collectionId: string;
+  /** The collection's name, for reading; move an image by `collectionId`. */
   collection: string;
   alt?: string;
   focus?: { x: number; y: number };
   width: number;
   height: number;
 };
+
+/** A collection in the library, in the library's order. */
+export type LibraryCollection = {
+  id: string;
+  name: string;
+  description?: string;
+  position: number;
+  /** The cover an admin chose, or `null` when the first image stands in. */
+  coverId: string | null;
+  /** The picture to show for it: the chosen cover, else its first image; `null` while empty. */
+  cover: { id: string; key: string; focus?: { x: number; y: number }; alt?: string } | null;
+  count: number;
+};
+
+export type CollectionCreate = z.infer<typeof CollectionCreateSchema>;
+export type CollectionPatch = z.infer<typeof CollectionPatchSchema>;
+export type LibraryMove = z.infer<typeof LibraryMoveSchema>;
 
 /** What an upload answers: the source to put in an event's image list. */
 export type UploadedImage = {

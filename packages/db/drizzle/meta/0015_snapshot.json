@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "1770f198-f19a-4b35-8004-c59926e34086",
+  "id": "af161343-1572-4504-83e9-36d4837feda7",
   "prevId": "0f4c0814-9f9e-4e61-94e6-cf477280e7fe",
   "tables": {
     "accounts": {
@@ -606,13 +606,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "programme": {
-          "name": "programme",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -860,6 +853,79 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "library_collections": {
+      "name": "library_collections",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "cover_id": {
+          "name": "cover_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "library_collections_name": {
+          "name": "library_collections_name",
+          "columns": ["name"],
+          "isUnique": true
+        },
+        "library_collections_position": {
+          "name": "library_collections_position",
+          "columns": ["position"],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "library_collections_cover_id_library_images_id_fk": {
+          "name": "library_collections_cover_id_library_images_id_fk",
+          "tableFrom": "library_collections",
+          "tableTo": "library_images",
+          "columnsFrom": ["cover_id"],
+          "columnsTo": ["id"],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "library_images": {
       "name": "library_images",
       "columns": {
@@ -877,8 +943,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "collection": {
-          "name": "collection",
+        "collection_id": {
+          "name": "collection_id",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -942,11 +1008,21 @@
         },
         "library_images_collection": {
           "name": "library_images_collection",
-          "columns": ["collection", "position"],
+          "columns": ["collection_id", "position"],
           "isUnique": false
         }
       },
-      "foreignKeys": {},
+      "foreignKeys": {
+        "library_images_collection_id_library_collections_id_fk": {
+          "name": "library_images_collection_id_library_collections_id_fk",
+          "tableFrom": "library_images",
+          "tableTo": "library_collections",
+          "columnsFrom": ["collection_id"],
+          "columnsTo": ["id"],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}

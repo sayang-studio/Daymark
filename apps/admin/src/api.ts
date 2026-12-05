@@ -9,6 +9,9 @@ import type {
   EventCreate,
   EventPatch,
   InstanceSettings,
+  CollectionCreate,
+  CollectionPatch,
+  LibraryCollection,
   LibraryImage,
   LibraryPatch,
   MemberDeck,
@@ -282,11 +285,28 @@ export const api = {
     return request<UploadedImage>('POST', '/api/videos', undefined, form);
   },
   library: () => request<LibraryImage[]>('GET', '/api/library'),
-  addToLibrary: (file: File, collection: string, alt: string) =>
-    request<LibraryImage>('POST', '/api/library', undefined, formWith(file, { collection, alt })),
+  collections: () => request<LibraryCollection[]>('GET', '/api/library/collections'),
+  createCollection: (input: CollectionCreate) =>
+    request<LibraryCollection>('POST', '/api/library/collections', input),
+  updateCollection: (id: string, patch: CollectionPatch) =>
+    request<LibraryCollection>('PATCH', `/api/library/collections/${id}`, patch),
+  reorderCollections: (ids: string[]) =>
+    request<null>('PUT', '/api/library/collections/order', { ids }),
+  reorderCollection: (id: string, ids: string[]) =>
+    request<null>('PUT', `/api/library/collections/${id}/order`, { ids }),
+  deleteCollection: (id: string, moveTo?: string) =>
+    request<null>(
+      'DELETE',
+      `/api/library/collections/${id}${moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : ''}`,
+    ),
+  addToLibrary: (file: File, collectionId: string, alt: string) =>
+    request<LibraryImage>('POST', '/api/library', undefined, formWith(file, { collectionId, alt })),
   updateLibraryImage: (id: string, patch: LibraryPatch) =>
     request<LibraryImage>('PATCH', `/api/library/${id}`, patch),
-  deleteLibraryImage: (id: string) => request<null>('DELETE', `/api/library/${id}`),
+  moveLibraryImages: (ids: string[], collectionId: string) =>
+    request<null>('POST', '/api/library/move', { ids, collectionId }),
+  deleteLibraryImages: (ids: string[]) =>
+    request<{ deleted: string[] }>('POST', '/api/library/delete', { ids }),
 
   // Insights (M22): view counts for the signed-in owner's decks, and the admins' update notice.
   views: () =>
