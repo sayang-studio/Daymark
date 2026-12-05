@@ -11,6 +11,7 @@ import {
   CALENDAR_CSS,
   DECK_CSS,
   EMBED_CSS,
+  REMIND_CSS,
   TOKENS,
   TOKENS_CSS,
   deckFonts,
@@ -19,6 +20,7 @@ import {
   renderEmbed,
   renderEmbedMissing,
   type CalendarOptions,
+  type ReminderOptions,
 } from '@daymark/presentation';
 import { WIDTHS } from '@daymark/storage';
 
@@ -177,7 +179,7 @@ ${head.discover ? `<link rel="canonical" href="${esc(head.discover.canonical)}">
 ${head.install ? installHead(head.install) : ICON_LINKS}
 <link rel="stylesheet" href="${esc(assets.fontsCss)}">
 ${themeFontLinks(head.fonts ?? [], assets)}
-<style>${PAGE_CSS}${DECK_CSS}${CALENDAR_CSS}</style>
+<style>${PAGE_CSS}${DECK_CSS}${CALENDAR_CSS}${REMIND_CSS}</style>
 </head>
 <body>
 ${body}
@@ -207,6 +209,8 @@ export type DeckPageOptions = {
   install?: InstallLinks | null;
   /** Set only for a discoverable deck (M30): search engines may index it. */
   discover?: DiscoverHead | null;
+  /** The bell (M24), for a deck shared by link; left out of demos and password decks. */
+  reminders?: ReminderOptions | null;
 };
 
 /** A public deck: server-rendered, then enhanced by the presentation script. */
@@ -220,6 +224,7 @@ export function deckPage({
   share = null,
   install = null,
   discover = null,
+  reminders = null,
 }: DeckPageOptions) {
   const count = deck.events.length;
   const opening = deck.events[Math.max(0, deck.opening)];
@@ -231,7 +236,7 @@ export function deckPage({
       ? 'One moment to look forward to.'
       : `${String(count)} moments to look forward to.`);
   const body =
-    renderDeck(deck, { now, imageUrl, imageSrcset, calendar }) +
+    renderDeck(deck, { now, imageUrl, imageSrcset, calendar, reminders }) +
     (notice ? `<p class="dm-notice" role="status">${esc(notice)}</p>` : '') +
     // The owner's notice sits where the hint would; they don't need the hint.
     (install && !notice ? installHint(install) : '');
@@ -301,6 +306,38 @@ ${error ? `<p class="dm-gate-error" role="alert" id="gate-error">${esc(error)}</
     assets,
     false,
   );
+}
+
+export type ReminderPageOptions = {
+  eyebrow: string;
+  title: string;
+  text: string;
+  /** The page's one button, posting `do` back to `path`; `null` for none. */
+  action: { path: string; button: string; do: 'confirm' | 'stop' } | null;
+  link?: { href: string; label: string };
+  assets?: PageAssets;
+};
+
+/** The page a reminder's link opens (M24): start a visitor's mail reminders, or stop them. */
+export function reminderPage({
+  eyebrow,
+  title,
+  text,
+  action,
+  link,
+  assets = DEFAULT_ASSETS,
+}: ReminderPageOptions): string {
+  const form = action
+    ? `<form method="post" action="${esc(action.path)}"><input type="hidden" name="do" value="${action.do}"><button type="submit">${esc(action.button)}</button></form>`
+    : '';
+  const body = `<main class="dm-gate"><div class="dm-gate-card">
+<p class="dm-gate-eyebrow">${esc(eyebrow)}</p>
+<h1>${esc(title)}</h1>
+<p>${esc(text)}</p>
+${form}
+${link ? `<p><a href="${esc(link.href)}">${esc(link.label)}</a></p>` : ''}
+</div></main>`;
+  return document({ title: `${title} · Daymark`, description: title }, body, assets, false);
 }
 
 export type EmbedPageOptions = EmbedOptions & {

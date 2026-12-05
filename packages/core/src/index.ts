@@ -98,3 +98,16 @@ export {
   isDiscoverable,
   zonedIso,
 } from './discover';
+export type { DueReminder, RemindedEvent, ReminderOffset } from './reminders';
+export {
+  DEFAULT_REMINDER_OFFSETS,
+  DEFAULT_REMINDER_TIME,
+  REMINDER_LABELS,
+  REMINDER_OFFSETS,
+  nextReminder,
+  reminderDate,
+  reminderMessage,
+  reminderTitle,
+  reminderWhen,
+  remindersBetween,
+} from './reminders';

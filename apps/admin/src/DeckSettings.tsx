@@ -1,6 +1,6 @@
-// Deck settings: its name and words, what happens after a moment's day and archiving (M26), its
-// webhook (M29), and deleting it; archiving, the webhook and deleting for owners only (M23).
-// Sharing lives in the share dialog.
+// Deck settings: its name and words, the member's own reminders (M24), what happens after a
+// moment's day and archiving (M26), its webhook (M29), and deleting it; archiving, the webhook and
+// deleting for owners only (M23). Sharing lives in the share dialog.
 import {
   COUNTDOWN_LAYOUTS,
   DeckPatchSchema,
@@ -16,6 +16,7 @@ import { ApiError, api } from './api';
 import { ThemePicker, withTheme, type ThemeChoice } from './ThemePicker';
 import { Dialog } from './ui';
 import { ViewsChart } from './ViewsChart';
+import { RemindersSection } from './RemindersSection';
 import { WebhookSection } from './WebhookSection';
 
 export function DeckSettings({
@@ -250,6 +251,7 @@ export function DeckSettings({
           </h3>
           <ViewsChart deckId={deck.id} />
         </section>
+        <RemindersSection deckId={deck.id} />
         {/* Webhooks and deleting are the deck's owners' (M23). */}
         {owner && <WebhookSection deckId={deck.id} />}
         {error('form')}

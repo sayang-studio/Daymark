@@ -17,6 +17,8 @@ import { loadConfig } from './config';
 import { DEFAULT_ASSETS } from './pages';
 import { smtpMailer } from './smtp';
 import { updateChecker } from './update';
+import { sendDueReminders } from './reminders';
+import { loadVapidKeys } from './vapid-node';
 import { pinnedFetcher } from './webhook-node';
 import { sendDueWebhooks } from './webhooks';
 
@@ -37,6 +39,7 @@ const adminIndex = existsSync(adminHtml) ? readFileSync(adminHtml, 'utf8') : und
 const { db, close, serialize } = openDatabase({ path: config.databasePath, migrationsFolder });
 
 const secret = loadSecret(config.dataDir, config.secret);
+const vapid = await loadVapidKeys(config.dataDir);
 const mailer = config.smtp ? smtpMailer(config.smtp) : null;
 const auth = createAuth({
   db,
@@ -62,6 +65,7 @@ const renderCard = sharpCardRenderer(faces);
 const webhookFetcher = pinnedFetcher();
 const app = createApp({
   webhookFetcher,
+  vapid,
   prepareImage,
   renderCard,
   faces,
@@ -136,13 +140,30 @@ if (backup) {
   );
 }
 
-// Webhooks (M29): every half minute, post for the moments that arrived since the last look.
+// Webhooks (M29) and reminders (M24): every half minute, send what fell due since the last look.
 let sending = false;
 const webhookTimer = setInterval(() => {
   if (sending) return;
   sending = true;
-  sendDueWebhooks({ db, baseUrl: config.baseUrl, now: Date.now(), fetcher: webhookFetcher })
+  const t = Date.now();
+  sendDueWebhooks({ db, baseUrl: config.baseUrl, now: t, fetcher: webhookFetcher })
     .catch((error: unknown) => console.error('Webhooks:', error))
+    .then(() =>
+      sendDueReminders({
+        db,
+        baseUrl: config.baseUrl,
+        now: t,
+        // Push services are on the internet; never a local address.
+        fetcher: webhookFetcher,
+        mailer,
+        vapid,
+        secret,
+        subject: config.pushSubject,
+      }),
+    )
+    .catch((error: unknown) =>
+      console.error('Reminders:', error instanceof Error ? error.message : error),
+    )
     .finally(() => (sending = false));
 }, 30_000);
 

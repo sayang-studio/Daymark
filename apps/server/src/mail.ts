@@ -2,7 +2,8 @@
 // app only knows this interface; `smtp.ts` gives one on Node, and the Worker could give a
 // fetch-based provider later.
 
-export type Mail = { to: string; subject: string; text: string };
+/** `headers` adds a few of its own, such as a reminder's `List-Unsubscribe`. */
+export type Mail = { to: string; subject: string; text: string; headers?: Record<string, string> };
 
 export type Mailer = { send(mail: Mail): Promise<void> };
 
