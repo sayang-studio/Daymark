@@ -6,7 +6,9 @@ export default defineConfig({
   testDir: 'tests',
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
+  // One retry gathers a trace; a test that only passes on it still fails the job.
   retries: process.env.CI ? 1 : 0,
+  failOnFlakyTests: !!process.env.CI,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   timeout: 30_000,
   expect: {
