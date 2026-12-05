@@ -271,6 +271,8 @@ export const InstanceSettingsSchema = z.object({
   embedCredit: z.boolean(),
   /** Owners may let search engines find a deck shared by link: no `noindex`, in the sitemap (M30). */
   discoverableDecks: z.boolean(),
+  /** Who must sign in with more than a password: a passkey, or a code from an app (M31). */
+  secondStep: z.enum(['off', 'admins', 'everyone']),
 });
 
 export type Id = z.infer<typeof IdSchema>;
@@ -313,4 +315,5 @@ export const DEFAULT_SETTINGS: InstanceSettings = {
   updateCheck: false,
   embedCredit: true,
   discoverableDecks: false,
+  secondStep: 'off',
 };

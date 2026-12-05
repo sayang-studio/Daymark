@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { lastSeen } from './pages/People';
+import { deviceName } from './passkeys';
+import { clearedInWords, lastSeen, secondStepLabel } from './pages/People';
 
 describe('lastSeen', () => {
   const now = new Date(2026, 11, 5, 15, 0).getTime();
@@ -9,5 +10,37 @@ describe('lastSeen', () => {
     expect(lastSeen(new Date(2026, 11, 5, 0, 5).toISOString(), now)).toBe('Today');
     expect(lastSeen(new Date(2026, 11, 4, 23, 59).toISOString(), now)).toBe('Yesterday');
     expect(lastSeen(new Date(2026, 10, 28, 12, 0).toISOString(), now)).toBe('28 Nov 2026');
+  });
+});
+
+describe('second step in words (M31)', () => {
+  it('names what someone signs in with', () => {
+    expect(secondStepLabel({ app: false, passkeys: 0 })).toBe('Password only');
+    expect(secondStepLabel({ app: true, passkeys: 0 })).toBe('App');
+    expect(secondStepLabel({ app: false, passkeys: 1 })).toBe('Passkey');
+    expect(secondStepLabel({ app: true, passkeys: 2 })).toBe('2 passkeys and app');
+  });
+
+  it('says what a password link turns off', () => {
+    expect(clearedInWords({ app: false, passkeys: 0 })).toBeNull();
+    expect(clearedInWords({ app: true, passkeys: 0 })).toBe('turns off their authenticator app');
+    expect(clearedInWords({ app: false, passkeys: 1 })).toBe('removes their passkey');
+    expect(clearedInWords({ app: true, passkeys: 2 })).toBe(
+      'turns off their authenticator app and removes their 2 passkeys',
+    );
+  });
+});
+
+describe('deviceName', () => {
+  it('names a new passkey after the browser and system', () => {
+    const mac =
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
+    const android =
+      'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+    expect(deviceName(mac)).toBe('Safari on macOS');
+    expect(deviceName(android)).toBe('Chrome on Android');
+    expect(
+      deviceName('Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0'),
+    ).toBe('Firefox on Linux');
   });
 });

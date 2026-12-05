@@ -101,6 +101,13 @@ function Updates({ on, onChange }: { on: boolean; onChange: (on: boolean) => Pro
 }
 
 /** Admins only: how this Daymark behaves. Deployment settings stay in the environment. */
+/** Who must sign in with more than a password (M31), as the settings screen offers it. */
+const SECOND_STEP_CHOICES: [InstanceSettings['secondStep'], string, string][] = [
+  ['off', 'Nobody', 'Everyone may add one in their account.'],
+  ['admins', 'Admins', 'Admins without one are asked to add it at their next sign-in.'],
+  ['everyone', 'Everyone', 'Nobody is signed out now; each person is asked at their next sign-in.'],
+];
+
 export function Settings({
   me,
   instance,
@@ -195,6 +202,33 @@ export function Settings({
                   />
                 )}
               </Setting>
+            </section>
+
+            <section className="panel form-panel" aria-labelledby="signing-in">
+              <div className="field-group" style={{ gap: 4 }}>
+                <h2 id="signing-in">Signing in</h2>
+                <span className="hint">
+                  Ask for more than a password: a passkey, or a code from an authenticator app.
+                </span>
+              </div>
+              <fieldset className="plain-fieldset">
+                <legend className="lbl">Require a second step</legend>
+                {SECOND_STEP_CHOICES.map(([value, label, hint]) => (
+                  <label className="radio" key={value}>
+                    <input
+                      type="radio"
+                      name="second-step"
+                      value={value}
+                      checked={settings.secondStep === value}
+                      onChange={() => void save({ secondStep: value })}
+                    />
+                    <span>
+                      {label}
+                      <span className="hint">{hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
             </section>
 
             <section className="panel form-panel" aria-labelledby="images">

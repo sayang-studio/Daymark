@@ -34,8 +34,8 @@ const updatedAt = () =>
     .$defaultFn(() => new Date())
     .$onUpdateFn(() => new Date());
 
-// The four tables below are Better Auth's (with its admin plugin): property names are its field
-// names, columns are ours.
+// The tables below, up to `authSchema`, are Better Auth's (with its admin, two-factor and passkey
+// plugins): property names are its field names, columns are ours.
 
 export const users = sqliteTable('users', {
   id: text('id').primaryKey(),
@@ -49,6 +49,8 @@ export const users = sqliteTable('users', {
   banExpires: integer('ban_expires', { mode: 'timestamp_ms' }),
   /** Set by Daymark when a session starts (M21); null for someone who never signed in. */
   lastSignInAt: integer('last_sign_in_at', { mode: 'timestamp_ms' }),
+  /** Better Auth's two-factor plugin (M31): on once a code from an authenticator app is confirmed. */
+  twoFactorEnabled: integer('two_factor_enabled', { mode: 'boolean' }).notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -65,6 +67,11 @@ export const sessions = sqliteTable(
     ipAddress: text('ip_address'),
     userAgent: text('user_agent'),
     impersonatedBy: text('impersonated_by'),
+    /**
+     * Whether the session counts as more than a password (M31): made with a passkey, or the person
+     * added one in it, or it was already open when an admin began to require a second step.
+     */
+    secondStep: integer('second_step', { mode: 'boolean' }).notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -107,12 +114,59 @@ export const verifications = sqliteTable(
   (t) => [index('verifications_identifier').on(t.identifier)],
 );
 
+/**
+ * A code from an authenticator app (M31), Better Auth's two-factor plugin. `secret` is encrypted by
+ * Better Auth with a key from `DAYMARK_SECRET`; `backupCodes` is a JSON list of recovery-code hashes
+ * (`auth.ts`), never the codes. `verified` is false until the first code is confirmed.
+ */
+export const twoFactors = sqliteTable(
+  'two_factors',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    secret: text('secret').notNull(),
+    backupCodes: text('backup_codes').notNull(),
+    verified: integer('verified', { mode: 'boolean' }).notNull().default(true),
+    failedVerificationCount: integer('failed_verification_count').notNull().default(0),
+    lockedUntil: integer('locked_until', { mode: 'timestamp_ms' }),
+  },
+  (t) => [uniqueIndex('two_factors_user').on(t.userId)],
+);
+
+/** Passkeys (M31), Better Auth's passkey plugin: public keys only, nothing secret. */
+export const passkeys = sqliteTable(
+  'passkeys',
+  {
+    id: text('id').primaryKey(),
+    name: text('name'),
+    publicKey: text('public_key').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    credentialID: text('credential_id').notNull(),
+    counter: integer('counter').notNull(),
+    deviceType: text('device_type').notNull(),
+    backedUp: integer('backed_up', { mode: 'boolean' }).notNull(),
+    transports: text('transports'),
+    aaguid: text('aaguid'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }),
+  },
+  (t) => [
+    index('passkeys_user').on(t.userId),
+    uniqueIndex('passkeys_credential').on(t.credentialID),
+  ],
+);
+
 /** The tables by Better Auth's model names, for its Drizzle adapter. */
 export const authSchema = {
   user: users,
   session: sessions,
   account: accounts,
   verification: verifications,
+  twoFactor: twoFactors,
+  passkey: passkeys,
 };
 
 export const decks = sqliteTable(

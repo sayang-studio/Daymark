@@ -12,6 +12,9 @@ const Editor = lazy(() => import('./pages/Editor').then((m) => ({ default: m.Edi
 const FirstDeck = lazy(() => import('./pages/FirstDeck').then((m) => ({ default: m.FirstDeck })));
 const Library = lazy(() => import('./pages/Library').then((m) => ({ default: m.Library })));
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
+const AddSecondStep = lazy(() =>
+  import('./pages/AddSecondStep').then((m) => ({ default: m.AddSecondStep })),
+);
 const AcceptInvite = lazy(() =>
   import('./pages/Welcome').then((m) => ({ default: m.AcceptInvite })),
 );
@@ -110,6 +113,15 @@ export function App() {
     navigate('/', true);
     await load();
   };
+  // This Daymark asks for a second step and this session has none yet (M31): add one first.
+  if (state.me.secondStepNeeded) {
+    return (
+      <Suspense fallback={loading}>
+        <div id="live" className="live" aria-live="polite" />
+        <AddSecondStep onDone={() => void load()} onSignOut={() => void signOut()} />
+      </Suspense>
+    );
+  }
   const editing = /^\/decks\/([^/]+)$/.exec(path);
   return (
     <>

@@ -49,6 +49,7 @@ import {
   updateDeck,
   updateEvent,
   updateSettings,
+  keepOpenSessions,
   type DeckUpdate,
   type Db,
   type User,
@@ -91,7 +92,7 @@ import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 
-import { serially, sessionUser, signUpState, type Auth } from './auth';
+import { serially, sessionUser, signUpState, signedIn, type Auth } from './auth';
 import {
   UNLOCK_SECONDS,
   attemptLimiter,
@@ -201,7 +202,10 @@ export type AppOptions = {
   vapid?: VapidKeys | null;
 };
 
-type Env = { Variables: { user: User } };
+type Env = { Variables: { user: User; pending?: boolean } };
+
+/** What a session that still owes a second step (M31) may reach: itself, and its sign-in methods. */
+const SECOND_STEP_OPEN = new Set(['/api/me', '/api/account/sign-in']);
 
 const OwnerSignInSchema = z
   .object({ password: z.string().min(1).max(256), rememberMe: z.boolean().optional() })
@@ -461,7 +465,7 @@ export function createApp({
   const visitorView = async (c: Context) => {
     const found = findDeckByRef(db, c.req.param('ref') ?? '');
     if (!found) return { found: null, isMember: false };
-    const user = await sessionUser(auth, c.req.raw);
+    const user = await sessionUser(auth, db, c.req.raw);
     return { found, isMember: !!user && deckRole(db, user.id, found.deck.id) !== null };
   };
   const unlocked = (c: Context, deckId: string, passwordHash: string) =>
@@ -1043,7 +1047,7 @@ export function createApp({
       const found = tokenUser(db, token, new Date(now()));
       return found ? { user: found.user } : 'invalid-token';
     }
-    return { user: await sessionUser(auth, c.req.raw) };
+    return { user: await sessionUser(auth, db, c.req.raw) };
   };
   app.route('/api/v1', nextApi({ db, baseUrl, now, asker, faces }));
 
@@ -1130,13 +1134,18 @@ export function createApp({
       c.set('user', found.user);
       return next();
     }
-    const user = await sessionUser(auth, c.req.raw);
-    if (!user) return c.json({ error: 'Sign in first' }, 401);
-    c.set('user', user);
+    const found = await signedIn(auth, db, c.req.raw);
+    if (!found) return c.json({ error: 'Sign in first' }, 401);
+    // Someone who owes a second step (M31) reaches only what adding one needs.
+    if (found.pending && !SECOND_STEP_OPEN.has(c.req.path)) {
+      return c.json({ error: 'Add a second step to continue', code: 'second-step' }, 403);
+    }
+    c.set('user', found.user);
+    c.set('pending', found.pending);
     await next();
   });
 
-  api.get('/me', (c) => c.json(c.get('user')));
+  api.get('/me', (c) => c.json({ ...c.get('user'), secondStepNeeded: !!c.get('pending') }));
 
   // Decks. A deck the asker isn't a member of is answered exactly like a missing one: 404. A
   // member whose role doesn't allow a change gets 403 (M23).
@@ -1298,6 +1307,10 @@ export function createApp({
   api.patch('/settings', async (c) => {
     if (c.get('user').role !== 'admin') throw new HTTPException(403, { message: 'Admins only' });
     const patch = await body(c, SettingsPatchSchema);
+    // Asking for a second step never signs anyone out: open sessions keep working (M31).
+    if (patch.secondStep && patch.secondStep !== getSettings(db).secondStep) {
+      keepOpenSessions(db, new Date(now()));
+    }
     return c.json(updateSettings(db, patch));
   });
 

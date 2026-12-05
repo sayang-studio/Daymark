@@ -156,8 +156,19 @@ describe('the admin API', () => {
     expect(users.every((u) => typeof u.lastSignInAt === 'string')).toBe(true);
     // Nothing but the summary: no password hashes or sessions.
     expect(Object.keys(users[0] ?? {}).sort()).toEqual(
-      ['createdAt', 'decks', 'disabled', 'email', 'id', 'lastSignInAt', 'name', 'role'].sort(),
+      [
+        'createdAt',
+        'decks',
+        'disabled',
+        'email',
+        'id',
+        'lastSignInAt',
+        'name',
+        'role',
+        'secondStep',
+      ].sort(),
     );
+    expect(users[0]?.secondStep).toEqual({ app: false, passkeys: 0 });
   });
 });
 

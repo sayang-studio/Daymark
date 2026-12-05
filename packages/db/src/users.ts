@@ -9,6 +9,7 @@ import { and, asc, count, eq, isNull, or, sql } from 'drizzle-orm';
 
 import type { Db } from './client';
 import { decks, settings, users } from './schema';
+import { secondSteps, type SecondStep } from './second-step';
 
 export type User = { id: string; email: string; name: string; role: UserRole };
 
@@ -77,6 +78,8 @@ export function updateSettings(db: Db, patch: SettingsPatch): InstanceSettings {
 /** One person on the admin's users list (M21). */
 export type UserSummary = User & {
   disabled: boolean;
+  /** What they sign in with besides a password (M31). */
+  secondStep: SecondStep;
   decks: number;
   lastSignInAt: Date | null;
   createdAt: Date;
@@ -89,6 +92,7 @@ export function listUsers(db: Db): UserSummary[] {
     .from(decks)
     .groupBy(decks.ownerId)
     .as('deck_count');
+  const steps = secondSteps(db);
   return db
     .select({
       id: users.id,
@@ -104,7 +108,12 @@ export function listUsers(db: Db): UserSummary[] {
     .leftJoin(deckCount, eq(deckCount.ownerId, users.id))
     .orderBy(asc(users.createdAt), asc(users.email))
     .all()
-    .map(({ banned, ...row }) => ({ ...row, decks: Number(row.decks), disabled: !!banned }));
+    .map(({ banned, ...row }) => ({
+      ...row,
+      decks: Number(row.decks),
+      disabled: !!banned,
+      secondStep: steps.get(row.id) ?? { app: false, passkeys: 0 },
+    }));
 }
 
 /** The users list's row for one person, or `null`. */
