@@ -117,11 +117,16 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   their choice for the deck, or for one moment, overriding it) or a visitor (an email address, or a
   push address with its two keys, and whether a mailed one is confirmed); the offsets, the local time
   and, for members, mail and push; and the time up to which reminders were sent (`checkedAt`).
+- **Report** (`reports`, M38): what is reported (`kind`: `deck`, later `greeting` and `photo`) and
+  its id, the deck it belongs to, who reported it, the reason and an optional note, when, and its
+  status (`open` | `dismissed` | `actioned`, with who resolved it). One per person per item.
+  A deck an admin acted on carries `moderation` (`unlisted` | `disabled`, when and the reasons);
+  an admin's `report_summary_at` is null without the daily summary, or how far it has mailed.
 - **Push device** (`push_devices`, M24): a member's browser that takes notifications: its push
   address and keys.
 - **Instance settings**: registration (`open` | `closed`), which image sources are on, default
   theme choices, whether `/` shows the landing page, whether search engines may index it, and
-  whether admins see the update notice. Deployment configuration stays in the environment.
+  whether admins see the update notice, and the quotas (M38). Deployment configuration stays in the environment.
 
 **Themes** layer field by field: an event's choices over its deck's, over the instance's defaults,
 over `DEFAULT_THEME` (the design canvas's look). A layer that picks one of the curated themes
@@ -251,7 +256,15 @@ nor a passkey session, their session is pending: `/api` answers 403 (`code: 'sec
 everything but `/api/me` and `/api/account/sign-in` until they add one, and `/api/auth/*` to
 everything but signing out, adding a first step and what acts on no session
 (`SECOND_STEP_AUTH_OPEN` in `app.ts`).
-Mail goes through a `Mailer` (`mail.ts`); on Node it is SMTP through nodemailer (`smtp.ts`).
+Mail goes through a `Mailer` (`mail.ts`); on Node it is SMTP through nodemailer (`smtp.ts`), on
+Workers Cloudflare Email Sending through the `send_email` binding (`cf-mail.ts`).
+
+**Moderation and quotas (M38).** `packages/core/src/moderation.ts` has the report reasons, the
+admins' actions and the quota check; `packages/db/src/moderation.ts` the reports, holds and the
+summary marks. `apps/server/src/moderation.ts` has the signed-in report routes (`/api/reports`,
+never a token), the admins' queue under `/api/admin/reports`, `quotaGuard` (usage from the
+store's `sizes` of `uploads/<user>/` and the decks a person made, checked before a deck, upload or
+import) and `sendReportSummaries`, which runs after the reminders on the same timer and alarm.
 
 ## Deployment targets
 

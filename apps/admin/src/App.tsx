@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 
 import { ApiError, api, type Instance, type Me } from './api';
 import { Dashboard } from './pages/Dashboard';
+import { REPORT_SIGN_IN } from './pages/report-words';
 import { SignIn } from './pages/SignIn';
 import { navigate, usePath } from './router';
 
@@ -11,6 +12,7 @@ const Account = lazy(() => import('./pages/Account').then((m) => ({ default: m.A
 const Editor = lazy(() => import('./pages/Editor').then((m) => ({ default: m.Editor })));
 const FirstDeck = lazy(() => import('./pages/FirstDeck').then((m) => ({ default: m.FirstDeck })));
 const Library = lazy(() => import('./pages/Library').then((m) => ({ default: m.Library })));
+const Report = lazy(() => import('./pages/Report').then((m) => ({ default: m.Report })));
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
 const AddSecondStep = lazy(() =>
   import('./pages/AddSecondStep').then((m) => ({ default: m.AddSecondStep })),
@@ -97,6 +99,8 @@ export function App() {
       </Suspense>
     );
   }
+  // A deck's report link (M38) asks a visitor to sign in first, then opens the report form.
+  const reporting = /^\/report\/([^/]+)$/.exec(path)?.[1];
   if (state.kind === 'signed-out') {
     if (path === '/forgot-password' && state.instance.mail) {
       return (
@@ -105,7 +109,14 @@ export function App() {
         </Suspense>
       );
     }
-    return <SignIn instance={state.instance} notice={notice} onSignedIn={() => void load()} />;
+    return (
+      <SignIn
+        instance={state.instance}
+        notice={notice}
+        heading={reporting ? REPORT_SIGN_IN : null}
+        onSignedIn={() => void load()}
+      />
+    );
   }
 
   const signOut = async () => {
@@ -137,6 +148,8 @@ export function App() {
             video={state.instance.video}
             key={editing[1]}
           />
+        ) : reporting ? (
+          <Report deckRef={decodeURIComponent(reporting)} />
         ) : path === '/start' ? (
           <FirstDeck />
         ) : path === '/library' && state.me.role === 'admin' ? (

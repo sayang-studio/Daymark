@@ -5,6 +5,8 @@ import type {
   ReminderOffset,
   ImageSource,
   InstanceSettings,
+  Moderation,
+  ReportReason,
   RepeatRule,
   ProgrammeRule,
   RevealRule,
@@ -54,6 +56,11 @@ export const users = sqliteTable('users', {
   lastSignInAt: integer('last_sign_in_at', { mode: 'timestamp_ms' }),
   /** Better Auth's two-factor plugin (M31): on once a code from an authenticator app is confirmed. */
   twoFactorEnabled: integer('two_factor_enabled', { mode: 'boolean' }).notNull().default(false),
+  /**
+   * An admin's daily mail of new reports (M38): null while off; else how far reports have been
+   * mailed, set to the moment it was switched on.
+   */
+  reportSummaryAt: integer('report_summary_at', { mode: 'timestamp_ms' }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -206,6 +213,11 @@ export const decks = sqliteTable(
     archiveLink: integer('archive_link', { mode: 'boolean' }).notNull().default(true),
     /** How long a TV or kiosk shows each moment, in seconds (M36). */
     kioskSeconds: integer('kiosk_seconds').notNull().default(60),
+    /**
+     * Set while an admin holds the deck after reports (M38): out of search results, or disabled
+     * for visitors. Its owners can't switch either back; a copy of the deck keeps it.
+     */
+    moderation: text('moderation', { mode: 'json' }).$type<Moderation>(),
     theme: text('theme', { mode: 'json' }).$type<ThemeOverride>().notNull(),
     createdAt: createdAt(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
@@ -483,5 +495,47 @@ export const pushDevices = sqliteTable(
   (t) => [
     uniqueIndex('push_devices_endpoint').on(t.endpoint),
     index('push_devices_user').on(t.userId),
+  ],
+);
+
+/**
+ * Reports (M38): one per person per item. `kind` and `targetId` name the item: a deck now, a
+ * greeting (M32) or a guest's photograph (M33) later; `deckId` is the deck it belongs to, so a
+ * report goes with its deck. `status` is `open` until an admin dismisses it or acts on it.
+ * Reporters are shown to admins only, never to the deck's owners.
+ */
+export const reports = sqliteTable(
+  'reports',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind', { enum: ['deck', 'greeting', 'photo'] }).notNull(),
+    targetId: text('target_id').notNull(),
+    deckId: text('deck_id')
+      .notNull()
+      .references(() => decks.id, { onDelete: 'cascade' }),
+    reporterId: text('reporter_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reason: text('reason', {
+      enum: [
+        'spam',
+        'abuse',
+        'explicit',
+        'private',
+        'other',
+      ] as const satisfies readonly ReportReason[],
+    }).notNull(),
+    note: text('note'),
+    status: text('status', { enum: ['open', 'dismissed', 'actioned'] })
+      .notNull()
+      .default('open'),
+    createdAt: createdAt(),
+    resolvedAt: integer('resolved_at', { mode: 'timestamp_ms' }),
+    resolvedBy: text('resolved_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    uniqueIndex('reports_once').on(t.kind, t.targetId, t.reporterId),
+    index('reports_status').on(t.status, t.createdAt),
+    index('reports_deck').on(t.deckId),
   ],
 );

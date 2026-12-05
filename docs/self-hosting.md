@@ -93,6 +93,7 @@ variables are set by `compose.yml` itself.
 | `DAYMARK_SMTP_SECURE`              | `true` on port 465      | TLS from the first byte; otherwise STARTTLS when the server offers it.                                                   |
 | `DAYMARK_SMTP_USER`                | none                    | With `DAYMARK_SMTP_PASSWORD`: the account to send with, when the server wants one.                                       |
 | `DAYMARK_SMTP_FROM`                | none                    | Needed with a host: the sender, such as `Daymark <daymark@example.com>`.                                                 |
+| `DAYMARK_MAIL_FROM`                | `DAYMARK_SMTP_FROM`     | The sender for Cloudflare Email Sending on Workers; it must be an address on a domain set up there.                      |
 | `DAYMARK_PUSH_CONTACT`             | none                    | Optional: an email address the browsers' push services may write to about your notifications.                            |
 | `DAYMARK_BACKUP_BUCKET`            | none                    | Optional nightly backups to this S3-compatible bucket; needs the three variables below. Unset, none are made.            |
 | `DAYMARK_BACKUP_ENDPOINT`          | none                    | The backup bucket's S3 service. Use another place than the images' own storage.                                          |
@@ -375,13 +376,16 @@ Open that address and create the first account. `DAYMARK_MODE` and the first own
 in the Worker's settings in the Cloudflare dashboard, where they stay across deploys
 (`keep_vars`), or as secrets with `wrangler secret put`. The
 `DAYMARK_DATA_DIR`, storage and proxy variables don't apply, since the bindings take their place
-and Cloudflare gives the visitor's address. The Worker sends no mail yet, so the `DAYMARK_SMTP_*`
-variables don't apply either: admins copy password links by hand. `DAYMARK_UNSPLASH_KEY` and
+and Cloudflare gives the visitor's address. The `DAYMARK_SMTP_*` variables don't apply either: the Worker
+sends mail through Cloudflare Email Sending instead. Set up a sending domain in Email Sending,
+uncomment the `send_email` binding in `wrangler.jsonc` and set `DAYMARK_MAIL_FROM` to an address on
+that domain; without them, nothing is mailed and admins copy password links by hand. On the Workers
+Free plan, Email Sending only delivers to addresses you verified. `DAYMARK_UNSPLASH_KEY` and
 `DAYMARK_PEXELS_KEY` work as in Docker; set them as secrets. Video backgrounds need Cloudflare's
 Media Transformations (in open beta): uncomment the `media` binding in `wrangler.jsonc` once your
 account has it. It makes MP4s only (no WebM) of clips in MP4 or MOV; without the binding, the
 editor offers no video uploads. Webhooks are sent from the Durable
-Object's alarm, which wakes for the next moment due, and so are reminders, by push only; the push
+Object's alarm, which wakes for the next moment due, and so are reminders and the admins' daily summary of reports; the push
 keys are kept in its storage.
 
 To deploy from GitHub instead, create a `cloudflare` environment in the repository settings with

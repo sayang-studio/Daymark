@@ -35,6 +35,11 @@ describe('folderStore', () => {
       'uploads/u1/b/640.webp',
     ]);
     expect(await store.list('uploads/nobody')).toEqual([]);
+    expect((await store.sizes('uploads/u1')).sort((a, b) => a.key.localeCompare(b.key))).toEqual([
+      { key: 'uploads/u1/a/1280.webp', size: 1 },
+      { key: 'uploads/u1/a/640.webp', size: 1 },
+      { key: 'uploads/u1/b/640.webp', size: 1 },
+    ]);
   });
 
   it('refuses keys that would leave its folder', async () => {
@@ -50,7 +55,7 @@ describe('s3Store', () => {
     const seen: URL[] = [];
     const pages = [
       '<ListBucketResult><Contents><Key>uploads/u1/a/640.webp</Key></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>n&amp;2</NextContinuationToken></ListBucketResult>',
-      '<ListBucketResult><Contents><Key>uploads/u1/b/640.webp</Key></Contents><IsTruncated>false</IsTruncated></ListBucketResult>',
+      '<ListBucketResult><Contents><Key>uploads/u1/b/640.webp</Key><Size>2048</Size></Contents><IsTruncated>false</IsTruncated></ListBucketResult>',
     ];
     const store = s3Store(
       {
@@ -70,6 +75,12 @@ describe('s3Store', () => {
       'uploads/u1/b/640.webp',
     ]);
     expect(seen[0]?.pathname).toBe('/daymark');
+    expect(seen.length).toBe(2);
+    seen.length = 0;
+    expect(await store.sizes('uploads/u1')).toEqual([
+      { key: 'uploads/u1/a/640.webp', size: 0 },
+      { key: 'uploads/u1/b/640.webp', size: 2048 },
+    ]);
     expect(seen[0]?.searchParams.get('prefix')).toBe('uploads/u1/');
     expect(seen[1]?.searchParams.get('continuation-token')).toBe('n&2');
   });
@@ -212,7 +223,9 @@ describe('r2Store', () => {
         const keys = [...objects.keys()].filter((k) => k.startsWith(prefix)).sort();
         const start = cursor ? Number(cursor) : 0;
         return Promise.resolve({
-          objects: keys.slice(start, start + 1).map((key) => ({ key })),
+          objects: keys
+            .slice(start, start + 1)
+            .map((key) => ({ key, size: objects.get(key)?.body.length ?? 0 })),
           truncated: start + 1 < keys.length,
           cursor: String(start + 1),
         });
@@ -226,6 +239,10 @@ describe('r2Store', () => {
     expect(await store.get('uploads/a/2/640.webp')).toBeNull();
     await store.put('uploads/a/3/640.webp', bytes('img'), 'image/webp');
     expect(await store.list('uploads/a')).toEqual(['uploads/a/1/640.webp', 'uploads/a/3/640.webp']);
+    expect(await store.sizes('uploads/a')).toEqual([
+      { key: 'uploads/a/1/640.webp', size: 3 },
+      { key: 'uploads/a/3/640.webp', size: 3 },
+    ]);
     await store.delete(Array.from({ length: 1001 }, (_, i) => `uploads/a/${String(i)}`));
     expect(calls).toEqual([1000, 1]);
     await expect(store.put('../x', bytes('x'), 'image/webp')).rejects.toThrow();

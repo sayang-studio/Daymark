@@ -268,6 +268,36 @@ export const KioskSecondsSchema = z.number().int().min(10).max(3600);
 /** An archived deck (M26): when, and whether its link still opens it for visitors. */
 export const ArchiveSchema = z.object({ at: z.iso.datetime(), link: z.boolean() });
 
+/**
+ * Why someone reported a deck, a greeting or a guest's photograph (M38): a short list, so the
+ * admins' queue can count them.
+ */
+export const ReportReasonSchema = z.enum(['spam', 'abuse', 'explicit', 'private', 'other']);
+
+/**
+ * What an admin did to a deck after reports (M38): took it out of search results (`unlisted`) or
+ * disabled it for visitors (`disabled`). Its owners can't undo it; an admin lifts it. Owners and
+ * members still reach the deck in the management app.
+ */
+export const ModerationSchema = z.object({
+  action: z.enum(['unlisted', 'disabled']),
+  at: z.iso.datetime(),
+  reasons: z.array(ReportReasonSchema),
+  /** Whether the deck was enabled when an admin disabled it, so showing it again restores that. */
+  wasEnabled: z.boolean().optional(),
+});
+
+/**
+ * What each person may keep on the instance (M38); `null` is no limit. Storage counts every file
+ * of their uploads (photographs and videos); decks count the decks they made.
+ */
+export const QuotasSchema = z.object({
+  storageMb: z.number().int().min(1).max(10_000_000).nullable(),
+  decks: z.number().int().min(1).max(100_000).nullable(),
+  photos: z.number().int().min(1).max(10_000_000).nullable(),
+  videos: z.number().int().min(1).max(10_000_000).nullable(),
+});
+
 export const DeckSchema = z
   .object({
     id: IdSchema,
@@ -294,6 +324,8 @@ export const DeckSchema = z
     archived: ArchiveSchema.optional(),
     /** How long a TV or kiosk shows each moment before the next (M36). Absent: a minute. */
     kioskSeconds: KioskSecondsSchema.optional(),
+    /** Set while an admin holds the deck after reports (M38); never in an export. */
+    moderation: ModerationSchema.optional(),
     theme: ThemeOverrideSchema,
     /** In the owner's manual order; chronological decks sort when presented. */
     events: z.array(EventSchema).max(100),
@@ -339,6 +371,8 @@ export const InstanceSettingsSchema = z.object({
   discoverableDecks: z.boolean(),
   /** Who must sign in with more than a password: a passkey, or a code from an app (M31). */
   secondStep: z.enum(['off', 'admins', 'everyone']),
+  /** Limits for each person who isn't an admin (M38); all `null`, none. */
+  quotas: QuotasSchema,
 });
 
 export type Id = z.infer<typeof IdSchema>;
@@ -367,6 +401,9 @@ export type Deck = z.infer<typeof DeckSchema>;
 export type UserRole = z.infer<typeof UserRoleSchema>;
 export type DeckRole = z.infer<typeof DeckRoleSchema>;
 export type InstanceSettings = z.infer<typeof InstanceSettingsSchema>;
+export type ReportReason = z.infer<typeof ReportReasonSchema>;
+export type Moderation = z.infer<typeof ModerationSchema>;
+export type Quotas = z.infer<typeof QuotasSchema>;
 
 // Kept in its own module, so code that needs only the look doesn't load zod (M19).
 export { DEFAULT_THEME } from './theme-default';
@@ -385,4 +422,5 @@ export const DEFAULT_SETTINGS: InstanceSettings = {
   embedCredit: true,
   discoverableDecks: false,
   secondStep: 'off',
+  quotas: { storageMb: null, decks: null, photos: null, videos: null },
 };
