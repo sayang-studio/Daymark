@@ -597,6 +597,90 @@ describe('public deck pages', () => {
     expect(statuses.filter((s) => s === 429)).toHaveLength(2);
   });
 
+  async function ics(as: Who | null, path: string, cookie?: string) {
+    const headers: Record<string, string> = {};
+    if (as || cookie) headers.cookie = [as?.cookie, cookie].filter(Boolean).join('; ');
+    const res = await app.request(path, { headers });
+    return { status: res.status, text: await res.text(), headers: res.headers };
+  }
+
+  it('offers each moment to a calendar, and a feed for a deck shared by link', async () => {
+    await deckWith({ access: 'link', slug: 'cal' });
+    const html = (await page(null, 'cal')).html;
+    expect(html).toContain('aria-label="Add to calendar"');
+    expect(html).toContain('href="webcal://localhost:3000/d/cal/calendar.ics"');
+    const eventId = /href="\/d\/cal\/calendar\/([^"]+)\.ics" download/.exec(html)?.[1];
+    expect(eventId).toBeTruthy();
+    expect(html).toContain('https://calendar.google.com/calendar/render?action=TEMPLATE');
+
+    const one = await ics(null, `/d/cal/calendar/${eventId ?? ''}.ics`);
+    expect(one.status).toBe(200);
+    expect(one.headers.get('content-type')).toBe('text/calendar; charset=utf-8');
+    expect(one.headers.get('content-disposition')).toBe(
+      'attachment; filename="counting-down-to-midnight-together.ics"',
+    );
+    expect(one.text).toContain('SUMMARY:Counting down to midnight\\, together');
+    expect(one.text).toContain(`UID:${eventId ?? ''}@localhost`);
+    expect(one.text).toContain('URL:http://localhost:3000/d/cal');
+
+    const feed = await ics(null, '/d/cal/calendar.ics');
+    expect(feed.status).toBe(200);
+    expect(feed.text).toContain('X-WR-CALNAME:Winter <3');
+    expect(feed.text.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    expect((await ics(null, `/d/cal/calendar/nothing.ics`)).status).toBe(404);
+  });
+
+  it('leaves hidden moments out of the feed and their own file', async () => {
+    const deck = await deckWith({ access: 'link', slug: 'hid' });
+    const hidden = (
+      await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+        ...event,
+        headline: 'A surprise party',
+        visible: false,
+      })
+    ).body as DeckEvent;
+    const feed = await ics(null, '/d/hid/calendar.ics');
+    expect(feed.text.match(/BEGIN:VEVENT/g)).toHaveLength(1);
+    expect(feed.text).not.toContain('surprise');
+    expect((await ics(null, `/d/hid/calendar/${hidden.id}.ics`)).status).toBe(404);
+    expect((await ics(ana, `/d/hid/calendar/${hidden.id}.ics`)).status).toBe(404);
+  });
+
+  it('answers for private and disabled decks like missing ones, but not to their owner', async () => {
+    const missing = await ics(null, '/d/nothing-here/calendar.ics');
+    expect(missing.status).toBe(404);
+    for (const patch of [{ slug: 'shut' }, { access: 'link', slug: 'shut', enabled: false }]) {
+      const deck = await deckWith(patch);
+      for (const ref of ['shut', deck.id]) {
+        const res = await ics(null, `/d/${ref}/calendar.ics`);
+        expect(res.status).toBe(404);
+        expect(res.text).toBe(missing.text);
+        expect((await ics(ben, `/d/${ref}/calendar.ics`)).status).toBe(404);
+      }
+      const own = await ics(ana, `/d/${deck.id}/calendar.ics`);
+      expect(own.status).toBe(200);
+      expect(own.text).toContain('BEGIN:VEVENT');
+      // The owner's page has no feed to offer: nobody else could subscribe to it.
+      expect((await page(ana, deck.id)).html).not.toContain('webcal:');
+      await call(ana, 'PATCH', `/api/decks/${deck.id}`, { slug: null });
+    }
+  });
+
+  it('offers a password deck’s moments one at a time, after the gate, and no feed', async () => {
+    await deckWith({ access: 'password', password: 'snowfall', slug: 'pw' });
+    expect((await ics(null, '/d/pw/calendar.ics')).status).toBe(404);
+    const cookie = (await unlock('pw', 'snowfall')).headers.getSetCookie()[0]?.split(';')[0] ?? '';
+    expect((await ics(null, '/d/pw/calendar.ics', cookie)).status).toBe(404);
+    const html = (await ics(null, '/d/pw', cookie)).text;
+    expect(html).toContain('aria-label="Add to calendar"');
+    expect(html).not.toContain('webcal:');
+    const id = /href="\/d\/pw\/calendar\/([^"]+)\.ics"/.exec(html)?.[1] ?? '';
+    expect(id).not.toBe('');
+    expect((await ics(null, `/d/pw/calendar/${id}.ics`)).status).toBe(404);
+    expect((await ics(null, `/d/pw/calendar/${id}.ics`, cookie)).status).toBe(200);
+    expect((await ics(ana, '/d/pw/calendar.ics')).status).toBe(200);
+  });
+
   it('refuses a password form from another site', async () => {
     await deckWith({ access: 'password', password: 'snowfall', slug: 'other' });
     expect((await unlock('other', 'snowfall', { origin: 'https://evil.example' })).status).toBe(

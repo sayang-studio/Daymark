@@ -32,7 +32,15 @@ import {
   type Db,
   type User,
 } from '@daymark/db';
-import { presentDeck, type Deck } from '@daymark/core';
+import {
+  calendarEvent,
+  calendarIcs,
+  googleCalendarUrl,
+  outlookCalendarUrl,
+  presentDeck,
+  type Deck,
+  type PresentedEvent,
+} from '@daymark/core';
 import { MAX_UPLOAD_BYTES, type ImagePreparer, type ObjectStore } from '@daymark/storage';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
@@ -316,17 +324,57 @@ export function createApp({
       status,
     );
 
-  app.get('/d/:ref', async (c) => {
-    pageHeaders(c);
+  /**
+   * Whether this visitor may see a deck: the owner always; others while it is enabled and shared
+   * by link, or by password once they have entered it (`gate` until then).
+   */
+  const deckAccess = async (c: Context) => {
     const { found, isOwner } = await visitorView(c);
     const deck = found?.deck;
     const shared =
       deck?.enabled &&
       (deck.access === 'link' || (deck.access === 'password' && !!found?.passwordHash));
-    if (!found || !deck || (!isOwner && !shared)) return c.html(missingPage(assets), 404);
-    if (!isOwner && deck.access === 'password' && found.passwordHash) {
-      if (!unlocked(c, deck.id, found.passwordHash)) return gate(c, found, null, 200);
-    }
+    if (!found || !deck || (!isOwner && !shared)) return { found: null, isOwner, gate: false };
+    const gated =
+      !isOwner &&
+      deck.access === 'password' &&
+      !!found.passwordHash &&
+      !unlocked(c, deck.id, found.passwordHash);
+    return { found, isOwner, gate: gated };
+  };
+
+  // “Add to calendar” on a deck's moments (M17). The feed is offered only for decks shared by
+  // link: a calendar app can't get past the password gate.
+  const ref = (c: Context) => encodeURIComponent(c.req.param('ref') ?? '');
+  const deckUrl = (c: Context) => new URL(`/d/${ref(c)}`, baseUrl).href;
+  const toCalendar = (c: Context, event: PresentedEvent) =>
+    calendarEvent(event, `${event.id}@${baseUrl.hostname}`, deckUrl(c));
+  const calendarFor = (c: Context, deck: Deck, t: number) => ({
+    links: (event: PresentedEvent) => {
+      const e = toCalendar(c, event);
+      return {
+        ics: `/d/${ref(c)}/calendar/${encodeURIComponent(event.id)}.ics`,
+        google: googleCalendarUrl(e),
+        outlook: outlookCalendarUrl(e, t),
+      };
+    },
+    feed:
+      deck.enabled && deck.access === 'link'
+        ? new URL(`/d/${ref(c)}/calendar.ics`, baseUrl).href
+        : null,
+  });
+  const icsFile = (c: Context, body: string, filename: string | null) => {
+    c.header('Content-Type', 'text/calendar; charset=utf-8');
+    if (filename) c.header('Content-Disposition', `attachment; filename="${filename}"`);
+    return c.body(body);
+  };
+
+  app.get('/d/:ref', async (c) => {
+    pageHeaders(c);
+    const { found, isOwner, gate: gated } = await deckAccess(c);
+    if (!found) return c.html(missingPage(assets), 404);
+    if (gated) return gate(c, found, null, 200);
+    const deck = found.deck;
     let notice: string | null = null;
     if (isOwner && !deck.enabled) notice = 'Only you can see this deck: it is disabled.';
     else if (isOwner && deck.access === 'private')
@@ -340,8 +388,45 @@ export function createApp({
       url: new URL(c.req.path, baseUrl),
       assets,
       notice,
+      calendar: calendarFor(c, deck, t),
     });
     return c.html(page);
+  });
+
+  // A deck's moments as a calendar feed, for decks shared by link (and their owner).
+  app.get('/d/:ref/calendar.ics', async (c) => {
+    pageHeaders(c);
+    const { found, isOwner } = await deckAccess(c);
+    const deck = found?.deck;
+    if (!deck || (!isOwner && deck.access !== 'link')) return c.html(missingPage(assets), 404);
+    const t = now();
+    const presented = presentDeck(deck, getSettings(db), t);
+    const body = calendarIcs({
+      events: presented.events.map((event) => toCalendar(c, event)),
+      now: t,
+      name: deck.name,
+    });
+    return icsFile(c, body, null);
+  });
+
+  // One moment as an .ics file, after the gate for a password deck.
+  app.get('/d/:ref/calendar/:file', async (c) => {
+    pageHeaders(c);
+    const { found, gate: gated } = await deckAccess(c);
+    const id = /^(.+)\.ics$/.exec(c.req.param('file'))?.[1];
+    const t = now();
+    const event =
+      found && !gated && id
+        ? presentDeck(found.deck, getSettings(db), t).events.find((e) => e.id === id)
+        : undefined;
+    if (!event) return c.html(missingPage(assets), 404);
+    const e = toCalendar(c, event);
+    const name = e.title
+      .normalize('NFKD')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-');
+    const file = `${name.replace(/^-+|-+$/g, '').slice(0, 60) || 'moment'}.ics`;
+    return icsFile(c, calendarIcs({ events: [e], now: t }), file);
   });
 
   // The gate's form. Wrong passwords are counted per visitor and deck; the right one sets a

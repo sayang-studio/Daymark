@@ -2,6 +2,7 @@ import type { ImageSource, PresentedDeck, PresentedEvent } from '@daymark/core';
 import { YEARS_TOKEN } from '@daymark/core/recurrence';
 import { countdown } from '@daymark/core/time';
 
+import { calendarButton, calendarSheet, type CalendarOptions } from './calendar';
 import { arrivedAgo, formatDate, formatDay, formatWhen, inWords, pad2 } from './format';
 
 export type RenderOptions = {
@@ -15,6 +16,8 @@ export type RenderOptions = {
   embedded?: boolean;
   /** Where “Made with Daymark” points; left out when `null`. */
   homeHref?: string | null;
+  /** “Add to calendar” for each moment; left out when `null`, as in previews and embeds. */
+  calendar?: CalendarOptions | null;
 };
 
 const ESCAPES: Record<string, string> = {
@@ -225,7 +228,7 @@ ${route(event)}
  * moment as a scrollable section, its countdown frozen at `now`.
  */
 export function renderDeck(deck: PresentedDeck, options: RenderOptions): string {
-  const { now, imageUrl, imageSrcset, embedded = false, homeHref = '/' } = options;
+  const { now, imageUrl, imageSrcset, embedded = false, homeHref = '/', calendar = null } = options;
   const total = deck.events.length;
   const opening = Math.max(0, deck.opening);
   const first = deck.events[opening];
@@ -234,7 +237,7 @@ export function renderDeck(deck: PresentedDeck, options: RenderOptions): string 
     : '';
   const head = `<header class="dm-top">
 <div class="dm-title"><h1 class="dm-name">${esc(deck.name)}</h1>${total > 0 ? `<span class="dm-pos" data-pos>${pad2(opening + 1)} / ${pad2(total)}</span>` : ''}</div>
-${total > 1 ? `<button type="button" class="dm-ghost" data-all aria-haspopup="dialog" aria-label="All moments">${ICON.list}<span class="dm-ghost-label" aria-hidden="true">All moments</span></button>` : ''}
+<div class="dm-actions">${calendar && total > 0 ? calendarButton() : ''}${total > 1 ? `<button type="button" class="dm-ghost" data-all aria-haspopup="dialog" aria-label="All moments">${ICON.list}<span class="dm-ghost-label" aria-hidden="true">All moments</span></button>` : ''}</div>
 </header>`;
   if (total === 0) {
     return `<div class="dm-deck${embedded ? ' dm-embedded' : ''}" data-daymark-deck>${head}<div class="dm-stage"><div class="dm-fallback"></div></div><div class="dm-scrim"></div><div class="dm-empty"><p>Nothing to count down to yet.</p></div></div>`;
@@ -271,5 +274,6 @@ ${total > 1 ? `<nav class="dm-dots" aria-label="Moments in this deck">${dots}</n
 ${total > 1 ? `<div class="dm-arrows"><button type="button" class="dm-icon" data-go="prev" aria-label="Previous moment">${ICON.up}</button><button type="button" class="dm-icon" data-go="next" aria-label="Next moment">${ICON.down}</button></div>` : ''}
 ${homeHref === null ? '' : `<a class="dm-made" href="${esc(homeHref)}">Made with Daymark</a>`}
 ${total > 1 ? `<dialog class="dm-sheet" aria-label="All moments" data-sheet><div class="dm-sheet-body"><div class="dm-sheet-head"><h2>All moments</h2><button type="button" class="dm-icon" data-close aria-label="Close">${ICON.close}</button></div><ul class="dm-rows">${rows}</ul></div></dialog>` : ''}
+${calendar ? calendarSheet(deck.events, opening, calendar, esc) : ''}
 </div>`;
 }
