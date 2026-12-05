@@ -45,7 +45,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M25 Reveals](milestones/m25.md) | Planned |  | Moments that stay hidden until a chosen date, for advent calendars and surprise trips |
 | [M26 After the day](milestones/m26.md) | Planned |  | A moment that has arrived can become a memory with its own album and “40 days ago”; past decks can be archived |
 | [M27 Video and live backgrounds](milestones/m27.md) | Planned |  | Short video loops and Live Photos as moment backgrounds, with a still fallback and nothing moving under reduced motion |
-| [M28 Themes and fonts](milestones/m28.md) | In progress | 4 | Six curated themes (colours, type pair, numerals, transitions) chosen per deck and per moment, fonts loaded only where used |
+| [M28 Themes and fonts](milestones/m28.md) | Done | 4 | Six curated themes (colours, type pair, numerals, transitions) chosen per deck and per moment, fonts loaded only where used |
 | [M29 API and integrations](milestones/m29.md) | Planned |  | Personal access tokens, a documented API, webhooks and optional image providers, for home dashboards, e-ink frames and scripts |
 | [M30 Discoverable decks](milestones/m30.md) | Planned |  | Owners may make a deck discoverable (listed and indexable) when the instance allows it, with a public gallery of those decks |
 
