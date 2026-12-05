@@ -45,10 +45,20 @@ export {
 export { authSchema } from './schema';
 export {
   addLibraryImage,
+  createCollection,
+  deleteCollection,
   deleteLibraryImage,
+  deleteLibraryImages,
+  ensureCollection,
+  getCollection,
   getLibraryImage,
   libraryHasKey,
+  listCollections,
   listLibrary,
+  moveLibraryImages,
+  reorderCollections,
+  reorderLibraryImages,
+  updateCollection,
   updateLibraryImage,
 } from './library';
 export {

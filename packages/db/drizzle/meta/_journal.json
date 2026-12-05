@@ -92,6 +92,13 @@
       "when": 1796504903606,
       "tag": "0012_kiosk",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796507119496,
+      "tag": "0013_library_collections",
+      "breakpoints": true
     }
   ]
 }

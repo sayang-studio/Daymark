@@ -11,6 +11,7 @@ import type {
 } from '@daymark/core';
 import { sql } from 'drizzle-orm';
 import {
+  type AnySQLiteColumn,
   index,
   integer,
   primaryKey,
@@ -237,13 +238,38 @@ export const settings = sqliteTable('settings', {
   value: text('value', { mode: 'json' }).$type<InstanceSettings>().notNull(),
 });
 
-/** The library: images admins provide for every owner to pick, grouped into named collections. */
+/**
+ * The library's collections (M43), made before their images: renaming one renames it for every
+ * image at once. The cover is one of its images; without one, the first image stands in.
+ */
+export const libraryCollections = sqliteTable(
+  'library_collections',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    description: text('description'),
+    position: integer('position').notNull(),
+    coverId: text('cover_id').references((): AnySQLiteColumn => libraryImages.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('library_collections_name').on(t.name),
+    index('library_collections_position').on(t.position),
+  ],
+);
+
+/** The library: images admins provide for every owner to pick, each in one collection. */
 export const libraryImages = sqliteTable(
   'library_images',
   {
     id: text('id').primaryKey(),
     key: text('key').notNull(),
-    collection: text('collection').notNull(),
+    /** A collection holding images can't be deleted; move them first. */
+    collectionId: text('collection_id')
+      .notNull()
+      .references((): AnySQLiteColumn => libraryCollections.id, { onDelete: 'restrict' }),
     position: integer('position').notNull(),
     alt: text('alt'),
     focusX: real('focus_x'),
@@ -254,7 +280,7 @@ export const libraryImages = sqliteTable(
   },
   (t) => [
     uniqueIndex('library_images_key').on(t.key),
-    index('library_images_collection').on(t.collection, t.position),
+    index('library_images_collection').on(t.collectionId, t.position),
   ],
 );
 
