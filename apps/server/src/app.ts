@@ -61,6 +61,7 @@ import type { Mode } from './config';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
 import { landingPage } from './landing';
 import { MAX_IMPORT_BYTES, transferApi } from './transfer';
+import { SITE_FILES, indexable, robotsTxt, sitemapXml } from './seo';
 import {
   DEFAULT_ASSETS,
   PAGE_CSP,
@@ -191,7 +192,20 @@ export function createApp({
     app.use('/assets/*', staticFiles);
     app.use('/fonts/*', staticFiles);
     app.use('/app/assets/*', staticFiles);
+    for (const path of SITE_FILES) app.use(path, staticFiles);
   }
+
+  // What search engines may read follows the instance setting, read on every request.
+  app.get('/robots.txt', (c) => {
+    c.header('Cache-Control', 'no-cache');
+    return c.text(robotsTxt(baseUrl, getSettings(db)));
+  });
+  app.get('/sitemap.xml', (c) => {
+    const xml = sitemapXml(baseUrl, getSettings(db));
+    if (!xml) return c.notFound();
+    c.header('Cache-Control', 'no-cache');
+    return c.body(xml, 200, { 'Content-Type': 'application/xml; charset=utf-8' });
+  });
 
   // The management app: one page for every /app address; it signs in and routes on its own.
   const adminPage = (c: Context) => {
@@ -205,10 +219,15 @@ export function createApp({
   app.get('/app/*', adminPage);
   // The front door: the landing page, or the management app when an admin switched it off.
   app.get('/', (c) => {
-    if (!getSettings(db).landingPage) return c.redirect('/app', 302);
+    const settings = getSettings(db);
+    if (!settings.landingPage) return c.redirect('/app', 302);
+    const indexed = indexable(settings);
     c.header('Cache-Control', 'no-cache');
     c.header('Content-Security-Policy', PAGE_CSP);
-    return c.html(landingPage({ signUp: signUpState(db, mode), now: Date.now(), assets }));
+    if (!indexed) c.header('X-Robots-Tag', 'noindex, nofollow');
+    return c.html(
+      landingPage({ signUp: signUpState(db, mode), now: Date.now(), assets, baseUrl, indexed }),
+    );
   });
 
   // A public deck. The owner always sees it. Visitors see it while it is enabled and shared by

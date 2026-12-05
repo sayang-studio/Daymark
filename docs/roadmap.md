@@ -29,7 +29,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M9 Landing page and export](milestones/m9.md) | Done | 2 | The public landing page, deck export and import with images, admin settings screen |
 | [M10 Cloudflare target](milestones/m10.md) | Done | 4 | Optional second deployment on Cloudflare Workers with a Durable Object, R2 and Images |
 | [M11 Countdown layouts](milestones/m11.md) | Done | 2 | Five ways to show the time left, chosen per moment with a deck and instance default |
-| [M12 SEO foundation](milestones/m12.md) | Planned |  | robots.txt, sitemap, canonical URLs, icons and manifest, a social card and structured data for the landing page, with indexing an admin setting |
+| [M12 SEO foundation](milestones/m12.md) | Done | 8 | robots.txt, sitemap, canonical URLs, icons and manifest, a social card and structured data for the landing page, with indexing an admin setting |
 | [M13 GEO and content](milestones/m13.md) | Planned |  | llms.txt, an FAQ with direct answers, a page per use case with a live demo deck, and a self-hosting page, so search engines and AI answers can cite Daymark |
 | [M14 Embeddable countdown](milestones/m14.md) | Planned |  | A countdown widget for one moment that anyone can put on another website with an iframe or a script tag |
 | [M15 Share one moment](milestones/m15.md) | Planned |  | A link to a single moment and a generated preview image with its countdown, so links look good in messages and on social media |

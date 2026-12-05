@@ -28,6 +28,19 @@ await build({
 cpSync('../../packages/db/drizzle', 'dist/drizzle', { recursive: true });
 // The landing page's pictures, drawn with the library-images skill.
 cpSync('landing', 'dist/public/assets/landing', { recursive: true });
+// Icons, the web app manifest and the social card, at the site root where browsers look for them
+// (drawn by icons/draw.mjs). Keep the list in step with SITE_FILES in src/seo.ts.
+for (const file of [
+  'favicon.ico',
+  'icon.svg',
+  'apple-touch-icon.png',
+  'icon-192.png',
+  'icon-512.png',
+  'manifest.webmanifest',
+  'social-card.png',
+]) {
+  cpSync(join('icons', file), join('dist/public', file));
+}
 
 // The management app, built by Vite in its own package (a dev dependency, so pnpm builds it first).
 if (!existsSync('../admin/dist/index.html')) throw new Error('Build @daymark/admin first.');

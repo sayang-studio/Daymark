@@ -5,6 +5,7 @@ import { countdown, zonedToInstant } from '@daymark/core';
 import { esc } from '@daymark/presentation';
 
 import type { PageAssets } from './pages';
+import { ICON_LINKS, SOCIAL_CARD } from './seo';
 
 const SOURCE = 'https://github.com/KristofferK/Daymark';
 
@@ -28,6 +29,8 @@ a:focus-visible{outline:2px solid var(--rose);outline-offset:3px;border-radius:6
 .eyebrow{margin:0;font-size:12px;letter-spacing:.32em;text-transform:uppercase;color:var(--earth)}
 .hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:64px;align-items:center;padding-top:56px;padding-bottom:96px}
 .hero-text{display:flex;flex-direction:column;gap:28px}
+/* The eyebrow is part of the h1, so the heading says what Daymark is; it keeps the eyebrow's look. */
+h1 .eyebrow{display:block;margin-bottom:28px;font:400 12px/normal var(--sans)}
 h1{margin:0;font:500 clamp(48px,6vw,84px)/1 var(--serif);letter-spacing:-.01em;text-wrap:balance}
 h1 em{color:var(--rose)}
 .lead{margin:0;font-size:19px;line-height:1.6;color:var(--muted);max-width:520px;text-wrap:pretty}
@@ -112,6 +115,10 @@ export type LandingOptions = {
   signUp: 'setup' | 'open' | 'closed';
   now: number;
   assets: PageAssets;
+  /** The public origin, for the canonical address and the social card. */
+  baseUrl: URL;
+  /** Whether search engines may index the page (the instance setting). */
+  indexed: boolean;
 };
 
 const PICTURES = '/assets/landing';
@@ -167,7 +174,46 @@ function cards(moments: Moment[]): string {
   return `<ul class="cards">${items}</ul>`;
 }
 
-export function landingPage({ signUp, now, assets }: LandingOptions): string {
+const TITLE = 'Daymark · Self-hosted countdowns with photographs';
+const DESCRIPTION =
+  'Gather the trips, birthdays and reunions you are waiting for into full-screen photo countdowns to share by link or QR code. Free and self-hosted.';
+
+/** Structured data for search engines: what Daymark is, and the site itself. */
+function structuredData(url: string, image: string): string {
+  const data = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'Daymark',
+      description: DESCRIPTION,
+      url,
+      image,
+      applicationCategory: 'LifestyleApplication',
+      operatingSystem: 'Docker, Cloudflare Workers',
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      sameAs: SOURCE,
+    },
+    { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Daymark', url },
+  ];
+  // `<` can't close the script element this sits in.
+  return JSON.stringify(data).replace(/</g, '\\u003c');
+}
+
+export function landingPage({ signUp, now, assets, baseUrl, indexed }: LandingOptions): string {
+  const url = new URL('/', baseUrl).href;
+  const image = new URL(SOCIAL_CARD.path, baseUrl).href;
+  // The hero's faces, so the headline doesn't wait for the stylesheet to find them.
+  const fonts = assets.fontsCss.replace(/[^/]*$/, '');
+  const preload = [
+    'cormorant-garamond-latin-500-normal',
+    'cormorant-garamond-latin-500-italic',
+    'jost-latin-400-normal',
+  ]
+    .map(
+      (f) =>
+        `<link rel="preload" href="${esc(fonts + f)}.woff2" as="font" type="font/woff2" crossorigin>`,
+    )
+    .join('\n');
   const canJoin = signUp !== 'closed';
   const cta = canJoin
     ? `<a class="btn btn-primary" href="/app">Create your first deck</a>`
@@ -181,12 +227,24 @@ export function landingPage({ signUp, now, assets }: LandingOptions): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#f7f1ec">
-<title>Daymark · For the things worth looking forward to</title>
-<meta name="description" content="Gather the trips, birthdays and reunions you are waiting for into a deck of full-screen moments with live countdowns.">
-<meta property="og:title" content="Daymark">
-<meta property="og:description" content="For the things worth looking forward to.">
+<meta name="robots" content="${indexed ? 'index, follow, max-image-preview:large' : 'noindex, nofollow'}">
+<title>${TITLE}</title>
+<meta name="description" content="${DESCRIPTION}">
+<link rel="canonical" href="${esc(url)}">
+<meta property="og:site_name" content="Daymark">
+<meta property="og:title" content="Daymark · For the things worth looking forward to">
+<meta property="og:description" content="${DESCRIPTION}">
 <meta property="og:type" content="website">
+<meta property="og:url" content="${esc(url)}">
+<meta property="og:image" content="${esc(image)}">
+<meta property="og:image:width" content="${String(SOCIAL_CARD.width)}">
+<meta property="og:image:height" content="${String(SOCIAL_CARD.height)}">
+<meta property="og:image:alt" content="Daymark: a countdown over a photograph of the northern lights">
+<meta name="twitter:card" content="summary_large_image">
+${ICON_LINKS}
+${preload}
 <link rel="stylesheet" href="${esc(assets.fontsCss)}">
+<script type="application/ld+json">${structuredData(url, image)}</script>
 <style>${CSS}</style>
 </head>
 <body>
@@ -202,8 +260,7 @@ ${canJoin ? `<a class="navlink" href="/app">Sign in</a><a class="btn btn-primary
 <main>
 <section class="wrap hero">
 <div class="hero-text">
-<p class="eyebrow">Countdowns, made to be looked at</p>
-<h1>For the things worth <em>looking forward to</em>.</h1>
+<h1><span class="eyebrow">Self-hosted photo countdowns</span> For the things worth <em>looking forward to</em>.</h1>
 <p class="lead">Gather the trips, birthdays and reunions you are waiting for into a deck. Each one gets its own full-screen photograph, its own words and a live countdown, ready to share with a link or a QR code.</p>
 <div class="actions">${cta}<a class="btn btn-quiet" href="#how">How it works</a></div>
 </div>
