@@ -6,8 +6,10 @@ import {
   CollectionSchema,
   LibraryPatchSchema,
   StorageKeySchema,
+  VIDEO_SIZES,
   type ImageInput,
   type UploadedImage,
+  type Video,
 } from '@daymark/core';
 import {
   addLibraryImage,
@@ -24,11 +26,21 @@ import {
 import {
   ImageError,
   MAX_UPLOAD_BYTES,
+  MAX_VIDEO_BYTES,
+  VIDEO_TYPES,
+  VideoError,
   WIDTHS,
+  pickVideoSize,
   pickWidth,
   variantKey,
+  videoKey,
+  videoKeys,
   type ImagePreparer,
   type ObjectStore,
+  type PreparedImage,
+  type VideoFormat,
+  type VideoPreparer,
+  type VideoSize,
 } from '@daymark/storage';
 import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
@@ -70,7 +82,10 @@ export function checkImageSources(
     );
     return inUse.has(key);
   };
-  for (const { source } of list) {
+  for (const { source, video } of list) {
+    if (video && source.kind !== 'upload') {
+      throw new HTTPException(400, { message: 'Only an uploaded photograph can have a video' });
+    }
     const ok =
       source.kind === 'url' ||
       (source.kind === 'upload' && mayUse(source.key)) ||
@@ -87,20 +102,55 @@ const adminsOnly = (c: Context<Env>) => {
 async function uploadedFile(
   c: Context,
 ): Promise<{ bytes: Uint8Array; form: Record<string, unknown> }> {
+  const form = await multipart(c);
+  return { bytes: await fileField(form, 'file', MAX_UPLOAD_BYTES, 'image'), form };
+}
+
+async function multipart(c: Context): Promise<Record<string, unknown>> {
   if (!c.req.header('content-type')?.toLowerCase().startsWith('multipart/form-data')) {
-    throw new HTTPException(415, { message: 'Send the image as multipart/form-data' });
+    throw new HTTPException(415, { message: 'Send the file as multipart/form-data' });
   }
-  const form = await c.req.parseBody();
-  const file = form.file;
-  if (!(file instanceof File)) throw new HTTPException(400, { message: 'Choose an image' });
-  if (file.size > MAX_UPLOAD_BYTES) {
-    throw new HTTPException(413, { message: 'The image is larger than 20 MB' });
+  return c.req.parseBody();
+}
+
+async function fileField(
+  form: Record<string, unknown>,
+  name: string,
+  max: number,
+  what: 'image' | 'video',
+): Promise<Uint8Array> {
+  const file = form[name];
+  if (!(file instanceof File))
+    throw new HTTPException(400, {
+      message: `Choose ${what === 'image' ? 'an image' : 'a video'}`,
+    });
+  if (file.size > max) {
+    throw new HTTPException(413, {
+      message: `The ${what} is larger than ${String(max / 1024 / 1024)} MB`,
+    });
   }
-  return { bytes: await file.bytes(), form };
+  return file.bytes();
 }
 
 export type StoredImage = { key: string; width: number; height: number };
 export type ImageSaver = (folder: string, bytes: Uint8Array) => Promise<StoredImage>;
+export type StoredVideo = StoredImage & { video: Video };
+/**
+ * Stores a clip's sizes and its poster under a new key in `folder` (M27). A Live Photo brings its
+ * `still`, which becomes the poster when it can be read; otherwise a frame of the clip is.
+ */
+export type VideoSaver = (
+  folder: string,
+  bytes: Uint8Array,
+  kind: Video['kind'],
+  still?: Uint8Array,
+) => Promise<StoredVideo>;
+
+/** Every stored file of an image: its WebP sizes, and a video's sizes beside them. */
+export const storedKeys = (key: string) => [
+  ...WIDTHS.map((w) => variantKey(key, w)),
+  ...videoKeys(key),
+];
 
 /**
  * Resizes an image and stores its sizes under a new key in `folder`. Resizing is heavy: one image
@@ -110,51 +160,134 @@ export type ImageSaver = (folder: string, bytes: Uint8Array) => Promise<StoredIm
 export function imageSaver(
   store: ObjectStore | null,
   prepareImage: ImagePreparer | null,
+  prepareVideo: VideoPreparer | null = null,
 ): {
   save: ImageSaver;
   bulk: ImageSaver;
+  video: VideoSaver | null;
 } {
   const oneAtATime = serially();
   let waiting = 0;
   const MAX_WAITING = 4;
 
-  const run = async (folder: string, bytes: Uint8Array, queued: boolean) => {
+  const ready = () => {
     if (!store) throw new HTTPException(503, { message: 'Image storage is not configured' });
     if (!prepareImage) {
       throw new HTTPException(503, { message: 'This server can’t resize images' });
     }
+    return { store, prepareImage };
+  };
+  /** Runs heavy work in line, one at a time; a queued caller is turned away when many wait. */
+  const inLine = async <T>(work: () => Promise<T>, queued: boolean): Promise<T> => {
     if (queued && waiting >= MAX_WAITING) {
       throw new HTTPException(429, { message: 'Daymark is busy with other images. Try again.' });
     }
     if (queued) waiting++;
-    const prepared = await oneAtATime(() => prepareImage(bytes))
+    return oneAtATime(work)
       .catch((err: unknown) => {
-        if (err instanceof ImageError) throw new HTTPException(415, { message: err.message });
+        if (err instanceof ImageError || err instanceof VideoError) {
+          throw new HTTPException(415, { message: err.message });
+        }
         throw err;
       })
       .finally(() => {
         if (queued) waiting--;
       });
+  };
+  /** Writes every file under a new key, or none of them. */
+  const putAll = async (
+    folder: string,
+    image: PreparedImage,
+    clips: { key: (key: string) => string; body: Uint8Array; type: string }[] = [],
+  ) => {
+    const { store: s } = ready();
     const key = `${folder}/${randomUUID()}`;
     try {
-      await Promise.all(
-        prepared.variants.map((v) => store.put(variantKey(key, v.width), v.body, 'image/webp')),
-      );
+      await Promise.all([
+        ...image.variants.map((v) => s.put(variantKey(key, v.width), v.body, 'image/webp')),
+        ...clips.map((clip) => s.put(clip.key(key), clip.body, clip.type)),
+      ]);
     } catch (err) {
-      await store.delete(WIDTHS.map((w) => variantKey(key, w))).catch(() => undefined);
+      await s.delete(storedKeys(key)).catch(() => undefined);
       throw err;
     }
-    return { key, width: prepared.width, height: prepared.height };
+    return { key, width: image.width, height: image.height };
   };
+
+  const run = async (folder: string, bytes: Uint8Array, queued: boolean) => {
+    const { prepareImage: prepare } = ready();
+    return putAll(folder, await inLine(() => prepare(bytes), queued));
+  };
+  const video: VideoSaver | null = prepareVideo
+    ? async (folder, bytes, kind, still) => {
+        const { prepareImage: prepare } = ready();
+        const { clip, poster } = await inLine(async () => {
+          const clip = await prepareVideo(bytes, kind);
+          // A Live Photo's own still is the better poster, when sharp or Images can read it
+          // (an iPhone's HEIC often can't be): else the frame the clip gave.
+          const own = still ? await prepare(still).catch(() => null) : null;
+          return { clip, poster: own ?? (await prepare(clip.poster)) };
+        }, true);
+        const stored = await putAll(
+          folder,
+          poster,
+          clip.renditions.map((r) => ({
+            key: (key: string) => videoKey(key, r.size, r.format),
+            body: r.body,
+            type: VIDEO_TYPES[r.format],
+          })),
+        );
+        return {
+          ...stored,
+          video: {
+            kind,
+            seconds: Math.round(clip.seconds * 10) / 10,
+            sizes: [...new Set(clip.renditions.map((r) => r.size))],
+            formats: [...new Set(clip.renditions.map((r) => r.format))],
+          },
+        };
+      }
+    : null;
   return {
     save: (folder, bytes) => run(folder, bytes, true),
     bulk: (folder, bytes) => run(folder, bytes, false),
+    video,
   };
 }
 
 /** The API's image routes, mounted under `/api` behind sign-in. */
-export function imageApi(db: Db, store: ObjectStore | null, save: ImageSaver): Hono<Env> {
+export function imageApi(
+  db: Db,
+  store: ObjectStore | null,
+  save: ImageSaver,
+  saveVideo: VideoSaver | null = null,
+): Hono<Env> {
   const api = new Hono<Env>();
+
+  // A short clip, or a Live Photo's clip with its still, as a moment's moving background (M27).
+  api.post('/videos', async (c) => {
+    if (!getSettings(db).imageSources.uploads) {
+      throw new HTTPException(403, { message: 'Uploads are switched off on this server' });
+    }
+    if (!saveVideo) {
+      throw new HTTPException(503, { message: 'This server can’t prepare videos' });
+    }
+    const form = await multipart(c);
+    const bytes = await fileField(form, 'file', MAX_VIDEO_BYTES, 'video');
+    const still =
+      form.still instanceof File
+        ? await fileField(form, 'still', MAX_UPLOAD_BYTES, 'image')
+        : undefined;
+    const kind = form.kind === 'live' || (form.kind === undefined && still) ? 'live' : 'loop';
+    const stored = await saveVideo(uploadFolder(c.get('user').id), bytes, kind, still);
+    const answer: UploadedImage = {
+      source: { kind: 'upload', key: stored.key },
+      width: stored.width,
+      height: stored.height,
+      video: stored.video,
+    };
+    return c.json(answer, 201);
+  });
 
   api.post('/images', async (c) => {
     if (!getSettings(db).imageSources.uploads) {
@@ -216,7 +349,8 @@ export function imageApi(db: Db, store: ObjectStore | null, save: ImageSaver): H
 
 /**
  * `GET /media/<key>?w=<width>`: the stored size closest above the width asked for (1280 when
- * none is). Keys are random, so a file is as private as the link to it.
+ * none is). Keys are random, so a file is as private as the link to it. With `f=mp4` or `f=webm`
+ * it is the image's video (M27), whose longest side `w` is, in parts as the browser asks.
  */
 export function mediaRoute(store: ObjectStore | null) {
   return async (c: Context) => {
@@ -230,6 +364,11 @@ export function mediaRoute(store: ObjectStore | null) {
       StorageKeySchema.safeParse(key).success &&
       (key.startsWith('uploads/') || key.startsWith('library/'));
     if (!store || !valid) return c.notFound();
+    const format = c.req.query('f');
+    if (format !== undefined) {
+      if (format !== 'mp4' && format !== 'webm') return c.notFound();
+      return serveVideo(c, store, key, format);
+    }
     const wanted = Number(c.req.query('w')) || 1280;
     const object = await store.get(variantKey(key, pickWidth(wanted)));
     if (!object) return c.notFound();
@@ -238,4 +377,55 @@ export function mediaRoute(store: ObjectStore | null) {
     c.header('X-Content-Type-Options', 'nosniff');
     return c.body(object.body);
   };
+}
+
+/** A video's stored size nearest the one asked for; the other when only it was made. */
+async function serveVideo(c: Context, store: ObjectStore, key: string, format: VideoFormat) {
+  const wanted = Number(c.req.query('w')) || VIDEO_SIZES[0];
+  const first = pickVideoSize(wanted, VIDEO_SIZES) ?? VIDEO_SIZES[0];
+  let object = await store.get(videoKey(key, first, format));
+  for (const size of VIDEO_SIZES) {
+    if (object) break;
+    if (size !== first) object = await store.get(videoKey(key, size as VideoSize, format));
+  }
+  if (!object) return c.notFound();
+  c.header('Content-Type', VIDEO_TYPES[format]);
+  c.header('Cache-Control', 'public, max-age=31536000, immutable');
+  c.header('X-Content-Type-Options', 'nosniff');
+  c.header('Accept-Ranges', 'bytes');
+  const range = byteRange(c.req.header('range'), object.body.length);
+  if (range === 'unsatisfiable') {
+    c.header('Content-Range', `bytes */${String(object.body.length)}`);
+    c.header('Cache-Control', 'no-store');
+    return c.body(null, 416);
+  }
+  if (!range) return c.body(object.body);
+  // Safari plays a video only from a server that answers for parts of it.
+  c.header(
+    'Content-Range',
+    `bytes ${String(range.start)}-${String(range.end)}/${String(object.body.length)}`,
+  );
+  return c.body(object.body.slice(range.start, range.end + 1), 206);
+}
+
+/** One `Range: bytes=…` part of a file `length` long: null for the whole file. */
+export function byteRange(
+  header: string | undefined,
+  length: number,
+): { start: number; end: number } | 'unsatisfiable' | null {
+  const match = header ? /^bytes=(\d*)-(\d*)$/.exec(header.trim()) : null;
+  if (!match) return null;
+  const [, from = '', to = ''] = match;
+  if (from === '' && to === '') return null;
+  let start: number;
+  let end: number;
+  if (from === '') {
+    start = Math.max(0, length - Number(to));
+    end = length - 1;
+  } else {
+    start = Number(from);
+    end = to === '' ? length - 1 : Math.min(Number(to), length - 1);
+  }
+  if (start >= length || start > end || length === 0) return 'unsatisfiable';
+  return { start, end };
 }

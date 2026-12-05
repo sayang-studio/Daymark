@@ -80,6 +80,14 @@ const EnvSchema = z.object({
   DAYMARK_PUSH_CONTACT: z
     .email({ error: 'DAYMARK_PUSH_CONTACT must be an email address' })
     .optional(),
+  /**
+   * The `ffmpeg` that prepares video backgrounds (M27): a name on the PATH or a full path, with
+   * `ffprobe` beside it; `off` turns video uploads off. Without one found, they are off too.
+   */
+  DAYMARK_FFMPEG: z
+    .string()
+    .regex(/^[^\0\n]{1,300}$/, { error: 'DAYMARK_FFMPEG must be a program name, a path or off' })
+    .default('ffmpeg'),
 });
 
 export type Mode = 'multi-user' | 'single-owner';
@@ -125,6 +133,8 @@ export type Config = {
   photos: { unsplash: string | undefined; pexels: string | undefined };
   /** The VAPID `sub` push services see: `mailto:` the contact, or the public address. */
   pushSubject: string;
+  /** The `ffmpeg` to look for at start-up, or `null` when video uploads are switched off. */
+  ffmpeg: string | null;
   storage:
     | { kind: 'folder'; dir: string }
     | {
@@ -234,6 +244,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     release: e.DAYMARK_RELEASE,
     photos: { unsplash: e.DAYMARK_UNSPLASH_KEY, pexels: e.DAYMARK_PEXELS_KEY },
     pushSubject: e.DAYMARK_PUSH_CONTACT ? `mailto:${e.DAYMARK_PUSH_CONTACT}` : baseUrl.origin,
+    ffmpeg: e.DAYMARK_FFMPEG.toLowerCase() === 'off' ? null : e.DAYMARK_FFMPEG,
     databasePath: join(dataDir, 'daymark.db'),
     mode: e.DAYMARK_MODE,
     secret: e.DAYMARK_SECRET,

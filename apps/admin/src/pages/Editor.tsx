@@ -35,7 +35,7 @@ import {
 import { DeckSettings, MembersDialog, PhotoSearch, Preview, ShareDialog } from '../lazy';
 import { LibraryPicker } from '../LibraryPicker';
 import { MemoryPanel } from '../MemoryPanel';
-import { mediaUrl } from '../media';
+import { mediaUrl, videoPick } from '../media';
 import { PhotoDialog } from '../PhotoDialog';
 import { ThemePicker, withTheme } from '../ThemePicker';
 import { useReorder } from '../reorder';
@@ -89,12 +89,21 @@ function orderLike(events: DeckEvent[], order: string[] | Deck): DeckEvent[] {
 const MAX_IMAGES = 20;
 
 const imagesInput = (event: DeckEvent) =>
-  event.images.map(({ source, focus, alt, credit }) => ({
+  event.images.map(({ source, focus, alt, credit, video }) => ({
     source,
     ...(focus ? { focus } : {}),
     ...(alt ? { alt } : {}),
     ...(credit ? { credit } : {}),
+    ...(video ? { video } : {}),
   }));
+
+/** The badge on a video's tile (M27): how it plays, and for a loop how long. */
+const videoBadge = (video: { kind: string; seconds: number }) =>
+  video.kind === 'loop' ? `Loop · ${String(Math.round(video.seconds))} s` : 'Live';
+
+/** What a moment's image is called: a photograph, a video, or a Live Photo (M27). */
+const imageLabel = (image: { video?: { kind: string } | undefined }) =>
+  !image.video ? 'Photograph' : image.video.kind === 'live' ? 'Live Photo' : 'Video';
 
 /**
  * Saves edits a moment after the owner pauses. Requests run one at a time, in order; a patch
@@ -248,6 +257,7 @@ function MomentForm({
   event,
   settings,
   photoProviders,
+  videoOn,
   inherited,
   inheritedTheme,
   onChange,
@@ -265,6 +275,8 @@ function MomentForm({
   reminders?: ReactNode;
   /** Where photographs can be searched (M29): providers the server has keys for. */
   photoProviders: readonly PhotoProvider[];
+  /** Whether the server prepares videos (M27); uploads must be on too. */
+  videoOn: boolean;
   /** The countdown layout the moment gets from its deck (or the instance) when it picks none. */
   inherited: CountdownLayout;
   /** The theme the moment gets from its deck (or the instance) when it picks none. */
@@ -377,7 +389,35 @@ function MomentForm({
   const [picking, setPicking] = useState(false);
   const [searching, setSearching] = useState(false);
   const [uploading, setUploading] = useState(0);
+  const [preparing, setPreparing] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const videoInput = useRef<HTMLInputElement>(null);
+
+  // A clip, or a Live Photo's still and clip together (M27); the server takes a while over it.
+  const uploadVideo = async (files: File[]) => {
+    setErrors({ ...errors, imageUrl: undefined });
+    const pick = videoPick(files);
+    if (!pick) {
+      setErrors((e) => ({
+        ...e,
+        imageUrl: 'Choose one video, or a Live Photo’s photo and its video together.',
+      }));
+      return;
+    }
+    setPreparing(true);
+    try {
+      const { source, video } = await api.uploadVideo(pick.video, pick.still);
+      onAddImages([{ source, ...(video ? { video } : {}) }]);
+      announce(video?.kind === 'live' ? 'Live Photo added' : 'Video added');
+    } catch (err) {
+      setErrors((e) => ({
+        ...e,
+        imageUrl: `${pick.video.name}: ${err instanceof Error ? err.message : 'couldn’t upload'}`,
+      }));
+    } finally {
+      setPreparing(false);
+    }
+  };
 
   const upload = async (files: File[]) => {
     setErrors({ ...errors, imageUrl: undefined });
@@ -609,14 +649,15 @@ function MomentForm({
                 <button
                   type="button"
                   className="open"
-                  aria-label={`Photograph ${String(i + 1)}${image.alt ? `: ${image.alt}` : ''}. Edit details`}
+                  aria-label={`${imageLabel(image)} ${String(i + 1)}${image.video ? `, ${videoBadge(image.video)}` : ''}${image.alt ? `: ${image.alt}` : ''}. Edit details`}
                   onClick={() => setEditingImage(i)}
                 >
                   <Photo src={mediaUrl(image.source, 640)} alt="" />
+                  {image.video && <span className="img-badge">{videoBadge(image.video)}</span>}
                 </button>
                 <button
                   className="remove"
-                  aria-label={`Remove photograph ${String(i + 1)}`}
+                  aria-label={`Remove ${imageLabel(image).toLowerCase()} ${String(i + 1)}`}
                   onClick={() => change({ images: images.filter((_, n) => n !== i) })}
                   onKeyDown={(e) => {
                     if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
@@ -661,6 +702,31 @@ function MomentForm({
                 </button>
               </>
             )}
+            {uploadsOn && videoOn && (
+              <>
+                <input
+                  ref={videoInput}
+                  type="file"
+                  accept="video/mp4,video/quicktime,video/webm,.mov,.mp4,.webm,image/jpeg,image/heic,image/heif,image/png"
+                  multiple
+                  hidden
+                  onChange={(e) => {
+                    const files = [...(e.target.files ?? [])];
+                    e.target.value = '';
+                    if (files.length > 0) void uploadVideo(files);
+                  }}
+                />
+                <button
+                  className="btn btn-quiet"
+                  disabled={preparing}
+                  aria-describedby="video-hint"
+                  onClick={() => videoInput.current?.click()}
+                >
+                  <Icon name="video" />
+                  {preparing ? 'Preparing video…' : 'Add a video or Live Photo'}
+                </button>
+              </>
+            )}
             {libraryOn && (
               <button className="btn btn-quiet" onClick={() => setPicking(true)}>
                 <Icon name="list" />
@@ -674,6 +740,13 @@ function MomentForm({
               </button>
             )}
           </div>
+        )}
+        {uploadsOn && videoOn && (
+          <p className="hint" id="video-hint" style={{ margin: 0 }}>
+            A video of up to 20 seconds and 50 MB plays muted on a loop, after its first frame. For
+            a Live Photo, choose the photo and its video together: it plays once as the moment comes
+            into view.
+          </p>
         )}
         {!urlsOn && err('imageUrl')}
         {urlsOn ? (
@@ -974,6 +1047,7 @@ export function Editor({
   origin,
   single = false,
   photoProviders = [],
+  video = false,
 }: {
   deckId: string;
   me: Me;
@@ -981,6 +1055,8 @@ export function Editor({
   /** Single-owner mode: nobody else to share a deck with. */
   single?: boolean;
   photoProviders?: readonly PhotoProvider[];
+  /** Whether the server prepares video backgrounds (M27). */
+  video?: boolean;
 }) {
   const [deck, setDeck] = useState<MemberDeck | null>(null);
   const [showMembers, setShowMembers] = useState(false);
@@ -1486,6 +1562,7 @@ export function Editor({
             event={selected}
             settings={settings}
             photoProviders={photoProviders}
+            videoOn={video}
             inherited={resolveTheme(settings.defaultTheme, deck.theme).countdown}
             inheritedTheme={resolveTheme(settings.defaultTheme, deck.theme).preset}
             onChange={(patch) => editEvent(selected.id, patch)}

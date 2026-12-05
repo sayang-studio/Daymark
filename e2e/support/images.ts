@@ -1,4 +1,9 @@
 // Pictures made in the test, so no photograph (and nobody's likeness) is checked in.
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import sharp from 'sharp';
 
 const RED = { r: 200, g: 40, b: 40 };
@@ -41,4 +46,31 @@ export async function inspect(bytes: Buffer, x: number, y: number) {
     g: data[at + 1] ?? 0,
     b: data[at + 2] ?? 0,
   };
+}
+
+/**
+ * A short test clip made by ffmpeg from its own test pattern, or null where the machine has no
+ * ffmpeg (video backgrounds, M27, are off there too).
+ */
+export function testClip(seconds = 3): Buffer | null {
+  const dir = mkdtempSync(join(tmpdir(), 'daymark-clip-'));
+  try {
+    const out = join(dir, 'clip.mp4');
+    const made = spawnSync('ffmpeg', [
+      ...[
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        `testsrc=size=640x360:rate=15:duration=${String(seconds)}`,
+      ],
+      ...['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out],
+    ]);
+    return made.status === 0 ? readFileSync(out) : null;
+  } catch {
+    return null;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }

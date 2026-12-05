@@ -83,6 +83,8 @@ import {
   type IconSize,
   type ImagePreparer,
   type ObjectStore,
+  type VideoPreparer,
+  MAX_VIDEO_BYTES,
 } from '@daymark/storage';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
@@ -169,6 +171,11 @@ export type AppOptions = {
   store?: ObjectStore | null;
   /** Resizes uploads: sharp on Node, Cloudflare Images on Workers. Without it uploads answer 503. */
   prepareImage?: ImagePreparer | null;
+  /**
+   * Makes a video's sizes and poster (M27): ffmpeg on Node when it is installed, the Media
+   * Transformations binding on Workers. Without it, video uploads are off.
+   */
+  prepareVideo?: VideoPreparer | null;
   /** Mail, when configured: then people may ask for a password link themselves. */
   mailer?: Mailer | null;
   /**
@@ -251,6 +258,7 @@ export function createApp({
   now = () => Date.now(),
   store = null,
   prepareImage = null,
+  prepareVideo = null,
   mailer = null,
   renderCard = null,
   renderIcon = null,
@@ -290,9 +298,11 @@ export function createApp({
   const smallBody = bodyLimit({ maxSize: 1024 * 1024 });
   const uploadBody = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 64 * 1024 });
   const importBody = bodyLimit({ maxSize: MAX_IMPORT_BYTES });
+  const videoBody = bodyLimit({ maxSize: MAX_VIDEO_BYTES + MAX_UPLOAD_BYTES + 64 * 1024 });
   app.use('/api/*', (c, next) => {
     if (c.req.method !== 'POST') return smallBody(c, next);
     if (/^\/api\/(images|library)$/.test(c.req.path)) return uploadBody(c, next);
+    if (c.req.path === '/api/videos') return videoBody(c, next);
     if (c.req.path === '/api/decks/import') return importBody(c, next);
     return smallBody(c, next);
   });
@@ -1021,6 +1031,7 @@ export function createApp({
       baseUrl: baseUrl.origin,
       mail: !!mailer,
       photos: photoProviders(photoKeys),
+      video: !!(store && prepareImage && prepareVideo),
     }),
   );
 
@@ -1312,8 +1323,8 @@ export function createApp({
     );
   });
 
-  const images = imageSaver(store, prepareImage);
-  api.route('/', imageApi(db, store, images.save));
+  const images = imageSaver(store, prepareImage, prepareVideo);
+  api.route('/', imageApi(db, store, images.save, images.video));
   api.route('/', transferApi(db, store, images.bulk));
   api.route('/', accountApi(people));
   api.route('/', tokenApi({ db, body, now }));
