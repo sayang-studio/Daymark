@@ -50,6 +50,7 @@ export {
   approveUser,
   emailConfirmed,
   forgetProviderTokens,
+  forgetUnconfirmed,
   hasPassword,
   joinStateOf,
   markJoining,

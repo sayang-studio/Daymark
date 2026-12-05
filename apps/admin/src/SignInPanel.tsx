@@ -569,7 +569,6 @@ function ProvidersMethod({
     const linked = params.get('linked') as Provider | null;
     const error = params.get('error');
     if (!linked && !error) return null;
-    history.replaceState(null, '', location.pathname);
     if (error) {
       return {
         error:
@@ -584,6 +583,11 @@ function ProvidersMethod({
       ? { done: `${PROVIDER_NAMES[linked]} is connected.` }
       : null;
   });
+  useEffect(() => {
+    if (/[?&](linked|error)=/.test(location.search)) {
+      history.replaceState(null, '', location.pathname);
+    }
+  }, []);
   // Shown: every provider with keys, and any already connected (keys may since have gone).
   const shown = [
     ...new Set<Provider>([...providers, ...methods.providers.map((p) => p.providerId)]),

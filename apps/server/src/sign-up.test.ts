@@ -265,6 +265,23 @@ describe('signing up on one’s own', () => {
     expect(linksTo('cy@example.com')).toEqual([]);
   });
 
+  it('starts an unconfirmed sign-up over, so an earlier password never rides on the owner’s link', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    // Someone signs up with Juno's address and a password of their own.
+    await signUp('juno@example.com', { password: 'not junos password at all' });
+    const [first] = linksTo('juno@example.com');
+    // Juno signs up too: the earlier, unconfirmed account is gone, and Juno's is made.
+    expect((await signUp('juno@example.com')).status).toBe(200);
+    expect(db.all(sql`select id from users where email = 'juno@example.com'`)).toHaveLength(1);
+    // The first mail's link was for the account that is gone: it confirms nothing.
+    expect(errorOf((await open(first ?? BASE)).location ?? '')).toBe('INVALID_TOKEN');
+    expect(userRow('juno@example.com')).toMatchObject({ email_verified: 0 });
+    // Juno's own link confirms Juno's account, with Juno's password.
+    await open(linksTo('juno@example.com').at(-1) ?? BASE);
+    expect((await signIn('juno@example.com', 'not junos password at all')).status).toBe(401);
+    expect((await signIn('juno@example.com')).status).toBe(200);
+  });
+
   it('turns away a form sent too fast or by someone filling the hidden field', async () => {
     await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
     const { token } = (await call(null, 'GET', '/api/join-form')).body as { token: string };
@@ -316,6 +333,17 @@ describe('signing up on one’s own', () => {
     expect(approved).toMatchObject({ status: 200, body: { awaitingApproval: false } });
     expect((await call(admin, 'POST', `/api/admin/users/${id}/approve`)).status).toBe(409);
     expect((await signIn('juno@example.com')).status).toBe(200);
+  });
+
+  it('brings a sign-in link that waits for approval back to the sign-in page with the reason', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'approval' });
+    await call(null, 'POST', '/api/auth/sign-in/magic-link', { email: 'rosa@example.com' });
+    const [link] = linksTo('rosa@example.com');
+    const opened = await open(link ?? BASE);
+    expect(opened.status).toBe(302);
+    expect(pathOf(opened.location)).toBe('/app/sign-in?error=AWAITING_APPROVAL');
+    expect(sessionCookie(opened.res)).toBeNull();
+    expect(userRow('rosa@example.com')).toMatchObject({ awaiting_approval: 1 });
   });
 
   it('takes only the listed email domains, for every way of joining', async () => {

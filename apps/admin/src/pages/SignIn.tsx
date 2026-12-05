@@ -35,7 +35,7 @@ type Mode = 'sign-in' | 'sign-up';
 /** What the sign-in page says after a provider, a link or a confirmation sent someone back (M35). */
 const RETURN_ERRORS: Record<string, string> = {
   EMAIL_NOT_CONFIRMED:
-    'Confirm your email first: open the link we sent when you made the account, then sign in.',
+    'Confirm your email first: open the link we mailed you, then sign in. No mail? Enter your email and send it again.',
   AWAITING_APPROVAL:
     'Your account is made. An admin of this Daymark lets you in; you can sign in once they have.',
   REGISTRATION_CLOSED:
@@ -49,8 +49,13 @@ const RETURN_ERRORS: Record<string, string> = {
 const RETURN_FALLBACK = 'That didn’t work. Try again, or sign in another way.';
 const LINK_FALLBACK = 'That link has expired or was used before. Ask for a new one.';
 
-/** Reads what a redirect back to the sign-in page carries, and takes it out of the address. */
-function fromAddress(): { code: boolean; confirmed: boolean; error: string | null } {
+/** Reads what a redirect back to the sign-in page carries (taken out of the address once shown). */
+function fromAddress(): {
+  code: boolean;
+  confirmed: boolean;
+  error: string | null;
+  unconfirmed: boolean;
+} {
   const params = new URLSearchParams(location.search);
   const code = params.get('step') === 'code';
   const confirmed = params.get('confirmed') === '1';
@@ -58,8 +63,7 @@ function fromAddress(): { code: boolean; confirmed: boolean; error: string | nul
   const error = raw
     ? (RETURN_ERRORS[raw] ?? (/token|expired/i.test(raw) ? LINK_FALLBACK : RETURN_FALLBACK))
     : null;
-  if (code || confirmed || raw) history.replaceState(null, '', location.pathname);
-  return { code, confirmed, error };
+  return { code, confirmed, error, unconfirmed: raw === 'EMAIL_NOT_CONFIRMED' };
 }
 
 /** The sign-in screen and its variants from the canvas: set-up, sign-up, closed, single owner. */
@@ -87,7 +91,10 @@ export function SignIn({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(back.error);
   // An address not confirmed yet can ask for the link again (M35).
-  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(back.unconfirmed && instance.mail);
+  useEffect(() => {
+    if (location.search) history.replaceState(null, '', location.pathname);
+  }, []);
   // After a right password, someone with an authenticator app is asked for its code (M31); a
   // provider or a sign-in link lands here with `?step=code` for the same (M35).
   const [needsCode, setNeedsCode] = useState(back.code);
@@ -217,6 +224,10 @@ export function SignIn({
   };
 
   const confirmAgain = async () => {
+    if (!email.trim()) {
+      setError('Enter your email above, then send the confirmation again.');
+      return;
+    }
     setBusy(true);
     try {
       await api.sendConfirmation(email.trim());

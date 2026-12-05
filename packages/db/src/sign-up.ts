@@ -28,6 +28,27 @@ export function joinStateOf(db: Db, userId: string): JoinState | null {
   return row ?? null;
 }
 
+/**
+ * Forgets an account someone made by themselves for this address and never confirmed (M35), so a
+ * new sign-up starts it again with its own password. Such an account never had a session, so it
+ * holds nothing; without this, whoever signed up first with someone else's address would keep a
+ * password that the owner's later confirmation would make work.
+ */
+export function forgetUnconfirmed(db: Db, email: string): boolean {
+  const gone = db
+    .delete(users)
+    .where(
+      and(
+        eq(users.email, email.trim().toLowerCase()),
+        eq(users.mustConfirmEmail, true),
+        eq(users.emailVerified, false),
+      ),
+    )
+    .returning({ id: users.id })
+    .all();
+  return gone.length > 0;
+}
+
 /** Sets how a new account joins; Better Auth made the row, Daymark marks it right after. */
 export function markJoining(
   db: Db,

@@ -54,6 +54,7 @@ import {
   type DeckUpdate,
   type Db,
   type User,
+  forgetUnconfirmed,
 } from '@daymark/db';
 import {
   calendarEvent,
@@ -96,7 +97,15 @@ import { HTTPException } from 'hono/http-exception';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 
-import { SIGN_IN_PAGE, serially, sessionUser, signUpState, signedIn, type Auth } from './auth';
+import {
+  JOIN_ERRORS,
+  SIGN_IN_PAGE,
+  serially,
+  sessionUser,
+  signUpState,
+  signedIn,
+  type Auth,
+} from './auth';
 import {
   UNLOCK_SECONDS,
   attemptLimiter,
@@ -1231,6 +1240,9 @@ export function createApp({
         }
       }
       const { name, email, password } = input;
+      // A sign-up for an address whose earlier sign-up was never confirmed starts over (M35):
+      // the earlier password may not be this person's, and the mail only proves the address.
+      if (state !== 'setup') forgetUnconfirmed(db, email);
       const res = await forward(
         c,
         jsonRequest(c, '/api/auth/sign-up/email', {
@@ -1259,6 +1271,21 @@ export function createApp({
         errorCallbackURL: SIGN_IN_PAGE,
       }),
     );
+  });
+  // A sign-in link whose account may not sign in yet (approval, or an address to confirm) ends on
+  // the sign-in page with the reason, as a provider's callback does, not on a JSON answer.
+  app.get('/api/auth/magic-link/verify', async (c) => {
+    const res = await forward(c);
+    if (res.status !== 403) return res;
+    const answer = (await res
+      .clone()
+      .json()
+      .catch(() => null)) as { code?: unknown } | null;
+    const code = answer?.code;
+    if (typeof code !== 'string' || !(Object.values(JOIN_ERRORS) as string[]).includes(code)) {
+      return res;
+    }
+    return c.redirect(`${SIGN_IN_PAGE}?error=${encodeURIComponent(code)}`, 302);
   });
   // Another link to confirm an address, for someone who lost the first.
   app.post('/api/auth/send-verification-email', async (c) => {
