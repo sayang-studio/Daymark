@@ -22,12 +22,12 @@ agent can run, `--you` for the ones that need the owner).
 | [M2 Server and database](milestones/m2.md) | Done |  | apps/server on Hono and Node, packages/db with Drizzle and SQLite, migrations, configuration from the environment, deck and event API |
 | [M3 Authentication and users](milestones/m3.md) | Done | 1 | Better Auth with email and password, single-owner mode, open or closed registration, admin role |
 | [M4 Presentation engine](milestones/m4.md) | Done | 2 | packages/presentation and public deck pages at /d/<slug>: full-screen sections, slideshow, live countdown, route arc, arrival state, navigation |
-| [M5 Management app](milestones/m5.md) | Done | 6 | apps/admin in React and Vite: dashboard, deck editor with drag-and-drop, live preview, deck settings |
-| [M6 Images and storage](milestones/m6.md) | Done | 5 | packages/storage with uploads to S3-compatible storage, an admin library and external URLs; resizing, ordering, focal points |
-| [M7 Sharing and access](milestones/m7.md) | Done | 4 | Private, link and password access, short links, QR codes, dashboard visibility and disabling a deck |
-| [M8 Self-hosting](milestones/m8.md) | Done | 7 | Docker image, compose.yml with RustFS, persistent volumes, configuration reference, install, upgrade and backup docs |
-| [M9 Landing page and export](milestones/m9.md) | Done | 3 | The public landing page, deck export and import with images, admin settings screen |
-| [M10 Cloudflare target](milestones/m10.md) | Done | 5 | Optional second deployment on Cloudflare Workers with a Durable Object, R2 and Images |
+| [M5 Management app](milestones/m5.md) | Done | 3 | apps/admin in React and Vite: dashboard, deck editor with drag-and-drop, live preview, deck settings |
+| [M6 Images and storage](milestones/m6.md) | Done | 3 | packages/storage with uploads to S3-compatible storage, an admin library and external URLs; resizing, ordering, focal points |
+| [M7 Sharing and access](milestones/m7.md) | Done | 2 | Private, link and password access, short links, QR codes, dashboard visibility and disabling a deck |
+| [M8 Self-hosting](milestones/m8.md) | Done | 6 | Docker image, compose.yml with RustFS, persistent volumes, configuration reference, install, upgrade and backup docs |
+| [M9 Landing page and export](milestones/m9.md) | Done | 2 | The public landing page, deck export and import with images, admin settings screen |
+| [M10 Cloudflare target](milestones/m10.md) | Done | 4 | Optional second deployment on Cloudflare Workers with a Durable Object, R2 and Images |
 | [M11 Countdown layouts](milestones/m11.md) | Done | 2 | Five ways to show the time left, chosen per moment with a deck and instance default |
 | [M12 SEO foundation](milestones/m12.md) | Planned |  | robots.txt, sitemap, canonical URLs, icons and manifest, a social card and structured data for the landing page, with indexing an admin setting |
 | [M13 GEO and content](milestones/m13.md) | Planned |  | llms.txt, an FAQ with direct answers, a page per use case with a live demo deck, and a self-hosting page, so search engines and AI answers can cite Daymark |
