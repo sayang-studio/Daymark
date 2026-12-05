@@ -16,6 +16,8 @@ import {
   LibraryMoveSchema,
   LibraryPatchSchema,
   ReorderSchema,
+  ReportActionSchema,
+  ReportCreateSchema,
   SettingsPatchSchema,
   TokenCreateSchema,
   WebhookPutSchema,
@@ -525,6 +527,34 @@ const ROUTES: Route[] = [
     access: 'public',
     summary: 'For uptime monitors: `ok`, `degraded` or `error` (503).',
   },
+  {
+    method: 'post',
+    path: '/api/reports',
+    tag: 'Reports',
+    access: 'session',
+    summary:
+      'Report a deck visitors can open (M38), signed in, once per person: 409 `reported` the second time, 409 `member` for its own members. Its owners never learn who reported it.',
+    body: 'ReportCreate',
+    ok: { description: 'Reported' },
+  },
+  {
+    method: 'get',
+    path: '/api/account/usage',
+    tag: 'Reports',
+    access: 'session',
+    summary:
+      'What you keep here (storage in bytes, photographs, videos, decks you made) and the instance’s quotas; `limited` is false for admins.',
+  },
+  {
+    method: 'post',
+    path: '/api/admin/reports/deck/{deck}',
+    tag: 'Reports',
+    access: 'session',
+    summary:
+      'Admins: dismiss a deck’s open reports, take it out of search results, disable it for visitors, or disable the account of whoever made it.',
+    body: 'ReportAction',
+    ok: noContent,
+  },
 ];
 
 const ACCESS_WORDS: Record<Route['access'], string> = {
@@ -600,6 +630,8 @@ export function openApiDocument(baseUrl: URL): Json {
         EventCreate: schema(EventCreateSchema),
         EventPatch: schema(EventPatchSchema),
         Reorder: schema(ReorderSchema),
+        ReportCreate: schema(ReportCreateSchema),
+        ReportAction: schema(ReportActionSchema),
         InstanceSettings: schema(InstanceSettingsSchema),
         SettingsPatch: schema(SettingsPatchSchema),
         TokenCreate: schema(TokenCreateSchema),
