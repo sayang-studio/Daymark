@@ -324,11 +324,43 @@ textarea.field {
 .switch[aria-pressed='true']::after {
   left: 21px;
 }
+.switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 /* A 44 px target around the 26 px switch. */
 .switch::before {
   content: '';
   position: absolute;
   inset: -9px 0;
+}
+
+/* Discoverable (M30): set apart from the switches above it. */
+.share-discover {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+
+/* The gallery's decks in Settings (M30). */
+.gallery-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.gallery-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.gallery-list .gallery-name {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 500;
 }
 
 .seg {

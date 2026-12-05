@@ -23,7 +23,7 @@ export type ExploreOptions = {
 
 const EXPLORE_CSS = `
 .intro{display:flex;flex-direction:column;gap:18px;max-width:760px;padding-top:40px;padding-bottom:48px}
-.gallery{margin:0;padding:0 0 32px;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:24px}
+.gallery{margin-top:0;margin-bottom:0;padding-top:0;padding-bottom:32px;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:24px}
 .deck{position:relative;display:flex;flex-direction:column;justify-content:flex-end;aspect-ratio:4/5;border-radius:18px;overflow:hidden;background:var(--ink);color:var(--cream);text-decoration:none}
 .deck:hover,.deck:focus-visible{color:var(--cream)}
 .deck img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--fx,50%) var(--fy,50%);transition:transform .6s ease}

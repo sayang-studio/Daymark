@@ -20,7 +20,9 @@ It has two pages:
   link, and as a member who may leave), the dashboard with shared decks and who shares them, the
   “Someone else changed this moment” notice in the editor and on a phone, and the screen that
   lets someone join a deck by its link; and, from M25, the editor's “Keep it a surprise” panel
-  with the moment list's “Covered until”.
+  with the moment list's “Covered until”; and, from M30, the gallery of discoverable decks at
+  `/explore`, the share dialog's “Discoverable” switch (with its disabled and hidden-by-an-admin
+  states) and the settings' “Discoverable decks” switch with the Gallery panel.
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).
