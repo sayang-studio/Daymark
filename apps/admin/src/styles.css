@@ -1412,12 +1412,14 @@ textarea.field {
 }
 
 /* People and accounts (M21) */
+/* No overflow on the wrapper: it would clip each row's menu. On a phone the table drops the
+   Decks and Last signed in columns and wraps names, so it fits without scrolling. */
 .people-scroll {
-  overflow-x: auto;
   margin: 0 -12px;
 }
 .people {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: 15px;
 }
@@ -1446,8 +1448,20 @@ textarea.field {
   color: var(--muted);
 }
 .people .menu-cell {
-  width: 44px;
   padding-right: 4px;
+}
+/* Column widths for the fixed layout; the name takes the rest and wraps. */
+.people th:nth-child(2) {
+  width: 132px;
+}
+.people th:nth-child(3) {
+  width: 72px;
+}
+.people th:nth-child(4) {
+  width: 136px;
+}
+.people th:nth-child(5) {
+  width: 56px;
 }
 .person {
   display: flex;
