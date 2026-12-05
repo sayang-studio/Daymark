@@ -58,5 +58,6 @@ agent can run, `--you` for the ones that need the owner).
 | [M38 Moderation and quotas](milestones/m38.md) | Planned |  | Storage limits per person, reports of public decks by signed-in people, and an admin queue to review and hide them |
 | [M39 Import](milestones/m39.md) | Planned |  | Make moments from a calendar file, a Google Calendar export or a list of birthdays, choosing what to bring in |
 | [M40 Landing page refresh](milestones/m40.md) | Planned |  | Update the landing page, use-case pages and screenshots so they show Daymark as it is after M12 to M39 |
+| [M41 MCP endpoint](milestones/m41.md) | Planned |  | An optional /mcp endpoint so Claude Code, Claude Desktop and other MCP clients can read and edit decks with a personal access token |
 
 <!-- milestones:end -->
