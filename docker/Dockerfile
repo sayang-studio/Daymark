@@ -26,7 +26,10 @@ RUN pnpm build
 RUN pnpm --filter @daymark/server deploy --prod /out
 
 FROM ${NODE_IMAGE}
-ENV NODE_ENV=production \
+# The release workflow passes the tag (v1.2.0) for the admins' update notice; empty otherwise.
+ARG DAYMARK_RELEASE=
+ENV DAYMARK_RELEASE=${DAYMARK_RELEASE} \
+  NODE_ENV=production \
   DAYMARK_DATA_DIR=/data \
   PORT=3000 \
   HOST=0.0.0.0

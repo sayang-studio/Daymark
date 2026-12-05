@@ -190,6 +190,8 @@ export const InstanceSettingsSchema = z.object({
   landingPage: z.boolean(),
   /** Search engines may index the landing page; public decks stay `noindex` either way. */
   searchIndexing: z.boolean(),
+  /** Admins see when a newer release is out; off by default, as it asks GitHub (M22). */
+  updateCheck: z.boolean(),
 });
 
 export type Id = z.infer<typeof IdSchema>;
@@ -229,4 +231,5 @@ export const DEFAULT_SETTINGS: InstanceSettings = {
   defaultTheme: {},
   landingPage: true,
   searchIndexing: false,
+  updateCheck: false,
 };

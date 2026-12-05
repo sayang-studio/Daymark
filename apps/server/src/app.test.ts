@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { unzip, zip, type Deck, type DeckEvent } from '@daymark/core';
 import { findDeckByRef, type Db, type User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
-import { folderStore } from '@daymark/storage';
+import { folderStore, type ObjectStore } from '@daymark/storage';
 import { prepareImage } from '@daymark/storage/sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -96,11 +96,129 @@ const event = {
 };
 
 describe('health', () => {
-  it('answers without signing in', async () => {
+  it('answers without signing in, and reports the database and storage', async () => {
     expect(await call(null, 'GET', '/api/health')).toMatchObject({
       status: 200,
-      body: { status: 'ok' },
+      body: { status: 'ok', database: 'ok', storage: 'none' },
     });
+  });
+
+  it('is degraded when storage fails, and down when the database does', async () => {
+    const failing = {
+      get: () => Promise.reject(new Error('refused')),
+    } as unknown as ObjectStore;
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', store: failing });
+    expect(await call(null, 'GET', '/api/health')).toMatchObject({
+      status: 200,
+      body: { status: 'degraded', database: 'ok', storage: 'error' },
+    });
+    const dir = mkdtempSync(join(tmpdir(), 'daymark-health-'));
+    app = createApp({
+      db,
+      auth,
+      baseUrl: BASE,
+      mode: 'multi-user',
+      store: folderStore(dir),
+    });
+    expect((await call(null, 'GET', '/api/health')).body).toMatchObject({ storage: 'ok' });
+    close();
+    expect(await call(null, 'GET', '/api/health')).toMatchObject({
+      status: 503,
+      body: { status: 'error', database: 'error' },
+    });
+    rmSync(dir, { recursive: true, force: true });
+    // afterEach closes again; give it a database to close.
+    ({ close } = openDatabase({ path: ':memory:' }));
+  });
+});
+
+describe('view counts', () => {
+  const BROWSER =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Safari/605.1';
+  const visit = (path: string, headers: Record<string, string> = {}) =>
+    app.request(path, { headers: { 'user-agent': BROWSER, ...headers } });
+
+  it('counts visitors per day, but not the owner, link previews or the password gate', async () => {
+    let t = Date.parse('2027-01-05T12:00:00Z');
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', now: () => t });
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Winter' })).body as Deck;
+    await call(ana, 'PATCH', `/api/decks/${deck.id}`, { access: 'link' });
+    const locked = (await call(ana, 'POST', '/api/decks', { name: 'Locked' })).body as Deck;
+    await call(ana, 'PATCH', `/api/decks/${locked.id}`, {
+      access: 'password',
+      password: 'snowfall',
+    });
+
+    expect((await visit(`/d/${deck.id}`)).status).toBe(200);
+    expect((await visit(`/d/${deck.id}`)).status).toBe(200);
+    await visit(`/d/${deck.id}`, { cookie: ana.cookie });
+    await visit(`/d/${deck.id}`, { 'user-agent': 'Slackbot-LinkExpanding 1.0' });
+    await visit(`/d/${locked.id}`);
+    await app.request(`/d/${deck.id}`, { method: 'HEAD', headers: { 'user-agent': BROWSER } });
+    t += 86_400_000;
+    await visit(`/d/${deck.id}`);
+
+    const totals = await call(ana, 'GET', '/api/views');
+    expect(totals.body).toEqual({
+      from: '2026-12-08',
+      to: '2027-01-06',
+      decks: { [deck.id]: 3 },
+    });
+    const days = (await call(ana, 'GET', `/api/decks/${deck.id}/views`)).body as {
+      days: { day: string; views: number }[];
+    };
+    expect(days.days).toHaveLength(30);
+    expect(days.days.slice(-2)).toEqual([
+      { day: '2027-01-05', views: 2 },
+      { day: '2027-01-06', views: 1 },
+    ]);
+  });
+
+  it('shows another user nothing about someone else’s deck, admins included', async () => {
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Winter' })).body as Deck;
+    await call(ana, 'PATCH', `/api/decks/${deck.id}`, { access: 'link' });
+    await visit(`/d/${deck.id}`);
+    expect((await call(ben, 'GET', '/api/views')).body).toMatchObject({ decks: {} });
+    expect((await call(admin, 'GET', '/api/views')).body).toMatchObject({ decks: {} });
+    expect((await call(ben, 'GET', `/api/decks/${deck.id}/views`)).status).toBe(404);
+    expect((await call(admin, 'GET', `/api/decks/${deck.id}/views`)).status).toBe(404);
+    expect((await call(null, 'GET', `/api/decks/${deck.id}/views`)).status).toBe(401);
+  });
+});
+
+describe('the update notice', () => {
+  it('is for admins only and asks nothing until an admin turns it on', async () => {
+    const asked: boolean[] = [];
+    app = createApp({
+      db,
+      auth,
+      baseUrl: BASE,
+      mode: 'multi-user',
+      updateStatus: (enabled) => {
+        asked.push(enabled);
+        return Promise.resolve({
+          enabled,
+          current: 'v1.0.0',
+          latest: enabled ? 'v1.1.0' : null,
+          newer: enabled,
+          checkedAt: null,
+          url: 'https://example.com/tags',
+        });
+      },
+    });
+    expect((await call(ana, 'GET', '/api/admin/update')).status).toBe(404);
+    expect((await call(admin, 'GET', '/api/admin/update')).body).toMatchObject({
+      enabled: false,
+      latest: null,
+    });
+    expect((await call(ana, 'PATCH', '/api/settings', { updateCheck: true })).status).toBe(403);
+    await call(admin, 'PATCH', '/api/settings', { updateCheck: true });
+    expect((await call(admin, 'GET', '/api/admin/update')).body).toMatchObject({
+      enabled: true,
+      latest: 'v1.1.0',
+      newer: true,
+    });
+    expect(asked).toEqual([false, true]);
   });
 });
 

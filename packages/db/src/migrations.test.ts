@@ -13,6 +13,7 @@ import { getDeck, listDecks, updateEvent } from './decks';
 import { listLibrary } from './library';
 import { claimInvite, createInvite, findOpenInvite } from './invites';
 import { getUser, listUsers } from './users';
+import { deckViewDays, recordView, viewTotals } from './views';
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 
@@ -178,6 +179,35 @@ describe('0004_users', () => {
     expect(findOpenInvite(db, 'h', now)).not.toBeNull();
     expect(claimInvite(db, 'h', now)).not.toBeNull();
     expect(claimInvite(db, 'h', now)).toBeNull();
+    close();
+  });
+});
+
+describe('0005_views', () => {
+  it('keeps the decks made under 0004_users and starts every one at no views', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 5) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'admin', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into decks (id, owner_id, position, name, enabled, show_on_dashboard, access,
+           order_mode, theme, created_at, updated_at)
+         values ('d1', 'u1', 0, 'Winter', 1, 1, 'link', 'chronological', '{}', 1, 1)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    expect(getDeck(db, 'u1', 'd1')?.name).toBe('Winter');
+    expect(viewTotals(db, 'u1', '2027-01-01', '2027-01-31')).toEqual({});
+    recordView(db, 'd1', '2027-01-02');
+    expect(deckViewDays(db, 'u1', 'd1', ['2027-01-02'])).toEqual([{ day: '2027-01-02', views: 1 }]);
     close();
   });
 });

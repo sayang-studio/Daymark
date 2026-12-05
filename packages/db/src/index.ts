@@ -56,3 +56,4 @@ export {
   releaseInvite,
   withdrawInvite,
 } from './invites';
+export { deckViewDays, recordView, viewTotals } from './views';
