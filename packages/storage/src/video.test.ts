@@ -84,6 +84,13 @@ describe('mp4Info', () => {
     expect(mp4Info(new Uint8Array([...ftyp, ...box('mdat', new Uint8Array(8))]))).toBeNull();
     const broken = new Uint8Array([...ftyp, 0, 0, 0xff, 0xff, 0x6d, 0x6f, 0x6f, 0x76]);
     expect(mp4Info(broken)).toBeNull();
+    // A movie header shorter than it claims to be reads past the end of its box.
+    const short = box(
+      'moov',
+      box('mvhd', new Uint8Array(40)),
+      box('trak', box('tkhd', new Uint8Array(8))),
+    );
+    expect(mp4Info(new Uint8Array([...ftyp, ...short]))).toBeNull();
     expect(containerOf(new TextEncoder().encode('<html>hello'))).toBeNull();
     expect(containerOf(new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f]))).toBe('webm');
   });
@@ -162,6 +169,11 @@ describe.skipIf(!hasFfmpeg)('ffmpegPreparer', () => {
     await expect(
       ffmpegPreparer(found)(new TextEncoder().encode('not a video'), 'loop'),
     ).rejects.toThrow(VideoError);
+    // A playlist that points at other files is never handed to ffmpeg to guess at.
+    const playlist = new TextEncoder().encode(
+      '#EXTM3U\n#EXT-X-TARGETDURATION:1\nfile:///etc/hosts\n',
+    );
+    await expect(ffmpegPreparer(found)(playlist, 'loop')).rejects.toThrow('isn’t a video');
     const long = makeClip([
       ...['-f', 'lavfi', '-i', 'color=size=64x64:rate=1:duration=25', '-c:v', 'libx264'],
     ]);

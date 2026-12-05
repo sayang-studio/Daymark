@@ -396,6 +396,7 @@ async function serveVideo(c: Context, store: ObjectStore, key: string, format: V
   const range = byteRange(c.req.header('range'), object.body.length);
   if (range === 'unsatisfiable') {
     c.header('Content-Range', `bytes */${String(object.body.length)}`);
+    c.header('Cache-Control', 'no-store');
     return c.body(null, 416);
   }
   if (!range) return c.body(object.body);

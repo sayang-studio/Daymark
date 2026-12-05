@@ -66,6 +66,9 @@ export function containerOf(bytes: Uint8Array): 'mp4' | 'webm' | null {
   return null;
 }
 
+/** Clips larger than this on their longest side (4K is 3840) are refused before converting. */
+export const MAX_VIDEO_EDGE = 4096;
+
 /** Throws `VideoError` unless the clip is at most `MAX_VIDEO_SECONDS` long (half a second of grace). */
 export function checkLength(seconds: number): void {
   if (!Number.isFinite(seconds) || seconds <= 0) {
@@ -84,6 +87,15 @@ export type Mp4Info = { seconds: number; width: number; height: number };
  * upright records sideways and says so here). Null when the file has no such header.
  */
 export function mp4Info(bytes: Uint8Array): Mp4Info | null {
+  try {
+    return readMp4(bytes);
+  } catch {
+    // A header cut short or made up reads past its end: not a file Daymark can use.
+    return null;
+  }
+}
+
+function readMp4(bytes: Uint8Array): Mp4Info | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const moov = boxes(view, 0, bytes.length).find((b) => b.type === 'moov');
   if (!moov) return null;

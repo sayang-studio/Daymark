@@ -19,6 +19,7 @@ export {
 export { r2Store, type R2BucketLike } from './r2';
 export {
   MAX_VIDEO_BYTES,
+  MAX_VIDEO_EDGE,
   VIDEO_TYPES,
   VideoError,
   checkLength,

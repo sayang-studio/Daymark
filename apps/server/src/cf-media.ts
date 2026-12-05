@@ -3,6 +3,7 @@
 // on Workers plays H.264, which every browser does.
 import {
   MAX_VIDEO_BYTES,
+  MAX_VIDEO_EDGE,
   VideoError,
   checkLength,
   containerOf,
@@ -49,6 +50,9 @@ export function mediaPreparer(media: MediaBinding): VideoPreparer {
       throw new VideoError('This file isn’t a video Daymark can read here (use MP4 or MOV)');
     }
     checkLength(info.seconds);
+    if (Math.max(info.width, info.height) > MAX_VIDEO_EDGE) {
+      throw new VideoError('The video is larger than 4K');
+    }
     const duration = `${String(Math.max(1, Math.ceil(info.seconds)))}s`;
     try {
       const renditions: PreparedVideo['renditions'] = [];

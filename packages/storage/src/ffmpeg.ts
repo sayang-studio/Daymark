@@ -7,7 +7,9 @@ import { basename, dirname, join } from 'node:path';
 
 import {
   MAX_VIDEO_BYTES,
+  MAX_VIDEO_EDGE,
   VideoError,
+  containerOf,
   checkLength,
   scaledTo,
   videoSizes,
@@ -72,6 +74,13 @@ const ENCODE: Record<VideoFormat, string[]> = {
 export function ffmpegPreparer(found: Ffmpeg): VideoPreparer {
   return async (input, kind) => {
     if (input.byteLength > MAX_VIDEO_BYTES) throw new VideoError('The video is larger than 50 MB');
+    // Only MP4, QuickTime and WebM, read as that and from the file alone: ffmpeg left to guess
+    // could take an upload for a playlist that points at other files or hosts.
+    const container = containerOf(input);
+    if (!container) {
+      throw new VideoError('This file isn’t a video Daymark can read (use MP4, MOV or WebM)');
+    }
+    const demuxer = ['-protocol_whitelist', 'file', '-f', container === 'mp4' ? 'mov' : 'matroska'];
     const dir = await mkdtemp(join(tmpdir(), 'daymark-video-'));
     try {
       const source = join(dir, 'source');
@@ -81,7 +90,7 @@ export function ffmpegPreparer(found: Ffmpeg): VideoPreparer {
         [
           ...['-v', 'error', '-select_streams', 'v:0'],
           ...['-show_entries', 'stream=width,height:stream_tags=rotate:stream_side_data=rotation'],
-          ...['-show_entries', 'format=duration', '-of', 'json', source],
+          ...['-show_entries', 'format=duration', '-of', 'json', ...demuxer, source],
         ],
         30_000,
       ).catch(() => null);
@@ -98,6 +107,9 @@ export function ffmpegPreparer(found: Ffmpeg): VideoPreparer {
       const sideways = Math.abs(rotation) % 180 === 90;
       const width = sideways ? stream.height : stream.width;
       const height = sideways ? stream.width : stream.height;
+      if (Math.max(width, height) > MAX_VIDEO_EDGE) {
+        throw new VideoError('The video is larger than 4K');
+      }
 
       const formats: VideoFormat[] = found.webm ? ['mp4', 'webm'] : ['mp4'];
       const renditions: PreparedVideo['renditions'] = [];
@@ -108,7 +120,19 @@ export function ffmpegPreparer(found: Ffmpeg): VideoPreparer {
           await run(
             found.ffmpeg,
             [
-              ...['-y', '-v', 'error', '-i', source, '-map', '0:v:0', '-an', '-sn', '-dn'],
+              ...[
+                '-y',
+                '-v',
+                'error',
+                ...demuxer,
+                '-i',
+                source,
+                '-map',
+                '0:v:0',
+                '-an',
+                '-sn',
+                '-dn',
+              ],
               ...['-map_metadata', '-1', '-t', String(Math.min(seconds, 21))],
               ...['-vf', `scale=${String(scaled.width)}:${String(scaled.height)}`],
               ...ENCODE[format],
@@ -126,7 +150,8 @@ export function ffmpegPreparer(found: Ffmpeg): VideoPreparer {
       await run(
         found.ffmpeg,
         [
-          ...['-y', '-v', 'error', '-ss', at.toFixed(2), '-i', source, '-map', '0:v:0'],
+          ...['-y', '-v', 'error', '-ss', at.toFixed(2), ...demuxer, '-i', source],
+          ...['-map', '0:v:0'],
           ...['-frames:v', '1', '-map_metadata', '-1', '-q:v', '2', poster],
         ],
         60_000,

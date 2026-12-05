@@ -104,8 +104,9 @@ export function videoControl(
       played.add(video);
       slideOf(video)?.classList.remove('is-playing');
     });
-    // A video that can't be played leaves its poster for good.
-    on(video, 'error', () => video.remove(), true);
+    // A video that can't be played leaves its poster for good. A failing WebM source only moves
+    // the browser on to the MP4; the last source failing (or the video itself) ends it.
+    on(video, 'error', () => video.remove());
     const last = video.querySelector('source:last-of-type');
     if (last) on(last, 'error', () => video.remove());
   }

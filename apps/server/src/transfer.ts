@@ -25,6 +25,7 @@ import {
 import {
   VIDEO_TYPES,
   WIDTHS,
+  MAX_VIDEO_BYTES,
   containerOf,
   variantKey,
   videoKey,
@@ -194,7 +195,9 @@ export function transferApi(db: Db, store: ObjectStore | null, save: ImageSaver)
         const kept = [];
         for (const clip of i.video.files) {
           const data = files.get(clip.file);
-          if (!data || containerOf(data) !== clip.format) continue;
+          if (!data || data.byteLength > MAX_VIDEO_BYTES || containerOf(data) !== clip.format) {
+            continue;
+          }
           await store.put(videoKey(key, clip.size, clip.format), data, VIDEO_TYPES[clip.format]);
           kept.push(clip);
         }
