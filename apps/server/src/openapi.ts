@@ -54,6 +54,7 @@ const MOMENT_TIME = {
     'seconds',
     'countdown',
     'words',
+    'covered',
   ],
   properties: {
     id: { type: 'string' },
@@ -82,6 +83,11 @@ const MOMENT_TIME = {
       },
     },
     words: { type: 'string', examples: ['In 42 days', 'Tomorrow', 'Today'] },
+    covered: {
+      type: 'boolean',
+      description:
+        'Still a surprise: the headline is “A surprise”, the eyebrow is empty and the time is when it is revealed.',
+    },
   },
 };
 
@@ -601,7 +607,7 @@ ${siteHeader(options.canJoin, { how: '/#how', selfHost: '/self-hosting' })}
 ${sections}
 <section class="wrap part" aria-labelledby="webhooks">
 <h2 id="webhooks">Webhooks</h2>
-<p>In a deck’s settings, give an address and Daymark posts JSON to it when one of the deck’s moments arrives (<code>"type": "moment.arrived"</code>), or when you send a test (<code>"ping"</code>). Each call carries <code>Daymark-Event</code>, <code>Daymark-Delivery</code> (a unique id) and <code>Daymark-Signature: t=&lt;unix seconds&gt;,v1=&lt;hex&gt;</code>: an HMAC-SHA256, with the webhook’s secret, of the seconds, a full stop and the body. A server that is down gets one more try; moments that arrive while Daymark itself is off are sent when it starts again, up to a day late.</p>
+<p>In a deck’s settings, give an address and Daymark posts JSON to it when one of the deck’s moments arrives (<code>"type": "moment.arrived"</code>), when a covered moment is revealed before its time (<code>"moment.revealed"</code>), or when you send a test (<code>"ping"</code>). A moment that arrives while still covered is sent as “A surprise”, without its own words. Each call carries <code>Daymark-Event</code>, <code>Daymark-Delivery</code> (a unique id) and <code>Daymark-Signature: t=&lt;unix seconds&gt;,v1=&lt;hex&gt;</code>: an HMAC-SHA256, with the webhook’s secret, of the seconds, a full stop and the body. A server that is down gets one more try; moments that arrive while Daymark itself is off are sent when it starts again, up to a day late.</p>
 <div class="terminal"><pre><code>${esc(verify)}</code></pre></div>
 </section>
 <section class="wrap part" aria-labelledby="examples">
