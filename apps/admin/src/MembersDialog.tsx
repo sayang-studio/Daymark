@@ -116,8 +116,8 @@ export function MembersDialog({
         </div>
         <p className="muted" style={{ margin: 0 }}>
           People who build or see <strong>{deck.name}</strong> with you. Editors change moments,
-          photographs and words; viewers see the deck while it is private; owners also share, invite
-          and delete.
+          photographs and words; viewers see the deck while it is private; owners also share and
+          invite, and whoever made the deck may delete it.
         </p>
         {error && (
           <p className="notice error" role="alert">

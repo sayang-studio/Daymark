@@ -176,7 +176,8 @@ export function addMemberByEmail(
   });
 }
 
-const makerOf = (tx: Tx | Db, deckId: string) =>
+/** Who made a deck: always one of its owners, and the only one who may delete it. */
+export const makerOf = (tx: Tx | Db, deckId: string) =>
   tx.select({ id: decks.ownerId }).from(decks).where(eq(decks.id, deckId)).get()?.id;
 
 const refuseMaker = () => {

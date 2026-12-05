@@ -42,6 +42,8 @@ export function DeckSettings({
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const owner = deck.membership.role === 'owner';
+  // Only the person who made a deck deletes it (M23); other owners may leave it instead.
+  const maker = owner && deck.membership.sharedBy === null;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -153,14 +155,20 @@ export function DeckSettings({
           </h3>
           <ViewsChart deckId={deck.id} />
         </section>
-        {/* Webhooks and deleting are the deck's owners' (M23). */}
+        {/* The webhook is the deck's owners'; deleting is its maker's (M23). */}
         {owner && <WebhookSection deckId={deck.id} />}
+        {owner && !maker && (
+          <p className="hint" style={{ margin: 0 }}>
+            Only {deck.membership.sharedBy?.name ?? 'the person who made this deck'} can delete it.
+            You can leave it from your dashboard.
+          </p>
+        )}
         {error('form')}
         <div
           className="dialog-actions"
-          style={{ justifyContent: owner ? 'space-between' : 'flex-end' }}
+          style={{ justifyContent: maker ? 'space-between' : 'flex-end' }}
         >
-          {!owner ? null : confirmDelete ? (
+          {!maker ? null : confirmDelete ? (
             <button type="button" className="btn btn-danger" onClick={onDelete}>
               Delete for good
             </button>
