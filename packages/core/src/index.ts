@@ -1,10 +1,13 @@
 export type { Countdown, LocalDateTime } from './time';
 export { countdown, isLocalDateTime, isTimeZone, openingIndex, zonedToInstant } from './time';
 
+export type { Occurrence, Repeat } from './recurrence';
+export { fillYears, nthTime, occurrence, YEARS_TOKEN } from './recurrence';
+
 export * from './schema';
 
 export type { PresentedDeck, PresentedEvent, PresentedImage } from './deck';
-export { displayOrder, eventInstant, presentDeck, resolveTheme } from './deck';
+export { byTime, displayOrder, eventInstant, presentDeck, resolveTheme } from './deck';
 
 export type { DeckExport, ExportImage, ParsedExport } from './export';
 export {
