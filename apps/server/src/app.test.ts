@@ -1578,7 +1578,7 @@ describe('embedded countdowns', () => {
 
   it('keeps every other page from being framed', async () => {
     const { moment } = await momentOf({ access: 'link', slug: 'lisbon' });
-    for (const path of ['/d/lisbon', `/d/lisbon/${moment.id}`, '/app']) {
+    for (const path of ['/d/lisbon', `/d/lisbon/${moment.id}`, '/app', '/e/lisbon']) {
       const res = await get(path);
       expect(res.headers.get('x-frame-options')).toBe('SAMEORIGIN');
       expect(res.headers.get('content-security-policy') ?? "frame-ancestors 'self'").toContain(

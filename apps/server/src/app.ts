@@ -211,7 +211,7 @@ export function createApp({
     crossOriginResourcePolicy: 'cross-origin',
   });
   app.use('*', (c, next) =>
-    c.req.path.startsWith('/e/') || c.req.path === '/embed.js'
+    /^\/e\/[^/]+\/[^/]+$/.test(c.req.path) || c.req.path === '/embed.js'
       ? embedHeaders(c, next)
       : siteHeaders(c, next),
   );

@@ -112,7 +112,9 @@ html,body{margin:0;height:100%;background:transparent}
 .dm-embed[data-state='arrived'] .dm-counting{display:none}
 .dm-embed[data-state='arrived'] .dm-arrival{display:flex}
 .dm-embed-foot{margin:0;display:flex;justify-content:space-between;align-items:center;gap:1em;font-size:max(.76em,11px);letter-spacing:.1em}
-.dm-embed-foot a{color:inherit;text-decoration:none;display:inline-flex;align-items:center;min-height:24px;white-space:nowrap;border-bottom:1px solid transparent}
+.dm-embed-foot a{color:inherit;text-decoration:none;position:relative;display:inline-flex;align-items:center;min-height:24px;white-space:nowrap;border-bottom:1px solid transparent}
+/* A 44 px target around a small link, without making the card taller. */
+.dm-embed-foot a::before{content:'';position:absolute;inset:-10px -6px}
 .dm-embed-foot a:hover{border-bottom-color:currentColor}
 .dm-embed-foot a:focus-visible{outline:2px solid var(--dm-accent);outline-offset:2px;border-radius:2px}
 .dm-embed-open::after{content:' →';color:var(--dm-accent)}
