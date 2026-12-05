@@ -111,10 +111,12 @@ export function exportDeck(
       order: deck.order,
       theme: deck.theme,
       events: deck.events.map((event) => {
-        // The version only guards saves on this server (M23); it means nothing in a file.
-        const { id, images, version, ...rest } = event;
+        // The version only guards saves on this server (M23); it means nothing in a file. A
+        // reveal (M25) waits for the next format version (M26), so it isn't written.
+        const { id, images, version, reveal, ...rest } = event;
         void id;
         void version;
+        void reveal;
         return {
           ...rest,
           images: images.map((image): ExportImage => {
