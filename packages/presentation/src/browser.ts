@@ -72,6 +72,7 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   const rows = [...root.querySelectorAll<HTMLElement>('.dm-row')];
   const pos = root.querySelector<HTMLElement>('[data-pos]');
   const sheet = root.querySelector<HTMLDialogElement>('[data-sheet]');
+  const calSheet = root.querySelector<HTMLDialogElement>('[data-cal-sheet]');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const cleanups: (() => void)[] = [];
   const on = <K extends keyof HTMLElementEventMap>(
@@ -194,9 +195,22 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   moments.forEach((m) => observer.observe(m));
   cleanups.push(() => observer.disconnect());
 
+  // The calendar sheet offers the moment in view, with the time it shows now.
+  const openCalendar = () => {
+    if (!calSheet) return;
+    for (const panel of calSheet.querySelectorAll<HTMLElement>('[data-cal-for]')) {
+      const shown = Number(panel.dataset.calFor) === active;
+      panel.hidden = !shown;
+      const when = panel.querySelector('[data-cal-when]');
+      const time = moments[active]?.querySelector('.dm-when time')?.textContent;
+      if (shown && when && time) when.textContent = time;
+    }
+    calSheet.showModal();
+  };
+
   on(root, 'click', (event) => {
     const el = (event.target as Element).closest<HTMLElement>(
-      '[data-go], [data-index], [data-all], [data-close]',
+      '[data-go], [data-index], [data-all], [data-close], [data-cal]',
     );
     if (!el || !root.contains(el)) return;
     if (el.dataset.go === 'next') go(active + 1);
@@ -205,13 +219,16 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
       if (sheet?.open) sheet.close();
       go(Number(el.dataset.index));
     } else if (el.hasAttribute('data-all')) sheet?.showModal();
-    else if (el.hasAttribute('data-close')) sheet?.close();
+    else if (el.hasAttribute('data-cal')) openCalendar();
+    else if (el.hasAttribute('data-close')) el.closest('dialog')?.close();
   });
-  if (sheet) {
+  for (const dialog of [sheet, calSheet]) {
     // A click on the backdrop lands on the dialog itself; its content fills it edge to edge.
-    on(sheet, 'click', (event) => {
-      if (event.target === sheet) sheet.close();
-    });
+    if (dialog) {
+      on(dialog, 'click', (event) => {
+        if (event.target === dialog) dialog.close();
+      });
+    }
   }
 
   // An image that fails to load leaves its slideshow; the last one leaves the fallback behind.
@@ -238,7 +255,7 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   on(document, 'keydown', (event) => {
     if (!keyboard) return;
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (sheet?.open) return;
+    if (sheet?.open || calSheet?.open) return;
     const target = event.target as HTMLElement | null;
     if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
     if (event.key === ' ' && target?.closest('button, a')) return;
