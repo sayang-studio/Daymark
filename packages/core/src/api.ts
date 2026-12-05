@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import {
+  AfterDaySchema,
   DeckAccessSchema,
   DeckOrderSchema,
   DeckRoleSchema,
@@ -13,6 +14,7 @@ import {
   type ImageCredit,
   type PhotoProvider,
   LocalDateTimeSchema,
+  MAX_ALBUM,
   RepeatSchema,
   RevealSchema,
   RouteSchema,
@@ -46,6 +48,13 @@ export const DeckPatchSchema = z
     password: DeckPasswordSchema.nullable(),
     order: DeckOrderSchema,
     theme: ThemeOverrideSchema,
+    /** What visitors see of a moment once its day is over (M26). */
+    afterDay: AfterDaySchema,
+    /**
+     * Archives the deck (M26), its link still working for visitors or not; `null` brings it back.
+     * Only once every moment has arrived, and only for its owners.
+     */
+    archive: z.object({ link: z.boolean() }).strict().nullable(),
   })
   .partial()
   .strict();
@@ -56,6 +65,14 @@ export const ImageInputSchema = z.object({
   alt: text(200).optional(),
   credit: ImageCreditSchema.optional(),
 });
+
+/** A memory as the editor sends it (M26): the note and the whole album, in order. */
+export const MemoryInputSchema = z
+  .object({
+    note: text(500).optional(),
+    images: z.array(ImageInputSchema).max(MAX_ALBUM),
+  })
+  .strict();
 
 const eventFields = {
   localDateTime: LocalDateTimeSchema,
@@ -70,6 +87,8 @@ const eventFields = {
   theme: ThemeOverrideSchema.nullable(),
   /** The event's whole image list, in order; images keep no ids across edits yet (M6). */
   images: z.array(ImageInputSchema).max(20),
+  /** Makes the moment a memory, or changes it (M26); `null` makes it a moment again. */
+  memory: MemoryInputSchema.nullable(),
 };
 
 export const EventCreateSchema = z
@@ -111,6 +130,11 @@ export type DeckPatch = z.infer<typeof DeckPatchSchema>;
 export type ImageInput = z.infer<typeof ImageInputSchema>;
 export type EventCreate = z.infer<typeof EventCreateSchema>;
 export type EventPatch = z.infer<typeof EventPatchSchema>;
+export type MemoryInput = z.infer<typeof MemoryInputSchema>;
+
+/** Makes a deck from a year's memories (M26), in the decks the asker owns or edits. */
+export const YearReviewSchema = z.object({ year: z.number().int().min(1).max(9999) }).strict();
+export type YearReview = z.infer<typeof YearReviewSchema>;
 export type Reorder = z.infer<typeof ReorderSchema>;
 export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;
 
@@ -210,7 +234,15 @@ export type TokenCreate = z.infer<typeof TokenCreateSchema>;
 // Shared decks (M23).
 
 /** The deck fields only its owners may change: who can open it, and how. */
-export const SHARING_FIELDS = ['slug', 'enabled', 'showOnDashboard', 'access', 'password'] as const;
+export const SHARING_FIELDS = [
+  'slug',
+  'enabled',
+  'showOnDashboard',
+  'access',
+  'password',
+  // Archiving may close the deck's link (M26).
+  'archive',
+] as const;
 
 /** Adds someone who has an account here to a deck, by their email. */
 export const MemberAddSchema = z

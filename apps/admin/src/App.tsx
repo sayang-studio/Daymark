@@ -134,9 +134,11 @@ export function App() {
           <Settings me={state.me} instance={state.instance} onSignOut={() => void signOut()} />
         ) : (
           <Dashboard
+            key={path === '/archive' ? 'archive' : 'decks'}
             me={state.me}
             origin={state.instance.baseUrl}
             single={state.instance.mode === 'single-owner'}
+            archive={path === '/archive'}
             onSignOut={() => void signOut()}
           />
         )}

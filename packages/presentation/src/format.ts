@@ -96,3 +96,17 @@ export function inWords(totalSeconds: number): string {
   else phrase = plural(minutes, 'minute', 'minutes', 'a minute');
   return `In ${phrase}`;
 }
+
+/**
+ * How long ago a memory's day was (M26), quietly: `Yesterday`, `40 days ago`, `Three months ago`,
+ * `A year ago`, `Two years ago`. `days` are calendar days in the moment's zone (`daysSince`).
+ */
+export function agoWords(days: number): string {
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 60) return `${String(days)} days ago`;
+  const sentence = (phrase: string) => phrase.charAt(0).toUpperCase() + phrase.slice(1);
+  if (days < 320) return sentence(`${spell(Math.round(days / 30.44))} months ago`);
+  if (days < 548) return 'A year ago';
+  return sentence(`${spell(Math.round(days / 365.25))} years ago`);
+}

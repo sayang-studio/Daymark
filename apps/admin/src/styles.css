@@ -27,6 +27,7 @@
   --frame: #1c1216;
   --cream: #fbf3ef;
   --blush: #f6d9d8;
+  --gold-soft: #f0c896;
   --serif: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
   --sans: 'Jost', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --shadow: 0 12px 32px rgb(46 31 36 / 0.1);
@@ -2333,4 +2334,94 @@ textarea.field {
   .stale .actions .btn {
     justify-content: center;
   }
+}
+
+/* After the day (M26): the Archive's year in review, the editor's memory panel. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--rose);
+  font-size: 15px;
+}
+.year-review {
+  background: var(--ink);
+  color: var(--cream);
+  border-radius: 18px;
+  padding: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  align-items: center;
+  justify-content: space-between;
+}
+.year-review h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 32px;
+}
+.year-review p {
+  margin: 0;
+  max-width: 60ch;
+  font-size: 15px;
+  color: var(--blush);
+}
+.year-review label {
+  font-size: 14px;
+}
+.year-review .field {
+  width: auto;
+}
+.year-review .year-review-error {
+  flex-basis: 100%;
+  color: var(--cream);
+}
+.btn-gold {
+  background: var(--gold-soft);
+  color: var(--ink);
+  border: 0;
+}
+.btn-gold:hover {
+  background: var(--cream);
+}
+.memory-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.memory-panel h3 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 26px;
+}
+.memory-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.after-day {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.after-day label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  min-height: 44px;
+  font-size: 15px;
+}
+.after-day input {
+  margin-top: 4px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--rose);
 }

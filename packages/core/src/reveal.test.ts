@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DeckCreateSchema, EventPatchSchema } from './api';
 import { presentDeck } from './deck';
-import { exportDeck } from './export';
+import { exportDeck, parseDeckExport } from './export';
 import { sampleDeck, sampleEvent } from './fixtures';
 import { happenedBetween, nextHappeningAt, nextMoment } from './next';
 import { COVERED_HEADLINE, isCovered, revealedOn, revealInstant } from './reveal';
@@ -123,9 +123,10 @@ describe('a covered moment as visitors see it', () => {
     });
   });
 
-  it('is left out of the export until the next format version', () => {
+  it('travels in the export from format version 5 (M26), so an import keeps the surprise', () => {
     const doc = exportDeck(deck, () => 'images/a.jpg', new Date(NOW).toISOString());
-    expect(JSON.stringify(doc)).not.toContain('"reveal"');
+    const parsed = parseDeckExport(JSON.parse(JSON.stringify(doc)));
+    expect(parsed.ok && parsed.value.deck.events[0]?.reveal).toEqual(secret.reveal);
   });
 });
 

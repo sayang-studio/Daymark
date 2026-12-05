@@ -10,6 +10,7 @@ import {
   longDate,
   momentPath,
   nextMoment,
+  opensToVisitors,
   revealedOn,
   whenWords,
   type Deck,
@@ -149,7 +150,7 @@ export function nextApi({
     const found = findDeckByRef(db, ref);
     // Its members (M23) reach it whatever its access, a token acting as its person included.
     const isMember = !!found && !!who.user && deckRole(db, who.user.id, found.deck.id) !== null;
-    const shared = !!found?.deck.enabled && found.deck.access === 'link';
+    const shared = !!found && opensToVisitors(found.deck) && found.deck.access === 'link';
     // Anyone else's private or password deck is answered exactly like a missing one.
     if (!found || (!isMember && !shared)) return c.json({ error: 'Not found' }, 404);
     return {
