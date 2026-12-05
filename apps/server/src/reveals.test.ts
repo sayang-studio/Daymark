@@ -287,7 +287,7 @@ describe('before the reveal', () => {
     expect(hooks[0]?.headers.get('daymark-event')).toBe('moment.revealed');
     expect(body).toMatchObject({
       type: 'moment.revealed',
-      moment: { headline: 'SECRET-HEADLINE' },
+      moment: { headline: 'SECRET-HEADLINE', covered: false },
     });
   });
 });

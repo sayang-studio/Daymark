@@ -153,6 +153,8 @@ type Payload = {
     at: string;
     localDateTime: string;
     timeZone: string;
+    /** M25: still covered, so the words are the placeholder and the time is the reveal's. */
+    covered: boolean;
     url: string;
   } | null;
 };
@@ -177,6 +179,7 @@ export function webhookPayload(
       at: new Date(moment.instant).toISOString(),
       localDateTime: moment.localDateTime,
       timeZone: moment.timeZone,
+      covered: moment.covered,
       url: new URL(momentPath(ref, moment.id), baseUrl).href,
     },
   };
