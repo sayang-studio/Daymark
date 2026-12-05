@@ -47,6 +47,29 @@ const EnvSchema = z.object({
   DAYMARK_SMTP_PASSWORD: z.string().min(1).optional(),
   /** The sender, such as `Daymark <daymark@example.com>`. */
   DAYMARK_SMTP_FROM: z.string().min(3).optional(),
+  /**
+   * Optional nightly backups (M22) to an S3-compatible bucket, Node only. Without a bucket,
+   * Daymark makes none.
+   */
+  DAYMARK_BACKUP_BUCKET: z.string().min(1).optional(),
+  DAYMARK_BACKUP_ENDPOINT: z.url({ protocol: /^https?$/ }).optional(),
+  DAYMARK_BACKUP_REGION: z.string().min(1).default('us-east-1'),
+  DAYMARK_BACKUP_ACCESS_KEY_ID: z.string().min(1).optional(),
+  DAYMARK_BACKUP_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  DAYMARK_BACKUP_VIRTUAL_HOSTED: z.stringbool().default(false),
+  /** The folder in the bucket the backups go into, one folder each. */
+  DAYMARK_BACKUP_PREFIX: z
+    .string()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,59}$/, {
+      error: 'DAYMARK_BACKUP_PREFIX must be one folder name of letters, digits, _ . or -',
+    })
+    .default('daymark-backups'),
+  /** How many backups to keep; older ones are deleted after a new one is made. */
+  DAYMARK_BACKUP_KEEP: z.coerce.number().int().min(1).max(365).default(7),
+  /** The hour of the day, in UTC, to make the backup at. */
+  DAYMARK_BACKUP_HOUR: z.coerce.number().int().min(0).max(23).default(3),
+  /** The release this build is, such as `v1.2.0`; the Docker image sets it. */
+  DAYMARK_RELEASE: z.string().max(40).optional(),
 });
 
 export type Mode = 'multi-user' | 'single-owner';
@@ -58,6 +81,18 @@ export type SmtpConfig = {
   user: string | undefined;
   password: string | undefined;
   from: string;
+};
+
+export type BackupConfig = {
+  endpoint: string;
+  bucket: string;
+  region: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  virtualHosted: boolean;
+  prefix: string;
+  keep: number;
+  hour: number;
 };
 
 export type Config = {
@@ -72,6 +107,10 @@ export type Config = {
   host: string;
   /** Mail through an SMTP server, or `undefined` when none is configured. */
   smtp: SmtpConfig | undefined;
+  /** Nightly backups, or `undefined` when no backup bucket is configured. */
+  backup: BackupConfig | undefined;
+  /** The running release, `undefined` for a build from source. */
+  release: string | undefined;
   storage:
     | { kind: 'folder'; dir: string }
     | {
@@ -147,10 +186,38 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       from: e.DAYMARK_SMTP_FROM,
     };
   }
+  let backup: BackupConfig | undefined;
+  if (e.DAYMARK_BACKUP_BUCKET) {
+    const missing = (
+      [
+        'DAYMARK_BACKUP_ENDPOINT',
+        'DAYMARK_BACKUP_ACCESS_KEY_ID',
+        'DAYMARK_BACKUP_SECRET_ACCESS_KEY',
+      ] as const
+    ).filter((name) => !e[name]);
+    if (missing.length > 0) {
+      throw new Error(
+        `Daymark can’t start: DAYMARK_BACKUP_BUCKET also needs ${missing.join(', ')}.`,
+      );
+    }
+    backup = {
+      endpoint: e.DAYMARK_BACKUP_ENDPOINT ?? '',
+      bucket: e.DAYMARK_BACKUP_BUCKET,
+      region: e.DAYMARK_BACKUP_REGION,
+      accessKeyId: e.DAYMARK_BACKUP_ACCESS_KEY_ID ?? '',
+      secretAccessKey: e.DAYMARK_BACKUP_SECRET_ACCESS_KEY ?? '',
+      virtualHosted: e.DAYMARK_BACKUP_VIRTUAL_HOSTED,
+      prefix: e.DAYMARK_BACKUP_PREFIX,
+      keep: e.DAYMARK_BACKUP_KEEP,
+      hour: e.DAYMARK_BACKUP_HOUR,
+    };
+  }
   return {
     baseUrl,
     dataDir,
     smtp,
+    backup,
+    release: e.DAYMARK_RELEASE,
     databasePath: join(dataDir, 'daymark.db'),
     mode: e.DAYMARK_MODE,
     secret: e.DAYMARK_SECRET,

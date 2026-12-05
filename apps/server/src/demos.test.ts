@@ -41,6 +41,7 @@ const settings: InstanceSettings = {
   defaultTheme: {},
   landingPage: true,
   searchIndexing: false,
+  updateCheck: false,
 };
 
 describe('demo decks', () => {

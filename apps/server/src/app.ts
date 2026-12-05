@@ -7,11 +7,15 @@ import {
   EventPatchSchema,
   ReorderSchema,
   SettingsPatchSchema,
+  countsAsView,
+  viewDay,
+  viewDays,
 } from '@daymark/core';
 import {
   ConflictError,
   createDeck,
   createEvent,
+  deckViewDays,
   deleteDeck,
   deleteEvent,
   duplicateDeck,
@@ -22,6 +26,8 @@ import {
   listDecks,
   listLibrary,
   ping,
+  recordView,
+  viewTotals,
   soleUserEmail,
   reorderDecks,
   reorderEvents,
@@ -61,6 +67,7 @@ import {
 } from './access';
 import type { Mode } from './config';
 import type { Mailer } from './mail';
+import type { UpdateStatus } from './update';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
 import { landingPage } from './landing';
@@ -103,6 +110,8 @@ export type AppOptions = {
   prepareImage?: ImagePreparer | null;
   /** Mail, when configured: then people may ask for a password link themselves. */
   mailer?: Mailer | null;
+  /** The update notice for admins; without it the check answers that it is off. */
+  updateStatus?: ((enabled: boolean) => Promise<UpdateStatus>) | null;
 };
 
 type Env = { Variables: { user: User } };
@@ -153,6 +162,7 @@ export function createApp({
   store = null,
   prepareImage = null,
   mailer = null,
+  updateStatus = null,
   secret = randomBytes(32).toString('base64url'),
 }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
@@ -383,6 +393,8 @@ export function createApp({
     else if (isOwner && deck.access === 'password')
       notice = 'Visitors need the password; you don’t.';
     const t = now();
+    // A daily total, nothing about the visitor (docs/brief.md); the owner's own look isn't one.
+    if (!isOwner && countsAsView(c.req.header('user-agent'))) recordView(db, deck.id, viewDay(t));
     const page = deckPage({
       deck: presentDeck(deck, getSettings(db), t),
       now: t,
@@ -474,9 +486,34 @@ export function createApp({
 
   app.get('/media/*', mediaRoute(store));
 
-  app.get('/api/health', (c) => {
-    ping(db);
-    return c.json({ status: 'ok' });
+  // For uptime monitors: 503 only when the database fails, which a restart may fix; storage
+  // that doesn't answer leaves Daymark up but `degraded`.
+  app.get('/api/health', async (c) => {
+    let database: 'ok' | 'error' = 'ok';
+    try {
+      ping(db);
+    } catch {
+      database = 'error';
+    }
+    let storage: 'ok' | 'error' | 'none' = store ? 'ok' : 'none';
+    if (store) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          store.get('health/probe'),
+          new Promise(
+            (_, reject) => (timer = setTimeout(() => reject(new Error('timeout')), 3000)),
+          ),
+        ]);
+      } catch {
+        storage = 'error';
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    const status = database === 'error' ? 'error' : storage === 'error' ? 'degraded' : 'ok';
+    c.header('Cache-Control', 'no-store');
+    return c.json({ status, database, storage }, database === 'error' ? 503 : 200);
   });
 
   /** What the sign-in screen needs to know: the mode, who may sign up, and whether mail works. */
@@ -602,6 +639,19 @@ export function createApp({
     return c.json(copy, 201);
   });
 
+  // View counts (M22): the last 30 days' totals per deck, and one deck's days for its chart.
+  api.get('/views', (c) => {
+    const days = viewDays(now());
+    const from = days[0] ?? '';
+    const to = days.at(-1) ?? '';
+    return c.json({ from, to, decks: viewTotals(db, c.get('user').id, from, to) });
+  });
+  api.get('/decks/:deck/views', (c) => {
+    const days = deckViewDays(db, c.get('user').id, c.req.param('deck'), viewDays(now()));
+    if (!days) throw notFound();
+    return c.json({ days });
+  });
+
   // Events, always through their deck.
   api.post('/decks/:deck/events', async (c) => {
     const input = await body(c, EventCreateSchema);
@@ -652,6 +702,17 @@ export function createApp({
     if (c.get('user').role !== 'admin') throw new HTTPException(403, { message: 'Admins only' });
     const patch = await body(c, SettingsPatchSchema);
     return c.json(updateSettings(db, patch));
+  });
+
+  // The update notice: admins only, like the rest of /api/admin.
+  api.get('/admin/update', async (c) => {
+    if (c.get('user').role !== 'admin') throw notFound();
+    const enabled = getSettings(db).updateCheck;
+    return c.json(
+      updateStatus
+        ? await updateStatus(enabled)
+        : { enabled, current: null, latest: null, newer: false, checkedAt: null, url: null },
+    );
   });
 
   const images = imageSaver(store, prepareImage);

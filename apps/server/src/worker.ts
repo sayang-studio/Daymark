@@ -47,6 +47,10 @@ async function readAssets(env: Env, baseUrl: URL) {
 
 async function start(ctx: DurableObjectState, env: Env) {
   const config = loadConfig(variables(env));
+  if (config.backup) {
+    // The Durable Object keeps 30 days of point-in-time recovery itself (docs/self-hosting.md).
+    console.warn('DAYMARK_BACKUP_* is for the Node server; on Cloudflare it is ignored.');
+  }
   const db = await openDurableDatabase(ctx.storage);
   // Without DAYMARK_SECRET, make one once and keep it beside the database.
   let secret = config.secret ?? (await ctx.storage.get<string>('secret'));
