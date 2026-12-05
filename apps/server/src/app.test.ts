@@ -154,6 +154,17 @@ describe('view counts', () => {
     await visit(`/d/${deck.id}`, { cookie: ana.cookie });
     await visit(`/d/${deck.id}`, { 'user-agent': 'Slackbot-LinkExpanding 1.0' });
     await visit(`/d/${locked.id}`);
+    // A moment's own link (M15) is a visit to its deck; the owner's and a missing moment aren't.
+    const moment = (
+      await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+        localDateTime: '2027-02-01T09:00',
+        timeZone: 'Europe/Oslo',
+        headline: 'Ski week',
+      })
+    ).body as { id: string };
+    expect((await visit(`/d/${deck.id}/${moment.id}?alone`)).status).toBe(200);
+    await visit(`/d/${deck.id}/${moment.id}`, { cookie: ana.cookie });
+    expect((await visit(`/d/${deck.id}/no-such-moment`)).status).toBe(404);
     await app.request(`/d/${deck.id}`, { method: 'HEAD', headers: { 'user-agent': BROWSER } });
     t += 86_400_000;
     await visit(`/d/${deck.id}`);
@@ -162,14 +173,14 @@ describe('view counts', () => {
     expect(totals.body).toEqual({
       from: '2026-12-08',
       to: '2027-01-06',
-      decks: { [deck.id]: 3 },
+      decks: { [deck.id]: 4 },
     });
     const days = (await call(ana, 'GET', `/api/decks/${deck.id}/views`)).body as {
       days: { day: string; views: number }[];
     };
     expect(days.days).toHaveLength(30);
     expect(days.days.slice(-2)).toEqual([
-      { day: '2027-01-05', views: 2 },
+      { day: '2027-01-05', views: 3 },
       { day: '2027-01-06', views: 1 },
     ]);
   });

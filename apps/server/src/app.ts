@@ -433,6 +433,17 @@ export function createApp({
   const gateImage = (c: Context) =>
     paint ? new URL(cardPath(c.req.param('ref') ?? ''), baseUrl).href : null;
 
+  // A daily total, nothing about the visitor (docs/brief.md); the owner's own look isn't one.
+  // HEAD (monitors, prefetch checks) isn't a visit; a failed count never takes the page down.
+  const countView = (c: Context, deckId: string, isOwner: boolean, t: number) => {
+    if (c.req.method !== 'GET' || isOwner || !countsAsView(c.req.header('user-agent'))) return;
+    try {
+      recordView(db, deckId, viewDay(t));
+    } catch (error) {
+      console.error('Couldn’t count a view:', error);
+    }
+  };
+
   app.get('/d/:ref', async (c) => {
     pageHeaders(c);
     const { found, isOwner, gate: gated } = await deckAccess(c);
@@ -443,15 +454,7 @@ export function createApp({
     const presented = presentDeck(deck, getSettings(db), t);
     const opening = presented.events[presented.opening] ?? null;
     const count = presented.events.length;
-    // A daily total, nothing about the visitor (docs/brief.md); the owner's own look isn't one.
-    // HEAD (monitors, prefetch checks) isn't a visit; a failed count never takes the page down.
-    if (c.req.method === 'GET' && !isOwner && countsAsView(c.req.header('user-agent'))) {
-      try {
-        recordView(db, deck.id, viewDay(t));
-      } catch (error) {
-        console.error('Couldn’t count a view:', error);
-      }
-    }
+    countView(c, deck.id, isOwner, t);
     const page = deckPage({
       deck: presented,
       now: t,
@@ -570,6 +573,7 @@ export function createApp({
     const index = presented.events.findIndex((e) => e.id === id);
     const event = presented.events[index];
     if (!event) return c.html(missingPage(assets), 404);
+    countView(c, deck.id, isOwner, t);
     const alone = c.req.query('alone') !== undefined;
     const deckRef = c.req.param('ref');
     const page = deckPage({
