@@ -20,6 +20,7 @@ import {
   getDeck,
   getSettings,
   listDecks,
+  listLibrary,
   ping,
   soleUserEmail,
   reorderDecks,
@@ -55,6 +56,9 @@ import type { Mailer } from './mail';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
 import { landingPage } from './landing';
+import { llmsTxt, selfHostingPage, useCasePage } from './content-pages';
+import { USE_CASES } from './content';
+import { demoDeck } from './demos';
 import { MAX_IMPORT_BYTES, transferApi } from './transfer';
 import { SITE_FILES, indexable, robotsTxt, sitemapXml } from './seo';
 import {
@@ -224,7 +228,61 @@ export function createApp({
     c.header('Content-Security-Policy', PAGE_CSP);
     if (!indexed) c.header('X-Robots-Tag', 'noindex, nofollow');
     return c.html(
-      landingPage({ signUp: signUpState(db, mode), now: Date.now(), assets, baseUrl, indexed }),
+      landingPage({ signUp: signUpState(db, mode), now: now(), assets, baseUrl, indexed }),
+    );
+  });
+
+  // The content pages (M13) go with the landing page: off with it, and indexed only with it.
+  const sitePage = (c: Context) => {
+    const settings = getSettings(db);
+    if (!settings.landingPage) return null;
+    const indexed = indexable(settings);
+    c.header('Cache-Control', 'no-cache');
+    c.header('Content-Security-Policy', PAGE_CSP);
+    if (!indexed) c.header('X-Robots-Tag', 'noindex, nofollow');
+    return {
+      settings,
+      options: { canJoin: signUpState(db, mode) !== 'closed', baseUrl, indexed, assets },
+    };
+  };
+  const useCase = (c: Context) =>
+    Object.hasOwn(USE_CASES, c.req.param('kind') ?? '')
+      ? USE_CASES[c.req.param('kind') as keyof typeof USE_CASES]
+      : null;
+  app.get('/llms.txt', (c) => {
+    if (!indexable(getSettings(db))) return c.notFound();
+    c.header('Cache-Control', 'no-cache');
+    return c.body(llmsTxt(baseUrl), 200, { 'Content-Type': 'text/markdown; charset=utf-8' });
+  });
+  app.get('/self-hosting', (c) => {
+    const page = sitePage(c);
+    if (!page) return c.redirect('/app', 302);
+    return c.html(selfHostingPage(page.options));
+  });
+  app.get('/countdown/:kind', (c) => {
+    const kind = useCase(c);
+    if (!kind) return c.notFound();
+    const page = sitePage(c);
+    if (!page) return c.redirect('/app', 302);
+    const t = now();
+    const deck = presentDeck(demoDeck(kind, listLibrary(db), t), page.settings, t);
+    return c.html(useCasePage(kind, deck, t, page.options));
+  });
+  // The demo deck alone, for the use-case page's frame and its full-screen link.
+  app.get('/countdown/:kind/demo', (c) => {
+    const kind = useCase(c);
+    if (!kind) return c.notFound();
+    const settings = getSettings(db);
+    if (!settings.landingPage) return c.redirect('/app', 302);
+    pageHeaders(c);
+    const t = now();
+    return c.html(
+      deckPage({
+        deck: presentDeck(demoDeck(kind, listLibrary(db), t), settings, t),
+        now: t,
+        url: new URL(c.req.path, baseUrl),
+        assets,
+      }),
     );
   });
 
