@@ -409,7 +409,6 @@ describe('quotas', () => {
     expect(usage.body).toMatchObject({
       usage: { photos: 2, videos: 0, decks: 0, bytes: 2 * 600 * 1024 },
       quotas: { storageMb: null, decks: null },
-      limited: true,
     });
   });
 

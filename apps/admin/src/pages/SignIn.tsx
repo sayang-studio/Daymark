@@ -37,11 +37,14 @@ export function SignIn({
   instance,
   onSignedIn,
   notice = null,
+  heading = null,
 }: {
   instance: Instance;
   onSignedIn: () => void;
   /** A line to show above the form, such as after choosing a new password. */
   notice?: string | null;
+  /** Why someone is asked to sign in, such as to report a deck (M38), in place of the welcome. */
+  heading?: { title: string; subtitle: string } | null;
 }) {
   const setup = instance.signUp === 'setup';
   const single = instance.mode === 'single-owner' && !setup;
@@ -56,30 +59,35 @@ export function SignIn({
   const [needsCode, setNeedsCode] = useState(false);
 
   const signingUp = mode === 'sign-up';
+  const asked = heading && !setup && !signingUp ? heading : null;
   const title = setup
     ? 'Welcome to Daymark'
-    : signingUp
-      ? 'Start your first deck'
-      : single
-        ? 'Welcome home'
-        : 'Welcome back';
+    : asked
+      ? asked.title
+      : signingUp
+        ? 'Start your first deck'
+        : single
+          ? 'Welcome home'
+          : 'Welcome back';
   const subtitle = setup
     ? 'Create the first account. It looks after this Daymark and its settings.'
-    : signingUp
-      ? 'An account keeps your decks, photographs and links together.'
-      : single
-        ? 'This Daymark belongs to one owner. Enter your password to continue.'
-        : 'Sign in to manage your decks.';
+    : asked
+      ? asked.subtitle
+      : signingUp
+        ? 'An account keeps your decks, photographs and links together.'
+        : single
+          ? 'This Daymark belongs to one owner. Enter your password to continue.'
+          : 'Sign in to manage your decks.';
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      // A new account starts with the guided first deck (M18).
+      // A new account starts with the guided first deck (M18), unless it came here to report one.
       if (signingUp) {
         await api.signUp(name.trim(), email.trim(), password);
-        navigate('/start', true);
+        if (!heading) navigate('/start', true);
       } else {
         const result = single
           ? await api.signInOwner(password, remember)

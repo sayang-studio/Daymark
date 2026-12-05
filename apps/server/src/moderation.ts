@@ -6,6 +6,7 @@ import {
   ReportActionSchema,
   ReportCreateSchema,
   ReportSummarySchema,
+  NO_QUOTAS,
   hasQuotas,
   opensToVisitors,
   quotaProblem,
@@ -265,10 +266,10 @@ export function quotaGuard(db: Db, store: ObjectStore | null) {
   const limited = (user: User) => user.role !== 'admin' && hasQuotas(getSettings(db).quotas);
   return {
     usage,
-    /** A person's usage and limits, for their account; limits are none for an admin. */
-    async status(user: User): Promise<QuotaStatus & { limited: boolean }> {
-      const quotas = getSettings(db).quotas;
-      return { usage: await usage(user.id), quotas, limited: user.role !== 'admin' };
+    /** A person's usage and limits, for their account; an admin has none. */
+    async status(user: User): Promise<QuotaStatus> {
+      const quotas = user.role === 'admin' ? NO_QUOTAS : getSettings(db).quotas;
+      return { usage: await usage(user.id), quotas };
     },
     /** Refuses with 413 (storage) or 403 (a count) and the words why, when adding goes over. */
     async check(

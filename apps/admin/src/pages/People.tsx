@@ -1,4 +1,11 @@
-import type { UserRole } from '@daymark/core';
+import {
+  NO_QUOTAS,
+  formatBytes,
+  hasQuotas,
+  type Quotas,
+  type Usage,
+  type UserRole,
+} from '@daymark/core';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { api, type Invitation, type Me, type Person, type SecondStep } from '../api';
@@ -300,6 +307,13 @@ function PasswordLinkDialog({
   );
 }
 
+/** `205 MB of 500 MB`, or what they keep when there is no limit for them. */
+function storageWords(usage: Usage | undefined, limitMb: number | null): string {
+  if (!usage) return '…';
+  const used = formatBytes(usage.bytes);
+  return limitMb === null ? used : `${used} of ${formatBytes(limitMb * 1024 * 1024)}`;
+}
+
 const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1 ? one : many}`;
 
 function DeleteDialog({
@@ -369,8 +383,19 @@ function DeleteDialog({
 }
 
 /** The settings screen's People panel: admins only (M21). */
-export function People({ me, single }: { me: Me; single: boolean }) {
+export function People({
+  me,
+  single,
+  quotas = NO_QUOTAS,
+}: {
+  me: Me;
+  single: boolean;
+  /** With any limit set (M38), each row shows what the person keeps against it. */
+  quotas?: Quotas;
+}) {
   const [people, setPeople] = useState<Person[] | null>(null);
+  const [usage, setUsage] = useState<Record<string, Usage> | null>(null);
+  const limited = hasQuotas(quotas);
   const [invites, setInvites] = useState<Invitation[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<
@@ -385,10 +410,11 @@ export function People({ me, single }: { me: Me; single: boolean }) {
       const { users, invites: open } = await api.people();
       setPeople(users);
       setInvites(open);
+      if (limited) setUsage((await api.usage()).usage);
     } catch (err) {
       setError(message(err, 'Couldn’t load the people.'));
     }
-  }, []);
+  }, [limited]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -460,6 +486,11 @@ export function People({ me, single }: { me: Me; single: boolean }) {
                 <th scope="col" className="num wide-only">
                   Decks
                 </th>
+                {limited && (
+                  <th scope="col" className="wide-only">
+                    Storage
+                  </th>
+                )}
                 <th scope="col" className="wide-only">
                   Last signed in
                 </th>
@@ -499,7 +530,16 @@ export function People({ me, single }: { me: Me; single: boolean }) {
                       {secondStepLabel(p.secondStep)}
                     </span>
                   </td>
-                  <td className="num wide-only">{p.decks}</td>
+                  <td className="num wide-only nowrap">
+                    {limited && quotas.decks !== null && p.role !== 'admin'
+                      ? `${String(p.decks)} of ${String(quotas.decks)}`
+                      : p.decks}
+                  </td>
+                  {limited && (
+                    <td className="wide-only nowrap">
+                      {storageWords(usage?.[p.id], p.role === 'admin' ? null : quotas.storageMb)}
+                    </td>
+                  )}
                   <td className="wide-only nowrap">{lastSeen(p.lastSignInAt)}</td>
                   <td className="menu-cell">
                     <PersonMenu person={p} self={p.id === me.id} onAction={(a) => void act(p, a)} />

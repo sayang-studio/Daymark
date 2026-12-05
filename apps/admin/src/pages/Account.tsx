@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 
 import { ApiError, api, type Me } from '../api';
 import { SignInPanel } from '../SignInPanel';
+import { StoragePanel } from '../StoragePanel';
 import { TokensPanel } from '../TokensPanel';
 import { announce } from '../ui';
 import { TopBar } from './Dashboard';
@@ -290,6 +291,8 @@ export function Account({
               </button>
             </div>
           </section>
+
+          <StoragePanel />
 
           <TokensPanel />
 
