@@ -484,7 +484,16 @@ export function createApp({
     );
     c.header('ETag', etag);
     if (c.req.header('if-none-match') === etag) return c.body(null, 304);
-    const { body: bytes } = await paint(input);
+    let bytes: Uint8Array;
+    try {
+      ({ body: bytes } = await paint(input));
+    } catch (error) {
+      // Nobody should keep a failure under the card's address.
+      console.error(error);
+      c.header('Cache-Control', 'no-store');
+      c.header('ETag', undefined);
+      return c.body(null, 503);
+    }
     c.header('Content-Type', 'image/jpeg');
     return c.body(bytes as Uint8Array<ArrayBuffer>);
   };

@@ -76,6 +76,15 @@ describe('fonts', () => {
     expect(textPath(face, 'Ł', { size: 40 }, 0, 40)).not.toBe('');
   });
 
+  it('fails, and tries again next time, when a face’s Latin file is missing', async () => {
+    let missing = true;
+    const flaky = woffFaces((file) => (missing ? Promise.resolve(null) : read(file)));
+    const key = { font: 'jost', weight: 400, style: 'normal' } as const;
+    await expect(flaky(key)).rejects.toThrow(FontError);
+    missing = false;
+    expect(await flaky(key)).toHaveLength(2);
+  });
+
   it('refuses what isn’t a WOFF', async () => {
     await expect(readWoff(new Uint8Array(64))).rejects.toThrow(FontError);
   });

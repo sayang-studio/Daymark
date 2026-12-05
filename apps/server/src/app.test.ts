@@ -1344,6 +1344,22 @@ describe('shared moments and preview cards', () => {
     expect(painted.at(-1)).toEqual({ kind: 'private' });
   });
 
+  it('answers a card it couldn’t paint with 503, kept by nobody', async () => {
+    app = createApp({
+      db,
+      auth,
+      baseUrl: BASE,
+      mode: 'multi-user',
+      now: () => NOW,
+      renderCard: () => Promise.reject(new Error('no fonts')),
+    });
+    const { deck } = await deckOf({ access: 'link' });
+    const card = await get(`/d/${deck.id}/card.jpg`);
+    expect(card.status).toBe(503);
+    expect(card.headers.get('cache-control')).toBe('no-store');
+    expect(card.headers.get('etag')).toBeNull();
+  });
+
   it('falls back to the photograph, and answers 404 for cards, without a painter', async () => {
     app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', now: () => NOW });
     const { deck } = await deckOf({ access: 'link' });

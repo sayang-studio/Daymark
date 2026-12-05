@@ -4,7 +4,7 @@
 // `cf-images.ts` paint it.
 import { FONTS, THEMES, hasItalic, type FontId, type Theme } from '@daymark/core';
 
-import { measureText, readWoff, textPath, type Face } from './font';
+import { FontError, measureText, readWoff, textPath, type Face } from './font';
 
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
@@ -57,7 +57,10 @@ export function woffFaces(read: (file: string) => Promise<Uint8Array | null>): F
     if (!found) {
       found = Promise.all(
         (['latin', 'latin-ext'] as const).map(async (subset) => {
-          const bytes = await read(fontFile(face, subset));
+          const file = fontFile(face, subset);
+          const bytes = await read(file);
+          // Without its Latin file a face would set no words at all: fail rather than keep that.
+          if (!bytes && subset === 'latin') throw new FontError(`No font file ${file}`);
           return bytes ? readWoff(bytes) : null;
         }),
       ).then((files) => files.filter((f) => f !== null));

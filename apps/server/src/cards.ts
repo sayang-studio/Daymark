@@ -58,9 +58,12 @@ export function cardInput(
   };
 }
 
+/** Raise when the card's layout or fonts change, so cards painted before get new addresses. */
+const CARD_DESIGN = 1;
+
 /** A short, stable name for what a card shows: it changes when the card would look different. */
 export async function cardVersion(input: CardInput): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify([input.spec, input.photoKey]));
+  const bytes = new TextEncoder().encode(JSON.stringify([CARD_DESIGN, input.spec, input.photoKey]));
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
   return [...digest.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }

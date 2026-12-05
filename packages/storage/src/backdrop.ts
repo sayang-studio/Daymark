@@ -40,63 +40,62 @@ function over(top: Rgba, bottom: Rgba): Rgba {
   return [mix(0), mix(1), mix(2), a];
 }
 
-/** The same gradients `cardSvg` draws, pixel by pixel. */
-function pixel(layout: CardLayout, x: number, y: number): Rgba {
+const STEPS = 1024;
+/** A gradient sampled once, so painting looks colours up instead of mixing them per pixel. */
+function table(stops: readonly Stop[]): Rgba[] {
+  return Array.from({ length: STEPS + 1 }, (_, i) => at(stops, i / STEPS));
+}
+const look = (lut: readonly Rgba[], t: number): Rgba =>
+  lut[Math.round(Math.min(1, Math.max(0, t)) * STEPS)] ?? [0, 0, 0, 0];
+
+/** The same gradients `cardSvg` draws, as a function of each pixel. */
+function painter(layout: CardLayout): (x: number, y: number) => Rgba {
   const t = layout.theme;
-  const v = y / (CARD_HEIGHT - 1);
-  if (layout.background === 'private') {
-    return at(
-      [
-        [0, t.ink, 1],
-        [0.38, t.glow[0], 1],
-        [0.7, t.glow[1], 1],
-        [1, t.ink, 1],
-      ],
-      v,
-    );
-  }
-  let colour: Rgba = [0, 0, 0, 0];
-  if (layout.background === 'glow') {
-    // Along the line from (0.3, 0) to (0.7, 1) in the card's own proportions, as the SVG's.
-    const u = x / (CARD_WIDTH - 1);
-    const d = ((u - 0.3) * 0.4 + v * 1) / (0.4 * 0.4 + 1);
-    colour = at(
-      [
-        [0, t.glow[0], 1],
-        [0.48, t.glow[1], 1],
-        [0.72, t.glow[2], 1],
-        [1, t.ink, 1],
-      ],
-      d,
-    );
-    const r = Math.hypot(u - 0.7, v - 0.3) / 0.9;
-    colour = over(
-      at(
-        [
-          [0, t.ink, 0],
-          [1, t.ink, 0.55],
-        ],
-        r,
-      ),
-      colour,
-    );
-  }
-  const scrim = at(
-    [
-      [0, t.ink, 0.55],
-      [0.26, t.ink, 0.08],
-      [0.5, t.ink, 0.3],
-      [1, t.ink, Math.max(0.75, t.scrim)],
-    ],
-    v,
-  );
-  colour = over(scrim, colour);
-  for (const rule of layout.rules) {
-    if (x >= rule.x && x < rule.x + rule.width && y >= rule.y && y < rule.y + 2) {
-      colour = [...rgb(rule.color), 1];
+  const rows = (stops: readonly Stop[]) =>
+    Array.from({ length: CARD_HEIGHT }, (_, y) => at(stops, y / (CARD_HEIGHT - 1)));
+  const ruled = (x: number, y: number, colour: Rgba): Rgba => {
+    for (const rule of layout.rules) {
+      if (x >= rule.x && x < rule.x + rule.width && y >= rule.y && y < rule.y + 2) {
+        return [...rgb(rule.color), 1];
+      }
     }
+    return colour;
+  };
+  if (layout.background === 'private') {
+    const gate = rows([
+      [0, t.ink, 1],
+      [0.38, t.glow[0], 1],
+      [0.7, t.glow[1], 1],
+      [1, t.ink, 1],
+    ]);
+    return (x, y) => ruled(x, y, gate[y] ?? [0, 0, 0, 1]);
   }
-  return colour;
+  const scrim = rows([
+    [0, t.ink, 0.55],
+    [0.26, t.ink, 0.08],
+    [0.5, t.ink, 0.3],
+    [1, t.ink, Math.max(0.75, t.scrim)],
+  ]);
+  if (layout.background === 'photo') return (x, y) => ruled(x, y, scrim[y] ?? [0, 0, 0, 0]);
+  const glow = table([
+    [0, t.glow[0], 1],
+    [0.48, t.glow[1], 1],
+    [0.72, t.glow[2], 1],
+    [1, t.ink, 1],
+  ]);
+  const vignette = table([
+    [0, t.ink, 0],
+    [1, t.ink, 0.55],
+  ]);
+  return (x, y) => {
+    const u = x / (CARD_WIDTH - 1);
+    const v = y / (CARD_HEIGHT - 1);
+    // Along the line from (0.3, 0) to (0.7, 1), as the SVG's gradient; the vignette around (0.7, 0.3).
+    const d = ((u - 0.3) * 0.4 + v) / (0.4 * 0.4 + 1);
+    const r = Math.hypot(u - 0.7, v - 0.3) / 0.9;
+    const ground = over(look(vignette, r), look(glow, d));
+    return ruled(x, y, over(scrim[y] ?? [0, 0, 0, 0], ground));
+  };
 }
 
 async function deflate(data: Uint8Array): Promise<Uint8Array> {
@@ -155,7 +154,21 @@ export async function png(
   return out;
 }
 
-/** The card's backdrop: transparent where a photograph shows through, opaque without one. */
+const backdrops = new Map<string, Promise<Uint8Array>>();
+
+/**
+ * The card's backdrop: transparent where a photograph shows through, opaque without one. It
+ * depends only on the theme, so each is painted once and kept (a handful of themes, a few
+ * hundred kilobytes each).
+ */
 export function cardBackdrop(layout: CardLayout): Promise<Uint8Array> {
-  return png(CARD_WIDTH, CARD_HEIGHT, (x, y) => pixel(layout, x, y));
+  const key = JSON.stringify([layout.background, layout.theme, layout.rules]);
+  let found = backdrops.get(key);
+  if (!found) {
+    found = png(CARD_WIDTH, CARD_HEIGHT, painter(layout));
+    found.catch(() => backdrops.delete(key));
+    if (backdrops.size >= 32) backdrops.clear();
+    backdrops.set(key, found);
+  }
+  return found;
 }
