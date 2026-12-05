@@ -148,11 +148,11 @@ for (const phone of PHONES) {
         const cdp = await page.context().newCDPSession(page);
         await cdp.send('Input.synthesizeScrollGesture', {
           x: phone.width / 2,
-          y: phone.height * 0.85,
-          // Past halfway, so the snap lands on the next moment rather than back on this one.
-          yDistance: -Math.round(phone.height * 0.7),
+          y: phone.height * 0.9,
+          // Well past halfway, so the snap lands on the next moment rather than back on this one.
+          yDistance: -Math.round(phone.height * 0.8),
           gestureSourceType: 'touch',
-          speed: 1200,
+          speed: 800,
         });
       } else {
         // Firefox has no touch emulation; the wheel scrolls the same snapping track.
