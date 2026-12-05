@@ -17,6 +17,8 @@ const PATHS = {
   upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
+  phone: 'M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11.5 18h1',
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01',
   gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
 } as const;
 
@@ -59,14 +61,21 @@ export function Grip() {
   );
 }
 
+/** Daymark's mark: a dial with a brass cross and a rose centre. */
+export function Mark({ size = 24 }: { size?: number }) {
+  return (
+    <svg className="mark" width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">
+      <circle className="ring" cx="14" cy="14" r="13" fill="none" strokeWidth="1.2" />
+      <path className="cross" d="M14 5v18M5 14h18" strokeWidth="1.2" />
+      <circle className="dot" cx="14" cy="14" r="3" />
+    </svg>
+  );
+}
+
 export function Brand({ size = 24 }: { size?: number }) {
   return (
     <Link to="/" className="brand">
-      <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">
-        <circle className="ring" cx="14" cy="14" r="13" fill="none" strokeWidth="1.2" />
-        <path className="cross" d="M14 5v18M5 14h18" strokeWidth="1.2" />
-        <circle className="dot" cx="14" cy="14" r="3" />
-      </svg>
+      <Mark size={size} />
       <span>Daymark</span>
     </Link>
   );

@@ -162,6 +162,34 @@ describe('the API', () => {
     expect((await call(ana, 'GET', `/api/decks/${deck.id}`)).status).toBe(404);
   });
 
+  it('makes a deck from a template in one request, with its look and moments', async () => {
+    const res = await call(ana, 'POST', '/api/decks', {
+      name: 'A week in Lisbon',
+      theme: { preset: 'summer' },
+      events: [
+        { ...event, headline: 'Wheels up', route: { from: 'Home', to: 'Lisbon' } },
+        { ...event, headline: 'Home again', repeat: { every: 'year' } },
+      ],
+    });
+    expect(res.status).toBe(201);
+    const deck = res.body as Deck;
+    expect(deck.theme).toEqual({ preset: 'summer' });
+    expect(deck.events.map((e) => e.headline)).toEqual(['Wheels up', 'Home again']);
+    expect(deck.events[1]).toMatchObject({ visible: true, repeat: { every: 'year' } });
+    expect((await call(ana, 'GET', `/api/decks/${deck.id}`)).body).toEqual(deck);
+  });
+
+  it('makes no deck when one of a new deck’s images isn’t the owner’s', async () => {
+    const res = await call(ana, 'POST', '/api/decks', {
+      name: 'Borrowed',
+      events: [
+        { ...event, images: [{ source: { kind: 'upload', key: 'uploads/someone/x.jpg' } }] },
+      ],
+    });
+    expect(res.status).toBe(400);
+    expect((await call(ana, 'GET', '/api/decks')).body).toEqual([]);
+  });
+
   it('answers 404 for another owner’s deck, whatever the request', async () => {
     const deck = (await call(ana, 'POST', '/api/decks', { name: 'Winter' })).body as Deck;
     const ev = (await call(ana, 'POST', `/api/decks/${deck.id}/events`, event)).body as DeckEvent;

@@ -1,7 +1,7 @@
 // The words of the public site's content pages: the FAQ, the use cases and their demo decks.
 // Every claim here must match the code (docs/milestones/m13.md); names and dates are fictional.
 
-import type { Route, ThemeId } from '@daymark/core';
+import type { TemplateMoment, ThemeId } from '@daymark/core';
 
 import type { UseCaseSlug } from './site';
 
@@ -42,21 +42,11 @@ export const FAQ: readonly { q: string; a: string }[] = [
 ];
 
 /** A moment in a demo deck, placed relative to the day the page is shown. */
-export type DemoMoment = {
-  headline: string;
+/** A demo moment: a template moment (M18) that always names its words and its time zone. */
+export type DemoMoment = TemplateMoment & {
   eyebrow: string;
   arrivalText: string;
-  /** How many days from today, at `time` in `timeZone`. */
-  inDays: number;
-  time: string;
   timeZone: string;
-  /** For a yearly moment: the years its `{years}` counts at the coming time. */
-  yearsAt?: number;
-  /** A fixed day each year instead of `inDays`, as `MM-DD`. */
-  everyYearOn?: string;
-  route?: Route;
-  /** Words to find in the image library's descriptions, best first; none found shows a gradient. */
-  pictures: string[];
 };
 
 export type UseCase = {

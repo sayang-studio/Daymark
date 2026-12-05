@@ -4,6 +4,7 @@ import { ApiError, api, type Instance, type Me } from './api';
 import { Account } from './pages/Account';
 import { Dashboard } from './pages/Dashboard';
 import { Editor } from './pages/Editor';
+import { FirstDeck } from './pages/FirstDeck';
 import { Library } from './pages/Library';
 import { Settings } from './pages/Settings';
 import { SignIn } from './pages/SignIn';
@@ -86,6 +87,8 @@ export function App() {
       <div id="live" className="live" aria-live="polite" />
       {editing?.[1] ? (
         <Editor deckId={editing[1]} origin={state.instance.baseUrl} key={editing[1]} />
+      ) : path === '/start' ? (
+        <FirstDeck />
       ) : path === '/library' && state.me.role === 'admin' ? (
         <Library me={state.me} onSignOut={() => void signOut()} />
       ) : path === '/account' ? (

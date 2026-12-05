@@ -61,6 +61,23 @@ describe('decks', () => {
     expect(listDecks(db, ana.id).map((d) => d.name)).toEqual(['Winter', 'Birthdays']);
   });
 
+  it('creates a deck with its look and moments at once (templates, M18)', () => {
+    const deck = createDeck(db, ana.id, {
+      name: 'The holidays',
+      theme: { preset: 'winter' },
+      events: [newYear, { ...newYear, headline: 'Second', visible: false, images: [] }],
+    });
+    expect(DeckSchema.safeParse(deck).success).toBe(true);
+    expect(deck.theme).toEqual({ preset: 'winter' });
+    expect(deck.events.map((e) => [e.headline, e.visible])).toEqual([
+      [newYear.headline, true],
+      ['Second', false],
+    ]);
+    expect(deck.events[0]?.images[0]).toMatchObject({ focus: { x: 0.3, y: 0.6 } });
+    expect(getDeck(db, ana.id, deck.id)).toEqual(deck);
+    expect(listDecks(db, ben.id)).toEqual([]);
+  });
+
   it('never shows or changes another owner’s deck', () => {
     const deck = createDeck(db, ana.id, { name: 'Winter' });
     createEvent(db, ana.id, deck.id, newYear);
