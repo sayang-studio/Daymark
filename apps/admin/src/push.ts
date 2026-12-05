@@ -46,7 +46,8 @@ export async function subscribeThisDevice(publicKey: string): Promise<PushSubscr
 
 /** This browser's push address, when it has subscribed. */
 export async function thisDeviceEndpoint(): Promise<string | null> {
-  if (!canNotify()) return null;
+  // No permission, no subscription: and asking the worker then crashed headless WebKit.
+  if (!canNotify() || Notification.permission !== 'granted') return null;
   const registration = await navigator.serviceWorker.getRegistration(SW_SCOPE);
   const subscription = await registration?.pushManager.getSubscription();
   return subscription?.endpoint ?? null;

@@ -15,6 +15,9 @@ const SHORT: Record<ReminderOffset, string> = {
   today: 'On the day',
 };
 
+// Deck settings tell the moment panel beside them that the deck's reminders changed.
+const CHANGED = 'daymark:reminders-changed';
+
 const ordered = (list: Iterable<ReminderOffset>) => {
   const set = new Set(list);
   return REMINDER_OFFSETS.filter((o) => set.has(o));
@@ -86,6 +89,7 @@ export function RemindersSection({ deckId }: { deckId: string }) {
     setError(null);
     try {
       setState(await api.setReminders(deckId, next));
+      window.dispatchEvent(new Event(CHANGED));
       announce(next.offsets.length ? 'Reminders saved' : 'Reminders off');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Couldn’t save.');
@@ -127,7 +131,7 @@ export function RemindersSection({ deckId }: { deckId: string }) {
   if (!state) return null;
   const others = state.devices - (here ? 1 : 0);
   return (
-    <section className="field-group reminders" aria-labelledby="deck-reminders">
+    <div className="field-group reminders" role="group" aria-labelledby="deck-reminders">
       <h3 className="lbl" id="deck-reminders" style={{ margin: 0 }}>
         Your reminders
       </h3>
@@ -210,7 +214,7 @@ export function RemindersSection({ deckId }: { deckId: string }) {
           {error}
         </p>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -222,7 +226,10 @@ export function MomentReminders({ deckId, eventId }: { deckId: string; eventId: 
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.reminders(deckId).then(setState, () => setState(null));
+    const load = () => api.reminders(deckId).then(setState, () => setState(null));
+    void load();
+    window.addEventListener(CHANGED, load);
+    return () => window.removeEventListener(CHANGED, load);
   }, [deckId]);
 
   if (!state) return null;
@@ -230,6 +237,12 @@ export function MomentReminders({ deckId, eventId }: { deckId: string; eventId: 
   const mode: Mode = own === undefined ? 'deck' : own.length === 0 ? 'never' : 'own';
   const set = async (offsets: ReminderOffset[] | null) => {
     setError(null);
+    // Show the choice at once; the server's answer replaces it.
+    const moments = Object.fromEntries(
+      Object.entries(state.moments).filter(([id]) => id !== eventId),
+    );
+    if (offsets !== null) moments[eventId] = offsets;
+    setState({ ...state, moments });
     try {
       setState(await api.setMomentReminders(deckId, eventId, offsets));
     } catch (err) {
@@ -251,8 +264,9 @@ export function MomentReminders({ deckId, eventId }: { deckId: string; eventId: 
   const like = deck?.offsets.length
     ? `Like the deck: ${deck.offsets.map((o) => SHORT[o].toLowerCase()).join(', ')} before, at ${deck.time}.`
     : 'The deck has no reminders for you; choose them in deck settings, or here for this moment.';
+  // A group, not a labelled section: a region here crashed Firefox's page under axe.
   return (
-    <section className="field-group moment-reminders" aria-labelledby="moment-reminders">
+    <div className="field-group moment-reminders" role="group" aria-labelledby="moment-reminders">
       <h3 className="lbl" id="moment-reminders" style={{ margin: 0 }}>
         Remind me of this moment
       </h3>
@@ -293,6 +307,6 @@ export function MomentReminders({ deckId, eventId }: { deckId: string; eventId: 
           {error}
         </p>
       )}
-    </section>
+    </div>
   );
 }
