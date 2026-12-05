@@ -1531,6 +1531,29 @@ textarea.field {
 .bulk-move .combo {
   width: min(280px, 70vw);
 }
+@media (max-width: 720px) {
+  .bulk-bar {
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+  .bulk-move {
+    order: 2;
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+  }
+  .bulk-move .combo {
+    flex: 1;
+    width: auto;
+  }
+  .bulk-move .lbl {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
 
 /* The collection combobox: one for every place a collection is chosen */
 .combo {
