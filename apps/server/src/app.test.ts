@@ -726,14 +726,144 @@ describe('search engines', () => {
     expect(data.map((d) => [d['@type'], d.url])).toEqual([
       ['SoftwareApplication', 'http://localhost:3000/'],
       ['WebSite', 'http://localhost:3000/'],
+      ['FAQPage', undefined],
     ]);
   });
 
+  it('answers the FAQ on the page and as FAQPage, the same words in both', async () => {
+    const html = await (await app.request('/')).text();
+    const json = /<script type="application\/ld\+json">([^<]*)<\/script>/.exec(html)?.[1];
+    const data = JSON.parse(json ?? '[]') as {
+      '@type': string;
+      mainEntity?: { '@type': string; name: string; acceptedAnswer: { text: string } }[];
+    }[];
+    const faq = data.find((d) => d['@type'] === 'FAQPage')?.mainEntity ?? [];
+    expect(faq.length).toBeGreaterThanOrEqual(6);
+    for (const q of faq) {
+      expect(q['@type']).toBe('Question');
+      expect(html).toContain(`<dt>${q.name}</dt>`);
+      // The page escapes its apostrophes; the answers hold none, so the words match as they are.
+      expect(html).toContain(`<dd>${q.acceptedAnswer.text}</dd>`);
+      expect(q.acceptedAnswer.text).toMatch(/^(Yes|No|Only)\b/);
+    }
+  });
+
   it('keeps the landing page under its size budget', async () => {
-    // About 22.4 KB with M12's head; raise the budget only on purpose: it is the first paint.
-    const BUDGET = 24 * 1024;
+    // About 26.2 KB (6.7 KB gzipped) with M13's FAQ, whose answers FAQPage must repeat; raise
+    // the budget only on purpose: it is the first paint.
+    const BUDGET = 28 * 1024;
     const bytes = (await (await app.request('/')).arrayBuffer()).byteLength;
     expect(bytes).toBeLessThan(BUDGET);
+  });
+});
+
+describe('content pages', () => {
+  const PAGES = [
+    '/countdown/birthday',
+    '/countdown/wedding',
+    '/countdown/trip',
+    '/countdown/christmas',
+    '/countdown/reunion',
+    '/self-hosting',
+  ];
+
+  it('renders each page with one h1, a canonical address and a description, without script', async () => {
+    for (const path of PAGES) {
+      const res = await app.request(path);
+      expect(res.status, path).toBe(200);
+      expect(res.headers.get('content-security-policy')).toContain("script-src 'self'");
+      const html = await res.text();
+      expect(html.match(/<h1[ >]/g), path).toHaveLength(1);
+      expect(html).toContain(`<link rel="canonical" href="http://localhost:3000${path}">`);
+      const description = /<meta name="description" content="([^"]*)">/.exec(html)?.[1] ?? '';
+      expect(description.length, path).toBeGreaterThan(50);
+      expect(description.length, path).toBeLessThan(160);
+      expect(/<title>([^<]*)<\/title>/.exec(html)?.[1]).toMatch(/· Daymark$/);
+      expect(html).not.toContain('<script src');
+      expect(html).not.toContain('<script type="module"');
+      // Every page links to every other, so crawlers find them all.
+      for (const other of PAGES) expect(html, path).toContain(`href="${other}"`);
+    }
+  });
+
+  it('shows each use case with a live demo deck and a way to make one', async () => {
+    const html = await (await app.request('/countdown/wedding')).text();
+    expect(html).toMatch(/<h1>[^]*wedding countdown[^]*<\/h1>/i);
+    expect(html).toContain('<iframe src="/countdown/wedding/demo"');
+    expect(html).toContain('<a class="btn btn-primary" href="/app">Sign in</a>');
+    expect(html).toMatch(/<b>Sofie and Malik say yes<\/b><span>in \d+ days<\/span>/);
+
+    const demo = await app.request('/countdown/wedding/demo');
+    expect(demo.status).toBe(200);
+    expect(demo.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    const deck = await demo.text();
+    expect(deck).toContain('<meta name="robots" content="noindex, nofollow">');
+    expect(deck).toContain('Sofie and Malik say yes');
+    expect(deck).toContain('src="/assets/deck.js"');
+
+    // With registration open, the button says what it makes.
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    expect(await (await app.request('/countdown/wedding')).text()).toContain(
+      '<a class="btn btn-primary" href="/app">Create a wedding deck</a>',
+    );
+  });
+
+  it('keeps the demo decks out of everyone’s decks', async () => {
+    await app.request('/countdown/birthday');
+    await app.request('/countdown/birthday/demo');
+    for (const who of [admin, ana]) {
+      expect((await call(who, 'GET', '/api/decks')).body).toEqual([]);
+    }
+    expect((await app.request('/d/demo-birthday')).status).toBe(404);
+  });
+
+  it('answers 404 for a use case that does not exist', async () => {
+    expect((await app.request('/countdown/funeral')).status).toBe(404);
+    expect((await app.request('/countdown/constructor')).status).toBe(404);
+    expect((await app.request('/countdown/toString/demo')).status).toBe(404);
+  });
+
+  it('keeps the pages, the demos and llms.txt out of search engines until indexing is on', async () => {
+    for (const path of PAGES) {
+      const res = await app.request(path);
+      expect(res.headers.get('x-robots-tag'), path).toBe('noindex, nofollow');
+      expect(await res.text()).toContain('<meta name="robots" content="noindex, nofollow">');
+    }
+    expect((await app.request('/llms.txt')).status).toBe(404);
+
+    await call(admin, 'PATCH', '/api/settings', { searchIndexing: true });
+    for (const path of PAGES) {
+      const res = await app.request(path);
+      expect(res.headers.get('x-robots-tag'), path).toBeNull();
+      expect(await res.text()).toContain(
+        '<meta name="robots" content="index, follow, max-image-preview:large">',
+      );
+    }
+    const sitemap = await (await app.request('/sitemap.xml')).text();
+    for (const path of ['/', ...PAGES]) {
+      expect(sitemap).toContain(`<url><loc>http://localhost:3000${path}</loc></url>`);
+    }
+    expect(sitemap).not.toContain('/demo');
+    expect(sitemap).not.toContain('llms.txt');
+    const robots = await (await app.request('/robots.txt')).text();
+    expect(robots).not.toMatch(/^Disallow: \/(countdown|self-hosting)/m);
+
+    const llms = await app.request('/llms.txt');
+    expect(llms.status).toBe(200);
+    expect(llms.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+    const text = await llms.text();
+    expect(text).toMatch(/^# Daymark\n\n> /);
+    for (const path of ['/', ...PAGES]) expect(text).toContain(`(http://localhost:3000${path})`);
+    expect(text).toContain('(https://github.com/KristofferK/Daymark)');
+
+    // Without a landing page, the content pages go too.
+    await call(admin, 'PATCH', '/api/settings', { landingPage: false });
+    for (const path of [...PAGES, '/countdown/trip/demo']) {
+      const res = await app.request(path);
+      expect(res.status, path).toBe(302);
+      expect(res.headers.get('location')).toBe('/app');
+    }
+    expect((await app.request('/llms.txt')).status).toBe(404);
   });
 });
 
