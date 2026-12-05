@@ -84,6 +84,8 @@ async function start(ctx: DurableObjectState, env: Env) {
     vapid = await makeVapidKeys();
     await ctx.storage.put('vapid', vapid);
   }
+  // Google, Facebook and GitHub work here as on Node (M35); with the EMAIL binding (M38), so do
+  // confirmed sign-up and sign-in links.
   const mailer =
     env.EMAIL && config.mailFrom ? emailSendingMailer(env.EMAIL, config.mailFrom) : null;
   if (env.EMAIL && !config.mailFrom) {
@@ -91,7 +93,14 @@ async function start(ctx: DurableObjectState, env: Env) {
       'The EMAIL binding needs DAYMARK_MAIL_FROM, a sender on your domain: no mail is sent.',
     );
   }
-  const auth = createAuth({ db, baseUrl: config.baseUrl, secret, mode: config.mode, mailer });
+  const auth = createAuth({
+    db,
+    baseUrl: config.baseUrl,
+    secret,
+    mode: config.mode,
+    mailer,
+    providers: config.providers,
+  });
   await ensureOwner(auth, db, config.owner);
   const files = await readAssets(env, config.baseUrl);
   const faces = woffFaces(async (file) => {
@@ -117,6 +126,7 @@ async function start(ctx: DurableObjectState, env: Env) {
     ),
     faces,
     photoKeys: config.photos,
+    providers: config.providers,
     renderIcon: imagesIconRenderer(env.IMAGES),
     secret,
     vapid,

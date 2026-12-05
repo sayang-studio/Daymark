@@ -70,44 +70,47 @@ Everything comes from environment variables, checked at start: a mistake stops D
 reason. An empty value counts as unset. In Compose, set them in `docker/.env`; the storage
 variables are set by `compose.yml` itself.
 
-| Variable                           | Default                 | What it does                                                                                                             |
-| ---------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `DAYMARK_BASE_URL`                 | `http://localhost:3000` | The public origin, used in links, QR codes and cookies. An origin only, no path.                                         |
-| `DAYMARK_DATA_DIR`                 | `./data` (`/data`)      | Where the database (`daymark.db`), the generated secret and, with folder storage, the images live.                       |
-| `PORT`                             | `3000`                  | The port Daymark listens on.                                                                                             |
-| `HOST`                             | `0.0.0.0`               | The address Daymark listens on.                                                                                          |
-| `DAYMARK_MODE`                     | `multi-user`            | `multi-user`: admins decide whether others may sign up. `single-owner`: one account, never a second.                     |
-| `DAYMARK_SECRET`                   | made on first start     | Signs sessions and unlock cookies; 32 characters or more. Unset, Daymark keeps one in `<data dir>/secret`.               |
-| `DAYMARK_TRUST_PROXY`              | `false`                 | Read the visitor's address from `X-Forwarded-For`; see above.                                                            |
-| `DAYMARK_OWNER_EMAIL`              | none                    | With `DAYMARK_OWNER_PASSWORD` (10 characters or more): the first account, made on start when there is none yet.          |
-| `DAYMARK_OWNER_NAME`               | `Owner`                 | That account's name.                                                                                                     |
-| `DAYMARK_STORAGE`                  | `folder`                | `folder` keeps images in `<data dir>/media`; `s3` uses a bucket and needs the four variables below.                      |
-| `DAYMARK_S3_ENDPOINT`              | none                    | The S3 service, such as `http://storage:9000` or `https://<account>.r2.cloudflarestorage.com`.                           |
-| `DAYMARK_S3_BUCKET`                | none                    | The bucket. Daymark creates it on start when the keys may.                                                               |
-| `DAYMARK_S3_ACCESS_KEY_ID`         | none                    | The access key.                                                                                                          |
-| `DAYMARK_S3_SECRET_ACCESS_KEY`     | none                    | The secret key.                                                                                                          |
-| `DAYMARK_S3_REGION`                | `us-east-1`             | The region the requests are signed for; `auto` for R2.                                                                   |
-| `DAYMARK_S3_VIRTUAL_HOSTED`        | `false`                 | `bucket.host` addresses instead of `host/bucket`; path-style services (RustFS, MinIO) want it off.                       |
-| `DAYMARK_SMTP_HOST`                | none                    | Optional mail server. Set, people may ask for a password link on the sign-in screen; unset, nothing is mailed.           |
-| `DAYMARK_SMTP_PORT`                | `587`                   | Its port.                                                                                                                |
-| `DAYMARK_SMTP_SECURE`              | `true` on port 465      | TLS from the first byte; otherwise STARTTLS when the server offers it.                                                   |
-| `DAYMARK_SMTP_USER`                | none                    | With `DAYMARK_SMTP_PASSWORD`: the account to send with, when the server wants one.                                       |
-| `DAYMARK_SMTP_FROM`                | none                    | Needed with a host: the sender, such as `Daymark <daymark@example.com>`.                                                 |
-| `DAYMARK_MAIL_FROM`                | `DAYMARK_SMTP_FROM`     | The sender for Cloudflare Email Sending on Workers; it must be an address on a domain set up there.                      |
-| `DAYMARK_PUSH_CONTACT`             | none                    | Optional: an email address the browsers' push services may write to about your notifications.                            |
-| `DAYMARK_BACKUP_BUCKET`            | none                    | Optional nightly backups to this S3-compatible bucket; needs the three variables below. Unset, none are made.            |
-| `DAYMARK_BACKUP_ENDPOINT`          | none                    | The backup bucket's S3 service. Use another place than the images' own storage.                                          |
-| `DAYMARK_BACKUP_ACCESS_KEY_ID`     | none                    | Its access key; the key needs to list, write and delete in the bucket.                                                   |
-| `DAYMARK_BACKUP_SECRET_ACCESS_KEY` | none                    | Its secret key.                                                                                                          |
-| `DAYMARK_BACKUP_REGION`            | `us-east-1`             | The region the requests are signed for; `auto` for R2.                                                                   |
-| `DAYMARK_BACKUP_VIRTUAL_HOSTED`    | `false`                 | `bucket.host` addresses, as for the image storage.                                                                       |
-| `DAYMARK_BACKUP_PREFIX`            | `daymark-backups`       | The folder in the bucket the backups go into.                                                                            |
-| `DAYMARK_BACKUP_KEEP`              | `7`                     | How many backups to keep; older ones are deleted after each new one.                                                     |
-| `DAYMARK_BACKUP_HOUR`              | `3`                     | The hour, in UTC, the backup is made every night.                                                                        |
-| `DAYMARK_UNSPLASH_KEY`             | none                    | Optional: an Unsplash access key, for photo search in the editor. Unset, Unsplash is never called.                       |
-| `DAYMARK_PEXELS_KEY`               | none                    | Optional: a Pexels API key, for photo search in the editor. Unset, Pexels is never called.                               |
-| `DAYMARK_FFMPEG`                   | `ffmpeg`                | The `ffmpeg` that prepares video backgrounds, with `ffprobe` beside it; `off` turns video uploads off. The image has it. |
-| `DAYMARK_RELEASE`                  | set by the image        | The release this build is, such as `v1.2.0`, for the update notice. A build from source leaves it unset.                 |
+| Variable                           | Default                 | What it does                                                                                                                                                               |
+| ---------------------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DAYMARK_BASE_URL`                 | `http://localhost:3000` | The public origin, used in links, QR codes and cookies. An origin only, no path.                                                                                           |
+| `DAYMARK_DATA_DIR`                 | `./data` (`/data`)      | Where the database (`daymark.db`), the generated secret and, with folder storage, the images live.                                                                         |
+| `PORT`                             | `3000`                  | The port Daymark listens on.                                                                                                                                               |
+| `HOST`                             | `0.0.0.0`               | The address Daymark listens on.                                                                                                                                            |
+| `DAYMARK_MODE`                     | `multi-user`            | `multi-user`: admins decide whether others may sign up. `single-owner`: one account, never a second.                                                                       |
+| `DAYMARK_SECRET`                   | made on first start     | Signs sessions and unlock cookies; 32 characters or more. Unset, Daymark keeps one in `<data dir>/secret`.                                                                 |
+| `DAYMARK_TRUST_PROXY`              | `false`                 | Read the visitor's address from `X-Forwarded-For`; see above.                                                                                                              |
+| `DAYMARK_OWNER_EMAIL`              | none                    | With `DAYMARK_OWNER_PASSWORD` (10 characters or more): the first account, made on start when there is none yet.                                                            |
+| `DAYMARK_OWNER_NAME`               | `Owner`                 | That account's name.                                                                                                                                                       |
+| `DAYMARK_STORAGE`                  | `folder`                | `folder` keeps images in `<data dir>/media`; `s3` uses a bucket and needs the four variables below.                                                                        |
+| `DAYMARK_S3_ENDPOINT`              | none                    | The S3 service, such as `http://storage:9000` or `https://<account>.r2.cloudflarestorage.com`.                                                                             |
+| `DAYMARK_S3_BUCKET`                | none                    | The bucket. Daymark creates it on start when the keys may.                                                                                                                 |
+| `DAYMARK_S3_ACCESS_KEY_ID`         | none                    | The access key.                                                                                                                                                            |
+| `DAYMARK_S3_SECRET_ACCESS_KEY`     | none                    | The secret key.                                                                                                                                                            |
+| `DAYMARK_S3_REGION`                | `us-east-1`             | The region the requests are signed for; `auto` for R2.                                                                                                                     |
+| `DAYMARK_S3_VIRTUAL_HOSTED`        | `false`                 | `bucket.host` addresses instead of `host/bucket`; path-style services (RustFS, MinIO) want it off.                                                                         |
+| `DAYMARK_SMTP_HOST`                | none                    | Optional mail server. Set, people may ask for a password link, join by themselves and sign in by link; unset, nothing is mailed.                                           |
+| `DAYMARK_SMTP_PORT`                | `587`                   | Its port.                                                                                                                                                                  |
+| `DAYMARK_SMTP_SECURE`              | `true` on port 465      | TLS from the first byte; otherwise STARTTLS when the server offers it.                                                                                                     |
+| `DAYMARK_SMTP_USER`                | none                    | With `DAYMARK_SMTP_PASSWORD`: the account to send with, when the server wants one.                                                                                         |
+| `DAYMARK_SMTP_FROM`                | none                    | Needed with a host: the sender, such as `Daymark <daymark@example.com>`.                                                                                                   |
+| `DAYMARK_MAIL_FROM`                | `DAYMARK_SMTP_FROM`     | The sender for Cloudflare Email Sending on Workers; it must be an address on a domain set up there.                                                                        |
+| `DAYMARK_PUSH_CONTACT`             | none                    | Optional: an email address the browsers' push services may write to about your notifications.                                                                              |
+| `DAYMARK_BACKUP_BUCKET`            | none                    | Optional nightly backups to this S3-compatible bucket; needs the three variables below. Unset, none are made.                                                              |
+| `DAYMARK_BACKUP_ENDPOINT`          | none                    | The backup bucket's S3 service. Use another place than the images' own storage.                                                                                            |
+| `DAYMARK_BACKUP_ACCESS_KEY_ID`     | none                    | Its access key; the key needs to list, write and delete in the bucket.                                                                                                     |
+| `DAYMARK_BACKUP_SECRET_ACCESS_KEY` | none                    | Its secret key.                                                                                                                                                            |
+| `DAYMARK_BACKUP_REGION`            | `us-east-1`             | The region the requests are signed for; `auto` for R2.                                                                                                                     |
+| `DAYMARK_BACKUP_VIRTUAL_HOSTED`    | `false`                 | `bucket.host` addresses, as for the image storage.                                                                                                                         |
+| `DAYMARK_BACKUP_PREFIX`            | `daymark-backups`       | The folder in the bucket the backups go into.                                                                                                                              |
+| `DAYMARK_BACKUP_KEEP`              | `7`                     | How many backups to keep; older ones are deleted after each new one.                                                                                                       |
+| `DAYMARK_BACKUP_HOUR`              | `3`                     | The hour, in UTC, the backup is made every night.                                                                                                                          |
+| `DAYMARK_UNSPLASH_KEY`             | none                    | Optional: an Unsplash access key, for photo search in the editor. Unset, Unsplash is never called.                                                                         |
+| `DAYMARK_PEXELS_KEY`               | none                    | Optional: a Pexels API key, for photo search in the editor. Unset, Pexels is never called.                                                                                 |
+| `DAYMARK_GOOGLE_CLIENT_ID`         | none                    | With `DAYMARK_GOOGLE_CLIENT_SECRET`: “Continue with Google” on the sign-in screen. See [Sign in with Google, Facebook or GitHub](#sign-in-with-google-facebook-or-github). |
+| `DAYMARK_FACEBOOK_APP_ID`          | none                    | With `DAYMARK_FACEBOOK_APP_SECRET`: “Continue with Facebook”.                                                                                                              |
+| `DAYMARK_GITHUB_CLIENT_ID`         | none                    | With `DAYMARK_GITHUB_CLIENT_SECRET`: “Continue with GitHub”.                                                                                                               |
+| `DAYMARK_FFMPEG`                   | `ffmpeg`                | The `ffmpeg` that prepares video backgrounds, with `ffprobe` beside it; `off` turns video uploads off. The image has it.                                                   |
+| `DAYMARK_RELEASE`                  | set by the image        | The release this build is, such as `v1.2.0`, for the update notice. A build from source leaves it unset.                                                                   |
 
 `docker/.env.example` also has `DAYMARK_PORT` (the port on the host), `DAYMARK_VERSION` (the
 image tag) and `STORAGE_ACCESS_KEY` and `STORAGE_SECRET_KEY` (the keys of the storage container).
@@ -127,6 +130,33 @@ in the account menu.
 None of this needs mail. With `DAYMARK_SMTP_HOST` and `DAYMARK_SMTP_FROM` set, the sign-in screen
 also offers **Forgot it?**, which mails such a link, and reminders go by mail as well. To try mail
 on your machine, run a mail catcher such as Mailpit and point `DAYMARK_SMTP_HOST` at it.
+
+### Joining by oneself
+
+Registration (in **Settings → Accounts**) is **Invitation only** at first. With mail set up, an
+admin may make it **Open** (anyone may make an account) or **With approval** (anyone may ask, and
+an admin approves them in People), and may limit it to some email domains. Everyone who joins by
+themselves confirms their address by a link in the mail before the account works; invitations
+need no confirmation. Without mail, people join by invitation only. With mail, the sign-in screen
+also offers **Email me a sign-in link instead**: a link that works once, for 15 minutes.
+
+### Sign in with Google, Facebook or GitHub
+
+Each provider shows on the sign-in screen only when both its keys are set. Make an OAuth app with
+the provider and give it this callback address, with your own `DAYMARK_BASE_URL`:
+
+- Google (Google Cloud console → Credentials → OAuth client ID, a web application):
+  `https://daymark.example.com/api/auth/callback/google`
+- Facebook (Meta for Developers → an app with Facebook Login, asking for `email`):
+  `https://daymark.example.com/api/auth/callback/facebook`
+- GitHub (Settings → Developer settings → OAuth Apps):
+  `https://daymark.example.com/api/auth/callback/github`
+
+Someone who signs in with a provider makes an account only where registration allows it, and
+joins an existing account only when both have confirmed the same address; people connect and
+disconnect providers under **Your account → Signing in**. An account made this way, or by a
+sign-in link, has no password. Daymark keeps no tokens from the provider. A required second step
+still follows.
 
 ### Passkeys and two-step sign-in
 
@@ -380,7 +410,9 @@ and Cloudflare gives the visitor's address. The `DAYMARK_SMTP_*` variables don't
 sends mail through Cloudflare Email Sending instead. Set up a sending domain in Email Sending,
 uncomment the `send_email` binding in `wrangler.jsonc` and set `DAYMARK_MAIL_FROM` to an address on
 that domain; without them, nothing is mailed and admins copy password links by hand. On the Workers
-Free plan, Email Sending only delivers to addresses you verified. `DAYMARK_UNSPLASH_KEY` and
+Free plan, Email Sending only delivers to addresses you verified. Without mail, people join by
+invitation (and may then sign in with a provider too). The provider keys (`DAYMARK_GOOGLE_CLIENT_ID`
+and the rest) work as in Docker; set them as secrets. `DAYMARK_UNSPLASH_KEY` and
 `DAYMARK_PEXELS_KEY` work as in Docker; set them as secrets. Video backgrounds need Cloudflare's
 Media Transformations (in open beta): uncomment the `media` binding in `wrangler.jsonc` once your
 account has it. It makes MP4s only (no WebM) of clips in MP4 or MOV; without the binding, the

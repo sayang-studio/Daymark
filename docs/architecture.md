@@ -61,7 +61,8 @@ milestone is in [`roadmap.md`](roadmap.md).
 
 The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same shapes. A deck holds its events in the order its editors chose, and each event its images in order.
 
-- **User**: id, name, email, role (`admin` | `user`), disabled (Better Auth's `banned`), last
+- **User**: id, name, email, role (`admin` | `user`), disabled (Better Auth's `banned`), whether
+  the email is confirmed, still to confirm or waiting for an admin's approval (M35), last
   sign-in. Better Auth keeps its sessions, password hashes (`accounts`) and verification tokens
   (password links, as hashes) in tables of its own beside it. The first account is the admin;
   single-owner mode never allows another.
@@ -124,7 +125,8 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   an admin's `report_summary_at` is null without the daily summary, or how far it has mailed.
 - **Push device** (`push_devices`, M24): a member's browser that takes notifications: its push
   address and keys.
-- **Instance settings**: registration (`open` | `closed`), which image sources are on, default
+- **Instance settings**: registration (`open` | `approval` | `closed`) and the email domains that
+  may join (M35), which image sources are on, default
   theme choices, whether `/` shows the landing page, whether search engines may index it, and
   whether admins see the update notice, and the quotas (M38). Deployment configuration stays in the environment.
 
@@ -256,6 +258,19 @@ nor a passkey session, their session is pending: `/api` answers 403 (`code: 'sec
 everything but `/api/me` and `/api/account/sign-in` until they add one, and `/api/auth/*` to
 everything but signing out, adding a first step and what acts on no session
 (`SECOND_STEP_AUTH_OPEN` in `app.ts`).
+
+Joining and other ways in (`auth.ts`, `join.ts`, `packages/db/src/sign-up.ts`, M35): Better Auth's
+social providers (Google, Facebook, GitHub, from `config.providers`) and, with mail, its
+`magicLink` plugin and email verification. Daymark's own routes in `app.ts` stand in front of
+`/api/auth/sign-up/email`, `sign-in/social`, `link-social`, `sign-in/magic-link` and
+`send-verification-email`: they check the bot guard and the email domains and fix where every
+callback leads; `unlink-account` answers 404, and `/api/account/providers/<id>` unlinks instead.
+A user carries `mustConfirmEmail` (joined by themselves and not confirmed yet) and
+`awaitingApproval`; the session-create hook refuses a session to either, so no way in skips them.
+The account hooks drop a provider's tokens before they are stored. A provider or a link that
+signs in an account with an authenticator app gets the same challenge as a password: the session
+is taken back and the browser goes to `/app/sign-in?step=code`.
+Callbacks come back to `${DAYMARK_BASE_URL}/api/auth/callback/<provider>`.
 Mail goes through a `Mailer` (`mail.ts`); on Node it is SMTP through nodemailer (`smtp.ts`), on
 Workers Cloudflare Email Sending through the `send_email` binding (`cf-mail.ts`).
 

@@ -58,8 +58,11 @@ async function waitUntilHealthy(url: string, child: ChildProcess, log: () => str
 export async function startDaymark({
   owner = true,
   hostname = '127.0.0.1',
+  smtpPort,
 }: {
   owner?: boolean;
+  /** Mail through a local sink on this port (`support/smtp.ts`, M35); none without it. */
+  smtpPort?: number;
   /** `localhost` for passkeys (M31), which a bare IP address can't hold. */
   hostname?: '127.0.0.1' | 'localhost';
 } = {}): Promise<Daymark> {
@@ -81,6 +84,14 @@ export async function startDaymark({
             DAYMARK_OWNER_EMAIL: OWNER.email,
             DAYMARK_OWNER_PASSWORD: OWNER.password,
             DAYMARK_OWNER_NAME: OWNER.name,
+          }
+        : {}),
+      ...(smtpPort
+        ? {
+            DAYMARK_SMTP_HOST: '127.0.0.1',
+            DAYMARK_SMTP_PORT: String(smtpPort),
+            DAYMARK_SMTP_SECURE: 'false',
+            DAYMARK_SMTP_FROM: 'Daymark <daymark@example.test>',
           }
         : {}),
     },

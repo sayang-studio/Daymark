@@ -127,6 +127,13 @@
       "when": 1796510451778,
       "tag": "0017_moderation",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796511587469,
+      "tag": "0018_social",
+      "breakpoints": true
     }
   ]
 }

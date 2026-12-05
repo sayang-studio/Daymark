@@ -6,7 +6,8 @@ import { openDatabase } from '@daymark/db/sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
-import { createAuth } from './auth';
+import { createAuth, type Auth } from './auth';
+import { joining } from './test-accounts';
 
 const BASE = new URL('http://localhost:3000');
 const PASSWORD = 'correct horse battery';
@@ -16,6 +17,7 @@ const BROWSER = 'Mozilla/5.0 (Linux; Tizen 6.5) AppleWebKit/537.36 (KHTML, like 
 type Who = User & { cookie: string };
 
 let db: Db;
+let auth: Auth;
 let close: () => void;
 let app: ReturnType<typeof createApp>;
 let ana: Who;
@@ -43,9 +45,10 @@ async function call(path: string, init: Parameters<typeof request>[1] = {}) {
   return { status: res.status, body: text ? (JSON.parse(text) as unknown) : null };
 }
 async function signUp(email: string, name: string): Promise<Who> {
-  const res = await request('/api/auth/sign-up/email', {
+  const via = await joining(auth, db, email, name, PASSWORD);
+  const res = await request(via.path, {
     method: 'POST',
-    json: { email, name, password: PASSWORD },
+    json: via.json,
   });
   const cookie = res.headers
     .getSetCookie()
@@ -66,7 +69,7 @@ const patch = (json: unknown) =>
 
 beforeEach(async () => {
   ({ db, close } = openDatabase({ path: ':memory:' }));
-  const auth = createAuth({
+  auth = createAuth({
     db,
     baseUrl: BASE,
     secret: 'a test secret that is long enough to sign sessions',
@@ -75,11 +78,6 @@ beforeEach(async () => {
   });
   app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', now: () => NOW });
   ana = await signUp('ana@example.com', 'Ana');
-  await call('/api/settings', {
-    method: 'PATCH',
-    cookie: ana.cookie,
-    json: { registration: 'open' },
-  });
   ben = await signUp('ben@example.com', 'Ben');
   const made = await call('/api/decks', {
     method: 'POST',

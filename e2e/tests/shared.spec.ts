@@ -22,19 +22,19 @@ const test = base.extend<{ fresh: Daymark; ada: Api }>({
 
 const MIA = { name: 'Mia Holm', email: 'mia@example.test', password: 'a fictional passphrase' };
 
-/** Makes an account while sign-up is open for a moment, then closes it again. */
+/** Makes an account through an admin's invitation, which needs no mail (M35). */
 async function makeAccount(ada: Api, fresh: Daymark, person: typeof MIA) {
-  await ada.updateSettings({ registration: 'open' });
-  // A context of its own: signing up signs the new person in.
+  const { link } = await ada.invite(person.email);
+  const token = new URL(link).pathname.split('/').pop() ?? '';
+  // A context of its own: accepting signs the new person in.
   const context = await request.newContext({ baseURL: fresh.url });
-  const res = await context.post('/api/auth/sign-up/email', {
+  const res = await context.post(`/api/invites/${token}`, {
     headers: { origin: fresh.url },
     data: person,
   });
   expect(res.ok(), await res.text()).toBe(true);
   const { cookies } = await context.storageState();
   await context.dispose();
-  await ada.updateSettings({ registration: 'closed' });
   return cookies;
 }
 

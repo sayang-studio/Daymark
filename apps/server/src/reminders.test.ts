@@ -10,6 +10,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp, type AppOptions } from './app';
 import { createAuth, type Auth } from './auth';
+import { joining } from './test-accounts';
 import type { Mail, Mailer } from './mail';
 import { base64url, makeVapidKeys, type VapidKeys } from './push';
 import { nextReminderAt, readReminderLink, reminderLink, sendDueReminders } from './reminders';
@@ -80,9 +81,10 @@ async function call(path: string, init: Parameters<typeof request>[1] = {}) {
 }
 
 async function signUp(email: string, name: string): Promise<Who> {
-  const res = await request('/api/auth/sign-up/email', {
+  const via = await joining(auth, db, email, name, PASSWORD);
+  const res = await request(via.path, {
     method: 'POST',
-    json: { email, name, password: PASSWORD },
+    json: via.json,
   });
   const cookie = res.headers
     .getSetCookie()
@@ -150,11 +152,6 @@ beforeEach(async () => {
   auth = createAuth({ db, baseUrl: BASE, secret: SECRET, mode: 'multi-user', rateLimit: false });
   make();
   ana = await signUp('ana@example.com', 'Ana');
-  await call('/api/settings', {
-    method: 'PATCH',
-    cookie: ana.cookie,
-    json: { registration: 'open' },
-  });
   ben = await signUp('ben@example.com', 'Ben');
 });
 afterEach(() => close());

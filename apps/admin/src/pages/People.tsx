@@ -91,7 +91,7 @@ export function CopyLink({ id, label, link }: { id: string; label: string; link:
   );
 }
 
-type Action = 'role' | 'disable' | 'password' | 'delete';
+type Action = 'role' | 'disable' | 'password' | 'delete' | 'approve';
 
 function PersonMenu({
   person,
@@ -143,8 +143,10 @@ function PersonMenu({
       </button>
       {open && (
         <div className="menu-list">
+          {person.awaitingApproval && item('Approve', 'approve')}
           {item(person.role === 'admin' ? 'Make a member' : 'Make admin', 'role')}
-          {item('Copy a new password link', 'password')}
+          {/* An account made with a provider or a link has no password to reset (M35). */}
+          {person.password && item('Copy a new password link', 'password')}
           {!self && item(person.disabled ? 'Enable' : 'Disable', 'disable')}
           {!self && item('Delete…', 'delete', true)}
         </div>
@@ -426,6 +428,12 @@ export function People({
     }
     setError(null);
     try {
+      if (action === 'approve') {
+        await api.approve(person.id);
+        announce(`${person.name} can sign in now`);
+        await load();
+        return;
+      }
       if (action === 'role') {
         await api.setRole(person.id, person.role === 'admin' ? 'user' : 'admin');
         // Making yourself a member takes you out of settings.
@@ -517,6 +525,12 @@ export function People({
                         {p.role === 'admin' ? 'Admin' : 'Member'}
                       </span>
                       {p.disabled && <span className="chip off">Disabled</span>}
+                      {p.awaitingApproval && (
+                        <span className="chip lock nowrap">Waiting for approval</span>
+                      )}
+                      {p.mustConfirmEmail && !p.emailConfirmed && (
+                        <span className="chip off nowrap">Email not confirmed</span>
+                      )}
                     </span>
                   </td>
                   <td>

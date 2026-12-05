@@ -24,17 +24,18 @@ const test = base.extend<{ fresh: Daymark; ada: Api }>({
 const MIA = { name: 'Mia Holm', email: 'mia@example.test', password: 'a fictional passphrase' };
 const SAM = { name: 'Sam Ortiz', email: 'sam@example.test', password: 'another made-up phrase' };
 
+/** Makes an account through an admin's invitation, which needs no mail (M35). */
 async function makeAccount(ada: Api, fresh: Daymark, person: typeof MIA): Promise<Cookie[]> {
-  await ada.updateSettings({ registration: 'open' });
+  const { link } = await ada.invite(person.email);
+  const token = new URL(link).pathname.split('/').pop() ?? '';
   const context = await request.newContext({ baseURL: fresh.url });
-  const res = await context.post('/api/auth/sign-up/email', {
+  const res = await context.post(`/api/invites/${token}`, {
     headers: { origin: fresh.url },
     data: person,
   });
   expect(res.ok(), await res.text()).toBe(true);
   const { cookies } = await context.storageState();
   await context.dispose();
-  await ada.updateSettings({ registration: 'closed' });
   return cookies;
 }
 
@@ -58,6 +59,9 @@ test('a visitor reports a deck and an admin disables it', async ({
     moments: [{ headline: 'Claim it now', localDateTime: '2031-06-12T19:30' }],
   });
 
+  // Sign-in allows three tries in ten seconds from one address: Ada's and the two invitations
+  // (which sign their person in) used them, so Mia's own sign-in waits for the window to pass.
+  await new Promise((resolve) => setTimeout(resolve, 10_000));
   // Mia, not signed in, opens the deck and follows its report link to sign in.
   const visitor = await browser.newContext({ baseURL: fresh.url });
   const mia = await visitor.newPage();

@@ -1,8 +1,15 @@
-// The account screen's “Signing in” panel (M31): passkeys, and a code from an authenticator app
-// with its recovery codes. The add-a-second-step screen uses the same parts.
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+// The account screen's “Signing in” panel (M31): connected providers (M35), passkeys, and a code
+// from an authenticator app with its recovery codes. The add-a-second-step screen uses the same parts.
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
-import { ApiError, api, type Passkey, type SignInMethods } from './api';
+import {
+  ApiError,
+  PROVIDER_NAMES,
+  api,
+  type Passkey,
+  type Provider,
+  type SignInMethods,
+} from './api';
 import { addPasskey, cancelled, passkeysWork } from './passkeys';
 import { download, qrSvg } from './qr';
 import { announce } from './ui';
@@ -254,12 +261,12 @@ export function AppMethod({
   startNow?: boolean;
 }) {
   const [flow, setFlow] = useState<AppFlow>(
-    startNow ? { step: 'password', purpose: 'start' } : { step: 'idle' },
+    startNow && methods.password ? { step: 'password', purpose: 'start' } : { step: 'idle' },
   );
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
 
-  const withPassword = async (purpose: 'start' | 'codes' | 'off', password: string) => {
+  const withPassword = async (purpose: 'start' | 'codes' | 'off', password?: string) => {
     setBusy(true);
     setStatus(null);
     try {
@@ -273,7 +280,11 @@ export function AppMethod({
       } else {
         await api.turnOffApp(password);
         setFlow({ step: 'idle' });
-        setStatus({ done: 'Turned off. Your password alone signs you in now.' });
+        setStatus({
+          done: methods.password
+            ? 'Turned off. Your password alone signs you in now.'
+            : 'Turned off.',
+        });
         announce('Authenticator app turned off');
         onChanged();
       }
@@ -289,6 +300,18 @@ export function AppMethod({
     setBusy(false);
   };
 
+  // An account without a password (M35) goes straight on: there is nothing to ask for.
+  const ask = (purpose: 'start' | 'codes' | 'off') =>
+    methods.password ? setFlow({ step: 'password', purpose }) : void withPassword(purpose);
+  const started = useRef(false);
+  useEffect(() => {
+    if (startNow && !methods.password && !started.current) {
+      started.current = true;
+      void withPassword('start');
+    }
+    // Once, when the add-a-second-step screen opens.
+  }, []);
+
   const on = methods.app;
   return (
     <div className="method-split">
@@ -299,14 +322,13 @@ export function AppMethod({
             <span className={on ? 'chip ok' : 'chip off'}>{on ? 'On' : 'Off'}</span>
           </span>
           <span className="hint">
-            After your password, Daymark asks for the 6-digit code the app shows.
+            {methods.password
+              ? 'After your password, Daymark asks for the 6-digit code the app shows.'
+              : 'After you sign in, Daymark asks for the 6-digit code the app shows.'}
           </span>
         </div>
         {!on && flow.step === 'idle' && (
-          <button
-            className="btn btn-primary"
-            onClick={() => setFlow({ step: 'password', purpose: 'start' })}
-          >
+          <button className="btn btn-primary" disabled={busy} onClick={() => ask('start')}>
             Set up
           </button>
         )}
@@ -318,16 +340,10 @@ export function AppMethod({
             You have <strong>{methods.recoveryCodesLeft ?? 0} of 10 recovery codes</strong> left.
           </p>
           <div className="actions">
-            <button
-              className="btn btn-quiet"
-              onClick={() => setFlow({ step: 'password', purpose: 'codes' })}
-            >
+            <button className="btn btn-quiet" disabled={busy} onClick={() => ask('codes')}>
               Make new recovery codes
             </button>
-            <button
-              className="btn btn-quiet"
-              onClick={() => setFlow({ step: 'password', purpose: 'off' })}
-            >
+            <button className="btn btn-quiet" disabled={busy} onClick={() => ask('off')}>
               Turn off
             </button>
           </div>
@@ -534,16 +550,155 @@ export function useSignInMethods() {
   return { methods, error, reload: () => void load() };
 }
 
+/**
+ * Google, Facebook and GitHub connected to this account (M35): connecting sends the browser to the
+ * provider and back; the last way in can't be disconnected.
+ */
+function ProvidersMethod({
+  methods,
+  providers,
+  onChanged,
+}: {
+  methods: SignInMethods;
+  providers: Provider[];
+  onChanged: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(() => {
+    const params = new URLSearchParams(location.search);
+    const linked = params.get('linked') as Provider | null;
+    const error = params.get('error');
+    if (!linked && !error) return null;
+    if (error) {
+      return {
+        error:
+          error === 'EMAIL_NOT_CONFIRMED'
+            ? 'Confirm your email first, then connect it.'
+            : /email/i.test(error)
+              ? 'That account uses another email address, or hasn’t confirmed it.'
+              : 'That didn’t connect. Try again.',
+      };
+    }
+    return linked && linked in PROVIDER_NAMES
+      ? { done: `${PROVIDER_NAMES[linked]} is connected.` }
+      : null;
+  });
+  useEffect(() => {
+    if (/[?&](linked|error)=/.test(location.search)) {
+      history.replaceState(null, '', location.pathname);
+    }
+  }, []);
+  // Shown: every provider with keys, and any already connected (keys may since have gone).
+  const shown = [
+    ...new Set<Provider>([...providers, ...methods.providers.map((p) => p.providerId)]),
+  ].filter((p) => p in PROVIDER_NAMES);
+  if (shown.length === 0) return null;
+  const lastWayIn = !methods.password && methods.providers.length <= 1;
+
+  const connect = async (p: Provider) => {
+    setBusy(true);
+    setStatus(null);
+    try {
+      const { url } = await api.connect(p);
+      location.assign(url);
+    } catch (err) {
+      setStatus({
+        error:
+          err instanceof ApiError && err.code === 'EMAIL_NOT_CONFIRMED'
+            ? 'Confirm your email first, then connect it.'
+            : err instanceof Error
+              ? err.message
+              : 'That didn’t connect. Try again.',
+      });
+      setBusy(false);
+    }
+  };
+  const disconnect = async (id: string, p: Provider) => {
+    setBusy(true);
+    setStatus(null);
+    try {
+      await api.disconnect(id);
+      setStatus({ done: `${PROVIDER_NAMES[p]} is disconnected.` });
+      announce(`${PROVIDER_NAMES[p]} disconnected`);
+      onChanged();
+    } catch (err) {
+      setStatus({ error: err instanceof Error ? err.message : 'Couldn’t disconnect it.' });
+    }
+    setBusy(false);
+  };
+
+  return (
+    <div className="method-split">
+      <div className="method-head">
+        <div className="field-group" style={{ gap: 2 }}>
+          <h3>Connected accounts</h3>
+          <span className="hint">
+            Sign in with one of these instead. Each must use your email address, confirmed on both
+            sides.
+          </span>
+        </div>
+      </div>
+      <ul className="plain-list" aria-label="Connected accounts">
+        {shown.map((p) => {
+          const link = methods.providers.find((l) => l.providerId === p);
+          const name = PROVIDER_NAMES[p];
+          return (
+            <li key={p} className="method-row">
+              <span className="actions" style={{ gap: 10, alignItems: 'center' }}>
+                <strong style={{ fontWeight: 500 }}>{name}</strong>
+                <span className={link ? 'chip ok' : 'chip off'}>
+                  {link ? 'Connected' : 'Not connected'}
+                </span>
+              </span>
+              {link ? (
+                <span className="field-group" style={{ gap: 2, alignItems: 'flex-end' }}>
+                  <button
+                    className="btn btn-quiet"
+                    aria-label={`Disconnect ${name}`}
+                    disabled={busy || lastWayIn}
+                    aria-describedby={lastWayIn ? `last-${p}` : undefined}
+                    onClick={() => void disconnect(link.id, p)}
+                  >
+                    Disconnect
+                  </button>
+                  {lastWayIn && (
+                    <span className="hint" id={`last-${p}`}>
+                      Your only way in
+                    </span>
+                  )}
+                </span>
+              ) : (
+                providers.includes(p) && (
+                  <button
+                    className="btn btn-quiet"
+                    aria-label={`Connect ${name}`}
+                    disabled={busy}
+                    onClick={() => void connect(p)}
+                  >
+                    Connect
+                  </button>
+                )
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <StatusLine status={status} />
+    </div>
+  );
+}
+
 /** The account screen's panel. */
-export function SignInPanel() {
+export function SignInPanel({ providers = [] }: { providers?: Provider[] }) {
   const { methods, error, reload } = useSignInMethods();
   return (
     <section className="panel form-panel" aria-labelledby="signing-in">
       <div className="field-group" style={{ gap: 4 }}>
         <h2 id="signing-in">Signing in</h2>
         <span className="hint">
-          A passkey signs you in without your password. A code from an app means your password alone
-          isn’t enough.
+          {methods && !methods.password
+            ? 'Your account has no password: a connected account or a link by mail gets you in. A code from an app makes that alone not enough.'
+            : 'A passkey signs you in without your password. A code from an app means your password alone isn’t enough.'}
         </span>
       </div>
       {error && (
@@ -554,6 +709,7 @@ export function SignInPanel() {
       {!methods && !error && <p className="loading">Loading…</p>}
       {methods && (
         <>
+          <ProvidersMethod methods={methods} providers={providers} onChanged={reload} />
           <PasskeyMethod methods={methods} onChanged={reload} />
           <AppMethod methods={methods} onChanged={reload} />
         </>

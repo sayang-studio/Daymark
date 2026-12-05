@@ -100,6 +100,19 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ DAYMARK_SECRET: 'short' })).toThrow(/DAYMARK_SECRET/);
   });
 
+  it('turns on a sign-in provider only with both of its keys', () => {
+    expect(loadConfig({}).providers).toEqual({});
+    const config = loadConfig({
+      DAYMARK_GITHUB_CLIENT_ID: 'gh-id',
+      DAYMARK_GITHUB_CLIENT_SECRET: 'gh-secret',
+      DAYMARK_GOOGLE_CLIENT_ID: '',
+    });
+    expect(config.providers).toEqual({ github: { clientId: 'gh-id', clientSecret: 'gh-secret' } });
+    expect(() => loadConfig({ DAYMARK_FACEBOOK_APP_ID: 'fb' })).toThrow(
+      /DAYMARK_FACEBOOK_APP_ID and DAYMARK_FACEBOOK_APP_SECRET/,
+    );
+  });
+
   it('makes no backups unless a bucket is named, and checks what it needs', () => {
     expect(loadConfig({}).backup).toBeUndefined();
     expect(() => loadConfig({ DAYMARK_BACKUP_BUCKET: 'backups' })).toThrow(

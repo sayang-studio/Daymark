@@ -1,5 +1,6 @@
 import {
   COUNTDOWN_LAYOUTS,
+  parseDomainList,
   resolveTheme,
   type CountdownLayout,
   type InstanceSettings,
@@ -109,6 +110,91 @@ const SECOND_STEP_CHOICES: [InstanceSettings['secondStep'], string, string][] = 
   ['everyone', 'Everyone', 'Nobody is signed out now; each person is asked at their next sign-in.'],
 ];
 
+/** Who may make an account by themselves (M35); invitations always work. */
+const REGISTRATION_CHOICES: [InstanceSettings['registration'], string, string][] = [
+  ['open', 'Open', 'Anyone may make an account and start right away.'],
+  ['approval', 'With approval', 'Anyone may ask; an admin lets them in from People.'],
+  ['closed', 'Invitation only', 'Only people an admin or a deck invites.'],
+];
+
+/** Registration and the email domains that may join (M35). Joining needs mail to confirm with. */
+function Registration({
+  settings,
+  mail,
+  onSave,
+}: {
+  settings: InstanceSettings;
+  mail: boolean;
+  onSave: (patch: SettingsPatch) => void;
+}) {
+  const saved = settings.signUpDomains.join('\n');
+  const [domains, setDomains] = useState(saved);
+  useEffect(() => setDomains(saved), [saved]);
+  const list = parseDomainList(domains);
+  const changed = list.join('\n') !== saved;
+  return (
+    <>
+      {!mail && (
+        <p className="notice" role="status">
+          Mail isn’t set up on this Daymark, so people join by invitation only. Self-hosting → Mail
+          says how to add it.
+        </p>
+      )}
+      <fieldset className="plain-fieldset">
+        <legend className="lbl">Who can make an account</legend>
+        <span className="hint">
+          Invitations always work. Everyone who joins by themselves confirms their address by mail
+          first.
+        </span>
+        {REGISTRATION_CHOICES.map(([value, label, hint]) => (
+          <label className="radio" key={value}>
+            <input
+              type="radio"
+              name="registration"
+              value={value}
+              disabled={!mail && value !== 'closed'}
+              checked={(mail ? settings.registration : 'closed') === value}
+              onChange={() => onSave({ registration: value })}
+            />
+            <span>
+              {label}
+              <span className="hint">{hint}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <form
+        className="field-group"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSave({ signUpDomains: list });
+        }}
+      >
+        <label className="lbl" htmlFor="sign-up-domains">
+          Email domains that may join
+        </label>
+        <textarea
+          className="field"
+          id="sign-up-domains"
+          rows={3}
+          spellCheck={false}
+          aria-describedby="sign-up-domains-hint"
+          value={domains}
+          onChange={(e) => setDomains(e.target.value)}
+        />
+        <span className="hint" id="sign-up-domains-hint">
+          One per line, such as example.com. Empty means any domain. Invitations skip this list.
+        </span>
+        <div>
+          <button className="btn btn-quiet" type="submit" disabled={!changed}>
+            Save domains
+          </button>
+        </div>
+      </form>
+    </>
+  );
+}
+
 export function Settings({
   me,
   instance,
@@ -186,24 +272,13 @@ export function Settings({
               >
                 <span className="chip">{single ? 'Single owner' : 'Multi-user'}</span>
               </Setting>
-              <Setting
-                title="Anyone can sign up"
-                hint={
-                  single
-                    ? 'Not in single-owner mode. DAYMARK_MODE sets the mode.'
-                    : 'Off: only the accounts that already exist can sign in.'
-                }
-              >
-                {single ? (
-                  <span className="chip">Off</span>
-                ) : (
-                  <Switch
-                    on={settings.registration === 'open'}
-                    label="Anyone can sign up"
-                    onChange={(on) => void save({ registration: on ? 'open' : 'closed' })}
-                  />
-                )}
-              </Setting>
+              {!single && (
+                <Registration
+                  settings={settings}
+                  mail={instance.mail}
+                  onSave={(patch) => void save(patch)}
+                />
+              )}
             </section>
 
             <section className="panel form-panel" aria-labelledby="signing-in">

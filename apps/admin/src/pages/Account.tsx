@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
-import { ApiError, api, type Me } from '../api';
-import { SignInPanel } from '../SignInPanel';
+import { ApiError, api, type Instance, type Me } from '../api';
+import { SignInPanel, useSignInMethods } from '../SignInPanel';
 import { StoragePanel } from '../StoragePanel';
 import { TokensPanel } from '../TokensPanel';
 import { announce } from '../ui';
@@ -31,14 +31,16 @@ function Status({ status, id }: { status: Status; id: string }) {
 
 /**
  * Everyone's own account: name, email, password, other devices (M21), passkeys and two-step
- * sign-in (M31) and access tokens (M29).
+ * sign-in (M31), connected providers (M35) and access tokens (M29).
  */
 export function Account({
   me,
+  instance,
   onChanged,
   onSignOut,
 }: {
   me: Me;
+  instance: Instance;
   onChanged: () => void;
   onSignOut: () => void;
 }) {
@@ -55,6 +57,11 @@ export function Account({
   const [devices, setDevices] = useState<number | null>(null);
   const [devicesStatus, setDevicesStatus] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
+  // An account made with a provider or a link has no password (M35): its address and password
+  // panels change, and an address still to confirm says so.
+  const { methods } = useSignInMethods();
+  const hasPassword = methods?.password ?? true;
+  const [confirmStatus, setConfirmStatus] = useState<Status>(null);
 
   const countDevices = () =>
     api.sessions().then(
@@ -65,7 +72,19 @@ export function Account({
     void countDevices();
   }, []);
 
-  const emailChanged = email.trim().toLowerCase() !== me.email;
+  const emailChanged = hasPassword && email.trim().toLowerCase() !== me.email;
+
+  const confirmAgain = async () => {
+    setBusy(true);
+    setConfirmStatus(null);
+    try {
+      await api.confirmEmail();
+      setConfirmStatus({ done: `Sent. Open the link in your mail to ${me.email}.` });
+    } catch (err) {
+      setConfirmStatus({ error: message(err, 'Couldn’t send it.') });
+    }
+    setBusy(false);
+  };
 
   const saveProfile = async (e: FormEvent) => {
     e.preventDefault();
@@ -135,6 +154,22 @@ export function Account({
           </div>
         </div>
         <div className="form-col">
+          {methods && !methods.emailConfirmed && (
+            <div className="notice" role="status">
+              Confirm {me.email}: we sent a link there. Until then, password links can’t reach you.{' '}
+              {instance.mail && (
+                <button
+                  type="button"
+                  className="linkish"
+                  disabled={busy}
+                  onClick={() => void confirmAgain()}
+                >
+                  Send it again
+                </button>
+              )}
+              <Status status={confirmStatus} id="confirm-status" />
+            </div>
+          )}
           <form
             className="panel form-panel"
             aria-labelledby="profile"
@@ -166,14 +201,17 @@ export function Account({
                   type="email"
                   autoComplete="email"
                   required
-                  value={email}
+                  readOnly={!hasPassword}
+                  value={hasPassword ? email : me.email}
                   aria-describedby="account-email-hint"
                   onChange={(e) => setEmail(e.target.value)}
                 />
               </div>
             </div>
             <span className="hint" id="account-email-hint">
-              You sign in with this email.
+              {hasPassword
+                ? 'You sign in with this email.'
+                : 'Your account has no password, so its address can’t change here.'}
             </span>
             {emailChanged && (
               <div className="field-group">
@@ -199,73 +237,75 @@ export function Account({
             </div>
           </form>
 
-          <form
-            className="panel form-panel"
-            aria-labelledby="password"
-            onSubmit={(e) => void savePassword(e)}
-          >
-            <h2 id="password">Password</h2>
-            <input
-              type="email"
-              autoComplete="username"
-              value={me.email}
-              readOnly
-              hidden
-              aria-hidden="true"
-            />
-            <div className="cols wide-cols">
-              <div className="field-group">
-                <label className="lbl" htmlFor="current-password">
-                  Current password
-                </label>
-                <input
-                  className="field"
-                  id="current-password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={current}
-                  onChange={(e) => setCurrent(e.target.value)}
-                />
-              </div>
-              <div className="field-group">
-                <label className="lbl" htmlFor="new-password">
-                  New password
-                </label>
-                <input
-                  className="field"
-                  id="new-password"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  minLength={10}
-                  maxLength={256}
-                  aria-describedby="new-password-hint"
-                  value={next}
-                  onChange={(e) => setNext(e.target.value)}
-                />
-                <span className="hint" id="new-password-hint">
-                  At least 10 characters.
-                </span>
-              </div>
-            </div>
-            <label className="check">
+          {hasPassword && (
+            <form
+              className="panel form-panel"
+              aria-labelledby="password"
+              onSubmit={(e) => void savePassword(e)}
+            >
+              <h2 id="password">Password</h2>
               <input
-                type="checkbox"
-                checked={others}
-                onChange={(e) => setOthers(e.target.checked)}
+                type="email"
+                autoComplete="username"
+                value={me.email}
+                readOnly
+                hidden
+                aria-hidden="true"
               />
-              Sign out my other devices too
-            </label>
-            <Status status={password} id="password-status" />
-            <div>
-              <button className="btn btn-primary" type="submit" disabled={busy}>
-                Change password
-              </button>
-            </div>
-          </form>
+              <div className="cols wide-cols">
+                <div className="field-group">
+                  <label className="lbl" htmlFor="current-password">
+                    Current password
+                  </label>
+                  <input
+                    className="field"
+                    id="current-password"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={current}
+                    onChange={(e) => setCurrent(e.target.value)}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="lbl" htmlFor="new-password">
+                    New password
+                  </label>
+                  <input
+                    className="field"
+                    id="new-password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    minLength={10}
+                    maxLength={256}
+                    aria-describedby="new-password-hint"
+                    value={next}
+                    onChange={(e) => setNext(e.target.value)}
+                  />
+                  <span className="hint" id="new-password-hint">
+                    At least 10 characters.
+                  </span>
+                </div>
+              </div>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={others}
+                  onChange={(e) => setOthers(e.target.checked)}
+                />
+                Sign out my other devices too
+              </label>
+              <Status status={password} id="password-status" />
+              <div>
+                <button className="btn btn-primary" type="submit" disabled={busy}>
+                  Change password
+                </button>
+              </div>
+            </form>
+          )}
 
-          <SignInPanel />
+          <SignInPanel providers={instance.providers} />
 
           <section className="panel form-panel" aria-labelledby="devices">
             <h2 id="devices">Devices</h2>

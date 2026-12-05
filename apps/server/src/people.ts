@@ -5,7 +5,12 @@ import { createHash, randomBytes } from 'node:crypto';
 
 import {
   addOrRaise,
+  approveUser,
   claimInvite,
+  hasPassword,
+  joinStateOf,
+  signInAccounts,
+  unlinkProvider,
   clearSecondStep,
   listPasskeys,
   recoveryCodesLeft,
@@ -32,8 +37,16 @@ import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 
 import { attemptLimiter } from './access';
-import { PASSWORD_LINK_HOURS, isLastAdmin, makePasswordLink, serially, type Auth } from './auth';
+import {
+  PASSWORD_LINK_HOURS,
+  SIGN_IN_PAGE,
+  isLastAdmin,
+  makePasswordLink,
+  serially,
+  type Auth,
+} from './auth';
 import type { Mode } from './config';
+import type { Mailer } from './mail';
 import { uploadFolder } from './media';
 
 type Env = { Variables: { user: User } };
@@ -79,14 +92,27 @@ export type PeopleOptions = {
   signIn: (c: Context, email: string, password: string) => Promise<Response>;
   /** Runs account creation one at a time with sign-up. */
   oneAtATime: <T>(task: () => Promise<T>) => Promise<T>;
+  /** Confirms new addresses (M35); without it they stay unconfirmed. */
+  mailer: Mailer | null;
 };
+
+/**
+ * Mails a link that confirms someone's address (M35). It never blocks them: it only lets password
+ * links reach the address. A failure is logged inside Better Auth, never answered.
+ */
+async function confirmAddress(auth: Auth, mailer: Mailer | null, email: string): Promise<void> {
+  if (!mailer) return;
+  await auth.api
+    .sendVerificationEmail({ body: { email, callbackURL: `${SIGN_IN_PAGE}?confirmed=1` } })
+    .catch(() => undefined);
+}
 
 /**
  * `/api/invites/:token`: open to visitors, since the token is the permission. Answers 404 for a
  * token that is unknown, used, withdrawn or too old, all alike. A deck's invitation (M23) also
  * names the deck and the role, and makes the new account a member of it.
  */
-export function inviteApi({ db, mode, body, signIn, oneAtATime, auth }: PeopleOptions) {
+export function inviteApi({ db, mode, body, signIn, oneAtATime, auth, mailer }: PeopleOptions) {
   const api = new Hono();
   const open = (token: string) =>
     mode === 'single-owner' ? null : findOpenInvite(db, hashToken(token), new Date());
@@ -110,8 +136,18 @@ export function inviteApi({ db, mode, body, signIn, oneAtATime, auth }: PeopleOp
     const input = await body(c, InviteAcceptSchema);
     const token = c.req.param('token');
     return oneAtATime(async () => {
-      if (!open(token)) throw notFound();
-      if (emailTaken(db, input.email)) {
+      const found = open(token);
+      if (!found) throw notFound();
+      // An invitation that named an address went to it (M35): the account uses that address,
+      // which counts as confirmed. One that named none is confirmed by mail, without waiting.
+      const email = input.email.trim().toLowerCase();
+      if (found.email && found.email !== email) {
+        return c.json(
+          { error: 'Use the email this invitation was sent to', code: 'invite-email' },
+          400,
+        );
+      }
+      if (emailTaken(db, email)) {
         return c.json({ error: 'An account already uses that email', code: 'email-taken' }, 409);
       }
       const invite = claimInvite(db, hashToken(token), new Date());
@@ -120,10 +156,11 @@ export function inviteApi({ db, mode, body, signIn, oneAtATime, auth }: PeopleOp
       try {
         const { user } = await auth.api.createUser({
           body: {
-            email: input.email,
+            email,
             password: input.password,
             name: input.name,
             role: invite.role,
+            data: { emailVerified: !!invite.email },
           },
         });
         userId = user.id;
@@ -133,7 +170,8 @@ export function inviteApi({ db, mode, body, signIn, oneAtATime, auth }: PeopleOp
       }
       finishInvite(db, invite.id, userId);
       if (invite.deckId) addOrRaise(db, invite.deckId, userId, invite.deckRole ?? 'viewer');
-      return signIn(c, input.email, input.password);
+      if (!invite.email) await confirmAddress(auth, mailer, email);
+      return signIn(c, email, input.password);
     });
   });
   return api;
@@ -224,11 +262,29 @@ export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions
     return summary(c, user.id);
   });
 
+  // Someone who signed up while registration asked for approval (M35) gets in once an admin
+  // approves them; turning them away is deleting the account.
+  api.post('/users/:id/approve', (c) => {
+    const user = target(c);
+    if (!approveUser(db, user.id)) {
+      throw new HTTPException(409, { message: 'This person isn’t waiting for approval' });
+    }
+    return summary(c, user.id);
+  });
+
   // The way back in for someone who lost their password, phone or passkeys (M31): the link also
   // turns off their second step, which the admin's confirmation says. Not for the admin themself,
   // who turns theirs off in their account, with their password.
   api.post('/users/:id/password-link', async (c) => {
     const user = target(c);
+    // An account made through a provider or a sign-in link has no password, and gets none (M35).
+    if (!hasPassword(db, user.id)) {
+      const res = Response.json(
+        { error: 'This account signs in without a password', code: 'no-password' },
+        { status: 409 },
+      );
+      throw new HTTPException(409, { res });
+    }
     const link = await makePasswordLink(auth, baseUrl, user.id);
     const cleared = user.id === c.get('user').id ? null : clearSecondStep(db, user.id);
     const expiresAt = new Date(Date.now() + PASSWORD_LINK_HOURS * 3600 * 1000);
@@ -268,7 +324,7 @@ export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions
 }
 
 /** `/api/account/*`: what everyone signed in may change about themselves beyond Better Auth's. */
-export function accountApi({ db, auth, body }: PeopleOptions) {
+export function accountApi({ db, auth, body, mailer }: PeopleOptions) {
   const api = new Hono<Env>();
   // Ten wrong passwords per account every quarter of an hour, as for deck passwords.
   const attempts = attemptLimiter();
@@ -277,6 +333,14 @@ export function accountApi({ db, auth, body }: PeopleOptions) {
   api.put('/account/email', async (c) => {
     const { email, password } = await body(c, EmailChangeSchema);
     const me = c.get('user');
+    // Someone without a password signs in with their provider or a link to this address, so it
+    // stays as it is (M35).
+    if (!hasPassword(db, me.id)) {
+      return c.json(
+        { error: 'This account signs in without a password', code: 'no-password' },
+        409,
+      );
+    }
     if (attempts.blocked(me.id)) {
       return c.json({ error: 'Too many tries. Wait a quarter of an hour and try again.' }, 429);
     }
@@ -302,14 +366,40 @@ export function accountApi({ db, auth, body }: PeopleOptions) {
       if (emailTaken(db, next)) return taken();
       throw error;
     }
+    // Password links stop until the new address is confirmed (M35).
+    if (next !== me.email) await confirmAddress(auth, mailer, next);
     return c.json({ ...me, email: next });
+  });
+
+  // Unlinking a provider (M35): never the password, never the last way in.
+  api.delete('/account/providers/:id', (c) => {
+    const result = unlinkProvider(db, c.get('user').id, c.req.param('id'));
+    if (result === 'not-found') throw notFound();
+    if (result === 'last-way-in') {
+      return c.json({ error: 'This is the only way into your account', code: 'last-way-in' }, 409);
+    }
+    return c.body(null, 204);
+  });
+
+  // Another link to confirm one's own address (M35), from the account screen.
+  api.post('/account/confirm-email', async (c) => {
+    const me = c.get('user');
+    if (!mailer) throw notFound();
+    if (joinStateOf(db, me.id)?.emailConfirmed) return c.body(null, 204);
+    await confirmAddress(auth, mailer, me.email);
+    return c.body(null, 204);
   });
 
   // How someone signs in besides their password (M31), for the account screen and for adding a
   // second step when this Daymark asks for one.
   api.get('/account/sign-in', (c) => {
     const me = c.get('user');
+    const ways = signInAccounts(db, me.id);
     return c.json({
+      // Whether the account has a password, and the providers it signs in with (M35).
+      password: ways.password,
+      providers: ways.providers,
+      emailConfirmed: joinStateOf(db, me.id)?.emailConfirmed ?? false,
       app: secondStepOf(db, me.id).app,
       recoveryCodesLeft: recoveryCodesLeft(db, me.id),
       passkeys: listPasskeys(db, me.id),

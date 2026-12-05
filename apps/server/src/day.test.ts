@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
+import { joining } from './test-accounts';
 
 const BASE = new URL('http://localhost:3000');
 const SECRET = 'a test secret that is long enough to sign sessions';
@@ -41,9 +42,11 @@ async function call(path: string, init: Parameters<typeof request>[1] = {}) {
   return { status: res.status, body: text ? (JSON.parse(text) as unknown) : null };
 }
 async function signUp(email: string, name: string): Promise<string> {
-  const res = await request('/api/auth/sign-up/email', {
+  // The first account signs up; later ones are made as if invited (M35).
+  const via = await joining(auth, db, email, name, PASSWORD);
+  const res = await request(via.path, {
     method: 'POST',
-    json: { email, name, password: PASSWORD },
+    json: via.json,
     who: '',
   });
   const found = res.headers
@@ -123,7 +126,6 @@ describe('the programme in the API', () => {
   });
 
   it('is nobody else’s to read or change', async () => {
-    await call('/api/settings', { method: 'PATCH', json: { registration: 'open' } });
     const stranger = await signUp('ben@example.com', 'Ben');
     const path = `/api/decks/${deck.id}/events/${eventId}`;
     expect((await call(`/api/decks/${deck.id}`, { who: stranger })).status).toBe(404);

@@ -3060,6 +3060,15 @@ textarea.field {
   padding: 0 0 4px;
 }
 
+/* The sign-up form's field for bots (M35): off screen, never focused, never read out. */
+.honeypot {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
 /* The day itself (M34): the programme's items in the moment form, each a small card. */
 .programme-from .field {
   max-width: 200px;

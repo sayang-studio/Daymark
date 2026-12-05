@@ -155,7 +155,12 @@ export function App() {
         ) : path === '/library' && state.me.role === 'admin' ? (
           <Library me={state.me} onSignOut={() => void signOut()} />
         ) : path === '/account' ? (
-          <Account me={state.me} onChanged={() => void load()} onSignOut={() => void signOut()} />
+          <Account
+            me={state.me}
+            instance={state.instance}
+            onChanged={() => void load()}
+            onSignOut={() => void signOut()}
+          />
         ) : path === '/settings' && state.me.role === 'admin' ? (
           <Settings me={state.me} instance={state.instance} onSignOut={() => void signOut()} />
         ) : (

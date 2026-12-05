@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, ensureOwner, loadSecret, type Auth } from './auth';
+import { joining } from './test-accounts';
 import type { Mode } from './config';
 
 const BASE = new URL('http://localhost:3000');
@@ -61,7 +62,8 @@ async function post(path: string, json: unknown, cookie?: string) {
 }
 
 async function signUp(email: string, name: string): Promise<Who> {
-  const res = await post('/api/auth/sign-up/email', { email, name, password: PASSWORD });
+  const via = await joining(auth, db, email, name, PASSWORD);
+  const res = await post(via.path, via.json);
   if (res.status !== 200) throw new Error(`Sign-up failed: ${String(res.status)}`);
   const cookie = sessionCookie(res);
   const me = (await (await app.request('/api/me', { headers: { cookie } })).json()) as User;
@@ -71,11 +73,20 @@ async function signUp(email: string, name: string): Promise<Who> {
 beforeEach(async () => {
   start('multi-user');
   admin = await signUp('cy@example.com', 'Cy');
-  await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
   ana = await signUp('ana@example.com', 'Ana');
   ben = await signUp('ben@example.com', 'Ben');
-  await call(admin, 'PATCH', '/api/settings', { registration: 'closed' });
 });
+
+/** Open sign-up needs mail (M35): the same app, with a mailer that keeps what it is given. */
+function withMail() {
+  app = createApp({
+    db,
+    auth,
+    baseUrl: BASE,
+    mode: 'multi-user',
+    mailer: { send: () => Promise.resolve() },
+  });
+}
 afterEach(() => close());
 
 async function call(as: Who | null, method: string, path: string, json?: unknown) {
@@ -398,8 +409,16 @@ describe('the API', () => {
       registration: 'closed',
     });
     expect((await call(ana, 'PATCH', '/api/settings', { registration: 'open' })).status).toBe(403);
-    const changed = await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
-    expect(changed.body).toMatchObject({ registration: 'open' });
+    // Joining on one's own needs a confirmed address, so mail (M35).
+    const refused = await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    expect(refused).toMatchObject({ status: 400, body: { code: 'needs-mail' } });
+    const domains = await call(admin, 'PATCH', '/api/settings', {
+      signUpDomains: ['Example.com'],
+    });
+    expect(domains.body).toMatchObject({ registration: 'closed', signUpDomains: ['example.com'] });
+    withMail();
+    const changed = await call(admin, 'PATCH', '/api/settings', { registration: 'approval' });
+    expect(changed.body).toMatchObject({ registration: 'approval' });
   });
 
   it('sends security headers, and 404 for unknown paths only once signed in', async () => {
@@ -422,6 +441,9 @@ describe('accounts', () => {
       signUp: 'closed',
       baseUrl: 'http://localhost:3000',
       mail: false,
+      providers: [],
+      magicLink: false,
+      signUpDomains: false,
       photos: [],
       video: false,
     });
@@ -545,6 +567,9 @@ describe('single-owner mode', () => {
       signUp: 'closed',
       baseUrl: 'http://localhost:3000',
       mail: false,
+      providers: [],
+      magicLink: false,
+      signUpDomains: false,
       photos: [],
       video: false,
     });
@@ -902,6 +927,7 @@ describe('the management app', () => {
     // Registration is closed here, so the page invites signing in, not signing up.
     expect(html).not.toContain('Create your first deck');
     expect(page.headers.get('content-security-policy')).toContain("script-src 'self'");
+    withMail();
     await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
     expect(await (await app.request('/')).text()).toContain('Create your first deck');
 
@@ -1074,6 +1100,7 @@ describe('content pages', () => {
     expect(deck).toContain('<meta name="theme-color" content="#161616">');
 
     // With registration open, the button says what it makes.
+    withMail();
     await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
     expect(await (await app.request('/countdown/wedding')).text()).toContain(
       '<a class="btn btn-primary" href="/app">Create a wedding deck</a>',

@@ -46,7 +46,12 @@ It has two pages:
   form, sent and already reported), the settings' Reports panel (the queue, “Hidden by an admin”,
   the daily summary switch), Quotas, People's Decks and Storage columns and the “Disable the
   account” dialog, the account's “Your storage”, the over-quota error in the editor and the
-  held-deck notice in share and access.
+  held-deck notice in share and access;
+  and, from M35, sign-in with Google, Facebook and GitHub, “Email me a sign-in link”, joining and
+  “Check your mail”, the sign-in errors (confirm first, waiting for an admin, invitation only,
+  domain, sign in another way first), the account's connected accounts (with and without a
+  password, an address to confirm) and Settings' registration with its domains and People's
+  approval.
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).

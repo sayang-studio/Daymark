@@ -12,9 +12,10 @@ import { folderStore, type ImagePreparer, type ObjectStore } from '@daymark/stor
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
-import { createAuth } from './auth';
+import { createAuth, type Auth } from './auth';
 import type { Mail, Mailer } from './mail';
 import { nextSummaryAt, sendReportSummaries } from './moderation';
+import { joining } from './test-accounts';
 
 const BASE = new URL('http://localhost:3000');
 const SECRET_KEY = 'a test secret that is long enough to sign sessions';
@@ -27,6 +28,7 @@ const SECRET = /SECRET|2026-12-20/;
 type Who = User & { cookie: string };
 
 let db: Db;
+let auth: Auth;
 let close: () => void;
 let app: ReturnType<typeof createApp>;
 let clock = NOW;
@@ -78,10 +80,9 @@ async function page(path: string, who: Who | null = null) {
   return { status: res.status, body: await res.text() };
 }
 async function signUp(email: string, name: string): Promise<Who> {
-  const res = await request('/api/auth/sign-up/email', {
-    method: 'POST',
-    json: { email, name, password: PASSWORD },
-  });
+  // The first account signs up; later ones are made as if invited (M35).
+  const via = await joining(auth, db, email, name, PASSWORD);
+  const res = await request(via.path, { method: 'POST', json: via.json });
   const cookie = res.headers
     .getSetCookie()
     .map((c) => c.split(';')[0] ?? '')
@@ -123,7 +124,7 @@ beforeEach(async () => {
   ({ db, close } = openDatabase({ path: ':memory:' }));
   dir = mkdtempSync(join(tmpdir(), 'daymark-moderation-'));
   store = folderStore(dir);
-  const auth = createAuth({
+  auth = createAuth({
     db,
     baseUrl: BASE,
     secret: SECRET_KEY,
@@ -141,7 +142,7 @@ beforeEach(async () => {
     prepareImage,
   });
   root = await signUp('root@example.com', 'Root');
-  await settings({ registration: 'open', discoverableDecks: true });
+  await settings({ discoverableDecks: true });
   ben = await signUp('ben@example.com', 'Ben');
   cy = await signUp('cy@example.com', 'Cy');
   dee = await signUp('dee@example.com', 'Dee');

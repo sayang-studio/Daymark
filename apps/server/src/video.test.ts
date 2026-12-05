@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
+import { joining } from './test-accounts';
 import { byteRange } from './media';
 
 const BASE = new URL('http://localhost:3000');
@@ -99,9 +100,10 @@ async function call(path: string, init: Parameters<typeof request>[1] = {}) {
 }
 
 async function signUp(email: string, name: string): Promise<Who> {
-  const res = await request('/api/auth/sign-up/email', {
+  const via = await joining(auth, db, email, name, PASSWORD);
+  const res = await request(via.path, {
     method: 'POST',
-    json: { email, name, password: PASSWORD },
+    json: via.json,
   });
   const cookie = res.headers
     .getSetCookie()

@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
+import { joining } from './test-accounts';
 
 const BASE = new URL('http://localhost:3000');
 const SECRET = 'a test secret that is long enough to sign sessions';
@@ -66,9 +67,10 @@ const sessionOf = (res: Response) =>
     .find((c) => c.startsWith('daymark.session_token='));
 
 async function signUp(email: string, name: string): Promise<Who> {
-  const res = await request('/api/auth/sign-up/email', {
+  const via = await joining(auth, db, email, name, PASSWORD);
+  const res = await request(via.path, {
     method: 'POST',
-    json: { email, name, password: PASSWORD },
+    json: via.json,
   });
   const cookie = sessionOf(res);
   if (!cookie) throw new Error(`Sign-up failed: ${String(res.status)}`);
@@ -91,20 +93,9 @@ beforeEach(async () => {
     renderCard: () => Promise.resolve(new Uint8Array([0xff, 0xd8, 0xff])),
   });
   admin = await signUp('admin@example.com', 'Admin');
-  await call('/api/settings', {
-    method: 'PATCH',
-    cookie: admin.cookie,
-    json: { registration: 'open' },
-  });
   ana = await signUp('ana@example.com', 'Ana');
   ben = await signUp('ben@example.com', 'Ben');
   cy = await signUp('cy@example.com', 'Cy');
-  // From here on, only invitations let anyone in.
-  await call('/api/settings', {
-    method: 'PATCH',
-    cookie: admin.cookie,
-    json: { registration: 'closed' },
-  });
 });
 afterEach(() => {
   close();

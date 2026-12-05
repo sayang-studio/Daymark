@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, recoveryCodeHasher, type Auth } from './auth';
+import { joining } from './test-accounts';
 
 const BASE = new URL('http://localhost:3000');
 const SECRET = 'a test secret that is long enough to sign sessions';
@@ -66,11 +67,8 @@ const signIn = (email: string, password = PASSWORD) =>
   call(null, 'POST', '/api/auth/sign-in/email', { email, password });
 
 async function signUp(email: string, name: string): Promise<Who> {
-  const res = await call(null, 'POST', '/api/auth/sign-up/email', {
-    email,
-    name,
-    password: PASSWORD,
-  });
+  const via = await joining(auth, db, email, name, PASSWORD);
+  const res = await call(null, 'POST', via.path, via.json);
   const cookie = sessionCookie(res.res) ?? '';
   const me = (await call(cookie, 'GET', '/api/me')).body as User;
   return { ...me, cookie };
@@ -104,7 +102,6 @@ beforeEach(async () => {
   auth = createAuth({ db, baseUrl: BASE, secret: SECRET, mode: 'multi-user', rateLimit: false });
   app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user' });
   admin = await signUp('cy@example.com', 'Cy');
-  await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
   ana = await signUp('ana@example.com', 'Ana');
 });
 afterEach(() => close());
@@ -139,6 +136,9 @@ describe('a code from an authenticator app', () => {
       secondStepNeeded: false,
     });
     expect((await call(cookie, 'GET', '/api/account/sign-in')).body).toEqual({
+      password: true,
+      providers: [],
+      emailConfirmed: true,
       app: true,
       recoveryCodesLeft: 10,
       passkeys: [],
