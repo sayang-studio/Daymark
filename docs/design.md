@@ -12,8 +12,10 @@ It has two pages:
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).
 
-Not on the canvas yet: the image library picker (M6) and the admin settings screen (M9), built
-from the canvas's panels, switches and fields. Add them to the canvas before changing them much.
+Not on the canvas yet: the image library picker, the photograph details dialog and the Library
+page (M6), the admin settings screen (M9), built from the canvas's panels, switches and fields;
+and the landing page's drawn pictures and its gallery of moments with “See more” (#15). Add them
+to the canvas before changing them much.
 
 ## Tokens
 

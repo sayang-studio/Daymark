@@ -75,7 +75,8 @@ packages/storage       image storage (a folder, S3-compatible or R2) and resizin
 packages/presentation  the deck renderer, framework-free TypeScript → its AGENTS.md
 docker/                Dockerfile, compose.yml with RustFS, .env.example, the image smoke test
 legacy/                the old static page, a visual reference only → legacy/AGENTS.md
-scripts/               repository helpers (Node, type stripping): the roadmap table, open checks
+scripts/               repository helpers (Node, type stripping): the roadmap table, open checks,
+                       the migration check
 docs/                  spec, brief, architecture, design, self-hosting, roadmap (generated), milestones/
 ```
 
