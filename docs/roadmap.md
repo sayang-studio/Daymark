@@ -37,5 +37,16 @@ agent can run, `--you` for the ones that need the owner).
 | [M17 Calendar](milestones/m17.md) | Planned |  | Add to calendar for visitors (.ics, Google, Outlook) and a calendar feed for a deck |
 | [M18 First deck and templates](milestones/m18.md) | Planned |  | A guided first deck, ready-made templates (trip, birthday, wedding, holidays) and better empty states in the management app |
 | [M19 Phone and app feel](milestones/m19.md) | Planned |  | Install a deck on the home screen as a full-screen app, a smoother editor on phones, and a lighter management app |
+| [M20 End-to-end tests](milestones/m20.md) | Planned |  | Playwright tests in CI with real mouse drags, real file choosers, an axe audit and visual snapshots of the deck layouts |
+| [M21 User management](milestones/m21.md) | Planned |  | Admins invite, disable and delete users and reset passwords; password reset by mail as an optional integration |
+| [M22 Owner insights and backups](milestones/m22.md) | Planned |  | View counts per deck without tracking, scheduled backups to S3, and a notice in the app when a new version is out |
+| [M23 Shared decks](milestones/m23.md) | Planned |  | Invite a co-owner or an editor to a deck, so couples, families and friends build it together |
+| [M24 Reminders](milestones/m24.md) | Planned |  | Optional reminders such as “one week to go” by web push or mail, for owners and for visitors who subscribe to a deck |
+| [M25 Reveals](milestones/m25.md) | Planned |  | Moments that stay hidden until a chosen date, for advent calendars and surprise trips |
+| [M26 After the day](milestones/m26.md) | Planned |  | A moment that has arrived can become a memory with its own album and “40 days ago”; past decks can be archived |
+| [M27 Video and live backgrounds](milestones/m27.md) | Planned |  | Short video loops and Live Photos as moment backgrounds, with a still fallback and nothing moving under reduced motion |
+| [M28 Themes and fonts](milestones/m28.md) | Planned |  | A library of curated themes (colours, typography, transitions) to choose per deck, beyond the one default look |
+| [M29 API and integrations](milestones/m29.md) | Planned |  | Personal access tokens, a documented API, webhooks and optional image providers, for home dashboards, e-ink frames and scripts |
+| [M30 Discoverable decks](milestones/m30.md) | Planned |  | Owners may make a deck discoverable (listed and indexable) when the instance allows it, with a public gallery of those decks |
 
 <!-- milestones:end -->

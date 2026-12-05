@@ -77,7 +77,7 @@ docker/                Dockerfile, compose.yml with RustFS, .env.example, the im
 legacy/                the old static page, a visual reference only → legacy/AGENTS.md
 scripts/               repository helpers (Node, type stripping): the roadmap table, open checks,
                        the migration check
-docs/                  spec, brief, architecture, design, self-hosting, roadmap (generated), milestones/
+docs/                  spec, brief, architecture, design, self-hosting, roadmap (generated), milestones/, plans/
 ```
 
 A folder marked with a milestone doesn't exist yet. When you add one, update this map, the table
