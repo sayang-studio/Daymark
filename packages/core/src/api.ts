@@ -208,6 +208,21 @@ export type PhotoResult = {
 export type TokenScope = z.infer<typeof TokenScopeSchema>;
 export type TokenCreate = z.infer<typeof TokenCreateSchema>;
 
+// Discoverable decks (M30).
+
+/** An admin takes a deck out of the gallery, or puts it back. */
+export const GalleryHideSchema = z.object({ hidden: z.boolean() }).strict();
+
+/** A discoverable deck on the admins' list. `next` is its next uncovered moment, in words. */
+export type GalleryDeckSummary = {
+  id: string;
+  name: string;
+  /** Where it lives, from the base URL: `/d/<short link or id>`. */
+  path: string;
+  hidden: boolean;
+  next: string | null;
+};
+
 // Shared decks (M23).
 
 /** The deck fields only its owners may change: who can open it, and how. */

@@ -122,14 +122,20 @@ ${page.head ?? ''}
 /** The header: the mark, the main links and the way in, which depends on sign-up. */
 export function siteHeader(
   canJoin: boolean,
-  links: { how: string; selfHost: string; current?: 'self-hosting' },
+  links: {
+    how: string;
+    selfHost: string;
+    /** Links the gallery of discoverable decks (M30), while the instance has it. */
+    explore?: boolean;
+    current?: 'self-hosting' | 'explore';
+  },
 ): string {
-  const current = links.current === 'self-hosting' ? ' aria-current="page"' : '';
+  const current = (page: string) => (links.current === page ? ' aria-current="page"' : '');
   return `<header class="wrap top">
 <a class="mark" href="/">${MARK}<span>Daymark</span></a>
 <nav aria-label="Main">
 <a class="navlink" href="${links.how}">How it works</a>
-<a class="navlink" href="${links.selfHost}"${current}>Self-hosting</a>
+${links.explore ? `<a class="navlink" href="/explore"${current('explore')}>Explore</a>\n` : ''}<a class="navlink" href="${links.selfHost}"${current('self-hosting')}>Self-hosting</a>
 <a class="navlink" href="${SOURCE}">Source code</a>
 ${canJoin ? `<a class="navlink" href="/app">Sign in</a><a class="btn btn-primary" href="/app">Create a deck</a>` : `<a class="btn btn-primary" href="/app">Sign in</a>`}
 </nav>

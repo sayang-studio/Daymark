@@ -1,6 +1,6 @@
 // What search engines and browsers ask a site for: robots.txt, the sitemap, the icons and the
 // manifest. Indexing is an instance setting, off by default (docs/brief.md); public decks answer
-// `noindex` either way.
+// `noindex` unless they are discoverable (M30), which is a setting of its own.
 
 import type { InstanceSettings } from '@daymark/core';
 import { esc } from '@daymark/presentation';
@@ -53,9 +53,14 @@ export function indexable(settings: InstanceSettings): boolean {
   return settings.searchIndexing && settings.landingPage;
 }
 
+/** Whether search engines may read the site at all: for its own pages or discoverable decks. */
+export function crawlable(settings: InstanceSettings): boolean {
+  return indexable(settings) || settings.discoverableDecks;
+}
+
 /** robots.txt: everything off limits, or the public pages open with the sitemap beside them. */
 export function robotsTxt(baseUrl: URL, settings: InstanceSettings): string {
-  if (!indexable(settings)) return 'User-agent: *\nDisallow: /\n';
+  if (!crawlable(settings)) return 'User-agent: *\nDisallow: /\n';
   // Decks stay crawlable so crawlers read their `noindex`; a disallowed page can still be listed.
   return [
     'User-agent: *',
@@ -70,14 +75,38 @@ export function robotsTxt(baseUrl: URL, settings: InstanceSettings): string {
   ].join('\n');
 }
 
-/** The sitemap of the indexed pages, or null while search engines are kept out. */
-export function sitemapXml(baseUrl: URL, settings: InstanceSettings): string | null {
-  if (!indexable(settings)) return null;
-  const urls = INDEXED_PAGES.map(
-    (path) => `<url><loc>${esc(new URL(path, baseUrl).href)}</loc></url>`,
-  ).join('\n');
+/** Where the gallery of discoverable decks lives (M30). */
+export const EXPLORE_PATH = '/explore';
+
+/** A discoverable deck in the sitemap: its address and its preview image, as paths. */
+export type SitemapDeck = { path: string; image: string | null };
+
+/**
+ * The sitemap of the indexed pages, and with discoverable decks allowed the gallery and each such
+ * deck with its preview image; null while search engines are kept out.
+ */
+export function sitemapXml(
+  baseUrl: URL,
+  settings: InstanceSettings,
+  decks: readonly SitemapDeck[] = [],
+): string | null {
+  if (!crawlable(settings)) return null;
+  const loc = (path: string) => esc(new URL(path, baseUrl).href);
+  const pages = indexable(settings) ? INDEXED_PAGES : [];
+  const urls = [
+    ...pages.map((path) => `<url><loc>${loc(path)}</loc></url>`),
+    ...(settings.discoverableDecks
+      ? [
+          `<url><loc>${loc(EXPLORE_PATH)}</loc></url>`,
+          ...decks.map(
+            (deck) =>
+              `<url><loc>${loc(deck.path)}</loc>${deck.image ? `<image:image><image:loc>${loc(deck.image)}</image:loc></image:image>` : ''}</url>`,
+          ),
+        ]
+      : []),
+  ].join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 ${urls}
 </urlset>
 `;
