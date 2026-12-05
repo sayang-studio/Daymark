@@ -1,6 +1,7 @@
 # apps/admin
 
-The management app: sign-in, the dashboard and the deck editor. React and Vite, served by
+The management app: sign-in, the dashboard, the deck editor with its share dialog, the image
+library and instance settings. React and Vite, served by
 `apps/server` at `/app` (its build lands in the server's `dist/public/app`).
 
 - It talks to the server only through `/api` (`src/api.ts`); it never imports `@daymark/db`.
@@ -11,5 +12,5 @@ The management app: sign-in, the dashboard and the deck editor. React and Vite, 
   there first.
 - Real buttons and links, a label on every input, `aria-label` on icon buttons, 44 px targets.
   Drag and drop always has a keyboard way too (Alt + arrow keys on a row).
-- `pnpm --filter @daymark/admin dev` runs Vite on port 5173 and proxies `/api`, `/d` and `/fonts`
-  to a server on port 3000.
+- `pnpm --filter @daymark/admin dev` runs Vite on port 5173 and proxies `/api`, `/d`, `/fonts` and
+  `/media` to a server on port 3000.
