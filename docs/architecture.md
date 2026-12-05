@@ -158,7 +158,8 @@ and a `version`, beside an `images/` folder for uploaded and library images; ext
 URLs. Ids and passwords are never exported. Every older version keeps importing (version 2 added
 the countdown layout to themes, version 3 an event's repeat rule, version 4 a theme's preset and
 tokens, version 5 memories, the deck's `afterDay`, a moment's reveal and photographs' credits,
-version 6 a photograph's video with its stored sizes as files and the deck's `kioskSeconds`; archiving isn't exported). The file is a ZIP
+version 6 a photograph's video with its stored sizes as files and the deck's `kioskSeconds`, version 7
+a moment's `programme`; archiving isn't exported). The file is a ZIP
 (`packages/core/src/zip.ts`, written stored, read stored or deflated); `apps/server/src/transfer.ts`
 exports the largest stored size of each photograph and imports them as the importer's uploads;
 a video's files go back in as they are, so importing one needs no ffmpeg. An

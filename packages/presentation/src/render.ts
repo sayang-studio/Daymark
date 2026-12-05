@@ -386,7 +386,7 @@ export function dayHtml(event: PresentedEvent, now: number): string {
     .join('');
   return `<div class="dm-day" data-day>
 <p class="dm-day-label">Today · <span data-day-date>${esc(formatDate(p.start, event.timeZone))}</span></p>
-<ol class="dm-items" aria-label="${esc(`What happens today at ${event.headline}`)}">${items}</ol>
+<ol class="dm-items" tabindex="0" aria-label="${esc(`What happens today at ${event.headline}`)}">${items}</ol>
 </div>`;
 }
 

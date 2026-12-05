@@ -64,7 +64,7 @@ function itemReminders(
   event: RemindedEvent,
   time: ReturnType<typeof occurrence>,
   offsets: readonly ReminderOffset[],
-): { item: RemindedItem; instant: number }[] {
+): { item: RemindedItem; instant: number; starts: number }[] {
   if (!event.programme || !offsets.includes('today')) return [];
   const marked = event.programme.items.filter((item) => item.remind);
   if (marked.length === 0) return [];
@@ -74,6 +74,7 @@ function itemReminders(
   return day.items.map((item) => ({
     item: { id: item.id, time: item.time, title: item.title, place: item.place ?? '' },
     instant: item.instant - ITEM_LEAD,
+    starts: item.instant,
   }));
 }
 
@@ -120,8 +121,11 @@ export function remindersBetween(
         const instant = zonedToInstant(local, event.timeZone);
         if (instant > from && instant <= to) due.push({ moment, offset, instant });
       }
-      for (const { item, instant } of itemReminders(event, time, offsets)) {
-        if (instant > from && instant <= to) due.push({ moment, offset: 'today', instant, item });
+      for (const { item, instant, starts } of itemReminders(event, time, offsets)) {
+        // After a pause, an item that has already begun is no longer worth a “soon”.
+        if (instant > from && instant <= to && starts > to) {
+          due.push({ moment, offset: 'today', instant, item });
+        }
       }
       if (time.until === null) break;
       time = occurrence(event, time.until);

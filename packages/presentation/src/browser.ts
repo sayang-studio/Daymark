@@ -124,13 +124,13 @@ function rollOver(moment: HTMLElement, t: number): boolean {
     });
     moment.dataset.dayStart = String(day.start);
     moment.dataset.dayEnd = String(day.end);
-    // Items keep their order: the same times sort the same way on any day.
-    day.items.forEach((item, i) => {
-      const li = items[i];
-      if (!li) return;
+    // Matched by id: on a daylight saving day the same wall-clock times may sort differently.
+    for (const item of day.items) {
+      const li = items[Number(item.id)];
+      if (!li) continue;
       li.dataset.at = String(item.instant);
       li.querySelector('time')?.setAttribute('datetime', new Date(item.instant).toISOString());
-    });
+    }
     const date = moment.querySelector('[data-day-date]');
     if (date) date.textContent = formatDate(day.start, zone);
   }

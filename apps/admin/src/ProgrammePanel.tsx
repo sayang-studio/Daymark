@@ -7,7 +7,7 @@ import {
   type EventPatch,
   type ProgrammeItemRule,
 } from '@daymark/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Icon, announce } from './ui';
 
@@ -38,6 +38,14 @@ const dayName = (local: string) =>
     year: 'numeric',
   }).format(Date.parse(`${local.slice(0, 10)}T00:00:00Z`));
 
+/** A programme as text with its keys in order, to tell a save's echo from someone else's change. */
+const canon = (value: unknown): string =>
+  JSON.stringify(value ?? null, (_key, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a.localeCompare(b)))
+      : v,
+  );
+
 /** A short id for a new item; it only has to differ from the moment's other items. */
 const newItemId = () => crypto.randomUUID().slice(0, 8);
 
@@ -58,6 +66,17 @@ export function ProgrammePanel({
 }) {
   const [items, setItems] = useState<Draft[]>(() => (event.programme?.items ?? []).map(draftOf));
   const [from, setFrom] = useState(event.programme?.from ?? PROGRAMME_FROM);
+  // What this panel last saved: a programme that differs came from elsewhere (an undo, another
+  // tab's save), so the drafts start again from it.
+  const stored = canon(event.programme);
+  const sent = useRef(stored);
+  useEffect(() => {
+    if (stored === sent.current) return;
+    sent.current = stored;
+    setItems((event.programme?.items ?? []).map(draftOf));
+    setFrom(event.programme?.from ?? PROGRAMME_FROM);
+    // `stored` stands for event.programme, so it is the only dependency.
+  }, [stored]);
   // A new item's title takes the focus, so adding one is one click and typing.
   const [added, setAdded] = useState<string | null>(null);
   useEffect(() => {
@@ -69,22 +88,23 @@ export function ProgrammePanel({
     setFrom(nextFrom);
     const ready = nextItems.filter((item) => item.title.trim() && item.time);
     if (ready.length === 0) {
+      sent.current = canon(null);
       if (event.programme) onChange({ programme: null });
       return;
     }
-    onChange({
-      programme: {
-        ...(nextFrom && nextFrom !== PROGRAMME_FROM ? { from: nextFrom } : {}),
-        items: ready.map((item) => ({
-          id: item.id,
-          time: item.time,
-          title: item.title.trim(),
-          ...(item.place.trim() ? { place: item.place.trim() } : {}),
-          ...(item.text.trim() ? { text: item.text.trim() } : {}),
-          ...(item.remind ? { remind: true } : {}),
-        })),
-      },
-    });
+    const programme = {
+      ...(nextFrom && nextFrom !== PROGRAMME_FROM ? { from: nextFrom } : {}),
+      items: ready.map((item) => ({
+        id: item.id,
+        time: item.time,
+        title: item.title.trim(),
+        ...(item.place.trim() ? { place: item.place.trim() } : {}),
+        ...(item.text.trim() ? { text: item.text.trim() } : {}),
+        ...(item.remind ? { remind: true } : {}),
+      })),
+    };
+    sent.current = canon(programme);
+    onChange({ programme });
   };
   const edit = (id: string, patch: Partial<Draft>) =>
     save(

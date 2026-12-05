@@ -1,7 +1,7 @@
 // M34: the day itself. A moment's programme is saved through the API, members only; on the day
 // the public page, the moment link and the embed show it, the calendar feed carries its items, and
 // a covered moment (M25) gives none of it away before its reveal.
-import { embedPath, type Deck } from '@daymark/core';
+import { embedPath, unzip, zip, type Deck } from '@daymark/core';
 import type { Db } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -173,5 +173,37 @@ describe('on the day', () => {
     }
     clock = at('2027-06-12T16:00');
     expect((await visit('/d/linden')).body).toMatch(/is-now[^]*?Ceremony/);
+  });
+});
+
+describe('the programme in an export', () => {
+  const importArchive = (body: Uint8Array) =>
+    app.request('/api/decks/import', {
+      method: 'POST',
+      headers: { origin: BASE.origin, cookie, 'content-type': 'application/zip' },
+      body: body as Uint8Array<ArrayBuffer>,
+    });
+
+  it('travels with the moment (version 7); a version 6 file imports without one', async () => {
+    const res = await request(`/api/decks/${deck.id}/export`);
+    const archive = new Uint8Array(await res.arrayBuffer());
+    const json = new TextDecoder().decode((await unzip(archive)).get('deck.json'));
+    const doc = JSON.parse(json) as {
+      version: number;
+      deck: { events: { programme?: unknown }[] };
+    };
+    expect(doc.version).toBe(7);
+    expect(doc.deck.events[0]?.programme).toEqual(programme);
+
+    const copy = await importArchive(archive);
+    expect(copy.status).toBe(201);
+    expect(((await copy.json()) as Deck).events[0]?.programme).toEqual(programme);
+
+    const v6 = JSON.stringify({ ...doc, version: 6 });
+    const old = await importArchive(
+      zip([{ name: 'deck.json', data: new TextEncoder().encode(v6) }]),
+    );
+    expect(old.status).toBe(201);
+    expect(((await old.json()) as Deck).events[0]?.programme).toBeUndefined();
   });
 });

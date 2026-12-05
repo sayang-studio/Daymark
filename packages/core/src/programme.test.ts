@@ -245,7 +245,7 @@ describe('reminders of an item', () => {
       ['today'],
       '09:00',
       at('2027-06-12T00:00'),
-      at('2027-06-13T00:00'),
+      at('2027-06-12T13:50'),
     );
     expect(due.map((d) => [d.item?.title ?? null, d.instant])).toEqual([
       [null, at('2027-06-12T09:00')],
@@ -259,6 +259,17 @@ describe('reminders of an item', () => {
     expect(nextReminder([wedding], ['today'], '09:00', at('2027-06-12T10:00'))).toBe(
       at('2027-06-12T13:45'),
     );
+  });
+
+  it('skip an item that has begun by the time a paused server catches up', () => {
+    const late = remindersBetween(
+      [wedding],
+      ['today'],
+      '09:00',
+      at('2027-06-12T13:00'),
+      at('2027-06-12T14:05'),
+    );
+    expect(late.filter((d) => d.item)).toEqual([]);
   });
 
   it('stay away from people who chose only days before', () => {
@@ -278,7 +289,7 @@ describe('reminders of an item', () => {
       ['today'],
       '09:00',
       at('2027-06-12T13:00'),
-      at('2027-06-12T14:00'),
+      at('2027-06-12T13:50'),
     );
     expect(reminderMessage(must(due[0]), 'Linden summer', true).title).toBe('Today: a surprise');
   });
