@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { MIGRATIONS as BUNDLED } from './bundled-migrations';
 import { openDatabase } from './client';
-import { getDeck, listDecks } from './decks';
+import { getDeck, listDecks, updateEvent } from './decks';
 import { listLibrary } from './library';
 import { getUser } from './users';
 
@@ -85,6 +85,41 @@ describe('migrations', () => {
     const { db, close } = openDatabase({ path });
     expect(getDeck(db, 'u1', 'd1')?.name).toBe('Winter');
     expect(listLibrary(db)).toEqual([]);
+    close();
+  });
+});
+
+describe('0003_repeat', () => {
+  it('keeps the moments made under 0002_library, each happening once', () => {
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, 3) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare('insert into users (id, email, name, role, created_at) values (?, ?, ?, ?, ?)')
+      .run('u1', 'ana@example.com', 'Ana', 'admin', 1);
+    raw
+      .prepare(
+        `insert into decks (id, owner_id, position, name, enabled, show_on_dashboard, access,
+           order_mode, theme, created_at, updated_at)
+         values ('d1', 'u1', 0, 'Winter', 1, 1, 'link', 'chronological', '{}', 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into events (id, deck_id, position, local_date_time, time_zone, headline, visible)
+         values ('e1', 'd1', 0, '2027-01-01T00:00', 'Europe/Copenhagen', 'New year', 1)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    const before = getDeck(db, 'u1', 'd1')?.events[0];
+    expect(before).toMatchObject({ id: 'e1', localDateTime: '2027-01-01T00:00' });
+    expect(before && 'repeat' in before).toBe(false);
+    updateEvent(db, 'u1', 'd1', 'e1', { repeat: { every: 'year', startYear: 1990 } });
+    expect(getDeck(db, 'u1', 'd1')?.events[0]?.repeat).toEqual({ every: 'year', startYear: 1990 });
+    updateEvent(db, 'u1', 'd1', 'e1', { repeat: null });
+    expect(getDeck(db, 'u1', 'd1')?.events[0]?.repeat).toBeUndefined();
     close();
   });
 });

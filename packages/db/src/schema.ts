@@ -1,4 +1,10 @@
-import type { ImageSource, InstanceSettings, Route, ThemeOverride } from '@daymark/core';
+import type {
+  ImageSource,
+  InstanceSettings,
+  RepeatRule,
+  Route,
+  ThemeOverride,
+} from '@daymark/core';
 import { sql } from 'drizzle-orm';
 import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
@@ -129,6 +135,8 @@ export const events = sqliteTable(
     position: integer('position').notNull(),
     localDateTime: text('local_date_time').notNull(),
     timeZone: text('time_zone').notNull(),
+    /** How the moment repeats, null for once; see `recurrence.ts` in `@daymark/core`. */
+    repeat: text('repeat', { mode: 'json' }).$type<RepeatRule>(),
     eyebrow: text('eyebrow'),
     headline: text('headline').notNull(),
     arrivalText: text('arrival_text'),
