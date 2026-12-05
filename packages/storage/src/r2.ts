@@ -14,6 +14,11 @@ export type R2BucketLike = {
     httpMetadata?: { contentType?: string };
   } | null>;
   delete(keys: string | string[]): Promise<void>;
+  list(options: { prefix: string; cursor?: string }): Promise<{
+    objects: { key: string }[];
+    truncated: boolean;
+    cursor?: string;
+  }>;
 };
 
 /** Images in an R2 bucket bound to the Worker: no keys or endpoint to configure. */
@@ -36,6 +41,19 @@ export function r2Store(bucket: R2BucketLike): ObjectStore {
       for (let i = 0; i < keys.length; i += 1000) {
         await bucket.delete(keys.slice(i, i + 1000).map(checked));
       }
+    },
+    async list(folder) {
+      const keys: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await bucket.list({
+          prefix: `${checked(folder)}/`,
+          ...(cursor ? { cursor } : {}),
+        });
+        keys.push(...page.objects.map((o) => o.key));
+        cursor = page.truncated ? page.cursor : undefined;
+      } while (cursor);
+      return keys;
     },
     // The bucket exists with its binding.
     async prepare() {},

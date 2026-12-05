@@ -14,7 +14,7 @@ import type {
 import { and, asc, eq, inArray, max } from 'drizzle-orm';
 
 import type { Db } from './client';
-import { decks, events, images } from './schema';
+import { decks, events, images, users } from './schema';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type DeckRow = typeof decks.$inferSelect;
@@ -168,11 +168,14 @@ export function findDeckByRef(
   db: Db,
   ref: string,
 ): { deck: Deck; ownerId: string; passwordHash: string | null } | null {
-  const row = db
-    .select()
+  const found = db
+    .select({ deck: decks, banned: users.banned })
     .from(decks)
+    .innerJoin(users, eq(users.id, decks.ownerId))
     .where(UUID.test(ref) ? eq(decks.id, ref) : eq(decks.slug, ref))
     .get();
+  // A disabled owner's decks answer like missing ones until an admin enables them again.
+  const row = found && !found.banned ? found.deck : undefined;
   const deck = row ? loadDecks(db, [row])[0] : undefined;
   return row && deck ? { deck, ownerId: row.ownerId, passwordHash: row.passwordHash } : null;
 }

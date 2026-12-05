@@ -8,6 +8,7 @@ import {
   countUsers,
   getUser,
   getSettings,
+  markSignedIn,
   type Db,
   type User,
 } from '@daymark/db';
@@ -16,6 +17,7 @@ import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { admin } from 'better-auth/plugins/admin';
 
 import type { Mode } from './config';
+import { passwordResetMail, type Mailer } from './mail';
 
 export type AuthOptions = {
   db: Db;
@@ -24,10 +26,30 @@ export type AuthOptions = {
   mode: Mode;
   /** Off in tests, which sign in many times from one address. */
   rateLimit?: boolean;
+  /** Sends password links people ask for themselves; without it only admins make them. */
+  mailer?: Mailer | null;
 };
 
+/** How long a password link works, whether an admin made it or it came by mail. */
+export const PASSWORD_LINK_HOURS = 24;
+
+/** Where a password link opens: the management app's page for choosing a new password. */
+export const passwordLink = (baseUrl: URL, token: string) =>
+  new URL(`/app/reset-password?token=${encodeURIComponent(token)}`, baseUrl).href;
+
+// Admin-made password links: Better Auth hands each new token to `sendResetPassword`, which
+// passes it here instead of mailing it while an admin's request for that person is waiting.
+const waitingForLink = new Map<string, (link: string) => void>();
+
 /** Better Auth under `/api/auth`, with email and password and the admin plugin. */
-export function createAuth({ db, baseUrl, secret, mode, rateLimit = true }: AuthOptions) {
+export function createAuth({
+  db,
+  baseUrl,
+  secret,
+  mode,
+  rateLimit = true,
+  mailer = null,
+}: AuthOptions) {
   return betterAuth({
     appName: 'Daymark',
     baseURL: baseUrl.origin,
@@ -35,8 +57,32 @@ export function createAuth({ db, baseUrl, secret, mode, rateLimit = true }: Auth
     secret,
     trustedOrigins: [baseUrl.origin],
     database: drizzleAdapter(db, { provider: 'sqlite', schema: authSchema }),
-    emailAndPassword: { enabled: true, minPasswordLength: 10, maxPasswordLength: 256 },
-    plugins: [admin({ defaultRole: 'user', adminRoles: ['admin'] })],
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 10,
+      maxPasswordLength: 256,
+      resetPasswordTokenExpiresIn: PASSWORD_LINK_HOURS * 3600,
+      revokeSessionsOnPasswordReset: true,
+      sendResetPassword: async ({ user, token }) => {
+        const link = passwordLink(baseUrl, token);
+        const give = waitingForLink.get(user.id);
+        if (give) return give(link);
+        if (!mailer) return;
+        // A failure is logged, never answered: the answer must not say whether the address exists.
+        await mailer
+          .send(passwordResetMail(user.email, user.name, link, baseUrl.host))
+          .catch((error: unknown) => console.error(`Mail failed: ${String(error)}`));
+      },
+    },
+    // Password links and other one-time tokens are kept as hashes, never as they are sent.
+    verification: { storeIdentifier: 'hashed' },
+    plugins: [
+      admin({
+        defaultRole: 'user',
+        adminRoles: ['admin'],
+        bannedUserMessage: 'This account is disabled. Ask an admin of this Daymark.',
+      }),
+    ],
     rateLimit: { enabled: rateLimit },
     telemetry: { enabled: false },
     advanced: {
@@ -44,6 +90,14 @@ export function createAuth({ db, baseUrl, secret, mode, rateLimit = true }: Auth
       database: { generateId: () => randomUUID() },
     },
     databaseHooks: {
+      session: {
+        create: {
+          after: (session) => {
+            markSignedIn(db, session.userId, new Date());
+            return Promise.resolve();
+          },
+        },
+      },
       user: {
         create: {
           // The first account is the instance's admin; in single-owner mode it is the only one.
@@ -77,6 +131,24 @@ export async function sessionUser(auth: Auth, request: Request): Promise<User | 
   if (!session) return null;
   const { id, email, name, role } = session.user;
   return { id, email, name, role: role === 'admin' ? 'admin' : 'user' };
+}
+
+/**
+ * A one-time link for an admin to pass on, with which someone chooses a new password. Made by
+ * Better Auth's own reset flow, so the token is stored hashed and used up like a mailed one.
+ */
+export async function makePasswordLink(auth: Auth, user: { id: string; email: string }) {
+  let link: string | null = null;
+  waitingForLink.set(user.id, (made) => {
+    link = made;
+  });
+  try {
+    await auth.api.requestPasswordReset({ body: { email: user.email } });
+  } finally {
+    waitingForLink.delete(user.id);
+  }
+  if (!link) throw new Error('Better Auth made no password link');
+  return link as string;
 }
 
 /** Creates the owner from the environment when the instance has no account yet. */
@@ -121,37 +193,13 @@ export function loadSecret(dataDir: string, fromEnv: string | undefined): string
   return secret;
 }
 
-/** Admin endpoints Daymark offers; impersonation is not among them, so owners' decks stay theirs. */
-export const ADMIN_ENDPOINTS = new Set([
-  'list-users',
-  'create-user',
-  'update-user',
-  'set-role',
-  'ban-user',
-  'unban-user',
-  'set-user-password',
-  'remove-user',
-  'revoke-user-sessions',
-  'list-user-sessions',
-]);
-
 /**
- * Why an admin request would leave the instance without an admin, or `null` when it wouldn't:
- * removing, banning or demoting the last admin.
+ * Whether disabling, demoting or deleting this person would leave nobody who can run the instance:
+ * they are its only admin who isn't disabled.
  */
-export function lastAdminProblem(db: Db, endpoint: string, body: unknown): string | null {
-  const input = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
-  const userId = typeof input.userId === 'string' ? input.userId : null;
-  if (!userId || getUser(db, userId)?.role !== 'admin' || countAdmins(db) > 1) return null;
-  const roleOf = (value: unknown) => (Array.isArray(value) ? value.join(',') : value);
-  const data = (input.data ?? {}) as Record<string, unknown>;
-  const demotes =
-    (endpoint === 'set-role' && roleOf(input.role) !== 'admin') ||
-    (endpoint === 'update-user' && 'role' in data && roleOf(data.role) !== 'admin');
-  if (endpoint === 'remove-user' || endpoint === 'ban-user' || demotes) {
-    return 'Daymark needs at least one admin';
-  }
-  return null;
+export function isLastAdmin(db: Db, userId: string): boolean {
+  const user = getUser(db, userId);
+  return user?.role === 'admin' && !user.disabled && countAdmins(db) <= 1;
 }
 
 /** Runs account creation one at a time, so two first sign-ups can't both become the admin. */
