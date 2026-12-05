@@ -73,9 +73,13 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   address), focus point (0–1 each way, centred by default), alt text.
 - **Library image**: id, storage key, collection, position in it, alt text, focus point, width
   and height. Admins fill the library; every owner picks from it while that source is on.
+- **Deck views**: per deck and UTC day (`YYYY-MM-DD`), how many times visitors opened it; one
+  number and nothing about who (`deck_views`, M22). `/d/<ref>` adds one when the viewer isn't the
+  owner, got past any gate and doesn't name itself a crawler or link preview; the views go with a
+  deleted deck and a copy starts at none.
 - **Instance settings**: registration (`open` | `closed`), which image sources are on, default
-  theme choices, whether `/` shows the landing page and whether search engines may index it.
-  Deployment configuration stays in the environment.
+  theme choices, whether `/` shows the landing page, whether search engines may index it, and
+  whether admins see the update notice. Deployment configuration stays in the environment.
 
 **Themes** layer field by field: an event's choices over its deck's, over the instance's defaults,
 over `DEFAULT_THEME` (the design canvas's look). A layer that picks one of the curated themes
@@ -113,8 +117,19 @@ are never hard-coded: `DAYMARK_BASE_URL` names the public origin. The variables 
 with `DAYMARK_S3_ENDPOINT`, `DAYMARK_S3_BUCKET`, `DAYMARK_S3_REGION`, `DAYMARK_S3_ACCESS_KEY_ID`,
 `DAYMARK_S3_SECRET_ACCESS_KEY` and `DAYMARK_S3_VIRTUAL_HOSTED`; and optional mail:
 `DAYMARK_SMTP_HOST`, `DAYMARK_SMTP_PORT`, `DAYMARK_SMTP_SECURE`, `DAYMARK_SMTP_USER`,
-`DAYMARK_SMTP_PASSWORD` and `DAYMARK_SMTP_FROM`. Each is described in
+`DAYMARK_SMTP_PASSWORD` and `DAYMARK_SMTP_FROM`; optional nightly backups: `DAYMARK_BACKUP_BUCKET`
+with `DAYMARK_BACKUP_ENDPOINT`, `DAYMARK_BACKUP_ACCESS_KEY_ID`, `DAYMARK_BACKUP_SECRET_ACCESS_KEY`,
+`DAYMARK_BACKUP_REGION`, `DAYMARK_BACKUP_VIRTUAL_HOSTED`, `DAYMARK_BACKUP_PREFIX`,
+`DAYMARK_BACKUP_KEEP` and `DAYMARK_BACKUP_HOUR`; and `DAYMARK_RELEASE`, the running release the
+image sets. Each is described in
 [`self-hosting.md`](self-hosting.md#configuration); an empty value counts as unset.
+
+**Insights and operations (M22).** `/api/health` pings the database and reads a probe key from
+storage (503 only when the database fails). Backups (`apps/server/src/backup.ts`) take a snapshot
+handed to them (better-sqlite3's `serialize`, from `@daymark/db/sqlite`, so Node only), copy the
+stored images through `ObjectStore`, and are scheduled from `main.ts`; the Worker ignores the
+variables. The update notice (`update.ts`) reads GitHub's tags for Daymark only while the
+`updateCheck` setting is on, at most daily, cached in memory.
 
 ## Authentication
 
