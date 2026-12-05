@@ -102,3 +102,15 @@ export function defaultLocal(now: number): string {
 export function placeOf(timeZone: string): string {
   return (timeZone.split('/').pop() ?? timeZone).replace(/_/g, ' ');
 }
+
+/** Every time zone the browser knows, for a zone picker. */
+export const ZONES: readonly string[] = (() => {
+  try {
+    return Intl.supportedValuesOf('timeZone');
+  } catch {
+    return ['UTC'];
+  }
+})();
+
+/** The browser's own time zone. */
+export const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone;

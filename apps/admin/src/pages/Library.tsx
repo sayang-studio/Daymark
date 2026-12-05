@@ -71,6 +71,50 @@ export function Library({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
     }
   };
 
+  const adding = (
+    <div className="library-add">
+      <div className="field-group">
+        <label className="lbl" htmlFor="collection">
+          Collection
+        </label>
+        <input
+          className="field"
+          id="collection"
+          list="collections"
+          maxLength={60}
+          placeholder="Winter"
+          value={collection}
+          onChange={(e) => setCollection(e.target.value)}
+        />
+        <datalist id="collections">
+          {collections.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
+      </div>
+      <input
+        ref={files}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,image/avif"
+        multiple
+        hidden
+        onChange={(e) => {
+          const chosen = [...(e.target.files ?? [])];
+          e.target.value = '';
+          if (chosen.length > 0) void add(chosen);
+        }}
+      />
+      <button
+        className="btn btn-primary"
+        disabled={uploading > 0}
+        onClick={() => files.current?.click()}
+      >
+        <Icon name="plus" />
+        {uploading > 0 ? `Uploading ${String(uploading)}…` : 'Add images'}
+      </button>
+    </div>
+  );
+
   return (
     <>
       <TopBar me={me} onSignOut={onSignOut} />
@@ -83,58 +127,33 @@ export function Library({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
             </p>
           </div>
         </div>
-        <section className="panel form-panel" aria-label="Add images" style={{ marginBottom: 24 }}>
-          <div className="library-add">
-            <div className="field-group">
-              <label className="lbl" htmlFor="collection">
-                Collection
-              </label>
-              <input
-                className="field"
-                id="collection"
-                list="collections"
-                maxLength={60}
-                placeholder="Winter"
-                value={collection}
-                onChange={(e) => setCollection(e.target.value)}
-              />
-              <datalist id="collections">
-                {collections.map((c) => (
-                  <option key={c} value={c} />
-                ))}
-              </datalist>
-            </div>
-            <input
-              ref={files}
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/avif"
-              multiple
-              hidden
-              onChange={(e) => {
-                const chosen = [...(e.target.files ?? [])];
-                e.target.value = '';
-                if (chosen.length > 0) void add(chosen);
-              }}
-            />
-            <button
-              className="btn btn-primary"
-              disabled={uploading > 0}
-              onClick={() => files.current?.click()}
-            >
-              <Icon name="plus" />
-              {uploading > 0 ? `Uploading ${String(uploading)}…` : 'Add images'}
-            </button>
-          </div>
-        </section>
+        {images?.length === 0 ? (
+          <section className="panel empty-state" aria-label="Add images">
+            <span className="empty-mark" aria-hidden="true">
+              <Icon name="image" size={28} />
+            </span>
+            <h2>No pictures yet</h2>
+            <p className="muted" style={{ margin: 0, maxWidth: 460 }}>
+              Pictures here are offered to everyone on this Daymark, and templates use them. Name a
+              collection, such as Travel, and add the first.
+            </p>
+            {adding}
+          </section>
+        ) : (
+          <section
+            className="panel form-panel"
+            aria-label="Add images"
+            style={{ marginBottom: 24 }}
+          >
+            {adding}
+          </section>
+        )}
         {error && (
           <p className="notice error" role="alert">
             {error}
           </p>
         )}
         {images === null && !error && <p className="loading">Loading the library…</p>}
-        {images?.length === 0 && (
-          <p className="muted">The library is empty. Name a collection and add the first images.</p>
-        )}
         {collections.map((name) => (
           <section key={name} className="field-group" style={{ marginBottom: 28 }}>
             <h2 style={{ margin: 0 }}>{name}</h2>

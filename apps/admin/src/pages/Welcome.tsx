@@ -99,7 +99,7 @@ export function AcceptInvite({ token, onSignedIn }: { token: string; onSignedIn:
     setError(null);
     try {
       await api.acceptInvitation(token, { name: name.trim(), email: email.trim(), password });
-      navigate('/', true);
+      navigate('/start', true);
       onSignedIn();
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) setState('gone');

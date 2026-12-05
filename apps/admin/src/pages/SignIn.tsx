@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 
 import { ApiError, api, type Instance } from '../api';
-import { Link } from '../router';
+import { Link, navigate } from '../router';
 import { Brand } from '../ui';
 
 /** The sign-in screens' frame: the form on the left, the dusk picture on the right. */
@@ -73,8 +73,11 @@ export function SignIn({
     setBusy(true);
     setError(null);
     try {
-      if (signingUp) await api.signUp(name.trim(), email.trim(), password);
-      else if (single) await api.signInOwner(password, remember);
+      // A new account starts with the guided first deck (M18).
+      if (signingUp) {
+        await api.signUp(name.trim(), email.trim(), password);
+        navigate('/start', true);
+      } else if (single) await api.signInOwner(password, remember);
       else await api.signIn(email.trim(), password, remember);
       onSignedIn();
     } catch (err) {

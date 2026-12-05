@@ -10,7 +10,9 @@ It has two pages:
   for the birthday, and the self-hosting page, M13), sign in (with single-owner and
   closed-registration variants), dashboard, deck editor and share and access; and, from M21, the
   settings screen's People panel (with its row menu, invite and delete dialogs), the account
-  screen, and the invitation, new password, forgot-password and run-out-link screens.
+  screen, and the invitation, new password, forgot-password and run-out-link screens; and, from
+  M18, the guided first deck, the New deck dialog with its templates, the empty dashboard, editor
+  and library, and the editor's first-visit tips.
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).
