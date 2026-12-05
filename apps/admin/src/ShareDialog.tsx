@@ -1,5 +1,6 @@
-// Share and access: who can open the deck, its password, link, short link and QR code, and
-// whether it is enabled and on the dashboard. Every change saves as it is made.
+// Share and access: who can open the deck, its password, what to share (the deck or one moment,
+// M15) with its link, QR code and link preview, the short link, and whether the deck is enabled
+// and on the dashboard. Every change saves as it is made.
 import {
   DeckPasswordSchema,
   SlugSchema,
@@ -11,6 +12,14 @@ import { useMemo, useState } from 'react';
 
 import { ApiError, api } from './api';
 import { download, qrPng, qrSvg } from './qr';
+import {
+  WHOLE_DECK,
+  qrFileName,
+  shareCardUrl,
+  shareUrl,
+  shareableMoments,
+  type ShareTarget,
+} from './share-links';
 import { Dialog, Icon, Switch, announce } from './ui';
 
 const LEVELS: { value: DeckAccess; title: string; desc: string }[] = [
@@ -30,15 +39,6 @@ const LEVELS: { value: DeckAccess; title: string; desc: string }[] = [
     desc: 'Visitors see a quiet gate before the deck opens.',
   },
 ];
-
-/** A deck's public address on the configured origin: its short link when it has one. */
-export const deckUrl = (origin: string, deck: Deck) => `${origin}/d/${deck.slug ?? deck.id}`;
-
-const fileName = (deck: Deck) =>
-  (deck.slug ?? deck.name)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '') || 'deck';
 
 export function ShareDialog({
   deck,
@@ -61,10 +61,18 @@ export function ShareDialog({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [target, setTarget] = useState<ShareTarget>(WHOLE_DECK);
+  // Opening the dialog asks for a fresh card, so a picture the browser kept doesn't show old words.
+  const [opened] = useState(() => Date.now());
 
   const level = wantPassword ? 'password' : current.access;
   const shared = current.access !== 'private';
-  const url = deckUrl(origin, current);
+  const moments = shareableMoments(current);
+  // A moment hidden or deleted since it was picked falls back to the whole deck.
+  const chosen = target.moment && moments.some((e) => e.id === target.moment) ? target : WHOLE_DECK;
+  const url = shareUrl(origin, current, chosen);
+  const card = `${shareCardUrl(origin, current, chosen)}?t=${String(opened)}`;
+  const fileName = qrFileName(current, chosen);
   const svg = useMemo(() => (shared ? qrSvg(url) : ''), [shared, url]);
 
   const save = async (patch: DeckPatch, field: string) => {
@@ -227,6 +235,42 @@ export function ShareDialog({
             )}
 
             <div className="field-group">
+              <label className="lbl" htmlFor="share-what">
+                What to share
+              </label>
+              <select
+                className="field"
+                id="share-what"
+                value={chosen.moment ?? ''}
+                onChange={(e) => setTarget({ moment: e.target.value || null, alone: chosen.alone })}
+              >
+                <option value="">The whole deck</option>
+                {moments.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.headline}
+                  </option>
+                ))}
+              </select>
+              {chosen.moment && (
+                <div className="toggle-row">
+                  <div>
+                    <span className="lbl">Only this moment</span>
+                    <span className="hint">
+                      {chosen.alone
+                        ? 'The link shows this moment by itself.'
+                        : 'The deck opens on this moment, the rest one swipe away.'}
+                    </span>
+                  </div>
+                  <Switch
+                    on={chosen.alone}
+                    label="Only this moment"
+                    onChange={(alone) => setTarget({ ...chosen, alone })}
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="field-group">
               <label className="lbl" htmlFor="deck-link">
                 Link
               </label>
@@ -248,6 +292,26 @@ export function ShareDialog({
                 <span className="hint">Only you can open this link until you share the deck.</span>
               )}
             </div>
+
+            {shared && (
+              <figure className="share-card">
+                <img
+                  src={card}
+                  width={1200}
+                  height={630}
+                  alt={
+                    current.access === 'password'
+                      ? 'Link preview: a neutral card that says the deck is private'
+                      : 'Link preview: the photograph, title and days left'
+                  }
+                />
+                <figcaption className="hint">
+                  {current.access === 'password'
+                    ? 'How the link looks in messages. Password decks show no photograph or title.'
+                    : 'How the link looks in messages and on social media.'}
+                </figcaption>
+              </figure>
+            )}
 
             <div className="field-group">
               <div className="toggle-row">
@@ -324,14 +388,14 @@ export function ShareDialog({
                   dangerouslySetInnerHTML={{ __html: svg }}
                 />
                 <span className="hint" style={{ textAlign: 'center' }}>
-                  Scan to open the deck
+                  {chosen.moment ? 'Scan to open this moment' : 'Scan to open the deck'}
                 </span>
                 <div className="actions" style={{ justifyContent: 'center' }}>
                   <button
                     type="button"
                     className="btn btn-quiet"
                     onClick={() =>
-                      void qrPng(url).then((png) => download(png, `${fileName(current)}-qr.png`))
+                      void qrPng(url).then((png) => download(png, `${fileName}-qr.png`))
                     }
                   >
                     Download PNG
@@ -340,10 +404,7 @@ export function ShareDialog({
                     type="button"
                     className="btn btn-quiet"
                     onClick={() =>
-                      download(
-                        new Blob([svg], { type: 'image/svg+xml' }),
-                        `${fileName(current)}-qr.svg`,
-                      )
+                      download(new Blob([svg], { type: 'image/svg+xml' }), `${fileName}-qr.svg`)
                     }
                   >
                     SVG

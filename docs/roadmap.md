@@ -32,7 +32,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M12 SEO foundation](milestones/m12.md) | Done | 8 | robots.txt, sitemap, canonical URLs, icons and manifest, a social card and structured data for the landing page, with indexing an admin setting |
 | [M13 GEO and content](milestones/m13.md) | Done | 5 | llms.txt, an FAQ with direct answers, a page per use case with a live demo deck, and a self-hosting page, so search engines and AI answers can cite Daymark |
 | [M14 Embeddable countdown](milestones/m14.md) | Planned |  | A countdown widget for one moment that anyone can put on another website with an iframe or a script tag |
-| [M15 Share one moment](milestones/m15.md) | Planned |  | A link to a single moment and a generated preview image with its countdown, so links look good in messages and on social media |
+| [M15 Share one moment](milestones/m15.md) | In progress | 5 | A link to a single moment and a generated preview image with its countdown, so links look good in messages and on social media |
 | [M16 Recurring moments](milestones/m16.md) | Done | 4 | Birthdays, anniversaries and other moments that come back every year (or month) and count down to the next time |
 | [M17 Calendar](milestones/m17.md) | Done | 5 | Add to calendar for visitors (.ics, Google, Outlook) and a calendar feed for a deck |
 | [M18 First deck and templates](milestones/m18.md) | Planned |  | A guided first deck, ready-made templates (trip, birthday, wedding, holidays) and better empty states in the management app |
