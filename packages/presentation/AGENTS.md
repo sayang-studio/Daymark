@@ -6,6 +6,7 @@ The deck as visitors see it, used by public pages, the editor's preview and, lat
   it takes `now`, escapes every value); `browser.ts` enhances that HTML in the browser.
 - Import from `@daymark/core/time` in browser code, not `@daymark/core`, so zod stays out of the
   visitor's bundle.
-- Colours, type and motion follow the presentation tokens in `docs/design.md`; they live once, in
-  `styles.ts`. Every animation stops under `prefers-reduced-motion`, the slideshow included.
+- Colours, type and motion follow the presentation tokens in `docs/design.md`; the styles live
+  once, in `styles.ts`, and each theme's values once, in `packages/core/src/themes.ts`, set as
+  `--dm-*` custom properties by `themeStyle` in `render.ts`. Every animation stops under `prefers-reduced-motion`, the slideshow included.
 - Interactive elements are real buttons with labels and at least 44 px targets.
