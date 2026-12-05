@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { unzip, zip, type Deck, type DeckEvent } from '@daymark/core';
 import { findDeckByRef, type Db, type User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
-import { folderStore, type ObjectStore } from '@daymark/storage';
+import { folderStore, type CardRenderer, type CardSpec, type ObjectStore } from '@daymark/storage';
 import { prepareImage } from '@daymark/storage/sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -154,6 +154,17 @@ describe('view counts', () => {
     await visit(`/d/${deck.id}`, { cookie: ana.cookie });
     await visit(`/d/${deck.id}`, { 'user-agent': 'Slackbot-LinkExpanding 1.0' });
     await visit(`/d/${locked.id}`);
+    // A moment's own link (M15) is a visit to its deck; the owner's and a missing moment aren't.
+    const moment = (
+      await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+        localDateTime: '2027-02-01T09:00',
+        timeZone: 'Europe/Oslo',
+        headline: 'Ski week',
+      })
+    ).body as { id: string };
+    expect((await visit(`/d/${deck.id}/${moment.id}?alone`)).status).toBe(200);
+    await visit(`/d/${deck.id}/${moment.id}`, { cookie: ana.cookie });
+    expect((await visit(`/d/${deck.id}/no-such-moment`)).status).toBe(404);
     await app.request(`/d/${deck.id}`, { method: 'HEAD', headers: { 'user-agent': BROWSER } });
     t += 86_400_000;
     await visit(`/d/${deck.id}`);
@@ -162,14 +173,14 @@ describe('view counts', () => {
     expect(totals.body).toEqual({
       from: '2026-12-08',
       to: '2027-01-06',
-      decks: { [deck.id]: 3 },
+      decks: { [deck.id]: 4 },
     });
     const days = (await call(ana, 'GET', `/api/decks/${deck.id}/views`)).body as {
       days: { day: string; views: number }[];
     };
     expect(days.days).toHaveLength(30);
     expect(days.days.slice(-2)).toEqual([
-      { day: '2027-01-05', views: 2 },
+      { day: '2027-01-05', views: 3 },
       { day: '2027-01-06', views: 1 },
     ]);
   });
@@ -1328,5 +1339,188 @@ describe('images', () => {
     });
     expect((await send(archive)).status).toBe(403);
     expect((await call(ana, 'GET', '/api/decks')).body).toHaveLength(1);
+  });
+});
+
+describe('shared moments and preview cards', () => {
+  // 20 November 2026, noon in Copenhagen: 42 days before the event's midnight.
+  const NOW = Date.UTC(2026, 10, 20, 11);
+  const painted: CardSpec[] = [];
+  const renderCard: CardRenderer = (spec, photo) => {
+    painted.push(spec);
+    return Promise.resolve(new TextEncoder().encode(JSON.stringify({ spec, photo: !!photo })));
+  };
+
+  beforeEach(() => {
+    painted.length = 0;
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', now: () => NOW, renderCard });
+  });
+
+  async function get(path: string, as: Who | null = null, headers: Record<string, string> = {}) {
+    const res = await app.request(path, {
+      headers: { ...(as ? { cookie: as.cookie } : {}), ...headers },
+    });
+    return { status: res.status, headers: res.headers, text: await res.text() };
+  }
+  const meta = (html: string, property: string) =>
+    new RegExp(`<meta (?:property|name)="${property}" content="([^"]*)">`).exec(html)?.[1];
+
+  async function deckOf(patch: Record<string, unknown>) {
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Winter' })).body as Deck;
+    const first = (await call(ana, 'POST', `/api/decks/${deck.id}/events`, event))
+      .body as DeckEvent;
+    const second = (
+      await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+        ...event,
+        localDateTime: '2027-02-14T19:00',
+        headline: 'Fado night',
+      })
+    ).body as DeckEvent;
+    await call(ana, 'PATCH', `/api/decks/${deck.id}`, patch);
+    return { deck, first, second };
+  }
+
+  it('opens the deck on one moment, or shows that moment alone', async () => {
+    const { second } = await deckOf({ access: 'link', slug: 'winter' });
+    const page = await get(`/d/winter/${second.id}`);
+    expect(page.status).toBe(200);
+    expect(page.text).toContain('data-opening="1"');
+    expect(page.text).toContain('Counting down to midnight, together');
+    expect(meta(page.text, 'og:title')).toBe('Fado night, in 86 days');
+    expect(meta(page.text, 'og:description')).toBe('14 February 2027 · Winter');
+    expect(meta(page.text, 'og:url')).toBe(`http://localhost:3000/d/winter/${second.id}`);
+    expect(meta(page.text, 'og:image')).toMatch(
+      new RegExp(`^http://localhost:3000/d/winter/${second.id}/card\\.jpg\\?v=[0-9a-f]{16}$`),
+    );
+    expect(meta(page.text, 'twitter:card')).toBe('summary_large_image');
+    expect(page.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+
+    const alone = await get(`/d/winter/${second.id}?alone`);
+    expect(alone.text).toContain('Fado night');
+    expect(alone.text).not.toContain('Counting down to midnight, together');
+    expect(meta(alone.text, 'og:url')).toBe(`http://localhost:3000/d/winter/${second.id}?alone`);
+  });
+
+  it('says what and when on the deck’s own link, with the opening moment’s card', async () => {
+    const { deck } = await deckOf({ access: 'link' });
+    const page = await get(`/d/${deck.id}`);
+    expect(meta(page.text, 'og:title')).toBe('Winter');
+    expect(meta(page.text, 'og:description')).toBe(
+      '2 moments to look forward to. Next: Counting down to midnight, together, in 42 days.',
+    );
+    const image = meta(page.text, 'og:image') ?? '';
+    expect(image).toMatch(new RegExp(`/d/${deck.id}/card\\.jpg\\?v=`));
+
+    const card = await get(new URL(image).pathname);
+    expect(card.status).toBe(200);
+    expect(card.headers.get('content-type')).toBe('image/jpeg');
+    expect(card.headers.get('cache-control')).toMatch(/^public, max-age=\d+$/);
+    expect(painted[0]).toMatchObject({
+      kind: 'moment',
+      label: 'Winter',
+      title: 'Counting down to midnight, together',
+      when: 'In 42 days',
+      date: '1 January 2027',
+      focus: null,
+    });
+    // The page names the card by what it shows, and the card answers to that name.
+    const etag = card.headers.get('etag') ?? '';
+    expect(etag).toBe(`"${new URL(image).searchParams.get('v') ?? ''}"`);
+    expect((await get(new URL(image).pathname, null, { 'if-none-match': etag })).status).toBe(304);
+  });
+
+  it('keeps a card until its days-left words change, and paints each version once', async () => {
+    const { deck } = await deckOf({ access: 'link' });
+    const card = await get(`/d/${deck.id}/card.jpg`);
+    // Midnight in Copenhagen is 11 hours away; a cache keeps it for at most an hour.
+    expect(card.headers.get('cache-control')).toBe('public, max-age=3600');
+    await get(`/d/${deck.id}/card.jpg`);
+    expect(painted).toHaveLength(1);
+  });
+
+  it('answers a moment the deck doesn’t show like a missing deck', async () => {
+    const { deck, first } = await deckOf({ access: 'link' });
+    await call(ana, 'PATCH', `/api/decks/${deck.id}/events/${first.id}`, { visible: false });
+    for (const path of [`/d/${deck.id}/${first.id}`, `/d/${deck.id}/nothing-here`]) {
+      expect((await get(path)).status).toBe(404);
+      expect((await get(`${path}/card.jpg`)).status).toBe(404);
+    }
+    // The owner too: a hidden moment has no page.
+    expect((await get(`/d/${deck.id}/${first.id}`, ana)).status).toBe(404);
+  });
+
+  it('shows private and disabled decks’ moments and cards to their owner only', async () => {
+    for (const patch of [{ access: 'private' }, { access: 'link', enabled: false }]) {
+      const { deck, second } = await deckOf(patch);
+      expect((await get(`/d/${deck.id}/${second.id}`)).status).toBe(404);
+      expect((await get(`/d/${deck.id}/card.jpg`)).status).toBe(404);
+      expect((await get(`/d/${deck.id}/${second.id}/card.jpg`, ben)).status).toBe(404);
+
+      const own = await get(`/d/${deck.id}/${second.id}`, ana);
+      expect(own.status).toBe(200);
+      expect(own.text).toContain('class="dm-notice"');
+      const card = await get(`/d/${deck.id}/${second.id}/card.jpg`, ana);
+      expect(card.status).toBe(200);
+      expect(card.headers.get('cache-control')).toBe('private, no-store');
+    }
+  });
+
+  it('gives a password deck a neutral card and its gate on every moment', async () => {
+    const { deck, second } = await deckOf({ access: 'password', password: 'snowfall' });
+    const gate = await get(`/d/${deck.id}/${second.id}?alone`);
+    expect(gate.text).toContain('Enter the password');
+    expect(gate.text).not.toContain('Fado night');
+    expect(gate.text).toContain(`action="/d/${deck.id}/${second.id}?alone"`);
+    expect(meta(gate.text, 'og:image')).toBe(`http://localhost:3000/d/${deck.id}/card.jpg`);
+
+    for (const path of [
+      `/d/${deck.id}/card.jpg`,
+      `/d/${deck.id}/${second.id}/card.jpg`,
+      `/d/${deck.id}/made-up/card.jpg`,
+    ]) {
+      const card = await get(path);
+      expect(card.status).toBe(200);
+      expect(card.text).not.toContain('Fado night');
+      expect(card.text).not.toContain('Winter');
+    }
+    expect(painted.every((spec) => spec.kind === 'private')).toBe(true);
+
+    const unlocked = await app.request(`/d/${deck.id}/${second.id}?alone`, {
+      method: 'POST',
+      headers: { origin: BASE.origin, 'content-type': 'application/x-www-form-urlencoded' },
+      body: 'password=snowfall',
+    });
+    expect(unlocked.status).toBe(303);
+    expect(unlocked.headers.get('location')).toBe(`/d/${deck.id}/${second.id}?alone`);
+    const cookie = (unlocked.headers.getSetCookie()[0] ?? '').split(';')[0] ?? '';
+    const opened = await get(`/d/${deck.id}/${second.id}?alone`, null, { cookie });
+    expect(opened.text).toContain('Fado night');
+    // Even unlocked, the card stays neutral: it is what the link shows anyone.
+    expect(meta(opened.text, 'og:title')).toBe('Fado night, in 86 days');
+    await get(new URL(meta(opened.text, 'og:image') ?? '').pathname, null, { cookie });
+    expect(painted.at(-1)).toEqual({ kind: 'private' });
+  });
+
+  it('answers a card it couldn’t paint with 503, kept by nobody', async () => {
+    app = createApp({
+      db,
+      auth,
+      baseUrl: BASE,
+      mode: 'multi-user',
+      now: () => NOW,
+      renderCard: () => Promise.reject(new Error('no fonts')),
+    });
+    const { deck } = await deckOf({ access: 'link' });
+    const card = await get(`/d/${deck.id}/card.jpg`);
+    expect(card.status).toBe(503);
+    expect(card.headers.get('cache-control')).toBe('no-store');
+    expect(card.headers.get('etag')).toBeNull();
+  });
+
+  it('falls back to the photograph, and answers 404 for cards, without a painter', async () => {
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', now: () => NOW });
+    const { deck } = await deckOf({ access: 'link' });
+    expect((await get(`/d/${deck.id}/card.jpg`)).status).toBe(404);
+    expect(meta((await get(`/d/${deck.id}`)).text, 'og:image')).toBeUndefined();
   });
 });

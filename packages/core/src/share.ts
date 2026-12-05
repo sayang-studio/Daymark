@@ -1,0 +1,91 @@
+// Shared addresses and the words a shared link carries (M15): where a deck, one of its moments
+// and their preview cards live, and how a moment says when it is (“Fado night, in 42 days”).
+// No zod, so the management app and the server read the same paths.
+
+const DAY = 86_400_000;
+
+/** Where a deck lives: `/d/<short link or id>`. */
+export const deckPath = (ref: string): string => `/d/${encodeURIComponent(ref)}`;
+
+/**
+ * Where one moment of a deck lives: the deck opened on it, or, `alone`, that moment by itself.
+ * The moment is named by its event id, which never changes while the moment exists.
+ */
+export const momentPath = (ref: string, eventId: string, alone = false): string =>
+  `${deckPath(ref)}/${encodeURIComponent(eventId)}${alone ? '?alone' : ''}`;
+
+/** The preview image (`og:image`) of a deck, or of one of its moments. */
+export const cardPath = (ref: string, eventId?: string | null): string =>
+  eventId
+    ? `${deckPath(ref)}/${encodeURIComponent(eventId)}/card.jpg`
+    : `${deckPath(ref)}/card.jpg`;
+
+/** The calendar date of an instant in a zone, as a UTC day number. */
+const dates = new Map<string, Intl.DateTimeFormat>();
+function dayNumber(instant: number, timeZone: string): number {
+  let f = dates.get(timeZone);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+    });
+    dates.set(timeZone, f);
+  }
+  const parts: Record<string, number> = {};
+  for (const p of f.formatToParts(instant)) {
+    if (p.type !== 'literal') parts[p.type] = Number(p.value);
+  }
+  return Date.UTC(parts.year ?? 1970, (parts.month ?? 1) - 1, parts.day ?? 1) / DAY;
+}
+
+/**
+ * Calendar days from `now` to `instant`, counted in the moment's zone: 0 on its day, 1 the day
+ * before, negative once that day is over. Daylight saving changes don't move it.
+ */
+export function daysUntil(instant: number, timeZone: string, now: number): number {
+  return dayNumber(instant, timeZone) - dayNumber(now, timeZone);
+}
+
+/** `14 March 2027`, in the moment's zone. */
+export function longDate(instant: number, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  }).format(instant);
+}
+
+/** When a moment is, as a link preview says it: `In 42 days`, `Tomorrow`, `Today`, or its date once past. */
+export function whenWords(instant: number, timeZone: string, now: number): string {
+  const days = daysUntil(instant, timeZone, now);
+  if (days < 0) return longDate(instant, timeZone);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  return `In ${String(days)} days`;
+}
+
+/** A shared moment's title: `Fado night, in 42 days`. */
+export function momentTitle(
+  event: { headline: string; instant: number; timeZone: string },
+  now: number,
+): string {
+  const when = whenWords(event.instant, event.timeZone, now);
+  const joined = /^\d/.test(when) ? `on ${when}` : when.charAt(0).toLowerCase() + when.slice(1);
+  return `${event.headline}, ${joined}`;
+}
+
+/**
+ * When `whenWords` next changes: the next midnight in the moment's zone after `now`. Caches of a
+ * preview keep it until then.
+ */
+export function nextDayStart(timeZone: string, now: number): number {
+  // Zones change their date on a quarter hour; a day is at most 25 hours long.
+  const today = dayNumber(now, timeZone);
+  const QUARTER = 900_000;
+  let t = Math.floor(now / QUARTER) * QUARTER + QUARTER;
+  while (dayNumber(t, timeZone) === today) t += QUARTER;
+  return t;
+}

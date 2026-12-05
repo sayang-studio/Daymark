@@ -279,6 +279,11 @@ the secret `CLOUDFLARE_API_TOKEN` (a token allowed to edit Workers, R2 and Durab
 variables `CLOUDFLARE_ACCOUNT_ID` and `DAYMARK_BASE_URL`, then run the **Deploy to Cloudflare**
 workflow.
 
+Link preview cards are painted by the Images binding too: it draws their words in the deck's
+fonts, which Cloudflare fetches from `DAYMARK_BASE_URL` (`/fonts/…woff2`), so that address must
+be reachable from the internet. Each painted card counts as an Images transformation; Daymark
+keeps recently painted ones in memory and tells caches to keep them for up to an hour.
+
 Daymark answers `/robots.txt` itself, following the search engine setting. If Cloudflare's
 managed robots.txt is on for your domain, Cloudflare adds its own lines to it (or answers alone
 where Daymark's is missing): open `/robots.txt` after deploying and check it says what you want.

@@ -51,4 +51,15 @@ export {
 
 export type { UnzipLimits, UnzipPick, ZipEntry } from './zip';
 export { crc32, unzip, zip, ZipError } from './zip';
+
+export {
+  cardPath,
+  daysUntil,
+  deckPath,
+  longDate,
+  momentPath,
+  momentTitle,
+  nextDayStart,
+  whenWords,
+} from './share';
 export { VIEW_DAYS, countsAsView, viewDay, viewDays } from './views';

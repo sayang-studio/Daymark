@@ -23,8 +23,9 @@ settings is the same tiles without the first, “Default”, tile.
 
 Not on the canvas yet: the image library picker, the photograph details dialog and the Library
 page (M6), the admin settings screen (M9), built from the canvas's panels, switches and fields;
-and the landing page's drawn pictures and its gallery of moments with “See more” (#15). Add them
-to the canvas before changing them much.
+and the landing page's drawn pictures and its gallery of moments with “See more” (#15); the link
+preview card and the share dialog's “What to share” choice and preview (M15), built from the
+gate's and the dialog's existing parts. Add them to the canvas before changing them much.
 
 ## Tokens
 

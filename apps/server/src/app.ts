@@ -41,13 +41,24 @@ import {
 import {
   calendarEvent,
   calendarIcs,
+  cardPath,
+  deckPath,
   googleCalendarUrl,
+  longDate,
+  momentPath,
+  momentTitle,
   outlookCalendarUrl,
   presentDeck,
   type Deck,
+  type PresentedDeck,
   type PresentedEvent,
 } from '@daymark/core';
-import { MAX_UPLOAD_BYTES, type ImagePreparer, type ObjectStore } from '@daymark/storage';
+import {
+  MAX_UPLOAD_BYTES,
+  type CardRenderer,
+  type ImagePreparer,
+  type ObjectStore,
+} from '@daymark/storage';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
@@ -67,6 +78,7 @@ import {
 } from './access';
 import type { Mode } from './config';
 import type { Mailer } from './mail';
+import { cardInput, cardMaxAge, cardPainter, cardVersion } from './cards';
 import type { UpdateStatus } from './update';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
 import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
@@ -81,6 +93,7 @@ import {
   PAGE_CSP,
   deckPage,
   gatePage,
+  imageUrl,
   missingPage,
   type PageAssets,
 } from './pages';
@@ -110,6 +123,11 @@ export type AppOptions = {
   prepareImage?: ImagePreparer | null;
   /** Mail, when configured: then people may ask for a password link themselves. */
   mailer?: Mailer | null;
+  /**
+   * Paints link preview cards: sharp on Node, Cloudflare Images on Workers. Without it, links
+   * show the deck's first photograph and `/card.jpg` answers 404.
+   */
+  renderCard?: CardRenderer | null;
   /** The update notice for admins; without it the check answers that it is off. */
   updateStatus?: ((enabled: boolean) => Promise<UpdateStatus>) | null;
 };
@@ -162,6 +180,7 @@ export function createApp({
   store = null,
   prepareImage = null,
   mailer = null,
+  renderCard = null,
   updateStatus = null,
   secret = randomBytes(32).toString('base64url'),
 }: AppOptions): Hono<Env> {
@@ -323,14 +342,17 @@ export function createApp({
   };
   const unlocked = (c: Context, deckId: string, passwordHash: string) =>
     validUnlock(secret, deckId, passwordHash, getCookie(c, unlockCookieName(deckId)));
+  /** The address asked for, with its query (a moment's `?alone`). */
+  const here = (c: Context) => `${c.req.path}${new URL(c.req.url).search}`;
   const gate = (c: Context, found: { deck: Deck }, error: string | null, status: 200 | 401 | 429) =>
     c.html(
       gatePage({
         name: found.deck.name,
         moments: found.deck.events.filter((e) => e.visible).length,
-        action: c.req.path,
+        action: here(c),
         error,
         assets,
+        image: gateImage(c),
       }),
       status,
     );
@@ -380,38 +402,124 @@ export function createApp({
     return c.body(body);
   };
 
+  /** A line only the owner sees on their deck's page, saying who else can open it. */
+  const ownerNotice = (deck: Deck, isOwner: boolean): string | null => {
+    if (!isOwner) return null;
+    if (!deck.enabled) return 'Only you can see this deck: it is disabled.';
+    if (deck.access === 'private') return 'Only you can see this deck: it is private.';
+    if (deck.access === 'password') return 'Visitors need the password; you don’t.';
+    return null;
+  };
+
+  // Link previews (M15): a card for the deck and for each moment, under a version that changes
+  // with what the card shows, so a messenger that keeps pictures by address fetches the new one.
+  const paint = renderCard ? cardPainter(renderCard, store) : null;
+  const cardUrl = async (
+    c: Context,
+    deck: Deck,
+    presented: PresentedDeck,
+    event: PresentedEvent | null,
+    eventId: string | null,
+    t: number,
+  ) => {
+    if (!paint) {
+      const first = (event ?? presented.events[presented.opening])?.images[0];
+      return first ? new URL(imageUrl(first.source), baseUrl).href : null;
+    }
+    const version = await cardVersion(cardInput(deck, presented, event, t));
+    return new URL(`${cardPath(c.req.param('ref') ?? '', eventId)}?v=${version}`, baseUrl).href;
+  };
+  /** The neutral card a password deck's gate shows in link previews. */
+  const gateImage = (c: Context) =>
+    paint ? new URL(cardPath(c.req.param('ref') ?? ''), baseUrl).href : null;
+
+  // A daily total, nothing about the visitor (docs/brief.md); the owner's own look isn't one.
+  // HEAD (monitors, prefetch checks) isn't a visit; a failed count never takes the page down.
+  const countView = (c: Context, deckId: string, isOwner: boolean, t: number) => {
+    if (c.req.method !== 'GET' || isOwner || !countsAsView(c.req.header('user-agent'))) return;
+    try {
+      recordView(db, deckId, viewDay(t));
+    } catch (error) {
+      console.error('Couldn’t count a view:', error);
+    }
+  };
+
   app.get('/d/:ref', async (c) => {
     pageHeaders(c);
     const { found, isOwner, gate: gated } = await deckAccess(c);
     if (!found) return c.html(missingPage(assets), 404);
     if (gated) return gate(c, found, null, 200);
     const deck = found.deck;
-    let notice: string | null = null;
-    if (isOwner && !deck.enabled) notice = 'Only you can see this deck: it is disabled.';
-    else if (isOwner && deck.access === 'private')
-      notice = 'Only you can see this deck: it is private.';
-    else if (isOwner && deck.access === 'password')
-      notice = 'Visitors need the password; you don’t.';
     const t = now();
-    // A daily total, nothing about the visitor (docs/brief.md); the owner's own look isn't one.
-    // HEAD (monitors, prefetch checks) isn't a visit; a failed count never takes the page down.
-    if (c.req.method === 'GET' && !isOwner && countsAsView(c.req.header('user-agent'))) {
-      try {
-        recordView(db, deck.id, viewDay(t));
-      } catch (error) {
-        console.error('Couldn’t count a view:', error);
-      }
-    }
+    const presented = presentDeck(deck, getSettings(db), t);
+    const opening = presented.events[presented.opening] ?? null;
+    const count = presented.events.length;
+    countView(c, deck.id, isOwner, t);
     const page = deckPage({
-      deck: presentDeck(deck, getSettings(db), t),
+      deck: presented,
       now: t,
       url: new URL(c.req.path, baseUrl),
       assets,
-      notice,
+      notice: ownerNotice(deck, isOwner),
       calendar: calendarFor(c, deck, t),
+      share: {
+        title: deck.name,
+        description:
+          deck.description ||
+          [
+            count === 1
+              ? 'One moment to look forward to.'
+              : `${String(count)} moments to look forward to.`,
+            opening ? `Next: ${momentTitle(opening, t)}.` : '',
+          ]
+            .filter(Boolean)
+            .join(' '),
+        image: await cardUrl(c, deck, presented, opening, null, t),
+        url: new URL(deckPath(c.req.param('ref')), baseUrl).href,
+      },
     });
     return c.html(page);
   });
+
+  /** A card for a deck (`eventId` null: its opening moment) or one of its moments. */
+  const card = async (c: Context, eventId: string | null) => {
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+    const { found, isOwner } = await visitorView(c);
+    const deck = found?.deck;
+    const shared =
+      deck?.enabled &&
+      (deck.access === 'link' || (deck.access === 'password' && !!found?.passwordHash));
+    if (!paint || !found || !deck || (!isOwner && !shared)) return c.body(null, 404);
+    const t = now();
+    const presented = presentDeck(deck, getSettings(db), t);
+    const event = eventId
+      ? (presented.events.find((e) => e.id === eventId) ?? null)
+      : (presented.events[presented.opening] ?? null);
+    // A password deck's card is the same for any address, so it tells nobody which moments exist.
+    if (eventId && !event && deck.access !== 'password') return c.body(null, 404);
+    const input = cardInput(deck, presented, event, t);
+    const etag = `"${await cardVersion(input)}"`;
+    // Only a deck anyone may open is cached on the way; the owner's own look stays private.
+    c.header(
+      'Cache-Control',
+      shared ? `public, max-age=${String(cardMaxAge(input, t))}` : 'private, no-store',
+    );
+    c.header('ETag', etag);
+    if (c.req.header('if-none-match') === etag) return c.body(null, 304);
+    let bytes: Uint8Array;
+    try {
+      ({ body: bytes } = await paint(input));
+    } catch (error) {
+      // Nobody should keep a failure under the card's address.
+      console.error(error);
+      c.header('Cache-Control', 'no-store');
+      c.header('ETag', undefined);
+      return c.body(null, 503);
+    }
+    c.header('Content-Type', 'image/jpeg');
+    return c.body(bytes as Uint8Array<ArrayBuffer>);
+  };
+  app.get('/d/:ref/card.jpg', (c) => card(c, null));
 
   // A deck's moments as a calendar feed, for decks shared by link (and their owner).
   app.get('/d/:ref/calendar.ics', async (c) => {
@@ -449,13 +557,51 @@ export function createApp({
     return icsFile(c, calendarIcs({ events: [e], now: t }), file);
   });
 
+  app.get('/d/:ref/:moment/card.jpg', (c) => card(c, c.req.param('moment')));
+
+  // One moment of a deck (M15): the deck opened on it, or with `?alone` that moment by itself.
+  // Access is the deck's; a moment the deck doesn't show is missing.
+  app.get('/d/:ref/:moment', async (c) => {
+    pageHeaders(c);
+    const { found, isOwner, gate: gated } = await deckAccess(c);
+    if (!found) return c.html(missingPage(assets), 404);
+    if (gated) return gate(c, found, null, 200);
+    const deck = found.deck;
+    const t = now();
+    const presented = presentDeck(deck, getSettings(db), t);
+    const id = c.req.param('moment');
+    const index = presented.events.findIndex((e) => e.id === id);
+    const event = presented.events[index];
+    if (!event) return c.html(missingPage(assets), 404);
+    countView(c, deck.id, isOwner, t);
+    const alone = c.req.query('alone') !== undefined;
+    const deckRef = c.req.param('ref');
+    const page = deckPage({
+      deck: alone
+        ? { ...presented, events: [event], opening: 0 }
+        : { ...presented, opening: index },
+      now: t,
+      url: new URL(c.req.path, baseUrl),
+      assets,
+      notice: ownerNotice(deck, isOwner),
+      calendar: calendarFor(c, deck, t),
+      share: {
+        title: momentTitle(event, t),
+        description: `${longDate(event.instant, event.timeZone)} · ${deck.name}`,
+        image: await cardUrl(c, deck, presented, event, event.id, t),
+        url: new URL(momentPath(deckRef, event.id, alone), baseUrl).href,
+      },
+    });
+    return c.html(page);
+  });
+
   // The gate's form. Wrong passwords are counted per visitor and deck; the right one sets a
   // cookie for this deck alone, valid until the password changes.
   const attempts = attemptLimiter();
   // Each check costs scrypt's memory and time; only a few run at once.
   let verifying = 0;
   const MAX_VERIFYING = 8;
-  app.post('/d/:ref', async (c) => {
+  const unlock = async (c: Context) => {
     pageHeaders(c);
     const origin = c.req.header('origin');
     if ((origin && origin !== baseUrl.origin) || c.req.header('sec-fetch-site') === 'cross-site') {
@@ -488,8 +634,11 @@ export function createApp({
       secure: baseUrl.protocol === 'https:',
       maxAge: UNLOCK_SECONDS,
     });
-    return c.redirect(c.req.path, 303);
-  });
+    return c.redirect(here(c), 303);
+  };
+  app.post('/d/:ref', unlock);
+  // A moment's address has the same gate; the cookie is the deck's.
+  app.post('/d/:ref/:moment', unlock);
 
   app.get('/media/*', mediaRoute(store));
 

@@ -1,10 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { openDatabase } from '@daymark/db/sqlite';
-import { StorageRefused, folderStore, s3Store } from '@daymark/storage';
-import { prepareImage } from '@daymark/storage/sharp';
+import { StorageRefused, folderStore, s3Store, woffFaces } from '@daymark/storage';
+import { prepareImage, sharpCardRenderer } from '@daymark/storage/sharp';
 import { serve } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
@@ -47,8 +48,19 @@ if (await ensureOwner(auth, db, config.owner)) {
 }
 const store =
   config.storage.kind === 's3' ? s3Store(config.storage) : folderStore(config.storage.dir);
+// Link preview cards set their words in the deck's fonts, read from the WOFF files the build
+// copies beside the browser's WOFF2 ones.
+const renderCard = sharpCardRenderer(
+  woffFaces((file) =>
+    readFile(join(publicDir, 'fonts', file)).then(
+      (bytes) => new Uint8Array(bytes),
+      () => null,
+    ),
+  ),
+);
 const app = createApp({
   prepareImage,
+  renderCard,
   db,
   auth,
   baseUrl: config.baseUrl,
