@@ -59,5 +59,6 @@ agent can run, `--you` for the ones that need the owner).
 | [M39 Import](milestones/m39.md) | Planned |  | Make moments from a calendar file, a Google Calendar export or a list of birthdays, choosing what to bring in |
 | [M40 Landing page refresh](milestones/m40.md) | Planned |  | Update the landing page, use-case pages and screenshots so they show Daymark as it is after M12 to M39 |
 | [M41 MCP endpoint](milestones/m41.md) | Planned |  | An optional /mcp endpoint so Claude Code, Claude Desktop and other MCP clients can read and edit decks with a personal access token |
+| [M42 Security and docs audit](milestones/m42.md) | Planned |  | A production-grade audit: secrets encrypted or hashed at rest, post-quantum-ready choices, hardened headers and limits, and docs that match the code |
 
 <!-- milestones:end -->
