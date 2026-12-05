@@ -61,12 +61,6 @@ export const MIGRATIONS = {
         "when": 1796496621596,
         "tag": "0009_after",
         "breakpoints": true
-      },
-      {
-        "idx": 10,
-        "when": 1796497467119,
-        "tag": "0010_discoverable",
-        "breakpoints": true
       }
     ]
   },
@@ -80,7 +74,6 @@ export const MIGRATIONS = {
     "m0006": "CREATE TABLE `api_tokens` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`name` text NOT NULL,\n\t`scope` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`prefix` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`expires_at` integer,\n\t`last_used_at` integer,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `api_tokens_token_hash` ON `api_tokens` (`token_hash`);--> statement-breakpoint\nCREATE INDEX `api_tokens_user` ON `api_tokens` (`user_id`);--> statement-breakpoint\nCREATE TABLE `webhooks` (\n\t`deck_id` text PRIMARY KEY NOT NULL,\n\t`url` text NOT NULL,\n\t`secret` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`checked_at` integer NOT NULL,\n\t`last_sent_at` integer,\n\t`last_status` integer,\n\t`last_error` text,\n\tFOREIGN KEY (`deck_id`) REFERENCES `decks`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nALTER TABLE `images` ADD `credit` text;",
     "m0007": "CREATE TABLE `deck_members` (\n\t`deck_id` text NOT NULL,\n\t`user_id` text NOT NULL,\n\t`role` text NOT NULL,\n\t`position` integer NOT NULL,\n\t`created_at` integer NOT NULL,\n\tPRIMARY KEY(`deck_id`, `user_id`),\n\tFOREIGN KEY (`deck_id`) REFERENCES `decks`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `deck_members_user` ON `deck_members` (`user_id`,`position`);--> statement-breakpoint\n-- Every existing deck's maker becomes its owner member, keeping their dashboard order.\nINSERT INTO `deck_members` (`deck_id`, `user_id`, `role`, `position`, `created_at`) SELECT `id`, `owner_id`, 'owner', `position`, `created_at` FROM `decks`;--> statement-breakpoint\nDROP INDEX `decks_owner`;--> statement-breakpoint\nCREATE INDEX `decks_owner` ON `decks` (`owner_id`);--> statement-breakpoint\nALTER TABLE `decks` DROP COLUMN `position`;--> statement-breakpoint\nALTER TABLE `events` ADD `version` integer DEFAULT 1 NOT NULL;--> statement-breakpoint\nALTER TABLE `invites` ADD `deck_id` text REFERENCES decks(id) ON DELETE cascade;--> statement-breakpoint\nALTER TABLE `invites` ADD `deck_role` text;--> statement-breakpoint\nCREATE INDEX `invites_deck` ON `invites` (`deck_id`);--> statement-breakpoint\nALTER TABLE `webhooks` ADD `set_by` text REFERENCES users(id) ON DELETE set null;--> statement-breakpoint\nUPDATE `webhooks` SET `set_by` = (SELECT `owner_id` FROM `decks` WHERE `decks`.`id` = `webhooks`.`deck_id`);",
     "m0008": "ALTER TABLE `events` ADD `reveal` text;",
-    "m0009": "ALTER TABLE `decks` ADD `after_day` text DEFAULT 'keep' NOT NULL;--> statement-breakpoint\nALTER TABLE `decks` ADD `archived_at` integer;--> statement-breakpoint\nALTER TABLE `decks` ADD `archive_link` integer DEFAULT true NOT NULL;--> statement-breakpoint\nALTER TABLE `events` ADD `memory` text;--> statement-breakpoint\nALTER TABLE `images` ADD `album` integer DEFAULT false NOT NULL;",
-    "m0010": "ALTER TABLE `decks` ADD `discoverable` integer DEFAULT false NOT NULL;--> statement-breakpoint\nALTER TABLE `decks` ADD `gallery_hidden` integer DEFAULT false NOT NULL;"
+    "m0009": "ALTER TABLE `decks` ADD `after_day` text DEFAULT 'keep' NOT NULL;--> statement-breakpoint\nALTER TABLE `decks` ADD `archived_at` integer;--> statement-breakpoint\nALTER TABLE `decks` ADD `archive_link` integer DEFAULT true NOT NULL;--> statement-breakpoint\nALTER TABLE `events` ADD `memory` text;--> statement-breakpoint\nALTER TABLE `images` ADD `album` integer DEFAULT false NOT NULL;"
   }
 };
