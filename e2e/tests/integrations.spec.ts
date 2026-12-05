@@ -121,7 +121,7 @@ test('a deck’s webhook is set in deck settings and sends a signed test call', 
     // The owner is this server's admin, so a webhook on the local network is allowed.
     await dialog.getByLabel('Webhook address').fill(`http://127.0.0.1:${String(port)}/hook`);
     await dialog.getByRole('button', { name: 'Set' }).click();
-    const secret = dialog.getByLabel('Signing secret');
+    const secret = dialog.getByLabel(/Signing secret/);
     await expect(secret).toHaveValue(/^whsec_/);
     await dialog.getByRole('button', { name: 'Send a test' }).click();
     await expect(dialog.getByText(/answered 204/)).toBeVisible();

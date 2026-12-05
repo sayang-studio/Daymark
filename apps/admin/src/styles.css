@@ -1900,6 +1900,11 @@ textarea.field {
   white-space: nowrap;
   font-size: 12px;
 }
+.dialog form.photo-search-form {
+  padding: 0;
+  flex-direction: row;
+  gap: 10px;
+}
 .photo-provider {
   flex: 0 0 auto;
   width: auto;
@@ -1939,5 +1944,7 @@ textarea.field {
   font-size: 14px;
 }
 .token-form {
+  display: flex;
+  flex-direction: column;
   gap: 16px;
 }

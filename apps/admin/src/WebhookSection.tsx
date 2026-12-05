@@ -118,11 +118,14 @@ export function WebhookSection({ deckId }: { deckId: string }) {
       </div>
       {hook && (
         <>
+          <label className="hint" htmlFor="deck-webhook-secret" style={{ marginBottom: -8 }}>
+            Signing secret, for the receiving end to check each call
+          </label>
           <div className="url-row">
             <input
               className="field token-secret"
+              id="deck-webhook-secret"
               readOnly
-              aria-label="Signing secret"
               type={shown ? 'text' : 'password'}
               value={hook.secret}
               onFocus={(e) => e.currentTarget.select()}

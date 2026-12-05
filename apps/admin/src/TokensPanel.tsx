@@ -151,7 +151,7 @@ export function TokensPanel() {
         </ul>
       )}
 
-      <form className="form-col token-form" onSubmit={(e) => void create(e)}>
+      <form className="token-form" onSubmit={(e) => void create(e)}>
         <div className="cols">
           <div className="field-group">
             <label className="lbl" htmlFor="token-name">

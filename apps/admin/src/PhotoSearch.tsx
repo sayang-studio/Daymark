@@ -74,7 +74,7 @@ export function PhotoSearch({
             <Icon name="close" />
           </button>
         </div>
-        <form className="url-row" role="search" onSubmit={submit}>
+        <form className="url-row photo-search-form" role="search" onSubmit={submit}>
           {providers.length > 1 && (
             <select
               className="field photo-provider"
