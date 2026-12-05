@@ -41,7 +41,6 @@ export const FAQ: readonly { q: string; a: string }[] = [
   },
 ];
 
-/** A moment in a demo deck, placed relative to the day the page is shown. */
 /** A demo moment: a template moment (M18) that always names its words and its time zone. */
 export type DemoMoment = TemplateMoment & {
   eyebrow: string;

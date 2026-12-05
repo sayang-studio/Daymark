@@ -283,8 +283,9 @@ function NewDeck({ initial = 'blank', onClose }: { initial?: Start; onClose: () 
     setBusy(true);
     setError(null);
     try {
+      // Pictures are a nicety: without settings or the library, the template comes without them.
       const [settings, library] = chosen
-        ? await Promise.all([api.settings(), api.library().catch(() => [])])
+        ? await Promise.all([api.settings().catch(() => null), api.library().catch(() => [])])
         : [null, []];
       const input = newDeck(start, name, {
         now: Date.now(),

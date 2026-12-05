@@ -2,6 +2,7 @@
 // time zone and the library come in.
 import {
   isLocalDateTime,
+  zonedToInstant,
   rankPictures,
   template,
   templateDeck,
@@ -23,6 +24,12 @@ export function ideaWords(id: TemplateId): string[] {
 /** The library for the first-deck guide: pictures that suit the idea first. */
 export function picturesFor(library: readonly LibraryImage[], idea: TemplateId | null) {
   return idea ? rankPictures(library, ideaWords(idea)) : [...library];
+}
+
+/** Whether a local date and time in a zone is still to come at `now`. */
+export function stillToCome(date: string, time: string, timeZone: string, now: number): boolean {
+  const local = `${date}T${time || '00:00'}`;
+  return isLocalDateTime(local) && zonedToInstant(local, timeZone) > now;
 }
 
 /**

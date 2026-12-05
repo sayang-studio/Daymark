@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 
 import { api } from '../api';
 import { defaultLocal, HERE, placeOf, splitLocal, ZONES } from '../deck-info';
-import { firstDeck, picturesFor, usableLibrary } from '../first-deck';
+import { firstDeck, picturesFor, stillToCome, usableLibrary } from '../first-deck';
 import { mediaUrl } from '../media';
 import { Link, navigate } from '../router';
 import { Icon, Mark, Photo } from '../ui';
@@ -91,6 +91,10 @@ export function FirstDeck() {
     const input = firstDeck({ headline, date, time, timeZone, idea, image });
     if (!input) {
       setError('Choose a real date.');
+      return;
+    }
+    if (!stillToCome(date, time, timeZone, Date.now())) {
+      setError('Choose a date and time still to come.');
       return;
     }
     if (step === 2) {

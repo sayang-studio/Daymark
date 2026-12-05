@@ -1,7 +1,14 @@
 import { DEFAULT_SETTINGS, DeckCreateSchema, type LibraryImage } from '@daymark/core';
 import { describe, expect, it } from 'vitest';
 
-import { firstDeck, ideaWords, newDeck, picturesFor, usableLibrary } from './first-deck';
+import {
+  firstDeck,
+  ideaWords,
+  newDeck,
+  picturesFor,
+  stillToCome,
+  usableLibrary,
+} from './first-deck';
 
 const NOW = Date.parse('2026-12-05T12:00:00Z');
 const library: LibraryImage[] = [
@@ -56,6 +63,14 @@ describe('the first-deck guide', () => {
     expect(firstDeck({ ...base, headline: '  ' })).toBeNull();
     expect(firstDeck({ ...base, headline: 'x', date: '2027-02-30' })).toBeNull();
     expect(firstDeck({ ...base, headline: 'x', date: '' })).toBeNull();
+  });
+
+  it('goes on only with a moment still to come, in its own time zone', () => {
+    // NOW is 12:00 UTC: 14:00 in Athens, 04:00 in Los Angeles.
+    expect(stillToCome('2026-12-05', '13:30', 'Europe/Athens', NOW)).toBe(false);
+    expect(stillToCome('2026-12-05', '13:30', 'America/Los_Angeles', NOW)).toBe(true);
+    expect(stillToCome('2026-12-04', '', 'UTC', NOW)).toBe(false);
+    expect(stillToCome('2026-02-30', '10:00', 'UTC', NOW)).toBe(false);
   });
 
   it('offers the pictures that suit the idea first', () => {
