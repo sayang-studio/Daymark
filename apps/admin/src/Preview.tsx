@@ -22,8 +22,11 @@ export function Preview({
   settings,
   selectedId,
   fill = false,
+  uncover = false,
 }: {
   deck: Deck;
+  /** Shows covered moments (M25) as they will be: for owners and editors, never for viewers. */
+  uncover?: boolean;
   settings: InstanceSettings;
   selectedId: string | null;
   /** Fill the box it is in, without the size switch: the phone's full-screen preview (M19). */
@@ -40,7 +43,7 @@ export function Preview({
     let stop: () => void = () => undefined;
     const timer = window.setTimeout(() => {
       const now = Date.now();
-      const presented = presentDeck(deck, settings, now);
+      const presented = presentDeck(deck, settings, now, { uncover });
       loadFonts(deckFonts(presented));
       const index = presented.events.findIndex((e) => e.id === selectedId);
       el.innerHTML = renderDeck(presented, { now, imageUrl, embedded: true, homeHref: null });
@@ -57,7 +60,7 @@ export function Preview({
       window.clearTimeout(timer);
       stop();
     };
-  }, [deck, settings, selectedId, size]);
+  }, [deck, settings, selectedId, size, uncover]);
 
   const hidden = selectedId !== null && !deck.events.find((e) => e.id === selectedId)?.visible;
 

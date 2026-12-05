@@ -15,7 +15,48 @@ export type MountOptions = {
   keyboard?: boolean;
   /** Open on this moment instead of the hash or the server's choice. */
   start?: number;
+  /**
+   * When a covered moment's reveal comes (M25): the page holds nothing of it, so the public page
+   * asks the server again. Left out, as in the editor's preview, the cover just says “Opening…”.
+   */
+  onReveal?: () => void;
 };
+
+const REVEALED_KEY = 'daymark.revealed';
+
+/** The moments this browser has already seen opened, so each reveal plays once. */
+function seenReveals(): string[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(REVEALED_KEY) ?? '[]');
+    return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberReveal(id: string): void {
+  try {
+    localStorage.setItem(REVEALED_KEY, JSON.stringify([...seenReveals(), id].slice(-500)));
+  } catch {
+    // Private modes may refuse storage; the reveal then plays again next time, which is fine.
+  }
+}
+
+/**
+ * Loads the page again for a reveal, a moment after it so a server clock a little behind has
+ * caught up; at most once a minute, so a cover the server still sends doesn't reload forever.
+ */
+export function reloadForReveal(): void {
+  if (!navigator.onLine) return;
+  const key = 'daymark.reveal-reload';
+  try {
+    if (Date.now() - (Number(sessionStorage.getItem(key)) || 0) < 60_000) return;
+    sessionStorage.setItem(key, String(Date.now()));
+  } catch {
+    return;
+  }
+  window.setTimeout(() => location.reload(), 1500);
+}
 
 const NEXT_KEYS = new Set(['ArrowDown', 'PageDown', ' ', 'j']);
 const PREV_KEYS = new Set(['ArrowUp', 'PageUp', 'k']);
@@ -63,7 +104,7 @@ function rollOver(moment: HTMLElement, t: number): boolean {
  * Brings one moment's countdown up to `t`: the numbers, the switch to arrived, and a repeating
  * moment's move to its next time. Works on a deck's moment and on an embed (M14).
  */
-function tickMoment(moment: HTMLElement, t: number): void {
+function tickMoment(moment: HTMLElement, t: number, onReveal?: () => void): void {
   const until = Number(moment.dataset.until);
   if (moment.dataset.state === 'arrived' && until && until <= t) rollOver(moment, t);
   const instant = Number(moment.dataset.instant);
@@ -77,11 +118,12 @@ function tickMoment(moment: HTMLElement, t: number): void {
     moment.dataset.state = 'arrived';
     fill(moment, countdownView(instant, instant));
     moment.querySelector('.dm-timer')?.removeAttribute('aria-label');
+    if (moment.hasAttribute('data-covered')) onReveal?.();
     return;
   }
   fill(moment, countdownView(instant, t));
   const timer = moment.querySelector('.dm-timer');
-  const headline = moment.querySelector('.dm-headline')?.textContent ?? '';
+  const headline = moment.dataset.label ?? moment.querySelector('.dm-headline')?.textContent ?? '';
   timer?.setAttribute('aria-label', countdownLabel(instant, t, headline));
 }
 
@@ -136,6 +178,14 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     }, seconds * 1000);
   };
 
+  // The first time this browser sees a moment that was covered, its doors open (M25).
+  const unveil = (moment: HTMLElement | undefined) => {
+    const id = moment?.dataset.revealed;
+    if (!moment || !id || seenReveals().includes(id)) return;
+    rememberReveal(id);
+    if (!reduced.matches) moment.classList.add('dm-unveil');
+  };
+
   const setActive = (i: number) => {
     if (i === active) return;
     active = i;
@@ -156,11 +206,12 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     }
     if (useHash) history.replaceState(null, '', `#${String(i + 1)}`);
     runSlideshow();
+    unveil(moments[i]);
   };
 
   const tick = () => {
     const t = now();
-    for (const moment of moments) tickMoment(moment, t);
+    for (const moment of moments) tickMoment(moment, t, options.onReveal);
   };
 
   // Open on the moment in the address, or the one the server chose; follow later changes to it.
@@ -306,8 +357,12 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
 }
 
 /** Keeps an embedded moment's countdown running (M14); returns a function that stops it. */
-export function mountEmbed(root: HTMLElement, now: () => number = () => Date.now()): () => void {
-  const tick = () => tickMoment(root, now());
+export function mountEmbed(
+  root: HTMLElement,
+  now: () => number = () => Date.now(),
+  onReveal: () => void = reloadForReveal,
+): () => void {
+  const tick = () => tickMoment(root, now(), onReveal);
   tick();
   const ticker = window.setInterval(tick, 1000);
   return () => window.clearInterval(ticker);
@@ -315,7 +370,9 @@ export function mountEmbed(root: HTMLElement, now: () => number = () => Date.now
 
 /** Mounts every deck and embed on the page; the public pages' script. */
 export function mountAll(): void {
-  document.querySelectorAll<HTMLElement>('[data-daymark-deck]').forEach((root) => mountDeck(root));
+  document
+    .querySelectorAll<HTMLElement>('[data-daymark-deck]')
+    .forEach((root) => mountDeck(root, { onReveal: reloadForReveal }));
   document
     .querySelectorAll<HTMLElement>('[data-daymark-embed]')
     .forEach((root) => mountEmbed(root));

@@ -36,6 +36,8 @@ const event = (over: Partial<PresentedEvent>): PresentedEvent => ({
   route: null,
   images: [],
   theme: DEFAULT_THEME,
+  covered: false,
+  revealedAt: null,
   ...over,
 });
 
