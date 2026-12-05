@@ -1,4 +1,5 @@
 import type { ImageSource, PresentedDeck, PresentedEvent } from '@daymark/core';
+import { YEARS_TOKEN } from '@daymark/core/recurrence';
 import { countdown } from '@daymark/core/time';
 
 import { arrivedAgo, formatDate, formatDay, formatWhen, inWords, pad2 } from './format';
@@ -93,6 +94,30 @@ export function countdownLabel(target: number, now: number, headline: string): s
   return `${n(c.days, 'day')}, ${n(c.hours, 'hour')}, ${n(c.minutes, 'minute')} until ${headline}`;
 }
 
+/**
+ * The owner's words as HTML. When a count fills `{years}`, each number gets its own element, so
+ * the browser can count on when the moment moves to its next year.
+ */
+function words(
+  event: PresentedEvent,
+  key: 'eyebrow' | 'headline' | 'arrivalText',
+  fallback = '',
+): string {
+  const template = event.template?.[key];
+  if (!template || event.years === null) return esc(event[key] || fallback);
+  return template
+    .split(YEARS_TOKEN)
+    .map(esc)
+    .join(`<span data-years>${String(event.years)}</span>`);
+}
+
+/** What the browser needs to move a repeating moment on to its next time. */
+function repeatData(event: PresentedEvent): string {
+  const { repeat, until } = event;
+  if (!repeat || until === null) return '';
+  return ` data-until="${String(until)}" data-first="${esc(repeat.first)}" data-zone="${esc(event.timeZone)}" data-every="${repeat.every}"${repeat.startYear === undefined ? '' : ` data-start-year="${String(repeat.startYear)}"`}`;
+}
+
 function slides(
   event: PresentedEvent,
   eager: boolean,
@@ -173,21 +198,21 @@ function moment(
         `<span class="dm-spark" style="left:${String(left)}%;bottom:${String(bottom)}px;animation-delay:${String(delay)}s"></span>`,
     )
     .join('');
-  return `<section class="dm-moment dm-cd-${layout}${t.kenBurns ? ' dm-kb' : ''}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}" data-state="${arrived ? 'arrived' : 'counting'}" data-slide-seconds="${String(t.slideSeconds)}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
+  return `<section class="dm-moment dm-cd-${layout}${t.kenBurns ? ' dm-kb' : ''}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)} data-state="${arrived ? 'arrived' : 'counting'}" data-slide-seconds="${String(t.slideSeconds)}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
 <div class="dm-stage">${slides(event, eager, imageUrl, imageSrcset)}</div>
 <div class="dm-scrim"></div>
 <div class="dm-sparks" aria-hidden="true">${sparks}</div>
 <div class="dm-content">
-${event.eyebrow ? `<p class="dm-eyebrow">${esc(event.eyebrow)}</p>` : ''}
-<h2 class="dm-headline dm-h-${t.headline}">${esc(event.headline)}</h2>
+${event.eyebrow ? `<p class="dm-eyebrow">${words(event, 'eyebrow')}</p>` : ''}
+<h2 class="dm-headline dm-h-${t.headline}">${words(event, 'headline')}</h2>
 <div class="dm-counting">
 ${counter}
 <p class="dm-when"><time datetime="${new Date(event.instant).toISOString()}">${esc(formatWhen(event.instant, event.timeZone))}</time></p>
 </div>
 <div class="dm-arrival">
 <div class="dm-rule" aria-hidden="true"></div>
-<p class="dm-arrived">${esc(event.arrivalText || 'It’s here')}</p>
-<p class="dm-since"><span data-since>${esc(arrivedAgo(event.instant, now))}</span> · ${esc(formatDate(event.instant, event.timeZone))}</p>
+<p class="dm-arrived">${words(event, 'arrivalText', 'It’s here')}</p>
+<p class="dm-since"><span data-since>${esc(arrivedAgo(event.instant, now))}</span> · <span data-date>${esc(formatDate(event.instant, event.timeZone))}</span></p>
 ${index < total - 1 ? `<button type="button" class="dm-next" data-go="next">Next moment ${ICON.down}</button>` : ''}
 </div>
 ${route(event)}

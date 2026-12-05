@@ -12,6 +12,10 @@ const event = (over: Partial<PresentedEvent>): PresentedEvent => ({
   instant: at('2027-01-01T00:00:00+01:00'),
   localDateTime: '2027-01-01T00:00',
   timeZone: 'Europe/Copenhagen',
+  until: null,
+  repeat: null,
+  years: null,
+  template: null,
   eyebrow: 'Aalborg · New Year’s Eve',
   headline: 'Counting down to midnight, together',
   arrivalText: 'Happy new year',
@@ -97,7 +101,7 @@ describe('renderDeck', () => {
   it('shows the arrival for a moment that has passed', () => {
     expect(html).toMatch(/id="moment-1"[^>]*data-state="arrived"/);
     expect(html).toContain('<p class="dm-arrived">We are home</p>');
-    expect(html).toContain('Arrived 13 days ago</span> · Fri 20 Nov 2026');
+    expect(html).toContain('Arrived 13 days ago</span> · <span data-date>Fri 20 Nov 2026</span>');
   });
 
   it('escapes every value', () => {
@@ -245,5 +249,51 @@ describe('countdown layouts', () => {
       expect(out).toContain('aria-label="From AAL to LIS"');
     }
     expect(one('days')).not.toContain('data-cd="s"');
+  });
+});
+
+describe('repeating moments', () => {
+  const birthday = event({
+    id: 'r',
+    instant: at('2027-06-14T00:00:00+02:00'),
+    localDateTime: '2027-06-14T00:00',
+    until: at('2027-06-15T00:00:00+02:00'),
+    repeat: { every: 'year', startYear: 1996, first: '2020-06-14T00:00' },
+    years: 31,
+    template: { eyebrow: '', headline: 'Ana <3 turns {years}', arrivalText: 'Happy {years}th' },
+    eyebrow: '',
+    headline: 'Ana <3 turns 31',
+    arrivalText: 'Happy 31th',
+  });
+  const one = (e: PresentedEvent) => ({
+    name: 'Birthdays',
+    description: '',
+    opening: 0,
+    events: [e],
+  });
+
+  it('carries what the browser needs to move on to the next year', () => {
+    const html = renderDeck(one(birthday), { now: NOW, imageUrl: () => null });
+    expect(html).toContain(
+      `data-until="${String(at('2027-06-15T00:00:00+02:00'))}" data-first="2020-06-14T00:00" data-zone="Europe/Copenhagen" data-every="year" data-start-year="1996"`,
+    );
+    expect(html).toContain('Ana &lt;3 turns <span data-years>31</span>');
+    expect(html).toContain('Happy <span data-years>31</span>th');
+    expect(html).toContain('data-state="counting"');
+  });
+
+  it('shows the arrival on the day', () => {
+    const html = renderDeck(one(birthday), {
+      now: at('2027-06-14T09:00:00+02:00'),
+      imageUrl: () => null,
+    });
+    expect(html).toContain('data-state="arrived"');
+    expect(html).toContain('<span data-since>Arrived today</span>');
+  });
+
+  it('leaves the data out for a moment that happens once', () => {
+    const html = renderDeck(one(event({})), { now: NOW, imageUrl: () => null });
+    expect(html).not.toContain('data-until');
+    expect(html).not.toContain('data-years');
   });
 });

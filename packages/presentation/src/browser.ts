@@ -1,7 +1,9 @@
 // Brings a server-rendered deck to life: live countdowns, the slideshow of the moment in view,
 // and navigation by dots, buttons, the “All moments” list, keys and the hash in the address.
 
-import { arrivedAgo, pad2 } from './format';
+import { occurrence } from '@daymark/core/recurrence';
+
+import { arrivedAgo, formatDate, formatWhen, pad2 } from './format';
 import { countdownLabel, countdownView, type CountdownView } from './render';
 
 export type MountOptions = {
@@ -24,6 +26,37 @@ function fill(moment: HTMLElement, view: CountdownView): void {
     const value = view[el.dataset.cd as keyof CountdownView];
     if (value !== undefined && el.textContent !== value) el.textContent = value;
   }
+}
+
+/**
+ * After a repeating moment's arrival day, moves it on to its next time: the countdown, its date
+ * and any count of years. Returns false for a moment that happens once.
+ */
+function rollOver(moment: HTMLElement, t: number): boolean {
+  const { first, zone, every, startYear } = moment.dataset;
+  if (!first || !zone || (every !== 'year' && every !== 'month')) return false;
+  const next = occurrence(
+    {
+      localDateTime: first,
+      timeZone: zone,
+      repeat: { every, ...(startYear ? { startYear: Number(startYear) } : {}) },
+    },
+    t,
+  );
+  moment.dataset.instant = String(next.instant);
+  moment.dataset.until = String(next.until);
+  moment.dataset.state = next.instant <= t ? 'arrived' : 'counting';
+  const time = moment.querySelector('.dm-when time');
+  if (time) {
+    time.setAttribute('datetime', new Date(next.instant).toISOString());
+    time.textContent = formatWhen(next.instant, zone);
+  }
+  const date = moment.querySelector('[data-date]');
+  if (date) date.textContent = formatDate(next.instant, zone);
+  if (next.years !== null) {
+    for (const el of moment.querySelectorAll('[data-years]')) el.textContent = String(next.years);
+  }
+  return true;
 }
 
 /** Enhances one `[data-daymark-deck]` element; returns a function that stops it again. */
@@ -101,6 +134,8 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   const tick = () => {
     const t = now();
     for (const moment of moments) {
+      const until = Number(moment.dataset.until);
+      if (moment.dataset.state === 'arrived' && until && until <= t) rollOver(moment, t);
       const instant = Number(moment.dataset.instant);
       if (moment.dataset.state === 'arrived') {
         const since = moment.querySelector<HTMLElement>('[data-since]');
