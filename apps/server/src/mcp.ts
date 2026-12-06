@@ -170,6 +170,9 @@ const momentFields = {
   ),
   eyebrow: EventCreateSchema.shape.eyebrow.describe('A short line above the headline'),
   arrivalText: EventCreateSchema.shape.arrivalText.describe('What the deck says when it arrives'),
+  route: EventCreateSchema.shape.route.describe(
+    'A journey drawn as a flight arc: from, an optional stop via, and to, as short place names or airport codes such as AAL; null for none',
+  ),
   repeat: EventCreateSchema.shape.repeat.describe('Repeats every year or month; null for once'),
   reveal: EventCreateSchema.shape.reveal.describe(
     'Keeps it a surprise: visitors see a cover until this local date and time in this zone',
@@ -186,6 +189,7 @@ const MomentEditInput = z
     timeZone: momentFields.timeZone.optional(),
     eyebrow: momentFields.eyebrow,
     arrivalText: momentFields.arrivalText,
+    route: momentFields.route,
     repeat: momentFields.repeat,
     reveal: momentFields.reveal,
     visible: momentFields.visible,
