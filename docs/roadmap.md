@@ -28,7 +28,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M8 Self-hosting](milestones/m8.md) | Done | 6 | Docker image, compose.yml with RustFS, persistent volumes, configuration reference, install, upgrade and backup docs |
 | [M9 Landing page and export](milestones/m9.md) | Done | 2 | The public landing page, deck export and import with images, admin settings screen |
 | [M10 Cloudflare target](milestones/m10.md) | Done | 4 | Optional second deployment on Cloudflare Workers with a Durable Object, R2 and Images |
-| [M11 Countdown layouts](milestones/m11.md) | Done | 2 | Five ways to show the time left, chosen per moment with a deck and instance default |
+| [M11 Countdown layouts](milestones/m11.md) | Done | 1 | Five ways to show the time left, chosen per moment with a deck and instance default |
 | [M12 SEO foundation](milestones/m12.md) | Done | 8 | robots.txt, sitemap, canonical URLs, icons and manifest, a social card and structured data for the landing page, with indexing an admin setting |
 | [M13 GEO and content](milestones/m13.md) | Done | 5 | llms.txt, an FAQ with direct answers, a page per use case with a live demo deck, and a self-hosting page, so search engines and AI answers can cite Daymark |
 | [M14 Embeddable countdown](milestones/m14.md) | Done | 3 | A countdown widget for one moment that anyone can put on another website with an iframe or a script tag |
@@ -51,13 +51,13 @@ agent can run, `--you` for the ones that need the owner).
 | [M31 Passkeys and two-step sign-in](milestones/m31.md) | Done | 4 | Sign in with a passkey or a one-time code from an authenticator app, and let admins require a second step |
 | [M32 Guest book and reactions](milestones/m32.md) | Done | 4 | Signed-in people may leave a reaction or a short greeting on a moment, when the instance and the deck allow it; owners approve before anything shows |
 | [M33 Photos from guests](milestones/m33.md) | Done | 4 | Signed-in people may add photographs to a moment through an upload page, when the instance and the deck allow it; owners approve before they show |
-| [M34 The day itself](milestones/m34.md) | Done | 5 | On the day, a moment can turn from a countdown into its programme: what happens when, with “now” and “next” |
+| [M34 The day itself](milestones/m34.md) | Done | 4 | On the day, a moment can turn from a countdown into its programme: what happens when, with “now” and “next” |
 | [M35 Social sign-in and verified sign-up](milestones/m35.md) | Done | 5 | Optional Google, Facebook and GitHub sign-in, magic links, required email verification for self sign-up, and safer open sign-up |
-| [M36 TV and kiosk mode](milestones/m36.md) | Done | 6 | A full-screen mode for a TV or a tablet on the wall that moves through a deck's moments by itself and stays readable for weeks |
+| [M36 TV and kiosk mode](milestones/m36.md) | Done | 5 | A full-screen mode for a TV or a tablet on the wall that moves through a deck's moments by itself and stays readable for weeks |
 | [M37 Print kit](milestones/m37.md) | Done | 6 | Printable posters, place cards and advent sheets as PDF with a QR code, drawn by the server itself |
 | [M38 Moderation and quotas](milestones/m38.md) | Done | 5 | Reports of shared decks by signed-in people, an admin queue that holds decks or disables accounts, quotas per person, a daily summary by mail, and mail on Workers through Email Sending |
 | [M39 Import](milestones/m39.md) | Done | 7 | Make moments from a calendar file, a Google Calendar export or a list of birthdays, choosing what to bring in |
-| [M40 Landing page refresh](milestones/m40.md) | Done | 3 | The landing page, use-case pages and screenshots show Daymark as it is after M12 to M43, promising only what the instance offers |
+| [M40 Landing page refresh](milestones/m40.md) | Done | 2 | The landing page, use-case pages and screenshots show Daymark as it is after M12 to M43, promising only what the instance offers |
 | [M41 MCP endpoint](milestones/m41.md) | Done | 4 | An optional /mcp endpoint so Claude Code, Claude Desktop and other MCP clients can read and edit decks with a personal access token |
 | [M42 Security and docs audit](milestones/m42.md) | Done | 5 | A production-grade audit: secrets encrypted or hashed at rest, post-quantum-ready choices, hardened headers and limits, and docs that match the code |
 | [M43 Image library overhaul](milestones/m43.md) | Done | 4 | Collections become real records that are made first, renamed, ordered and given a cover, with images that belong to them by key and a searchable picker instead of a text field |
