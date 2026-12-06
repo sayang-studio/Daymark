@@ -20,6 +20,7 @@ import { createApp } from './app';
 import { createAuth, ensureOwner, loadSecret } from './auth';
 import { runBackup, scheduleBackups } from './backup';
 import { loadConfig } from './config';
+import { logError } from './log';
 import { sealStoredSecrets, secretBox } from './secrets';
 import { DEFAULT_ASSETS } from './pages';
 import { smtpMailer } from './smtp';
@@ -175,7 +176,7 @@ const webhookTimer = setInterval(() => {
   sending = true;
   const t = Date.now();
   sendDueWebhooks({ db, baseUrl: config.baseUrl, now: t, fetcher: webhookFetcher, box })
-    .catch((error: unknown) => console.error('Webhooks:', error))
+    .catch((error: unknown) => logError('Webhooks', error))
     .then(() =>
       sendDueReminders({
         db,
@@ -190,12 +191,10 @@ const webhookTimer = setInterval(() => {
         subject: config.pushSubject,
       }),
     )
-    .catch((error: unknown) =>
-      console.error('Reminders:', error instanceof Error ? error.message : error),
-    )
+    .catch((error: unknown) => logError('Reminders', error))
     // The admins' daily summary of new reports (M38), when mail is configured.
     .then(() => sendReportSummaries({ db, mailer, baseUrl: config.baseUrl, now: t }))
-    .catch((error: unknown) => console.error('Report summaries:', error))
+    .catch((error: unknown) => logError('Report summaries', error))
     .finally(() => (sending = false));
 }, 30_000);
 

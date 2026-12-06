@@ -25,6 +25,7 @@ import { Hono, type Context } from 'hono';
 import { encode } from 'uqr';
 import { z } from 'zod';
 
+import { logError } from './log';
 import type { TokenHasher } from './secrets';
 import { bearerToken, invalidToken, tokenUser } from './tokens';
 
@@ -589,7 +590,7 @@ async function answer(
       try {
         return rpcResult(id, await t.run(parsed.data, env));
       } catch (error) {
-        console.error(error);
+        logError('An MCP tool', error);
         return rpcResult(id, failure('Something went wrong'));
       }
     }

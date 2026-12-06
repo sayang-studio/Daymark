@@ -56,6 +56,45 @@ export const PAGE_CSP = [
  */
 export const EMBED_CSP = PAGE_CSP.replace("frame-ancestors 'self'", 'frame-ancestors *');
 
+/**
+ * The management app (M42): its own script, inline styles React sets, previews of a chosen file
+ * (`blob:`), photographs from any https host, the deck preview it frames and the push worker.
+ */
+export const ADMIN_CSP = [
+  "default-src 'self'",
+  "img-src 'self' https: data: blob:",
+  "media-src 'self' blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "script-src 'self'",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "frame-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join('; ');
+
+/** A JSON answer is never a page: nothing in it loads, and nobody frames it (M42). */
+export const DATA_CSP = "default-src 'none'; frame-ancestors 'none'";
+
+/**
+ * Powerful features no Daymark page uses (M42). Fullscreen and the screen wake lock stay
+ * allowed: a kiosk (M36) uses them.
+ */
+export const PERMISSIONS_POLICY = [
+  'camera=()',
+  'microphone=()',
+  'geolocation=()',
+  'payment=()',
+  'usb=()',
+  'serial=()',
+  'bluetooth=()',
+  'hid=()',
+  'browsing-topics=()',
+].join(', ');
+
 const mediaPath = (key: string) => `/media/${key.split('/').map(encodeURIComponent).join('/')}`;
 
 /** Where the browser loads an image from; uploads and the library are served under `/media`. */

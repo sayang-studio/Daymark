@@ -129,6 +129,8 @@ import { cardInput, cardMaxAge, cardPainter, cardVersion } from './cards';
 import { embedScript } from './embed-script';
 import type { UpdateStatus } from './update';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
+import { logError } from './log';
+import { ADDRESS_RULES, PERSON_RULES, rateLimits, tooMany } from './limits';
 import { memberApi, requireRole } from './members';
 import { secretBox as makeSecretBox, tokenHasher, type SecretBox } from './secrets';
 import { checkImageSources, imageApi, imageSaver, mediaRoute, removeFiles } from './media';
@@ -162,8 +164,11 @@ import { printApi } from './print';
 import { SITE_FILES, indexable, robotsTxt, sitemapXml } from './seo';
 import {
   DEFAULT_ASSETS,
+  ADMIN_CSP,
+  DATA_CSP,
   EMBED_CSP,
   PAGE_CSP,
+  PERMISSIONS_POLICY,
   embedPage,
   deckPage,
   gatePage,
@@ -388,6 +393,21 @@ export function createApp({
       ? embedHeaders(c, next)
       : siteHeaders(c, next),
   );
+  // Every page has a content policy (M42): the one a route set, or the public pages' (the
+  // management app its own), and JSON a policy that loads nothing.
+  app.use('*', async (c, next) => {
+    await next();
+    const headers = c.res.headers;
+    headers.set('Permissions-Policy', PERMISSIONS_POLICY);
+    if (headers.has('Content-Security-Policy')) return;
+    const type = headers.get('Content-Type') ?? '';
+    if (type.startsWith('text/html')) {
+      const admin = c.req.path === '/app' || c.req.path.startsWith('/app/');
+      headers.set('Content-Security-Policy', admin ? ADMIN_CSP : PAGE_CSP);
+    } else if (type.startsWith('application/json')) {
+      headers.set('Content-Security-Policy', DATA_CSP);
+    }
+  });
   // JSON bodies stay small; only image uploads may be large.
   const smallBody = bodyLimit({ maxSize: 1024 * 1024 });
   const uploadBody = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 64 * 1024 });
@@ -417,6 +437,15 @@ export function createApp({
     }
     await next();
   });
+  // Rate limits per address before anyone is known (M42); a request whose address is unknown
+  // isn't put in one shared bucket with every other.
+  const addressLimits = rateLimits(ADDRESS_RULES);
+  app.use('/api/*', async (c, next) => {
+    const ip = visitorIp(c);
+    const wait = ip === 'unknown' ? null : addressLimits(ip, c.req.method, c.req.path, now());
+    if (wait !== null) return tooMany(c, wait);
+    await next();
+  });
 
   app.onError((error, c) => {
     if (error instanceof HTTPException) {
@@ -431,7 +460,7 @@ export function createApp({
     if (error instanceof MemberError) {
       return c.json({ error: error.message, code: error.code }, error.code === 'maker' ? 403 : 409);
     }
-    console.error(error);
+    logError(`${c.req.method} ${c.req.routePath}`, error);
     return c.json({ error: 'Something went wrong' }, 500);
   });
   app.notFound((c) => c.json({ error: 'Not found' }, 404));
@@ -708,7 +737,7 @@ export function createApp({
     try {
       recordView(db, deckId, viewDay(t));
     } catch (error) {
-      console.error('Couldn’t count a view:', error);
+      logError('Couldn’t count a view', error);
     }
   };
 
@@ -872,7 +901,7 @@ export function createApp({
       ({ body: bytes } = await paint(input));
     } catch (error) {
       // Nobody should keep a failure under the card's address.
-      console.error(error);
+      logError('A link preview card', error);
       c.header('Cache-Control', 'no-store');
       c.header('ETag', undefined);
       return c.body(null, 503);
@@ -948,7 +977,7 @@ export function createApp({
     const bytes =
       source && paintIcon
         ? await paintIcon(source, size).catch((error: unknown) => {
-            console.error(error);
+            logError('A deck icon', error);
             return null;
           })
         : null;
@@ -1475,6 +1504,13 @@ export function createApp({
     }
     c.set('user', found.user);
     c.set('pending', found.pending);
+    await next();
+  });
+  // And per person or token, once known (M42).
+  const personLimits = rateLimits(PERSON_RULES);
+  api.use('*', async (c, next) => {
+    const wait = personLimits(c.get('user').id, c.req.method, c.req.path, now());
+    if (wait !== null) return tooMany(c, wait);
     await next();
   });
 

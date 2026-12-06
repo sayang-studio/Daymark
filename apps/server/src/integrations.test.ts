@@ -351,6 +351,44 @@ describe('/api/v1/next', () => {
   });
 });
 
+describe('headers and limits (M42)', () => {
+  it('gives every answer a content policy that fits it', async () => {
+    make({ adminIndex: '<!doctype html><title>Daymark</title>' });
+    const json = await request('/api/me', { cookie: ana.cookie });
+    expect(json.headers.get('content-security-policy')).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
+    expect(json.headers.get('permissions-policy')).toContain('camera=()');
+    expect(json.headers.get('x-content-type-options')).toBe('nosniff');
+    const admin = await request('/app/decks');
+    expect(admin.headers.get('content-security-policy')).toContain("script-src 'self'");
+    expect(admin.headers.get('content-security-policy')).toContain('blob:');
+    const lisbon = await deck(ana, { access: 'link' }, [fado]);
+    const page = await request(`/d/${lisbon.id}`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
+    expect(page.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+    const embed = await request(`/e/${lisbon.id}/${lisbon.events[0]?.id ?? ''}`);
+    expect(embed.headers.get('content-security-policy')).toContain('frame-ancestors *');
+    expect(embed.headers.get('x-frame-options')).toBeNull();
+  });
+
+  it('holds back too many reports from one person', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      const res = await request('/api/reports', {
+        method: 'POST',
+        cookie: ben.cookie,
+        json: { kind: 'deck', target: `nothing-${String(i)}`, reason: 'spam', note: '' },
+      });
+      statuses.push(res.status);
+      if (res.status === 429) expect(res.headers.get('retry-after')).toBe('3600');
+    }
+    expect(statuses.slice(0, 10).every((s) => s !== 429)).toBe(true);
+    expect(statuses[10]).toBe(429);
+  });
+});
+
 describe('the API described', () => {
   it('serves OpenAPI 3.1 built from the core schemas', async () => {
     const res = await call('/api/openapi.json');

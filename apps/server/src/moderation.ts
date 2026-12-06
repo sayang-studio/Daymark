@@ -223,7 +223,8 @@ async function tellOwners(
         text: [`Hello ${owner.name},`, '', ...lines, '', link].join('\n'),
       };
       return mailer.send(mail).catch((error: unknown) => {
-        console.error('Couldn’t tell an owner about a held deck:', error);
+        // A mail error may name the address: say only what kind it was.
+        console.error(`Couldn’t tell an owner about a held deck: ${safeKind(error)}`);
       });
     }),
   );
@@ -491,7 +492,7 @@ export async function sendReportSummaries({
       await mailer.send(mail);
       sent++;
     } catch (error) {
-      console.error('Couldn’t send a report summary:', error);
+      console.error(`Couldn’t send a report summary: ${safeKind(error)}`);
     }
   }
   return sent;
@@ -511,3 +512,5 @@ export function heldChange(
   }
   return null;
 }
+
+const safeKind = (error: unknown) => (error instanceof Error ? error.name : 'error');

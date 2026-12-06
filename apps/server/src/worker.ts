@@ -18,6 +18,7 @@ import {
 import { emailSendingMailer, type EmailBinding } from './cf-mail';
 import { mediaPreparer, type MediaBinding } from './cf-media';
 import { loadConfig } from './config';
+import { logError } from './log';
 import { DEFAULT_ASSETS } from './pages';
 import { sealStoredSecrets, secretBox } from './secrets';
 import { makeVapidKeys, validVapidKeys } from './push';
@@ -185,7 +186,7 @@ export class Daymark extends DurableObject<Env> {
     if (request.method !== 'GET' && request.method !== 'HEAD' && response.ok) {
       // The write has happened: a failure to set the alarm mustn't turn it into an error.
       await this.#schedule(started, Date.now() + SOON).catch((err: unknown) => {
-        console.error('Couldn’t set the alarm', err);
+        logError('Couldn’t set the alarm', err);
       });
     }
     return response;
@@ -201,7 +202,7 @@ export class Daymark extends DurableObject<Env> {
       const fetcher = (r: Request) => fetch(r);
       const now = Date.now();
       await sendDueWebhooks({ db, baseUrl, now, fetcher, box }).catch((error: unknown) => {
-        console.error('Webhooks:', error);
+        logError('Webhooks', error);
       });
       // Reminders (M24) go by mail too when Email Sending is bound (M38).
       await sendDueReminders({
@@ -215,10 +216,10 @@ export class Daymark extends DurableObject<Env> {
         box,
         subject,
       }).catch((error: unknown) => {
-        console.error('Reminders:', error);
+        logError('Reminders', error);
       });
       await sendReportSummaries({ db, mailer, baseUrl, now }).catch((error: unknown) => {
-        console.error('Report summaries:', error);
+        logError('Report summaries', error);
       });
     } finally {
       await this.#schedule({ db, mailer }, null);
