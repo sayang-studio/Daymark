@@ -61,5 +61,6 @@ agent can run, `--you` for the ones that need the owner).
 | [M41 MCP endpoint](milestones/m41.md) | Done | 4 | An optional /mcp endpoint so Claude Code, Claude Desktop and other MCP clients can read and edit decks with a personal access token |
 | [M42 Security and docs audit](milestones/m42.md) | Done | 5 | A production-grade audit: secrets encrypted or hashed at rest, post-quantum-ready choices, hardened headers and limits, and docs that match the code |
 | [M43 Image library overhaul](milestones/m43.md) | Done | 4 | Collections become real records that are made first, renamed, ordered and given a cover, with images that belong to them by key and a searchable picker instead of a text field |
+| [M44 Deck photographs](milestones/m44.md) | Planned | 2 | One set of photographs for the whole deck, shown as a slideshow that keeps running behind every moment without photographs of its own |
 
 <!-- milestones:end -->
