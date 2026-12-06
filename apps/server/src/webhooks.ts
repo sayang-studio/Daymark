@@ -99,20 +99,60 @@ function privateV4(host: string): boolean {
   );
 }
 
+/** An IPv6 address as its eight 16-bit groups, or `null` when it isn't one. */
+function groupsV6(host: string): number[] | null {
+  let text = host;
+  // A dotted v4 tail (`::ffff:10.0.0.1`) is two groups.
+  const tail = /(\d+\.\d+\.\d+\.\d+)$/.exec(text)?.[1];
+  if (tail) {
+    const v4 = tail.split('.').map(Number);
+    if (v4.some((n) => n > 255)) return null;
+    const [a = 0, b = 0, c = 0, d = 0] = v4;
+    text = `${text.slice(0, -tail.length)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = text.split('::');
+  if (halves.length > 2) return null;
+  const part = (s: string | undefined) => (s ? s.split(':') : []);
+  const head = part(halves[0]);
+  const rest = part(halves[1]);
+  const missing = 8 - head.length - rest.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 0) return null;
+  const all = [...head, ...Array<string>(halves.length === 2 ? missing : 0).fill('0'), ...rest];
+  if (all.some((g) => !/^[0-9a-f]{1,4}$/.test(g))) return null;
+  return all.map((g) => parseInt(g, 16));
+}
+
+const v4From = (high: number, low: number) =>
+  `${String(high >> 8)}.${String(high & 255)}.${String(low >> 8)}.${String(low & 255)}`;
+
 /**
  * Whether an IP address (v4, or v6 without brackets) is loopback, private, link-local, unique
- * local, or one of the forms that wrap a v4 address (mapped, compatible, NAT64).
+ * local, or one of the forms that wrap a v4 address (mapped, compatible, NAT64). 6to4
+ * (`2002::/16`) and Teredo (`2001::/32`) carry a v4 address inside: local when it is (M39).
  */
 export function localAddress(ip: string): boolean {
   const host = ip.toLowerCase();
   if (!host.includes(':')) return privateV4(host);
-  return (
+  if (
     host.startsWith('::') ||
     /^f[cd]/.test(host) ||
     /^fe[89ab]/.test(host) ||
     host.startsWith('64:ff9b:') ||
     host.startsWith('ff')
-  );
+  ) {
+    return true;
+  }
+  const g = groupsV6(host);
+  if (!g) return true;
+  if (g[0] === 0x2002) return privateV4(v4From(g[1] ?? 0, g[2] ?? 0));
+  if (g[0] === 0x2001 && g[1] === 0) {
+    // Teredo: the server's address as it is, the client's with every bit flipped.
+    return (
+      privateV4(v4From(g[2] ?? 0, g[3] ?? 0)) ||
+      privateV4(v4From((g[6] ?? 0) ^ 0xffff, (g[7] ?? 0) ^ 0xffff))
+    );
+  }
+  return false;
 }
 
 /**

@@ -107,10 +107,24 @@ describe('webhook calls on Node', () => {
       '::ffff:7f00:1',
       '::ffff:127.0.0.1',
       '64:ff9b::a00:1',
+      // 6to4 and Teredo around a private v4 address (M39): 192.168.1.1, 10.0.0.1, and a
+      // client 192.168.0.1 behind a public Teredo server.
+      '2002:c0a8:101::1',
+      '2001:0:a00:1::1',
+      '2001:0:cb00:7107::3f57:fffe',
+      'not:an:address::x',
     ]) {
       expect(localAddress(ip), ip).toBe(true);
     }
-    for (const ip of ['203.0.113.7', '8.8.8.8', '2001:db8::1', '2606:4700::1111']) {
+    for (const ip of [
+      '203.0.113.7',
+      '8.8.8.8',
+      '2001:db8::1',
+      '2606:4700::1111',
+      // Around public v4 addresses: 8.8.8.8 by 6to4, a Teredo client 8.8.8.8 via 203.0.113.7.
+      '2002:808:808::1',
+      '2001:0:cb00:7107::f7f7:f7f7',
+    ]) {
       expect(localAddress(ip), ip).toBe(false);
     }
   });
