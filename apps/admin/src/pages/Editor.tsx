@@ -38,6 +38,7 @@ import {
   MembersDialog,
   PhotoSearch,
   Preview,
+  PrintDialog,
   ShareDialog,
 } from '../lazy';
 import { LibraryPicker } from '../LibraryPicker';
@@ -1078,6 +1079,7 @@ export function Editor({
   const [error, setError] = useState<string | null>(null);
   const [editingSettings, setEditingSettings] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [printing, setPrinting] = useState(false);
   // On a phone (M19): the moment list as a sheet, and the preview full screen.
   const phone = useMedia(PHONE);
   const [listing, setListing] = useState(false);
@@ -1517,6 +1519,13 @@ export function Editor({
                 </a>
               </>
             )}
+            {/* Owners print from Share; editors, who don't share, get Print here (M37). */}
+            {!owner && !phone && (
+              <button className="btn btn-quiet" onClick={() => setPrinting(true)}>
+                <Icon name="print" />
+                Print
+              </button>
+            )}
             {owner && (
               <button className="btn btn-primary" onClick={() => setSharing(true)}>
                 Share
@@ -1661,8 +1670,13 @@ export function Editor({
           origin={origin}
           onClose={() => setSharing(false)}
           onSaved={(d) => setDeck((current) => ({ ...d, events: current?.events ?? d.events }))}
+          onPrint={() => {
+            setSharing(false);
+            setPrinting(true);
+          }}
         />
       )}
+      {printing && <PrintDialog deck={deck} onClose={() => setPrinting(false)} />}
       {importing && (
         <ImportDialog
           decks={[]}

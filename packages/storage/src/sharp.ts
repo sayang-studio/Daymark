@@ -13,6 +13,7 @@ import {
 } from './card';
 import { squareCrop, type IconRenderer } from './icon';
 import { ImageError, MAX_UPLOAD_BYTES, WIDTHS, type PreparedImage } from './images';
+import { focusCrop, type PhotoCutter } from './print';
 
 /**
  * Turns an uploaded file into the stored sizes: turned upright, metadata (such as where a
@@ -99,6 +100,22 @@ export const sharpIconRenderer: IconRenderer = async (photo, focus, size) => {
       .extract({ left: crop.left, top: crop.top, width: size, height: size })
       .flatten({ background: '#2e1f24' })
       .png()
+      .toBuffer(),
+  );
+};
+
+/** Cuts a photograph for a print (M37) with sharp: around its focus point, as a JPEG. */
+export const sharpPhotoCutter: PhotoCutter = async (photo, focus, width, height) => {
+  const open = () => sharp(photo, { limitInputPixels: 64_000_000, failOn: 'error' });
+  const meta = (await open().metadata()).autoOrient;
+  const crop = focusCrop(meta.width, meta.height, focus, width, height);
+  return new Uint8Array(
+    await open()
+      .rotate()
+      .resize(crop.width, crop.height)
+      .extract({ left: crop.left, top: crop.top, width, height })
+      .flatten({ background: '#ffffff' })
+      .jpeg({ quality: 85, mozjpeg: true })
       .toBuffer(),
   );
 };

@@ -282,50 +282,82 @@ export function measureText(face: Face, text: string, { size, tracking = 0 }: Te
 
 const r = (v: number) => String(Math.round(v * 10) / 10);
 
-/** SVG path data for a line of text whose baseline starts at (`x`, `y`). */
-export function textPath(
+/** One step of an outline, in the coordinates it was drawn in (y down). */
+export type Segment =
+  | { op: 'M' | 'L'; x: number; y: number }
+  | { op: 'Q'; cx: number; cy: number; x: number; y: number }
+  | { op: 'Z' };
+
+/** A line of text as outline segments, its baseline starting at (`x`, `y`), y growing down. */
+export function textOutline(
   face: Face,
   text: string,
   { size, tracking = 0 }: TextStyle,
   x: number,
   y: number,
-): string {
-  const out: string[] = [];
+): Segment[] {
+  const out: Segment[] = [];
   let pen = x;
   for (const { file, glyph } of glyphs(face, text)) {
     const scale = size / file.unitsPerEm;
-    const at = (pt: { x: number; y: number }) => `${r(pen + pt.x * scale)} ${r(y - pt.y * scale)}`;
-    for (const contour of file.contours(glyph)) out.push(contourPath(contour, at));
+    const left = pen;
+    const at = (pt: { x: number; y: number }) => ({ x: left + pt.x * scale, y: y - pt.y * scale });
+    for (const contour of file.contours(glyph)) contourSegments(contour, at, out);
     pen += file.advance(glyph) * scale + tracking * size;
   }
-  return out.join('');
+  return out;
+}
+
+/** SVG path data for a line of text whose baseline starts at (`x`, `y`). */
+export function textPath(face: Face, text: string, style: TextStyle, x: number, y: number): string {
+  return segmentsPath(textOutline(face, text, style, x, y));
+}
+
+/** Outline segments as SVG path data. */
+export function segmentsPath(segments: readonly Segment[]): string {
+  return segments
+    .map((s) =>
+      s.op === 'Z'
+        ? 'Z'
+        : s.op === 'Q'
+          ? `Q${r(s.cx)} ${r(s.cy)} ${r(s.x)} ${r(s.y)}`
+          : `${s.op}${r(s.x)} ${r(s.y)}`,
+    )
+    .join('');
 }
 
 /** One closed contour of quadratic curves; two off-curve points in a row imply one on between. */
-function contourPath(contour: Contour, at: (pt: { x: number; y: number }) => string): string {
+function contourSegments(
+  contour: Contour,
+  at: (pt: { x: number; y: number }) => { x: number; y: number },
+  out: Segment[],
+): void {
   const n = contour.length;
-  if (n === 0) return '';
+  if (n === 0) return;
   const mid = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, on: true });
   const firstOn = contour.findIndex((pt) => pt.on);
   // With no on-curve point at all, start between the first two.
   const start =
     firstOn >= 0 ? (contour[firstOn] as Point) : mid(contour[0] as Point, contour[1 % n] as Point);
   const from = firstOn >= 0 ? firstOn : 0;
-  let d = `M${at(start)}`;
+  const quad = (c: Point, p: Point) => {
+    const cc = at(c);
+    const pp = at(p);
+    out.push({ op: 'Q', cx: cc.x, cy: cc.y, x: pp.x, y: pp.y });
+  };
+  out.push({ op: 'M', ...at(start) });
   let control: Point | null = null;
   for (let k = 1; k <= n; k++) {
     const pt = contour[(from + k) % n] as Point;
     if (pt.on) {
-      d += control ? `Q${at(control)} ${at(pt)}` : `L${at(pt)}`;
+      if (control) quad(control, pt);
+      else out.push({ op: 'L', ...at(pt) });
       control = null;
     } else {
-      if (control) {
-        const m = mid(control, pt);
-        d += `Q${at(control)} ${at(m)}`;
-      }
+      if (control) quad(control, mid(control, pt));
       control = pt;
     }
   }
-  if (control) d += `Q${at(control)} ${at(start)}`;
-  return `${d}Z`;
+  if (control) quad(control, start);
+  out.push({ op: 'Z' });
 }
