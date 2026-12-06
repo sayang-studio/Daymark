@@ -817,6 +817,8 @@ export function Editor({
   // The guest book's queue (M32); null for viewers, who can't see it.
   const [guestBook, setGuestBook] = useState<DeckGuestBook | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // While the server makes a new moment, no form is shown, so typing can't land in the last one.
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingSettings, setEditingSettings] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -900,8 +902,10 @@ export function Editor({
       save.queue(id, found.mine);
     }
   };
-  // A guest's photo (M33) joined or left a moment on the server: take its new photographs and
-  // version, so the next save isn't refused as stale.
+  /**
+   * After a guest's photo is approved (M33): the server added it to the moment. Take only the new
+   * photographs and version, so an edit typed but not yet saved stays, and saves on that version.
+   */
   const refreshMoment = (id: string) => {
     api.deck(deckId).then(
       (d) => {
@@ -910,7 +914,12 @@ export function Editor({
         save.rebase(id, fresh.version);
         setDeck((current) =>
           current
-            ? { ...current, events: current.events.map((e) => (e.id === id ? fresh : e)) }
+            ? {
+                ...current,
+                events: current.events.map((e) =>
+                  e.id === id ? { ...e, images: fresh.images, version: fresh.version } : e,
+                ),
+              }
             : current,
         );
         setFormRev((n) => n + 1);
@@ -1063,6 +1072,8 @@ export function Editor({
   };
 
   const addMoment = async () => {
+    if (adding) return;
+    setAdding(true);
     try {
       await save.flush();
       const created = await api.createEvent(deckId, {
@@ -1076,6 +1087,8 @@ export function Editor({
       window.setTimeout(() => document.getElementById('headline')?.focus(), 50);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Couldn’t add a moment.');
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -1213,6 +1226,7 @@ export function Editor({
       )}
       <button
         className="btn btn-quiet add-moment"
+        disabled={adding}
         onClick={() => {
           if (inSheet) setListing(false);
           void addMoment();
@@ -1341,7 +1355,13 @@ export function Editor({
           </section>
         )}
 
-        {selected ? (
+        {adding ? (
+          <section className="form-col" aria-busy="true">
+            <div className="panel empty-state" role="status">
+              <h2>Adding a moment…</h2>
+            </div>
+          </section>
+        ) : selected ? (
           <MomentForm
             key={`${selected.id}-${String(formRev)}`}
             stale={

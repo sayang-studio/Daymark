@@ -51,6 +51,7 @@ export function MemoryPanel({
   const [editing, setEditing] = useState<number | null>(null);
   const [url, setUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [confirmUndo, setConfirmUndo] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const memory = event.memory;
   const ago = agoWords(daysSince(event, now));
@@ -250,9 +251,31 @@ export function MemoryPanel({
         )}
       </div>
       <div>
-        <button className="btn btn-quiet" onClick={() => onChange({ memory: null })}>
-          No longer a memory
-        </button>
+        {confirmUndo ? (
+          <div className="memory-undo" role="group" aria-label="No longer a memory">
+            <p className="hint" style={{ margin: 0 }}>
+              This drops {album.length === 1 ? 'the photo' : `all ${String(album.length)} photos`}
+              {memory.note ? ' and the note' : ''} from the day.
+            </p>
+            <button className="btn btn-danger" onClick={() => onChange({ memory: null })}>
+              Drop the memory
+            </button>
+            <button className="btn btn-quiet" onClick={() => setConfirmUndo(false)}>
+              Keep it
+            </button>
+          </div>
+        ) : (
+          <button
+            className="btn btn-quiet"
+            onClick={() => {
+              // Only an album is worth asking about; an empty memory goes at once.
+              if (album.length > 0) setConfirmUndo(true);
+              else onChange({ memory: null });
+            }}
+          >
+            No longer a memory
+          </button>
+        )}
       </div>
       {editingImage && (
         <PhotoDialog

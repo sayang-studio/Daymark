@@ -10,8 +10,10 @@ import {
   shareableMoments,
 } from './share-links';
 
+const NOW = Date.parse('2026-12-06T12:00:00Z');
+
 const event = (id: string, headline: string, visible = true) =>
-  ({ id, headline, visible }) as DeckEvent;
+  ({ id, headline, visible, localDateTime: '2027-01-01T12:00', timeZone: 'UTC' }) as DeckEvent;
 const deck = {
   id: 'd1',
   slug: 'winter',
@@ -39,8 +41,27 @@ describe('share links', () => {
     );
   });
 
+  it('leaves out a past moment a deck hides after its day, whose link answers 404 (M26)', () => {
+    const past = {
+      ...event('p', 'Last summer'),
+      localDateTime: '2026-06-01T12:00',
+      timeZone: 'Europe/Copenhagen',
+    } as DeckEvent;
+    const soon = {
+      ...event('s', 'Next summer'),
+      localDateTime: '2027-06-01T12:00',
+      timeZone: 'Europe/Copenhagen',
+    } as DeckEvent;
+    const both = { ...deck, events: [past, soon] };
+    expect(shareableMoments({ ...both, afterDay: 'hide' }, NOW).map((e) => e.id)).toEqual(['s']);
+    expect(shareableMoments({ ...both, afterDay: 'keep' }, NOW).map((e) => e.id)).toEqual([
+      'p',
+      's',
+    ]);
+  });
+
   it('offers only moments visitors can open, and names QR files after them', () => {
-    expect(shareableMoments(deck).map((e) => e.id)).toEqual(['e1']);
+    expect(shareableMoments(deck, NOW).map((e) => e.id)).toEqual(['e1']);
     expect(qrFileName(deck, { moment: null, alone: false })).toBe('winter');
     expect(qrFileName(deck, { moment: 'e1', alone: false })).toBe('winter-fado-night-in-alfama');
   });

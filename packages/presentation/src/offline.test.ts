@@ -4,6 +4,7 @@ import {
   CACHES,
   KEEP_HEADER,
   MAX_MEDIA,
+  MOMENT_GONE,
   SAVE_HEADER,
   deckOf,
   offlineWorker,
@@ -198,6 +199,25 @@ describe('offlineWorker', () => {
     net.setOnline(false);
     const offline = await worker.respond(navigate('/d/summer/m1'));
     expect(offline?.type).toBe('error');
+  });
+
+  it('forgets only a mistyped moment’s address, and keeps the deck (M19)', async () => {
+    const { worker, net, urls } = setup();
+    const noMoment = () =>
+      new Response('no such moment', { status: 404, headers: { [KEEP_HEADER]: MOMENT_GONE } });
+    const answer = noMoment();
+    Object.defineProperty(answer, 'type', { value: 'basic' });
+    expect(pageVerdict(answer)).toBe('forget');
+    net.routes.set(`${ORIGIN}/d/summer`, deckPage('the deck'));
+    net.routes.set(`${ORIGIN}/d/summer/m1`, deckPage('one moment'));
+    await worker.respond(navigate('/d/summer'));
+    await worker.respond(navigate('/d/summer/m1'));
+
+    net.routes.set(`${ORIGIN}/d/summer/m1`, noMoment);
+    net.routes.set(`${ORIGIN}/d/summer/typo`, noMoment);
+    expect((await worker.respond(navigate('/d/summer/typo')))?.status).toBe(404);
+    expect((await worker.respond(navigate('/d/summer/m1')))?.status).toBe(404);
+    expect(urls(CACHES.pages)).toEqual([`${ORIGIN}/d/summer`]);
   });
 
   it('falls back to the kept copy when the server errs, and keeps it', async () => {

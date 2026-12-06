@@ -257,6 +257,29 @@ describe('what prints', () => {
     });
   });
 
+  it('prints the deck’s own photograph for a moment without one (M44)', () => {
+    const plain = deck.events.find((e) => !e.reveal);
+    const withBackdrop: Deck = {
+      ...deck,
+      images: [
+        {
+          id: 'fjord',
+          source: { kind: 'upload', key: 'decks/fjord' },
+          focus: { x: 0.3, y: 0.4 },
+        },
+      ],
+      events: deck.events.map((e) => ({ ...e, images: [] })),
+    };
+    const poster = printInput(
+      withBackdrop,
+      DEFAULT_SETTINGS,
+      { ...DEFAULT_PRINT, moment: plain?.id ?? null },
+      BASE,
+      NOW,
+    );
+    expect(poster.photo).toMatchObject({ key: 'decks/fjord/2048.webp', focus: { x: 0.3, y: 0.4 } });
+  });
+
   it('refuses a poster for a deck with no moments', () => {
     const empty = { ...deck, events: [] };
     expect(() => printInput(empty, DEFAULT_SETTINGS, DEFAULT_PRINT, BASE, NOW)).toThrow(

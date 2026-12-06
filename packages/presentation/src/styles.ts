@@ -2,6 +2,8 @@
 // moment's theme (render.ts, `themeStyle`) sets the --dm-* properties below on its section, and
 // the deck's header and controls follow the moment on screen.
 
+import { SCRIM_BANDS } from '@daymark/core/themes';
+
 /** The presentation tokens, for pages around a deck (the not-found page, the password gate). */
 export const TOKENS = {
   ink: '#2e1f24',
@@ -150,7 +152,8 @@ export const DECK_CSS = `
     180deg,
     rgb(var(--dm-ink) / 0.45) 0%,
     rgb(var(--dm-ink) / 0.05) 26%,
-    rgb(var(--dm-ink) / 0.3) 58%,
+    rgb(var(--dm-ink) / ${String(SCRIM_BANDS.large.alpha)}) ${String(Math.round(SCRIM_BANDS.large.from * 100))}%,
+    rgb(var(--dm-ink) / ${String(SCRIM_BANDS.small.alpha)}) ${String(Math.round(SCRIM_BANDS.small.from * 100))}%,
     rgb(var(--dm-ink) / var(--dm-scrim)) 100%
   );
 }

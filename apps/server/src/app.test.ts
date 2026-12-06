@@ -2,7 +2,15 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { unzip, zip, type Deck, type DeckEvent } from '@daymark/core';
+import {
+  DEFAULT_SETTINGS,
+  resolveTheme,
+  unzip,
+  zip,
+  type Deck,
+  type DeckEvent,
+} from '@daymark/core';
+import { fontStack } from '@daymark/core/fonts';
 import { findDeckByRef, type Db, type User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import {
@@ -745,6 +753,14 @@ describe('public deck pages', () => {
     expect(gate.html).toContain('Winter &lt;3');
     expect(gate.html).not.toContain('class="dm-moment');
     expect(gate.html).not.toContain('snow.jpg');
+
+    // The gate wears the deck's theme (M28): its ink and fonts, not Classic's.
+    await call(ana, 'PATCH', `/api/decks/${deck.id}`, { theme: { preset: 'winter' } });
+    const themed = (await page(null, 'snow')).html;
+    const winter = resolveTheme(DEFAULT_SETTINGS.defaultTheme, { preset: 'winter' });
+    expect(themed).toContain('class="dm-gate dm-gate-themed"');
+    expect(themed).toContain(`--dm-display:${fontStack(winter.display).replaceAll("'", '&#39;')}`);
+    expect(themed).toContain(`<meta name="theme-color" content="${winter.ink}">`);
 
     const wrong = await unlock('snow', 'sunshine');
     expect(wrong.status).toBe(401);
@@ -1876,6 +1892,11 @@ describe('decks on the Home Screen and offline', () => {
     const moment = moments.events[0]?.id ?? '';
     expect((await get(`/d/kept/${moment}?alone`)).headers.get('x-daymark-offline')).toBe('keep');
     expect((await get('/d/kept')).text).toContain('<meta name="daymark-offline" content="on">');
+    // A mistyped moment link is told apart from a deck that is gone (M19).
+    const typo = await get('/d/kept/typo');
+    expect(typo.status).toBe(404);
+    expect(typo.headers.get('x-daymark-offline')).toBe('no-moment');
+    expect((await get('/d/gone/typo')).headers.get('x-daymark-offline')).toBeNull();
 
     // Private, disabled and password decks are never marked, for visitors or their owner.
     for (const patch of [
@@ -1887,6 +1908,7 @@ describe('decks on the Home Screen and offline', () => {
       for (const headers of [{}, { cookie: ana.cookie }]) {
         const page = await get('/d/kept', headers);
         expect(page.headers.get('x-daymark-offline')).toBeNull();
+        expect((await get('/d/kept/typo', headers)).headers.get('x-daymark-offline')).toBeNull();
         expect(page.status === 200 || page.status === 404).toBe(true);
       }
     }

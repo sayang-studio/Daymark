@@ -57,7 +57,12 @@ test('a past moment becomes a memory with a note and a photo from the day', asyn
   await visitor.close();
 
   // And back to a moment.
+  // With photos in the album, it asks first.
   await memory.getByRole('button', { name: 'No longer a memory' }).click();
+  await memory.getByRole('button', { name: 'Keep it' }).click();
+  await expect(memory.getByRole('button', { name: /Photo 1 from the day/ })).toBeVisible();
+  await memory.getByRole('button', { name: 'No longer a memory' }).click();
+  await memory.getByRole('button', { name: 'Drop the memory' }).click();
   await expect(page.getByRole('button', { name: 'Make it a memory' })).toBeVisible();
 });
 
@@ -143,4 +148,28 @@ test('a year in review gathers the year’s memories into a new private deck', a
   await expect(
     page.getByRole('region', { name: 'Moments' }).getByRole('button', { name: /Harvest supper/ }),
   ).toBeVisible();
+});
+
+test('a deck left open across midnight loads again for the new day', async ({ page, owner }) => {
+  const deck = await owner.createDeck({
+    name: unique('Night owls'),
+    access: 'link',
+    moments: [{ headline: 'Dawn swim', localDateTime: '2031-07-01T05:00' }],
+  });
+  await page.clock.install();
+  await page.goto(`/d/${deck.id}`);
+  await expect(page.getByRole('heading', { name: 'Dawn swim' })).toBeVisible();
+  await page.evaluate(() => ((window as unknown as { stale?: boolean }).stale = true));
+  const freshUntil = Number(
+    await page.locator('[data-daymark-deck]').getAttribute('data-fresh-until'),
+  );
+  const pageNow = await page.evaluate(() => Date.now());
+  // Midnight passes; an hour later, with no one touching the deck, the page loads again.
+  await page.clock.fastForward(freshUntil - pageNow + 1000);
+  await expect.poll(() => page.evaluate(() => 'stale' in window)).toBe(true);
+  const reloaded = page.waitForEvent('load');
+  await page.clock.fastForward('01:01:00');
+  await reloaded;
+  expect(await page.evaluate(() => 'stale' in window)).toBe(false);
+  await expect(page.getByRole('heading', { name: 'Dawn swim' })).toBeVisible();
 });

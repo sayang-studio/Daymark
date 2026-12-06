@@ -220,6 +220,13 @@ describe('renderDeck', () => {
   });
 });
 
+describe('the scrim (M28)', () => {
+  it('is at least as dark as the contrast test assumes where the words sit', () => {
+    expect(DECK_CSS).toContain('rgb(var(--dm-ink) / 0.52) 55%');
+    expect(DECK_CSS).toContain('rgb(var(--dm-ink) / 0.78) 80%');
+  });
+});
+
 describe('themes', () => {
   const winter = resolveTheme({ preset: 'winter' });
   const party = resolveTheme({ preset: 'party', kenBurns: false });
@@ -568,6 +575,26 @@ describe('memories (M26)', () => {
     expect(html).toContain(' · a memory</span>');
   });
 
+  it('says until when it is fresh: the next midnight in any of its moments’ zones', () => {
+    // 12:00Z on 4 Dec: Copenhagen's next day starts at 23:00Z, Auckland's (UTC+13) at 11:00Z on
+    // the 5th, Honolulu's (UTC-10) at 10:00Z on the 5th; the earliest counts.
+    expect(html).toContain(`data-fresh-until="${String(at('2026-12-04T23:00:00Z'))}"`);
+    const far = renderDeck(
+      {
+        name: 'Far away',
+        description: '',
+        backdrop: null,
+        opening: 0,
+        events: [
+          event({ timeZone: 'Pacific/Honolulu' }),
+          event({ id: 'n', timeZone: 'Pacific/Auckland' }),
+        ],
+      },
+      { now: NOW, imageUrl: () => null },
+    );
+    expect(far).toContain(`data-fresh-until="${String(at('2026-12-05T10:00:00Z'))}"`);
+  });
+
   it('hides the arrival and the countdown for a memory', () => {
     expect(DECK_CSS).toContain(".dm-moment[data-state='memory'] .dm-counting { display: none; }");
   });
@@ -639,6 +666,37 @@ describe('the deck’s own photographs (M44)', () => {
 
   it('keeps a covered moment’s doors in its own section, over the deck’s photographs', () => {
     expect(html).toContain('dm-stage dm-cover');
+  });
+
+  it('keeps the deck’s credits waiting behind a moment’s own, for when those fail (M44)', () => {
+    const by = (name: string) => ({
+      provider: 'pexels' as const,
+      name,
+      url: `https://www.pexels.com/@${name.toLowerCase()}`,
+    });
+    const credited = renderDeck(
+      {
+        ...withBackdrop,
+        backdrop: {
+          theme: resolveTheme({}),
+          images: [{ ...photo('https://example.com/fjord.jpg'), credit: by('Lars') }],
+        },
+        events: [
+          event({
+            id: 'b',
+            images: [{ ...photo('https://example.com/sun.jpg'), credit: by('Sol') }],
+          }),
+          event({ id: 'a' }),
+        ],
+      },
+      { now: NOW, imageUrl: (s) => (s.kind === 'url' ? s.url : null) },
+    );
+    const [first, second] = credited.split('id="moment-2"');
+    expect(first).toMatch(/<details class="dm-credit" data-credits="own">.*Sol/);
+    expect(first).toMatch(/<details class="dm-credit" data-credits="deck" hidden>.*Lars/);
+    // A moment without its own names the deck's alone.
+    expect(second).toMatch(/<details class="dm-credit">.*Lars/);
+    expect(second).not.toContain('data-credits');
   });
 
   it('leaves a deck without its own photographs as it was', () => {

@@ -102,3 +102,35 @@ test('reorder deck cards in arrange mode with a real mouse drag', async ({ page,
   await page.reload();
   await expect.poll(order).toEqual([names[2], names[0], names[1]]);
 });
+
+test('typing right after “Add a moment” never lands in the last moment', async ({
+  page,
+  owner,
+}) => {
+  const deck = await owner.createDeck({
+    name: unique('Slow line'),
+    moments: [{ headline: 'Harbour lights', localDateTime: '2031-02-01T18:00' }],
+  });
+  await page.goto(`/app/decks/${deck.id}`);
+  await expect(page.getByLabel('Headline')).toHaveValue('Harbour lights');
+
+  // Hold the server's answer, as a slow line would.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(`**/api/decks/${deck.id}/events`, async (route) => {
+    if (route.request().method() === 'POST') await held;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Add a moment' }).first().click();
+  await expect(page.getByRole('status').filter({ hasText: 'Adding a moment…' })).toBeVisible();
+  await expect(page.getByLabel('Headline')).toHaveCount(0);
+  await page.keyboard.type('lost words');
+  release();
+
+  await expect(page.getByLabel('Headline')).toHaveValue('Something to look forward to');
+  const saved = await owner.deck(deck.id);
+  expect(saved.events.map((e) => e.headline)).toEqual([
+    'Harbour lights',
+    'Something to look forward to',
+  ]);
+});

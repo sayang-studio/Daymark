@@ -107,8 +107,14 @@ test('a visitor adds photos to a moment and the owner approves one', async ({
   await expect(page.getByText('1 waiting').first()).toBeVisible();
   const photos = page.getByRole('region', { name: 'Photos from guests' });
   await expect(photos.getByText('The kite finally flew!')).toBeVisible();
+  // An edit typed just before approving isn't dropped by the photo joining the moment.
+  await page.getByLabel('Headline').fill('Mira turns 7 at last');
   await photos.getByRole('button', { name: 'Approve the photo from Mia Holm' }).click();
   await expect(photos.getByText('Mia Holm · In the moment')).toBeVisible();
+  await expect(page.getByLabel('Headline')).toHaveValue('Mira turns 7 at last');
+  await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Headline')).toHaveValue('Mira turns 7 at last');
 
   // The deck shows it to everyone now, and Mia sees it as shown.
   const stranger = await browser.newContext({ baseURL: fresh.url });

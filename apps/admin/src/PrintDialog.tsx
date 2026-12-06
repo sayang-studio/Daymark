@@ -41,7 +41,7 @@ export const hasDoors = (deck: Pick<MemberDeck, 'events'>) =>
   deck.events.some((e) => e.visible && e.reveal);
 
 export function PrintDialog({ deck, onClose }: { deck: MemberDeck; onClose: () => void }) {
-  const moments = shareableMoments(deck);
+  const moments = shareableMoments(deck, Date.now());
   const kinds = KINDS.filter((k) => k.value !== 'advent' || hasDoors(deck));
   const [options, setOptions] = useState<PrintOptions>(DEFAULT_PRINT);
   const [preview, setPreview] = useState<{ url: string; error: string } | null>(null);

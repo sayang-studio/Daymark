@@ -78,13 +78,14 @@ import {
   momentTitle,
   outlookCalendarUrl,
   presentDeck,
+  resolveTheme,
   type Deck,
   type InstanceSettings,
   type MemberDeck,
   type PresentedDeck,
   type PresentedEvent,
 } from '@daymark/core';
-import { KEEP_HEADER, SAVE_HEADER, TOKENS } from '@daymark/presentation';
+import { KEEP_HEADER, MOMENT_GONE, SAVE_HEADER, TOKENS } from '@daymark/presentation';
 import {
   MAX_UPLOAD_BYTES,
   type CardRenderer,
@@ -633,6 +634,7 @@ export function createApp({
         error,
         assets,
         image: gateImage(c),
+        theme: resolveTheme(getSettings(db).defaultTheme, found.deck.theme),
       }),
       status,
     );
@@ -1065,7 +1067,12 @@ export function createApp({
     const id = c.req.param('moment');
     const index = presented.events.findIndex((e) => e.id === id);
     const event = presented.events[index];
-    if (!event) return c.html(missingPage(assets), 404);
+    if (!event) {
+      // No such moment in a deck that is still there: the offline worker forgets this one
+      // address and keeps the deck's other pages (M19).
+      if (keepable(deck)) c.header(KEEP_HEADER, MOMENT_GONE);
+      return c.html(missingPage(assets), 404);
+    }
     countView(c, deck.id, isMember, t);
     markKeepable(c, deck);
     const alone = c.req.query('alone') !== undefined;
@@ -1599,7 +1606,10 @@ export function createApp({
     if (patch.discoverable === true) {
       // Found by anyone (M30): only while the instance allows it, for a deck anyone may open.
       if (!getSettings(db).discoverableDecks) {
-        throw new HTTPException(400, { message: 'This Daymark doesn’t list decks publicly' });
+        throw new HTTPException(400, {
+          message:
+            'This Daymark doesn’t let decks show in search results. An admin can turn on “Decks in search results” in Settings.',
+        });
       }
       const next = {
         enabled: patch.enabled ?? current.enabled,

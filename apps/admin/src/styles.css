@@ -2805,6 +2805,13 @@ textarea.field {
   font-weight: 500;
   font-size: 26px;
 }
+.memory-undo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .memory-head {
   display: flex;
   flex-wrap: wrap;

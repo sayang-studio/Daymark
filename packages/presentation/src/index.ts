@@ -12,7 +12,7 @@ export { DECK_CSS, TOKENS, TOKENS_CSS } from './styles';
 export { agoWords, arrivedAgo, formatDate, formatDay, formatWhen } from './format';
 export type { CalendarLinks, CalendarOptions } from './calendar';
 export { CALENDAR_CSS } from './calendar';
-export { KEEP_HEADER, SAVE_HEADER, SW_PATH, SW_SCOPE } from './names';
+export { KEEP_HEADER, MOMENT_GONE, SAVE_HEADER, SW_PATH, SW_SCOPE } from './names';
 export type { EmbedRenderOptions } from './embed';
 export { EMBED_CSS, renderEmbed, renderEmbedMissing } from './embed';
 export type { ReminderOptions } from './remind';

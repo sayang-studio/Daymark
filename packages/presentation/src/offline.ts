@@ -6,16 +6,18 @@
 //   and anything on another host never pass through it.
 // - A deck page is kept only when the server marks it `X-Daymark-Offline: keep`, which it does
 //   for decks anyone with the link may open. Every other answer (the gate, a missing or private
-//   deck, a password deck after the gate) removes that deck's kept pages instead.
+//   deck, a password deck after the gate) removes that deck's kept pages instead, except a 404
+//   the server marks `X-Daymark-Offline: no-moment` (a mistyped moment link), which removes only
+//   that address.
 // - Pages always ask the server first; a kept copy answers only when the network fails or the
 //   server errs. So a deck made private, disabled or password-protected is never shown from the
 //   cache while the server can say so.
 // - Scripts, fonts and photographs are stored only for a kept page (the page lists them after it
 //   loads); the worker then answers them from its cache first.
 
-import { KEEP_HEADER, SAVE_HEADER } from './names';
+import { KEEP_HEADER, MOMENT_GONE, SAVE_HEADER } from './names';
 
-export { KEEP_HEADER, SAVE_HEADER, SW_PATH, SW_SCOPE } from './names';
+export { KEEP_HEADER, MOMENT_GONE, SAVE_HEADER, SW_PATH, SW_SCOPE } from './names';
 
 const VERSION = 'v1';
 export const CACHES = {
@@ -62,9 +64,19 @@ export function deckOf(url: URL): string | null {
   return ref ? `/d/${ref}` : null;
 }
 
-/** What a page's answer means for the kept copy: keep it, remove it, or fall back to it. */
-export function pageVerdict(response: Response): 'keep' | 'drop' | 'fallback' {
+/**
+ * What a page's answer means for the kept copy: keep it, remove the deck's pages, remove only
+ * this page (`forget`), or fall back to it.
+ */
+export function pageVerdict(response: Response): 'keep' | 'drop' | 'forget' | 'fallback' {
   if (response.status >= 500) return 'fallback';
+  if (
+    response.status === 404 &&
+    response.type === 'basic' &&
+    response.headers.get(KEEP_HEADER) === MOMENT_GONE
+  ) {
+    return 'forget';
+  }
   if (response.ok && response.type === 'basic' && response.headers.get(KEEP_HEADER) === 'keep') {
     return 'keep';
   }
@@ -135,6 +147,8 @@ export function offlineWorker({
       await trim(pages, MAX_PAGES);
     } else if (verdict === 'drop') {
       await dropDeck(url);
+    } else if (verdict === 'forget') {
+      await pages.delete(key(url));
     } else {
       const kept = await pages.match(key(url));
       if (kept) return kept;
@@ -188,6 +202,7 @@ export function offlineWorker({
         }
         const verdict = pageVerdict(response);
         if (verdict === 'drop') await dropDeck(url);
+        if (verdict === 'forget') await pages.delete(key(url));
         if (verdict !== 'keep') return false;
         await pages.delete(key(url));
         await pages.put(key(url), response);

@@ -3,6 +3,7 @@
 // from @daymark/core, as the server's routes do.
 import {
   EMBED_SIZES,
+  afterDayShow,
   cardPath,
   deckPath,
   embedPath,
@@ -52,9 +53,14 @@ export function shareCardUrl(
   return `${origin}${cardPath(ref(deck), target.moment)}`;
 }
 
-/** The moments a visitor can open, in the deck's own order. */
-export function shareableMoments(deck: Pick<Deck, 'events'>) {
-  return deck.events.filter((e) => e.visible);
+/**
+ * The moments a visitor can open at `now`, in the deck's own order: not hidden, and not past their
+ * day in a deck that hides those (M26), whose links answer 404.
+ */
+export function shareableMoments(deck: Pick<Deck, 'events' | 'afterDay'>, now: number) {
+  return deck.events.filter(
+    (e) => e.visible && afterDayShow(e, deck.afterDay ?? 'keep', now) !== 'hidden',
+  );
 }
 
 const slugify = (s: string) =>

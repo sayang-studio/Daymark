@@ -15,6 +15,7 @@ import {
   type Deck,
   type InstanceSettings,
   type PresentedEvent,
+  type PresentedImage,
   type PrintOptions,
 } from '@daymark/core';
 import { getDeck, getSettings, type Db, type User } from '@daymark/db';
@@ -158,7 +159,13 @@ export function printInput(
   }
   // Only uploads and library pictures: an external picture would make the server fetch any
   // address an owner typed (as for preview cards).
-  const image = covered ? undefined : event?.images.find((i) => i.source.kind !== 'url');
+  // A moment without one prints the deck's own photograph (M44), as the deck shows it.
+  const stored = (images: readonly PresentedImage[] | undefined) =>
+    images?.find((i) => i.source.kind !== 'url');
+  const image = covered
+    ? undefined
+    : (stored(event?.images) ??
+      (event?.images.length ? undefined : stored(presented.backdrop?.images)));
   const source = image?.source;
   const box = posterPhotoBox(options.size);
   const width = Math.min(2048, Math.round((box.w / 72) * PRINT_DPI));

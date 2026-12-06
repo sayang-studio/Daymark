@@ -12,7 +12,7 @@ import {
   type FaceLoader,
 } from './card';
 import { squareCrop, type IconRenderer } from './icon';
-import { ImageError, MAX_UPLOAD_BYTES, WIDTHS, type PreparedImage } from './images';
+import { ImageError, MAX_UPLOAD_BYTES, WIDTHS, unreadable, type PreparedImage } from './images';
 import { focusCrop, type PhotoCutter } from './print';
 
 /**
@@ -31,7 +31,7 @@ export async function prepareImage(input: Uint8Array): Promise<PreparedImage> {
     ({ width, height } = meta.autoOrient);
     await open().stats();
   } catch {
-    throw new ImageError('This file isn’t an image Daymark can read (use JPEG, PNG, WebP or AVIF)');
+    throw unreadable(input);
   }
   const variants = await Promise.all(
     WIDTHS.map(async (w) => ({

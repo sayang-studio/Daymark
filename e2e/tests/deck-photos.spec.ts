@@ -53,3 +53,31 @@ test('adds the deck’s own photographs in its settings, shown behind its moment
   await expect(page.locator('[data-track] .dm-slide')).toHaveCount(0);
   await expect(page.locator('[data-backdrop] .dm-slide.is-active')).toHaveCount(1);
 });
+
+test('when a moment’s own photographs fail, the deck’s show with their own credits', async ({
+  page,
+  owner,
+}) => {
+  const deck = await owner.createDeck({
+    name: unique('Credits swap'),
+    access: 'link',
+    moments: [{ headline: 'Sunny week', localDateTime: '2031-03-10T12:00' }],
+  });
+  const credited = (file: string, name: string) => ({
+    // An address that never answers, so the photograph fails to load.
+    source: { kind: 'url', url: `https://photos.invalid/${file}` },
+    credit: { provider: 'pexels', name, url: `https://www.pexels.com/@${name.toLowerCase()}` },
+  });
+  await owner.updateDeck(deck.id, { images: [credited('fjord.jpg', 'Lars')] });
+  await owner.updateEvent(deck.id, deck.events[0]?.id ?? '', {
+    images: [credited('sun.jpg', 'Sol')],
+  });
+  await page.goto(`/d/${deck.id}`);
+  const moment = page.locator('.dm-moment').first();
+  // The moment's own failed: its credits give way to the deck's.
+  await expect(moment.locator('[data-credits="own"]')).toHaveCount(0);
+  await expect(moment.locator('[data-credits="deck"]')).toBeVisible();
+  await moment.locator('[data-credits="deck"] summary').click();
+  await expect(moment.getByRole('link', { name: 'Lars' })).toBeVisible();
+  await expect(moment.getByRole('link', { name: 'Sol' })).toHaveCount(0);
+});

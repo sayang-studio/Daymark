@@ -245,8 +245,14 @@ function DeckCard({
               'Add your first moment'}
           </span>
           <span className="days">
-            <span>{next ? String(daysUntil(next.at, now)) : '—'}</span>
-            <span>{next ? (daysUntil(next.at, now) === 1 ? 'day' : 'days') : 'arrived'}</span>
+            <span>{next ? String(daysUntil(next.at, next.event.timeZone, now)) : '—'}</span>
+            <span>
+              {next
+                ? daysUntil(next.at, next.event.timeZone, now) === 1
+                  ? 'day'
+                  : 'days'
+                : 'arrived'}
+            </span>
           </span>
         </div>
       </Link>
@@ -673,7 +679,7 @@ export function Dashboard({
                 <strong style={{ fontWeight: 500, color: 'var(--ink)' }}>
                   {upcoming.headline}
                 </strong>{' '}
-                {inDays(upcoming.at, now)}
+                {inDays(upcoming.at, upcoming.event.timeZone, now)}
               </p>
             )}
           </div>

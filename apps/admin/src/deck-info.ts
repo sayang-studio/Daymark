@@ -1,5 +1,6 @@
 // What the dashboard and editor say about a deck and its moments. Pure: `now` comes in.
 import {
+  daysUntil as calendarDaysUntil,
   displayOrder,
   fillYears,
   occurrence,
@@ -31,13 +32,13 @@ export function nextMoment(
   return best;
 }
 
-/** Whole days until `at`, counting a part day as one, like the deck itself. */
-export function daysUntil(at: number, now: number): number {
-  return Math.max(0, Math.ceil((at - now) / DAY));
+/** Calendar days until `at` in the moment's zone, as the card and the deck count them. */
+export function daysUntil(at: number, timeZone: string, now: number): number {
+  return Math.max(0, calendarDaysUntil(at, timeZone, now));
 }
 
-export function inDays(at: number, now: number): string {
-  const days = daysUntil(at, now);
+export function inDays(at: number, timeZone: string, now: number): string {
+  const days = daysUntil(at, timeZone, now);
   return days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${String(days)} days`;
 }
 
@@ -88,13 +89,14 @@ function plainStatus(event: DeckEvent, now: number): string {
   const every = event.repeat ? ` · ${EVERY[event.repeat.every]}` : '';
   const day = formatDay(at, event.timeZone);
   if (at <= now) {
-    const ago = Math.floor((now - at) / DAY);
+    const ago = Math.max(0, -calendarDaysUntil(at, event.timeZone, now));
     const arrived =
       ago === 0 ? 'Arrived today' : `Arrived ${String(ago)} ${ago === 1 ? 'day' : 'days'} ago`;
     return `${event.memory ? 'A memory · ' : ''}${arrived}${every}`;
   }
-  const days = daysUntil(at, now);
-  return `${days === 1 ? 'Tomorrow' : `In ${String(days)} days`} · ${day}${every}`;
+  const days = daysUntil(at, event.timeZone, now);
+  const when = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${String(days)} days`;
+  return `${when} · ${day}${every}`;
 }
 
 /** The address a deck is presented at. */

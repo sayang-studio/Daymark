@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
-import { ImageError, pickWidth, variantKey } from './images';
+import { ImageError, looksLikeHeic, pickWidth, variantKey } from './images';
 import { r2Store } from './r2';
 import { prepareImage } from './sharp';
 import { StorageRefused, folderStore, s3Store } from './store';
@@ -185,6 +185,10 @@ describe('prepareImage', () => {
 
   it('refuses a file that is not an image', async () => {
     await expect(prepareImage(bytes('not an image'))).rejects.toBeInstanceOf(ImageError);
+    // An iPhone's HEIC (M6): sharp has no decoder for it, so the answer says what to do.
+    const heic = new Uint8Array([0, 0, 0, 24, ...new TextEncoder().encode('ftypheic'), 0, 0, 0, 0]);
+    expect(looksLikeHeic(heic)).toBe(true);
+    await expect(prepareImage(heic)).rejects.toThrow(/iPhone photo is in HEIC/);
   });
 
   it('names and picks sizes', () => {
