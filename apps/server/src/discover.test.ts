@@ -135,7 +135,7 @@ describe('while the instance doesn’t allow it (the default)', () => {
     expect(refused.status).toBe(400);
     // In the words of the setting that would allow it (M30).
     expect(JSON.stringify(refused.body)).toContain('“Decks in search results”');
-    expect((await text('/robots.txt')).body).toBe('User-agent: *\nDisallow: /\n');
+    expect((await text('/robots.txt')).body).toBe('User-agent: *\nAllow: /privacy$\nDisallow: /\n');
     expect((await text('/sitemap.xml')).status).toBe(404);
     const page = await text('/d/harbour');
     expect(page.headers.get('x-robots-tag')).toBe('noindex, nofollow');
@@ -171,6 +171,7 @@ describe('with discoverable decks allowed', () => {
       expect(robots).toBe(
         [
           'User-agent: *',
+          'Allow: /privacy$',
           'Allow: /d/harbour$',
           'Allow: /d/harbour/card.jpg',
           'Allow: /d/harbour/*/card.jpg',
@@ -218,7 +219,9 @@ describe('with discoverable decks allowed', () => {
 
     it('is hidden at once when the instance switches discovery off, and the owner keeps it', async () => {
       await allow(false);
-      expect((await text('/robots.txt')).body).toBe('User-agent: *\nDisallow: /\n');
+      expect((await text('/robots.txt')).body).toBe(
+        'User-agent: *\nAllow: /privacy$\nDisallow: /\n',
+      );
       expect((await text('/d/harbour')).headers.get('x-robots-tag')).toBe('noindex, nofollow');
       expect((await text('/sitemap.xml')).status).toBe(404);
       const own = await call(`/api/decks/${deck.id}`, { cookie: ana.cookie });

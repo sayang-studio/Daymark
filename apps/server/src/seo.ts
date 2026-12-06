@@ -60,15 +60,23 @@ export function crawlable(settings: InstanceSettings): boolean {
 }
 
 /**
- * robots.txt: everything off limits; or the public pages open with the sitemap beside them; or,
- * while only discoverable decks are allowed (M30), those decks' pages and cards alone.
+ * The privacy policy stays open to crawlers whatever the settings: Google and Meta fetch it before
+ * they let the instance offer sign-in with them, and refuse a page robots.txt keeps out. It still
+ * answers `noindex` unless the site is indexed.
+ */
+const ALWAYS_OPEN = 'Allow: /privacy$';
+
+/**
+ * robots.txt: everything off limits but the privacy policy; or the public pages open with the
+ * sitemap beside them; or, while only discoverable decks are allowed (M30), those decks' pages and
+ * cards alone.
  */
 export function robotsTxt(
   baseUrl: URL,
   settings: InstanceSettings,
   deckPaths: readonly string[] = [],
 ): string {
-  if (!crawlable(settings)) return 'User-agent: *\nDisallow: /\n';
+  if (!crawlable(settings)) return `User-agent: *\n${ALWAYS_OPEN}\nDisallow: /\n`;
   const sitemap = `Sitemap: ${new URL('/sitemap.xml', baseUrl).href}`;
   if (!indexable(settings)) {
     // The longest matching rule wins, so each deck's own lines beat the `Disallow: /`.
@@ -77,7 +85,7 @@ export function robotsTxt(
       `Allow: ${path}/card.jpg`,
       `Allow: ${path}/*/card.jpg`,
     ]);
-    return ['User-agent: *', ...allow, 'Disallow: /', '', sitemap, ''].join('\n');
+    return ['User-agent: *', ALWAYS_OPEN, ...allow, 'Disallow: /', '', sitemap, ''].join('\n');
   }
   // Decks stay crawlable so crawlers read their `noindex`; a disallowed page can still be listed.
   return [
