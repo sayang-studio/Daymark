@@ -33,7 +33,15 @@ import {
   splitLocal,
   ZONES,
 } from '../deck-info';
-import { DeckSettings, MembersDialog, PhotoSearch, Preview, ShareDialog } from '../lazy';
+import {
+  DeckSettings,
+  ImportDialog,
+  MembersDialog,
+  PhotoSearch,
+  Preview,
+  PrintDialog,
+  ShareDialog,
+} from '../lazy';
 import { LibraryPicker } from '../LibraryPicker';
 import { MemoryPanel } from '../MemoryPanel';
 import { ProgrammePanel } from '../ProgrammePanel';
@@ -1079,9 +1087,11 @@ export function Editor({
   const [error, setError] = useState<string | null>(null);
   const [editingSettings, setEditingSettings] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [printing, setPrinting] = useState(false);
   // On a phone (M19): the moment list as a sheet, and the preview full screen.
   const phone = useMedia(PHONE);
   const [listing, setListing] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [showTips, setShowTips] = useState(() => !tipsSeen());
   // Arriving from the first-deck guide (`?new`): say the deck is ready and show its preview.
@@ -1460,6 +1470,17 @@ export function Editor({
         <Icon name="plus" />
         Add a moment
       </button>
+      <button
+        className="btn btn-quiet add-moment"
+        aria-haspopup="dialog"
+        onClick={() => {
+          if (inSheet) setListing(false);
+          void save.flush().then(() => setImporting(true));
+        }}
+      >
+        <Icon name="upload" />
+        Import moments
+      </button>
       <label className="check" style={{ padding: '10px 8px 0' }}>
         <input
           type="checkbox"
@@ -1510,6 +1531,13 @@ export function Editor({
                   Preview deck
                 </a>
               </>
+            )}
+            {/* Owners print from Share; editors, who don't share, get Print here (M37). */}
+            {!owner && !phone && (
+              <button className="btn btn-quiet" onClick={() => setPrinting(true)}>
+                <Icon name="print" />
+                Print
+              </button>
             )}
             {owner && (
               <button className="btn btn-primary" onClick={() => setSharing(true)}>
@@ -1666,6 +1694,26 @@ export function Editor({
           origin={origin}
           onClose={() => setSharing(false)}
           onSaved={(d) => setDeck((current) => ({ ...d, events: current?.events ?? d.events }))}
+          onPrint={() => {
+            setSharing(false);
+            setPrinting(true);
+          }}
+        />
+      )}
+      {printing && <PrintDialog deck={deck} onClose={() => setPrinting(false)} />}
+      {importing && (
+        <ImportDialog
+          decks={[]}
+          deck={deck}
+          onClose={() => setImporting(false)}
+          onDone={(_, added) => {
+            setImporting(false);
+            api.deck(deckId).then(
+              (d) => setDeck((current) => (current ? { ...current, events: d.events } : d)),
+              () => setError('Couldn’t load the new moments. Reload the page.'),
+            );
+            announce(`${String(added)} ${added === 1 ? 'moment' : 'moments'} added`);
+          }}
         />
       )}
       {editingSettings && (

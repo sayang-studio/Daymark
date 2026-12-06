@@ -27,8 +27,12 @@ import {
   ThemeOverrideSchema,
   TimeZoneSchema,
 } from './schema';
+import { MAX_IMPORT_TEXT } from './import';
 import { REMINDER_OFFSETS, type ReminderOffset } from './reminders';
 import { GREETING_MAX, REACTIONS } from './guestbook';
+
+/** The most moments one import adds: a deck's whole capacity. */
+const MAX_IMPORT_SAVE = 100;
 
 /**
  * What the API accepts, shared by the server and the management app. Patches name only the
@@ -449,3 +453,46 @@ export const ReactionSchema = z.object({ reaction: z.enum(REACTIONS) }).strict()
 export const GuestPostDecisionSchema = z
   .object({ status: z.enum(['approved', 'hidden']) })
   .strict();
+
+/** The file or link to read for an import (M39), and the deck whose moments mark duplicates. */
+export const ImportReadSchema = z
+  .object({
+    source: z.discriminatedUnion('kind', [
+      z
+        .object({ kind: z.enum(['ics', 'csv', 'vcf']), text: z.string().max(MAX_IMPORT_TEXT) })
+        .strict(),
+      z.object({ kind: z.literal('link'), url: z.string().trim().min(1).max(2000) }).strict(),
+    ]),
+    /** The owner's zone, for floating times, whole days and birthdays. */
+    timeZone: TimeZoneSchema,
+    /** For CSV dates that could be day or month first; the owner's locale decides. */
+    dayFirst: z.boolean().optional(),
+    deck: IdSchema.optional(),
+  })
+  .strict();
+
+/** The moments the owner ticked, into a deck of theirs or a new one by its name. */
+export const ImportSaveSchema = z
+  .object({
+    deck: IdSchema.optional(),
+    name: text(80).min(1, 'Name the deck').optional(),
+    events: z
+      .array(
+        EventCreateSchema.pick({
+          localDateTime: true,
+          timeZone: true,
+          headline: true,
+          eyebrow: true,
+          repeat: true,
+        }),
+      )
+      .min(1, 'Choose at least one moment')
+      .max(MAX_IMPORT_SAVE),
+  })
+  .strict()
+  .refine((v) => (v.deck === undefined) !== (v.name === undefined), {
+    message: 'Name a deck to add to or a new one',
+  });
+
+export type ImportRead = z.infer<typeof ImportReadSchema>;
+export type ImportSave = z.infer<typeof ImportSaveSchema>;

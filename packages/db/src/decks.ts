@@ -578,6 +578,37 @@ export function createEvent(
 }
 
 /**
+ * Adds several events at once (M39 import), for the deck's editors and owners: all of them or,
+ * when they would take the deck past its limit, none.
+ */
+export function createEvents(
+  db: Db,
+  userId: string,
+  deckId: string,
+  inputs: readonly EventCreate[],
+): DeckEvent[] | null {
+  return db.transaction((tx) => {
+    if (!reachDeck(tx, userId, deckId, 'editor')) return null;
+    const room = MAX_EVENTS - eventCount(tx, deckId);
+    if (inputs.length > room) {
+      throw new ConflictError(
+        'too-many-events',
+        `A deck holds at most ${MAX_EVENTS} events; this one has room for ${Math.max(0, room)} more.`,
+      );
+    }
+    const last = tx
+      .select({ p: max(events.position) })
+      .from(events)
+      .where(eq(events.deckId, deckId))
+      .get();
+    const start = (last?.p ?? -1) + 1;
+    const ids = inputs.map((input, i) => insertEvent(tx, deckId, start + i, eventValues(input)));
+    touch(tx, deckId);
+    return ids.flatMap((id) => getEvent(tx, deckId, id) ?? []);
+  });
+}
+
+/**
  * Changes an event, for the deck's editors and owners. A patch that names the version it started
  * from is refused with `StaleError` when someone saved the event since; every save raises it.
  */

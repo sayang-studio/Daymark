@@ -69,6 +69,8 @@ const SESSION_ONLY = [
   /^\/api\/reports(\/|$)/,
   // Greetings and reactions (M32) are a person's own words, never a script's.
   /^\/api\/guestbook(\/|$)/,
+  // Import (M39) reads links on the server; a script adds moments through the events API.
+  /^\/api\/import(\/|$)/,
 ];
 
 /** Whether a token of `scope` may make this request; `read` only looks. */

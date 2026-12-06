@@ -126,18 +126,26 @@ export function webhookTargetProblem(url: string, role: User['role']): string | 
   }
   if (parsed.username || parsed.password) return 'Leave the user name and password out';
   if (role === 'admin') return null;
+  return localHostName(parsed.hostname) ? LOCAL_ONLY_ADMIN : null;
+}
+
+/**
+ * Whether a URL's host names a machine on a local network by itself: `localhost`, a `.local` or
+ * other private name, a bare name, or a local address. A name that only resolves to a local
+ * address is caught when the call is made (`publicOnly`).
+ */
+export function localHostName(hostname: string): boolean {
   // `localhost.` is `localhost`: a name may end in the root's dot.
-  const host = parsed.hostname
+  const host = hostname
     .toLowerCase()
     .replace(/^\[|\]$/g, '')
     .replace(/\.+$/, '');
-  // A name that only resolves to a local address is caught when the call is made (`publicOnly`).
-  const local =
+  return (
     host === 'localhost' ||
     /\.(localhost|local|internal|lan|home\.arpa)$/.test(host) ||
     (!host.includes('.') && !host.includes(':')) ||
-    localAddress(host);
-  return local ? LOCAL_ONLY_ADMIN : null;
+    localAddress(host)
+  );
 }
 
 type Payload = {

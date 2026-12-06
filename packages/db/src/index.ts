@@ -11,6 +11,7 @@ export {
   StaleError,
   createDeck,
   createEvent,
+  createEvents,
   deleteDeck,
   deckById,
   discoverableDecks,

@@ -6,6 +6,7 @@ import {
   SHARING_FIELDS,
   EventCreateSchema,
   EventPatchSchema,
+  MAX_IMPORT_TEXT,
   ReorderSchema,
   SettingsPatchSchema,
   YearReviewSchema,
@@ -85,6 +86,7 @@ import {
   MAX_UPLOAD_BYTES,
   type CardRenderer,
   type FaceLoader,
+  type PhotoCutter,
   type IconRenderer,
   type IconSize,
   type ImagePreparer,
@@ -144,12 +146,14 @@ import {
   tokenUser,
 } from './tokens';
 import { webhookApi, type Fetcher } from './webhooks';
+import { importApi } from './import';
 import type { VapidKeys } from './push';
 import { memberReminderApi, reminderPages, visitorReminderApi } from './reminders';
 import { llmsTxt, selfHostingPage, useCasePage } from './content-pages';
 import { USE_CASES } from './content';
 import { demoDeck } from './demos';
 import { MAX_IMPORT_BYTES, transferApi } from './transfer';
+import { printApi } from './print';
 import { SITE_FILES, indexable, robotsTxt, sitemapXml } from './seo';
 import {
   DEFAULT_ASSETS,
@@ -211,6 +215,11 @@ export type AppOptions = {
    * Images on Workers. Without it, installed decks get Daymark's mark.
    */
   renderIcon?: IconRenderer | null;
+  /**
+   * Cuts photographs for printed posters (M37): sharp on Node, Cloudflare Images on Workers.
+   * Without it, posters print the theme's gradient.
+   */
+  cutPhoto?: PhotoCutter | null;
   /** The update notice for admins; without it the check answers that it is off. */
   updateStatus?: ((enabled: boolean) => Promise<UpdateStatus>) | null;
   /** The deck fonts' outlines, for the e-ink picture (M29); without them it answers 503. */
@@ -330,6 +339,7 @@ export function createApp({
   mailer = null,
   renderCard = null,
   renderIcon = null,
+  cutPhoto = null,
   updateStatus = null,
   faces = null,
   photoKeys = {},
@@ -369,12 +379,15 @@ export function createApp({
   const smallBody = bodyLimit({ maxSize: 1024 * 1024 });
   const uploadBody = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 64 * 1024 });
   const importBody = bodyLimit({ maxSize: MAX_IMPORT_BYTES });
+  const calendarBody = bodyLimit({ maxSize: 2 * MAX_IMPORT_TEXT + 64 * 1024 });
   const videoBody = bodyLimit({ maxSize: MAX_VIDEO_BYTES + MAX_UPLOAD_BYTES + 64 * 1024 });
   app.use('/api/*', (c, next) => {
     if (c.req.method !== 'POST') return smallBody(c, next);
     if (/^\/api\/(images|library)$/.test(c.req.path)) return uploadBody(c, next);
     if (c.req.path === '/api/videos') return videoBody(c, next);
     if (c.req.path === '/api/decks/import') return importBody(c, next);
+    // A calendar or contacts file as JSON text (M39): its limit, plus room for escaping.
+    if (c.req.path === '/api/import/read') return calendarBody(c, next);
     return smallBody(c, next);
   });
   // Sessions are cookies, so a change must come from Daymark's own pages, not another site. A
@@ -1619,6 +1632,7 @@ export function createApp({
   const images = imageSaver(store, prepareImage, prepareVideo);
   api.route('/', imageApi(db, store, images.save, images.video, quotas));
   api.route('/', transferApi(db, store, images.bulk, quotas));
+  api.route('/', printApi({ db, baseUrl, now, store, faces, cutPhoto }));
   api.route('/', reportApi({ db, body, now }));
   api.route('/', usageApi(db, quotas));
   api.route('/admin', moderationApi({ db, auth, baseUrl, mailer, body, now }));
@@ -1626,6 +1640,9 @@ export function createApp({
   api.route('/', tokenApi({ db, body, now }));
   api.route('/', memberApi({ db, baseUrl, mode, now, body }));
   api.route('/', webhookApi({ db, baseUrl, now, fetcher: webhookFetcher, body }));
+  // A calendar link is read like a webhook is called: never to a local network (M39).
+  const checkNewDeck = (user: User) => quotas.check(user, { deck: true });
+  api.route('/', importApi({ db, body, fetcher: webhookFetcher, now, checkNewDeck }));
   if (vapid) api.route('/', memberReminderApi({ db, baseUrl, now, mailer, vapid, secret, body }));
   api.route('/', photoApi({ keys: photoKeys, fetcher }));
   api.route('/', guestBook.api);

@@ -17,6 +17,7 @@ import {
   MAX_EVENTS,
   createDeck,
   createEvent,
+  createEvents,
   deleteDeck,
   deleteEvent,
   discoverableDecks,
@@ -267,6 +268,24 @@ describe('events', () => {
     for (let i = 0; i < MAX_EVENTS; i++)
       createEvent(db, ana.id, deck.id, { ...newYear, images: [] });
     expect(() => createEvent(db, ana.id, deck.id, newYear)).toThrow(ConflictError);
+  });
+
+  it('adds several events at once after the last, all or none, and only for editors', () => {
+    const deck = createDeck(db, ana.id, { name: 'Imported', events: [newYear] });
+    const added = createEvents(db, ana.id, deck.id, [
+      { ...newYear, headline: 'One' },
+      { ...newYear, headline: 'Two', repeat: { every: 'year', startYear: 1990 } },
+    ]);
+    expect(added?.map((e) => e.headline)).toEqual(['One', 'Two']);
+    expect(getDeck(db, ana.id, deck.id)?.events.map((e) => e.headline)).toEqual([
+      newYear.headline,
+      'One',
+      'Two',
+    ]);
+    expect(createEvents(db, ben.id, deck.id, [newYear])).toBeNull();
+    const many = Array.from({ length: MAX_EVENTS - 2 }, () => newYear);
+    expect(() => createEvents(db, ana.id, deck.id, many)).toThrow(/room for 97 more/);
+    expect(getDeck(db, ana.id, deck.id)?.events).toHaveLength(3);
   });
 });
 

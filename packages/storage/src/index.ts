@@ -53,7 +53,30 @@ export {
   type FaceKey,
   type FaceLoader,
 } from './card';
-export { FontError, measureText, readWoff, textPath, type Face, type FontFile } from './font';
+export {
+  FontError,
+  measureText,
+  readWoff,
+  segmentsPath,
+  textOutline,
+  textPath,
+  type Face,
+  type FontFile,
+  type Segment,
+} from './font';
+export { PdfError, jpegInfo, pdfDocument, type Page, type PageItem } from './pdf';
+export {
+  focusCrop,
+  layoutPrint,
+  pageSvg,
+  posterPhotoBox,
+  printColours,
+  shortUrl,
+  type PhotoCutter,
+  type PrintMoment,
+  type PrintSpec,
+  type PrintTheme,
+} from './print';
 export { cardBackdrop, png } from './backdrop';
 export { grayPng } from './backdrop';
 export { EINK_DEFAULT, EINK_MAX, EINK_MIN, einkPng, type EinkSpec } from './eink';

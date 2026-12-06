@@ -2936,6 +2936,62 @@ textarea.field {
   min-width: 170px;
 }
 
+/* Print (M37): the choices beside a preview of the first page as the server draws it. */
+.print {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+}
+.print-main {
+  flex: 1 1 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.print-main > .hint {
+  margin: 0;
+}
+.print-size {
+  max-width: 240px;
+}
+.print-days {
+  align-items: flex-start;
+}
+.print-days input {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+.print-days > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.print-preview {
+  flex: 0 1 260px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 14px;
+  background: var(--wash);
+  min-height: 340px;
+}
+.print-preview img {
+  display: block;
+  width: 100%;
+  max-width: 224px;
+  height: auto;
+  aspect-ratio: 210 / 297;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.print-dialog.dialog-wide {
+  width: min(860px, calc(100vw - 32px));
+}
+
 /* Passkeys and two-step sign-in (M31) */
 .btn-tall {
   height: 50px;
@@ -3246,4 +3302,81 @@ textarea.field {
   line-height: 1.5;
   overflow-wrap: anywhere;
   white-space: pre-line;
+}
+
+/* Import (M39): a file or a link, then the moments found with a checkbox each. */
+.import-choose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.dialog form.import-link {
+  padding: 0;
+  gap: 8px;
+}
+.import-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.import-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(48vh, 420px);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.import-row + .import-row {
+  border-top: 1px solid var(--line);
+}
+.import-row .check {
+  align-items: flex-start;
+  padding: 10px 14px;
+  color: var(--ink);
+}
+.import-row .check input {
+  margin-top: 3px;
+  flex: none;
+}
+.import-row.quiet .import-what > strong {
+  color: var(--muted);
+}
+.import-what {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.import-what > strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.import-what > span {
+  font-size: 14px;
+  color: var(--muted);
+}
+.import-flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+.import-note {
+  font-size: 13px;
+  color: var(--soft);
+}
+@media (max-width: 720px) {
+  /* One scrolling area on a phone: the dialog itself, not a list inside it. */
+  .import-list ul {
+    max-height: none;
+  }
 }

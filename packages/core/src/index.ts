@@ -90,6 +90,17 @@ export {
   nextDayStart,
   whenWords,
 } from './share';
+export type { PaperSize, PrintKind, PrintOptions } from './print';
+export {
+  DEFAULT_PRINT,
+  PAPER_SIZES,
+  PRINT_KINDS,
+  doorDay,
+  printDate,
+  printDaysLeft,
+  printOptions,
+  printPath,
+} from './print';
 export { VIEW_DAYS, countsAsView, viewDay, viewDays } from './views';
 export type { Happening, MomentTime } from './next';
 export { arrivedBetween, happenedBetween, nextHappeningAt, nextMoment } from './next';
@@ -178,3 +189,12 @@ export {
   guestBookOpen,
   noReactions,
 } from './guestbook';
+
+export type { ImportCandidate, ImportKind, ImportOptions, ImportPreview } from './import';
+export {
+  ImportError,
+  markDuplicates,
+  MAX_IMPORT_ENTRIES,
+  MAX_IMPORT_TEXT,
+  readImport,
+} from './import';

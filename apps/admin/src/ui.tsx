@@ -20,6 +20,8 @@ const PATHS = {
   upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
+  print:
+    'M7 9V3h10v6M5 9h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M7 18H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2M7 14h10v7H7z',
   tv: 'M5 4h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 20h8M12 16v4',
   phone: 'M9 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11.5 18h1',
   image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01',
@@ -137,6 +139,8 @@ export function Dialog({
       className={['dialog', wide ? 'dialog-wide' : '', className].filter(Boolean).join(' ')}
       aria-label={label}
       onCancel={(e) => {
+        // A file input's own `cancel` bubbles here too (Firefox fires it); only Escape closes.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
       }}

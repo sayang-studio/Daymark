@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { api, type Me } from '../api';
 import { daysUntil, deckChips, deckMeta, deckPath, HERE, inDays, nextMoment } from '../deck-info';
 import { newDeck, usableLibrary, type Start } from '../first-deck';
-import { DeckSettings, MembersDialog, ShareDialog } from '../lazy';
+import { DeckSettings, ImportDialog, MembersDialog, PrintDialog, ShareDialog } from '../lazy';
 import { TemplatePicker } from '../TemplatePicker';
 import { useReorder } from '../reorder';
 import { Link, navigate, usePath } from '../router';
@@ -108,6 +108,7 @@ type DeckAction =
   | 'toggle-enabled'
   | 'settings'
   | 'share'
+  | 'print'
   | 'export'
   | 'members'
   | 'leave'
@@ -178,6 +179,7 @@ function DeckMenu({
           {item('Members', 'members')}
           {canEdit && item('Deck settings', 'settings')}
           {canEdit && item('Duplicate', 'duplicate')}
+          {canEdit && item('Print', 'print')}
           {canEdit && item('Export', 'export')}
           {owner &&
             item(
@@ -410,7 +412,7 @@ function NewDeck({ initial = 'blank', onClose }: { initial?: Start; onClose: () 
 }
 
 /** The dashboard with no decks: the guided first deck is the one button (M18). */
-function NoDecks({ onTemplate }: { onTemplate: () => void }) {
+function NoDecks({ onTemplate, onImport }: { onTemplate: () => void; onImport: () => void }) {
   return (
     <div className="panel empty-state">
       <span className="empty-mark" aria-hidden="true">
@@ -429,7 +431,10 @@ function NoDecks({ onTemplate }: { onTemplate: () => void }) {
         <button className="linkish" onClick={onTemplate}>
           start from a template
         </button>
-        , or import a deck from a file
+        , or{' '}
+        <button className="linkish" onClick={onImport}>
+          import from a calendar or a file
+        </button>
       </p>
     </div>
   );
@@ -520,10 +525,12 @@ export function Dashboard({
   const [creating, setCreating] = useState<Start | null>(null);
   const [settingsFor, setSettingsFor] = useState<MemberDeck | null>(null);
   const [sharing, setSharing] = useState<MemberDeck | null>(null);
+  const [printing, setPrinting] = useState<MemberDeck | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [importing, setImporting] = useState(false);
   const [imported, setImported] = useState<string | null>(null);
-  const importFile = useRef<HTMLInputElement>(null);
+  // Import (M39): a calendar, birthdays or contacts into moments, or a Daymark deck as before.
+  const [importOpen, setImportOpen] = useState(false);
 
   const importDeck = async (file: File) => {
     setImporting(true);
@@ -594,6 +601,7 @@ export function Dashboard({
         setLeft(`You left ${deck.name}.${by ? ` Ask ${by} to add you again.` : ''}`);
         announce(`You left ${deck.name}`);
       } else if (action === 'share') setSharing(deck);
+      else if (action === 'print') setPrinting(deck);
       else if (action === 'export') {
         const { blob, name } = await api.exportDeck(deck.id);
         const url = URL.createObjectURL(blob);
@@ -674,21 +682,11 @@ export function Dashboard({
                   {arranging ? 'Done' : 'Arrange'}
                 </button>
               )}
-              <input
-                ref={importFile}
-                type="file"
-                accept=".zip,application/zip"
-                hidden
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = '';
-                  if (file) void importDeck(file);
-                }}
-              />
               <button
                 className="btn btn-quiet"
+                aria-haspopup="dialog"
                 disabled={importing}
-                onClick={() => importFile.current?.click()}
+                onClick={() => setImportOpen(true)}
               >
                 <Icon name="upload" />
                 {importing ? 'Importing…' : 'Import'}
@@ -725,7 +723,7 @@ export function Dashboard({
             it from Deck settings.
           </p>
         ) : decks.length === 0 ? (
-          <NoDecks onTemplate={() => setCreating('trip')} />
+          <NoDecks onTemplate={() => setCreating('trip')} onImport={() => setImportOpen(true)} />
         ) : (
           <div className="grid">
             {visible.map((deck, i) => (
@@ -762,14 +760,30 @@ export function Dashboard({
         )}
       </main>
       {creating && <NewDeck initial={creating} onClose={() => setCreating(null)} />}
+      {importOpen && (
+        <ImportDialog
+          decks={decks ?? []}
+          onClose={() => setImportOpen(false)}
+          onDeckFile={(file) => void importDeck(file)}
+          onDone={(id, added) => {
+            announce(`${String(added)} ${added === 1 ? 'moment' : 'moments'} added`);
+            navigate(`/decks/${id}`);
+          }}
+        />
+      )}
       {sharing && (
         <ShareDialog
           deck={sharing}
           origin={origin}
           onClose={() => setSharing(null)}
+          onPrint={() => {
+            setPrinting(sharing);
+            setSharing(null);
+          }}
           onSaved={replace}
         />
       )}
+      {printing && <PrintDialog deck={printing} onClose={() => setPrinting(null)} />}
       {membersOf && (
         <MembersDialog
           deck={membersOf}
