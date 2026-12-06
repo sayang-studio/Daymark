@@ -12,6 +12,7 @@ import {
   type DeckRole,
 } from '@daymark/core';
 import {
+  forgetLostSubscribers,
   addMemberByEmail,
   createDeckInvite,
   deckRole,
@@ -103,6 +104,7 @@ export function memberApi({
     const leaving = c.req.param('user') === c.get('user').id;
     requireRole(db, c, leaving ? 'viewer' : 'owner');
     if (!removeMember(db, deckId(c), c.req.param('user'))) throw notFound();
+    forgetLostSubscribers(db);
     return c.body(null, 204);
   });
 

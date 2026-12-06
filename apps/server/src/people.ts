@@ -4,6 +4,7 @@
 import { randomBytes } from 'node:crypto';
 
 import {
+  forgetLostSubscribers,
   addOrRaise,
   approveUser,
   claimInvite,
@@ -277,6 +278,7 @@ export function adminApi({ db, auth, baseUrl, mode, store, body, hashToken }: Pe
       keepAnAdmin(user.id);
       await auth.api.banUser({ headers: headers(c), body: { userId: user.id } });
     });
+    forgetLostSubscribers(db);
     return summary(c, user.id);
   });
   api.post('/users/:id/enable', async (c) => {

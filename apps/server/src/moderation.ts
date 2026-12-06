@@ -18,6 +18,7 @@ import {
   type Usage,
 } from '@daymark/core';
 import {
+  forgetLostSubscribers,
   addReport,
   decksMadeBy,
   deckById,
@@ -317,6 +318,7 @@ export function moderationApi({
         }
         await auth.api.banUser({ headers: c.req.raw.headers, body: { userId: writer } });
       });
+      forgetLostSubscribers(db);
     }
     // Disabling the writer hides their greeting too: a banned account's words stay up otherwise.
     hideGuestPost(db, id, me.id, at);
@@ -357,11 +359,13 @@ export function moderationApi({
         }
         await auth.api.banUser({ headers: c.req.raw.headers, body: { userId: maker.id } });
       });
+      forgetLostSubscribers(db);
       resolveReports(db, 'deck', deck.id, 'actioned', me.id, at);
       return c.body(null, 204);
     }
     const hold = action === 'unlist' ? 'unlisted' : 'disabled';
     holdDeck(db, deck.id, hold, reasons, at);
+    forgetLostSubscribers(db);
     resolveReports(db, 'deck', deck.id, 'actioned', me.id, at);
     await tellOwners(db, mailer, baseUrl, deck, hold, reasons);
     return c.body(null, 204);

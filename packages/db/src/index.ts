@@ -146,6 +146,7 @@ export {
   deleteReminder,
   forgetEndpoint,
   forgetVisitors,
+  forgetLostSubscribers,
   getReminder,
   markReminderChecked,
   memberContact,
