@@ -169,3 +169,12 @@ export {
   programmeDay,
   programmeState,
 } from './programme';
+
+export type { ImportCandidate, ImportKind, ImportOptions, ImportPreview } from './import';
+export {
+  ImportError,
+  markDuplicates,
+  MAX_IMPORT_ENTRIES,
+  MAX_IMPORT_TEXT,
+  readImport,
+} from './import';

@@ -40,8 +40,10 @@ test('export a deck, delete it, and import it back', async ({ page, owner }, tes
   await expect(card()).toHaveCount(0);
   expect((await owner.decks()).some((d) => d.id === deck.id)).toBe(false);
 
+  // Import (M39) opens a dialog for calendars and birthdays; a deck's .zip still goes in there.
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Import' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Choose a file' }).click();
   await (await chooser).setFiles(archive);
   // It keeps its access; the short link doesn't travel, since the name may be taken here.
   await expect(page.getByText(`${name} is imported: it has no short link yet.`)).toBeVisible();

@@ -22,7 +22,13 @@ describe('webhook calls on Node', () => {
     const server = createServer((req, res) => {
       received.push(req);
       req.resume();
-      req.on('end', () => res.writeHead(204).end());
+      req.on('end', () => {
+        // A calendar link (M39) reads the answer and sees a redirect without following it.
+        if (req.url === '/calendar.ics')
+          res.writeHead(200, { 'content-type': 'text/calendar' }).end('BEGIN:VCALENDAR');
+        else if (req.url === '/moved') res.writeHead(302, { location: 'http://10.0.0.5/' }).end();
+        else res.writeHead(204).end();
+      });
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     port = (server.address() as AddressInfo).port;
@@ -74,6 +80,18 @@ describe('webhook calls on Node', () => {
     const error: unknown = await fetcher(request, { publicOnly: true }).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(LocalAddressError);
+  });
+
+  it('hand back the answer’s body and a redirect’s location, without following it', async () => {
+    const fetcher = pinnedFetcher(resolvesTo('127.0.0.1'));
+    const base = `http://calendar.example.com:${String(port)}`;
+    const res = await fetcher(new Request(`${base}/calendar.ics`));
+    expect(res.headers.get('content-type')).toBe('text/calendar');
+    expect(await res.text()).toBe('BEGIN:VCALENDAR');
+    const moved = await fetcher(new Request(`${base}/moved`, { redirect: 'manual' }));
+    expect(moved.status).toBe(302);
+    expect(moved.headers.get('location')).toBe('http://10.0.0.5/');
+    expect(received.map((r) => r.url)).toEqual(['/calendar.ics', '/moved']);
   });
 
   it('tell local addresses from public ones', () => {

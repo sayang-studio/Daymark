@@ -1,11 +1,12 @@
-// Webhook calls on Node (M29): resolve the name, refuse an address on a local network for owners
-// who aren't admins, and connect to the very address that was checked, so a name can't resolve
-// to a public address for the check and a private one for the call (DNS rebinding).
+// Webhook calls and calendar links on Node (M29, M39): resolve the name, refuse an address on a
+// local network when asked to, and connect to the very address that was checked, so a name can't
+// resolve to a public address for the check and a private one for the call (DNS rebinding).
 
 import { lookup as dnsLookup } from 'node:dns/promises';
 import http from 'node:http';
 import https from 'node:https';
 import { isIP, type LookupFunction } from 'node:net';
+import { Readable } from 'node:stream';
 
 import { LocalAddressError, localAddress, type Fetcher } from './webhooks';
 
@@ -37,10 +38,24 @@ export function pinnedFetcher(lookup: AddressLookup = systemLookup): Fetcher {
         url,
         { method: request.method, headers, lookup: pinned, signal: request.signal },
         (res) => {
-          // Only the status matters; a redirect isn't followed.
-          res.resume();
+          // A redirect isn't followed: the caller checks where it points first (M39). A webhook
+          // cancels the body; an import reads it, up to its own limit.
           const status = res.statusCode ?? 502;
-          resolve(new Response(null, { status: status >= 200 && status <= 599 ? status : 502 }));
+          const ok = status >= 200 && status <= 599;
+          const headers = new Headers();
+          for (const name of ['location', 'content-type', 'content-length']) {
+            const value = res.headers[name];
+            if (typeof value === 'string') headers.set(name, value);
+          }
+          const bodyless =
+            !ok || status === 204 || status === 205 || status === 304 || request.method === 'HEAD';
+          if (bodyless) res.resume();
+          resolve(
+            new Response(bodyless ? null : (Readable.toWeb(res) as ReadableStream<Uint8Array>), {
+              status: ok ? status : 502,
+              headers,
+            }),
+          );
         },
       );
       req.on('error', reject);

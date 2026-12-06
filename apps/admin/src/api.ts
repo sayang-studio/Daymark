@@ -8,6 +8,9 @@ import type {
   DeckPatch,
   EventCreate,
   EventPatch,
+  ImportPreview,
+  ImportRead,
+  ImportSave,
   InstanceSettings,
   CollectionCreate,
   CollectionPatch,
@@ -316,6 +319,10 @@ export const api = {
     if (!res.ok) throw errorFrom(res.status, body);
     return body as MemberDeck;
   },
+  // Import (M39): read a file or link into moments to choose from, then add the chosen ones.
+  readImport: (input: ImportRead) => request<ImportPreview>('POST', '/api/import/read', input),
+  saveImport: (input: ImportSave) =>
+    request<{ deck: string; added: number }>('POST', '/api/import', input),
   updateSettings: (patch: SettingsPatch) =>
     request<InstanceSettings>('PATCH', '/api/settings', patch),
 

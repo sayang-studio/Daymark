@@ -139,6 +139,8 @@ export function Dialog({
       className={['dialog', wide ? 'dialog-wide' : '', className].filter(Boolean).join(' ')}
       aria-label={label}
       onCancel={(e) => {
+        // A file input's own `cancel` bubbles here too (Firefox fires it); only Escape closes.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
       }}

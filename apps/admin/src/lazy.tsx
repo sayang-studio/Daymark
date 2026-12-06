@@ -3,6 +3,7 @@
 import { Suspense, lazy, type ComponentProps } from 'react';
 
 import type { DeckSettings as DeckSettingsNow } from './DeckSettings';
+import type { ImportDialog as ImportDialogNow } from './ImportDialog';
 import type { MembersDialog as MembersDialogNow } from './MembersDialog';
 import type { PhotoSearch as PhotoSearchNow } from './PhotoSearch';
 import type { Preview as PreviewNow } from './Preview';
@@ -11,6 +12,9 @@ import type { ShareDialog as ShareDialogNow } from './ShareDialog';
 
 const DeckSettingsChunk = lazy(() =>
   import('./DeckSettings').then((m) => ({ default: m.DeckSettings })),
+);
+const ImportDialogChunk = lazy(() =>
+  import('./ImportDialog').then((m) => ({ default: m.ImportDialog })),
 );
 const MembersDialogChunk = lazy(() =>
   import('./MembersDialog').then((m) => ({ default: m.MembersDialog })),
@@ -70,6 +74,14 @@ export function PrintDialog(props: ComponentProps<typeof PrintDialogNow>) {
   return (
     <Suspense fallback={null}>
       <PrintDialogChunk {...props} />
+    </Suspense>
+  );
+}
+
+export function ImportDialog(props: ComponentProps<typeof ImportDialogNow>) {
+  return (
+    <Suspense fallback={null}>
+      <ImportDialogChunk {...props} />
     </Suspense>
   );
 }
