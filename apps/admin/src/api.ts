@@ -88,6 +88,8 @@ export type Instance = {
   photos: PhotoProvider[];
   /** Whether this server can prepare video backgrounds (M27): ffmpeg, or Cloudflare's binding. */
   video: boolean;
+  /** Whether an admin switched on the MCP endpoint for AI assistants (M41). */
+  mcp: boolean;
 };
 /** One person on the admins' users list. Dates arrive as ISO strings. */
 export type Person = Me & {

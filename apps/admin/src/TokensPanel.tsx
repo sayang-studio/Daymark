@@ -3,7 +3,7 @@
 import { TokenCreateSchema, type ApiToken, type TokenScope } from '@daymark/core';
 import { useEffect, useState, type FormEvent } from 'react';
 
-import { api } from './api';
+import { api, type Instance } from './api';
 import { announce } from './ui';
 
 const SCOPES: Record<TokenScope, string> = {
@@ -30,7 +30,33 @@ export function tokenState(token: ApiToken, now: number): string {
     : `Runs out ${day(token.expiresAt)}`;
 }
 
-export function TokensPanel() {
+/** The address of the MCP endpoint (M41), on the configured origin. */
+export const mcpUrl = (baseUrl: string) => new URL('/mcp', baseUrl).href;
+
+/** How to add the endpoint to Claude Code: one command with the token in a header. */
+export const claudeCodeCommand = (baseUrl: string, secret: string) =>
+  `claude mcp add --transport http daymark ${mcpUrl(baseUrl)} --header "Authorization: Bearer ${secret}"`;
+
+/**
+ * How to add it to Claude Desktop, whose config file starts local servers only: `mcp-remote`
+ * bridges to the endpoint. The header has no space after the colon, which some shells split on.
+ */
+export const claudeDesktopConfig = (baseUrl: string, secret: string) =>
+  JSON.stringify(
+    {
+      mcpServers: {
+        daymark: {
+          command: 'npx',
+          args: ['mcp-remote', mcpUrl(baseUrl), '--header', 'Authorization:${DAYMARK_TOKEN}'],
+          env: { DAYMARK_TOKEN: `Bearer ${secret}` },
+        },
+      },
+    },
+    null,
+    2,
+  );
+
+export function TokensPanel({ instance }: { instance: Pick<Instance, 'baseUrl' | 'mcp'> }) {
   const [tokens, setTokens] = useState<ApiToken[] | null>(null);
   const [name, setName] = useState('');
   const [scope, setScope] = useState<TokenScope>('read');
@@ -96,6 +122,16 @@ export function TokensPanel() {
       setError('Couldn’t copy. Select the token and copy it yourself.');
     }
   };
+  const copyText = async (text: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      announce(`${what} copied`);
+    } catch {
+      setError('Couldn’t copy. Select the text and copy it yourself.');
+    }
+  };
+  // A token made just now goes into the instructions; otherwise a placeholder to replace.
+  const secretForSetup = made?.secret ?? 'dmk_…';
 
   const now = Date.now();
   return (
@@ -149,6 +185,49 @@ export function TokensPanel() {
             </li>
           ))}
         </ul>
+      )}
+
+      {instance.mcp && (
+        <div className="mcp-setup">
+          <h3>Use with Claude</h3>
+          <p className="hint" style={{ margin: 0 }}>
+            Claude Code, Claude Desktop and other MCP clients can read your decks, and with a read
+            and write token add and change moments.{' '}
+            {made ? 'Your new token is filled in.' : 'Make a token, then replace dmk_… with it.'}
+          </p>
+          <span className="lbl">Claude Code: run in a terminal</span>
+          <pre className="mcp-snippet" tabIndex={0} aria-label="Claude Code command">
+            <code>{claudeCodeCommand(instance.baseUrl, secretForSetup)}</code>
+          </pre>
+          <div>
+            <button
+              className="btn btn-quiet"
+              type="button"
+              onClick={() =>
+                void copyText(claudeCodeCommand(instance.baseUrl, secretForSetup), 'Command')
+              }
+            >
+              Copy command
+            </button>
+          </div>
+          <span className="lbl">
+            Claude Desktop: add to claude_desktop_config.json (needs Node.js)
+          </span>
+          <pre className="mcp-snippet" tabIndex={0} aria-label="Claude Desktop settings">
+            <code>{claudeDesktopConfig(instance.baseUrl, secretForSetup)}</code>
+          </pre>
+          <div>
+            <button
+              className="btn btn-quiet"
+              type="button"
+              onClick={() =>
+                void copyText(claudeDesktopConfig(instance.baseUrl, secretForSetup), 'Settings')
+              }
+            >
+              Copy settings
+            </button>
+          </div>
+        </div>
       )}
 
       <form className="token-form" onSubmit={(e) => void create(e)}>

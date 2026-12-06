@@ -334,7 +334,7 @@ export function Account({
 
           <StoragePanel />
 
-          <TokensPanel />
+          <TokensPanel instance={instance} />
 
           <div className="account-foot">
             <span className="hint">

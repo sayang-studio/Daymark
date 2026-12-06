@@ -395,6 +395,8 @@ export const InstanceSettingsSchema = z.object({
   secondStep: z.enum(['off', 'admins', 'everyone']),
   /** Limits for each person who isn't an admin (M38); all `null`, none. */
   quotas: QuotasSchema,
+  /** The `/mcp` endpoint for AI assistants, signed in with an access token (M41); off by default. */
+  mcp: z.boolean(),
 });
 
 export type Id = z.infer<typeof IdSchema>;
@@ -447,4 +449,5 @@ export const DEFAULT_SETTINGS: InstanceSettings = {
   discoverableDecks: false,
   secondStep: 'off',
   quotas: { storageMb: null, decks: null, photos: null, videos: null },
+  mcp: false,
 };

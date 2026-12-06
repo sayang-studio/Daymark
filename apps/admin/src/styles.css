@@ -2586,6 +2586,31 @@ textarea.field {
   gap: 16px;
 }
 
+/* The MCP endpoint's setup (M41), under the access tokens. */
+.mcp-setup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.mcp-setup h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.mcp-snippet {
+  margin: 0;
+  padding: 12px;
+  overflow-x: auto;
+  background: var(--wash);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
 /* Shared decks (M23): the members dialog, shared cards and the stale-save message. */
 .member-list {
   list-style: none;
