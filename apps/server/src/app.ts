@@ -1606,7 +1606,10 @@ export function createApp({
     if (patch.discoverable === true) {
       // Found by anyone (M30): only while the instance allows it, for a deck anyone may open.
       if (!getSettings(db).discoverableDecks) {
-        throw new HTTPException(400, { message: 'This Daymark doesn’t list decks publicly' });
+        throw new HTTPException(400, {
+          message:
+            'This Daymark doesn’t let decks show in search results. An admin can turn on “Decks in search results” in Settings.',
+        });
       }
       const next = {
         enabled: patch.enabled ?? current.enabled,

@@ -133,6 +133,8 @@ describe('while the instance doesn’t allow it (the default)', () => {
   it('refuses the switch and keeps every deck out of search engines', async () => {
     const refused = await patchDeck(ana, deck.id, { discoverable: true });
     expect(refused.status).toBe(400);
+    // In the words of the setting that would allow it (M30).
+    expect(JSON.stringify(refused.body)).toContain('“Decks in search results”');
     expect((await text('/robots.txt')).body).toBe('User-agent: *\nDisallow: /\n');
     expect((await text('/sitemap.xml')).status).toBe(404);
     const page = await text('/d/harbour');
