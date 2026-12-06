@@ -1,3 +1,6 @@
+// First, before any schema is built: see no-eval.ts.
+import '@daymark/core/no-eval';
+
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
