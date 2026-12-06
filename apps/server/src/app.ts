@@ -1235,7 +1235,7 @@ export function createApp({
   // A moment's address has the same gate; the cookie is the deck's.
   app.post('/d/:ref/:moment', unlock);
 
-  app.get('/media/*', mediaRoute(store));
+  app.get('/media/*', mediaRoute(store, db));
 
   // For uptime monitors: 503 only when the database fails, which a restart may fix; storage
   // that doesn't answer leaves Daymark up but `degraded`.
