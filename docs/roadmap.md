@@ -21,22 +21,22 @@ agent can run, `--you` for the ones that need the owner).
 | [M1 Core model](milestones/m1.md) | Done |  | Types and zod schemas for users, decks, events, routes, images and settings; the export format |
 | [M2 Server and database](milestones/m2.md) | Done |  | apps/server on Hono and Node, packages/db with Drizzle and SQLite, migrations, configuration from the environment, deck and event API |
 | [M3 Authentication and users](milestones/m3.md) | Done | 1 | Better Auth with email and password, single-owner mode, open or closed registration, admin role |
-| [M4 Presentation engine](milestones/m4.md) | Done | 2 | packages/presentation and public deck pages at /d/<slug>: full-screen sections, slideshow, live countdown, route arc, arrival state, navigation |
-| [M5 Management app](milestones/m5.md) | Done | 2 | apps/admin in React and Vite: dashboard, deck editor with drag-and-drop, live preview, deck settings |
-| [M6 Images and storage](milestones/m6.md) | Done | 2 | packages/storage with uploads to S3-compatible storage, an admin library and external URLs; resizing, ordering, focal points |
-| [M7 Sharing and access](milestones/m7.md) | Done | 2 | Private, link and password access, short links, QR codes, dashboard visibility and disabling a deck |
+| [M4 Presentation engine](milestones/m4.md) | Done | 3 | packages/presentation and public deck pages at /d/<slug>: full-screen sections, slideshow, live countdown, route arc, arrival state, navigation |
+| [M5 Management app](milestones/m5.md) | Done | 3 | apps/admin in React and Vite: dashboard, deck editor with drag-and-drop, live preview, deck settings |
+| [M6 Images and storage](milestones/m6.md) | Done | 3 | packages/storage with uploads to S3-compatible storage, an admin library and external URLs; resizing, ordering, focal points |
+| [M7 Sharing and access](milestones/m7.md) | Done | 1 | Private, link and password access, short links, QR codes, dashboard visibility and disabling a deck |
 | [M8 Self-hosting](milestones/m8.md) | Done | 4 | Docker image, compose.yml with RustFS, persistent volumes, configuration reference, install, upgrade and backup docs |
 | [M9 Landing page and export](milestones/m9.md) | Done | 1 | The public landing page, deck export and import with images, admin settings screen |
 | [M10 Cloudflare target](milestones/m10.md) | Done | 4 | Optional second deployment on Cloudflare Workers with a Durable Object, R2 and Images |
 | [M11 Countdown layouts](milestones/m11.md) | Done | 1 | Five ways to show the time left, chosen per moment with a deck and instance default |
-| [M12 SEO foundation](milestones/m12.md) | Done | 3 | robots.txt, sitemap, canonical URLs, icons and manifest, a social card and structured data for the landing page, with indexing an admin setting |
+| [M12 SEO foundation](milestones/m12.md) | Done | 4 | robots.txt, sitemap, canonical URLs, icons and manifest, a social card and structured data for the landing page, with indexing an admin setting |
 | [M13 GEO and content](milestones/m13.md) | Done | 2 | llms.txt, an FAQ with direct answers, a page per use case with a live demo deck, and a self-hosting page, so search engines and AI answers can cite Daymark |
 | [M14 Embeddable countdown](milestones/m14.md) | Done | 1 | A countdown widget for one moment that anyone can put on another website with an iframe or a script tag |
 | [M15 Share one moment](milestones/m15.md) | Done | 3 | A link to a single moment and a generated preview image with its countdown, so links look good in messages and on social media |
 | [M16 Recurring moments](milestones/m16.md) | Done | 1 | Birthdays, anniversaries and other moments that come back every year (or month) and count down to the next time |
 | [M17 Calendar](milestones/m17.md) | Done | 3 | Add to calendar for visitors (.ics, Google, Outlook) and a calendar feed for a deck |
 | [M18 First deck and templates](milestones/m18.md) | Done | 2 | A guided first deck, ready-made templates (trip, birthday, wedding, holidays) and better empty states in the management app |
-| [M19 Phone and app feel](milestones/m19.md) | Done | 5 | Install a deck on the home screen as a full-screen app, a smoother editor on phones, and a lighter management app |
+| [M19 Phone and app feel](milestones/m19.md) | Done | 6 | Install a deck on the home screen as a full-screen app, a smoother editor on phones, and a lighter management app |
 | [M20 End-to-end tests](milestones/m20.md) | Done | 2 | Playwright tests in CI with real mouse drags, real file choosers, an axe audit and visual snapshots of the deck layouts |
 | [M21 User management](milestones/m21.md) | Done | 4 | Admins invite, disable and delete users and reset passwords; password reset by mail as an optional integration |
 | [M22 Owner insights and backups](milestones/m22.md) | Done | 4 | View counts per deck without tracking, scheduled backups to S3, and a notice in the app when a new version is out |
@@ -54,7 +54,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M34 The day itself](milestones/m34.md) | Done | 3 | On the day, a moment can turn from a countdown into its programme: what happens when, with “now” and “next” |
 | [M35 Social sign-in and verified sign-up](milestones/m35.md) | Done | 6 | Optional Google, Facebook and GitHub sign-in, magic links, required email verification for self sign-up, and safer open sign-up |
 | [M36 TV and kiosk mode](milestones/m36.md) | Done | 4 | A full-screen mode for a TV or a tablet on the wall that moves through a deck's moments by itself and stays readable for weeks |
-| [M37 Print kit](milestones/m37.md) | Done | 3 | Printable posters, place cards and advent sheets as PDF with a QR code, drawn by the server itself |
+| [M37 Print kit](milestones/m37.md) | Done | 2 | Printable posters, place cards and advent sheets as PDF with a QR code, drawn by the server itself |
 | [M38 Moderation and quotas](milestones/m38.md) | Done | 2 | Reports of shared decks by signed-in people, an admin queue that holds decks or disables accounts, quotas per person, a daily summary by mail, and mail on Workers through Email Sending |
 | [M39 Import](milestones/m39.md) | Done | 4 | Make moments from a calendar file, a Google Calendar export or a list of birthdays, choosing what to bring in |
 | [M40 Landing page refresh](milestones/m40.md) | Done | 1 | The landing page, use-case pages and screenshots show Daymark as it is after M12 to M43, promising only what the instance offers |
