@@ -553,6 +553,14 @@ export function createAuth({
           },
         },
         update: {
+          // Opening the link sent to a new address proves it (M46): Better Auth would carry over
+          // an unconfirmed old address's state, and password links go only to confirmed ones.
+          before: (data, ctx) =>
+            Promise.resolve(
+              ctx?.path === '/verify-email' && typeof data.email === 'string'
+                ? { data: { ...data, emailVerified: true } }
+                : { data },
+            ),
           // However the address got confirmed (the mailed link, a sign-in link, a provider that
           // vouches for it), the account no longer waits for it.
           after: (user) => {

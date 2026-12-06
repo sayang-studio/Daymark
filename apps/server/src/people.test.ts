@@ -587,6 +587,8 @@ describe('changing one’s email with mail (M46)', () => {
   });
 
   it('keeps the old address until a link sent to the new one is opened', async () => {
+    // An address never confirmed before is confirmed by the link to the new one.
+    db.run(sql`update users set email_verified = 0 where id = ${ana.id}`);
     const asked = await call(ana, 'PUT', '/api/account/email', {
       email: 'ana.new@example.com',
       password: PASSWORD,
@@ -608,7 +610,27 @@ describe('changing one’s email with mail (M46)', () => {
     expect(opened.headers.get('location')).toBe('/app/account');
     expect((await signIn('ana.new@example.com')).status).toBe(200);
     expect((await signIn('ana@example.com')).status).toBe(401);
+    const row = db.get<{ v: number }>(
+      sql`select email_verified as v from users where id = ${ana.id}`,
+    );
+    expect(row?.v).toBe(1);
   });
+
+  it('mails a new address three times an hour at most', async () => {
+    for (const n of [1, 2, 3]) {
+      const res = await call(ana, 'PUT', '/api/account/email', {
+        email: `ana${String(n)}@example.com`,
+        password: PASSWORD,
+      });
+      expect(res.status).toBe(202);
+    }
+    const fourth = await call(ana, 'PUT', '/api/account/email', {
+      email: 'ana4@example.com',
+      password: PASSWORD,
+    });
+    expect(fourth.status).toBe(429);
+    expect(sent.filter((m) => m.subject.startsWith('Confirm your new email'))).toHaveLength(3);
+  }, 20_000);
 
   it('never changes it through Better Auth’s own route, which asks for no password', async () => {
     const res = await app.request('/api/auth/change-email', {

@@ -369,6 +369,8 @@ export function accountApi({ db, auth, body, mailer }: PeopleOptions) {
   const api = new Hono<Env>();
   // Ten wrong passwords per account every quarter of an hour, as for deck passwords.
   const attempts = attemptLimiter();
+  // Each right-password change mails a link to the address typed: three an hour at most (M46).
+  const changeMails = attemptLimiter(3, 3600_000);
 
   // A new email needs the current password: it is what signs in, and what a reset link goes to.
   api.put('/account/email', async (c) => {
@@ -411,6 +413,10 @@ export function accountApi({ db, auth, body, mailer }: PeopleOptions) {
     }
     // With mail, the address changes only once a link sent to it is opened (M46).
     if (mailer && next !== me.email) {
+      if (changeMails.blocked(me.id)) {
+        return c.json({ error: 'Too many changes. Wait an hour and try again.' }, 429);
+      }
+      changeMails.fail(me.id);
       await auth.api.changeEmail({
         headers: c.req.raw.headers,
         body: { newEmail: next, callbackURL: '/app/account' },

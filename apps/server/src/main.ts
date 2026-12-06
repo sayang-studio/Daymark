@@ -18,7 +18,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 
 import { createApp } from './app';
 import { createAuth, ensureOwner, loadSecret, madeSecret } from './auth';
-import { runCommand } from './cli';
+import { isCommand, runCommand } from './cli';
 import { runBackup, scheduleBackups } from './backup';
 import { loadConfig } from './config';
 import { logError } from './log';
@@ -49,7 +49,7 @@ const adminIndex = existsSync(adminHtml) ? readFileSync(adminHtml, 'utf8') : und
 const { db, close, serialize } = openDatabase({ path: config.databasePath, migrationsFolder });
 
 // `node dist/main.js reset-password <email>` and the like run one command and stop (M46).
-if (process.argv.length > 2) {
+if (isCommand(process.argv[2])) {
   const code = await runCommand(process.argv.slice(2), db, (line) => console.log(line), new Date());
   close();
   process.exit(code);
