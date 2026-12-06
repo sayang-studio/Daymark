@@ -220,6 +220,13 @@ describe('renderDeck', () => {
   });
 });
 
+describe('the scrim (M28)', () => {
+  it('is at least as dark as the contrast test assumes where the words sit', () => {
+    expect(DECK_CSS).toContain('rgb(var(--dm-ink) / 0.52) 55%');
+    expect(DECK_CSS).toContain('rgb(var(--dm-ink) / 0.78) 80%');
+  });
+});
+
 describe('themes', () => {
   const winter = resolveTheme({ preset: 'winter' });
   const party = resolveTheme({ preset: 'party', kenBurns: false });

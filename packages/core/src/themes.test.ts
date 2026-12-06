@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { FONT_IDS, FONTS } from './fonts';
 import { DEFAULT_THEME, ThemeIdSchema } from './schema';
-import { blend, contrastRatio, LOOK_KEYS, THEMES, themePreset } from './themes';
+import { blend, contrastRatio, LOOK_KEYS, SCRIM_BANDS, THEMES, themePreset } from './themes';
 
 const WHITE = '#ffffff';
 const BLACK = '#000000';
@@ -64,6 +64,24 @@ describe('themes', () => {
         expect(contrastRatio(accentSoft, ground)).toBeGreaterThanOrEqual(4.5);
         // The accent marks dots, rules and the route: a graphic, so 3:1.
         expect(contrastRatio(accent, ground)).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
+
+  // Where the words really sit the scrim is lighter than at its foot (M28, M11): the headline and
+  // the numbers (large, 3:1) from its `large` band, the small labels (4.5:1) from its `small` one.
+  it.each(THEMES.map((t) => [t.name, t] as const))(
+    '%s keeps its words readable where they sit over a light or dark photo',
+    (_name, theme) => {
+      const { ink, scrim, text, label, accentSoft } = theme.tokens;
+      expect(scrim).toBeGreaterThanOrEqual(SCRIM_BANDS.small.alpha);
+      for (const photo of [WHITE, BLACK]) {
+        const large = blend(ink, SCRIM_BANDS.large.alpha, photo);
+        expect(contrastRatio(text, large)).toBeGreaterThanOrEqual(3);
+        const small = blend(ink, SCRIM_BANDS.small.alpha, photo);
+        for (const colour of [text, label, accentSoft]) {
+          expect(contrastRatio(colour, small)).toBeGreaterThanOrEqual(4.5);
+        }
       }
     },
   );
