@@ -50,6 +50,7 @@ import {
   reorderEvents,
   updateDeck,
   updateEvent,
+  upgradePasswordHash,
   updateSettings,
   keepOpenSessions,
   type DeckUpdate,
@@ -120,6 +121,7 @@ import {
   hashPassword,
   unlockCookieName,
   unlockToken,
+  upgradedHash,
   validUnlock,
   verifyPassword,
 } from './access';
@@ -1207,6 +1209,14 @@ export function createApp({
       return gate(c, found, 'That isn’t the password. Check it with whoever shared the deck.', 401);
     }
     attempts.clear(who);
+    // A hash from before 1.0 moves up to today's cost now that the password is known (M46); it
+    // keeps its salt, so other visitors' cookies stay good. A failed save waits for the next one.
+    try {
+      const upgraded = await upgradedHash(password, found.passwordHash);
+      if (upgraded) upgradePasswordHash(db, deck.id, found.passwordHash, upgraded);
+    } catch (error) {
+      logError('Couldn’t upgrade a deck password', error);
+    }
     // The guest book (M32) and photos from guests (M33) are reached under /api, behind the same
     // gate: the cookie goes there too, and nowhere else.
     for (const path of ['/d/', '/api/guestbook/', '/api/guest-photos/']) {

@@ -22,6 +22,7 @@ export {
   duplicateDeck,
   duplicateEvent,
   findDeckByRef,
+  upgradePasswordHash,
   getDeck,
   importDeck,
   listDecks,

@@ -1,3 +1,4 @@
+import { scryptSync } from 'node:crypto';
 import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +13,7 @@ import {
 } from '@daymark/core';
 import { fontStack } from '@daymark/core/fonts';
 import { findDeckByRef, type Db, type User } from '@daymark/db';
+import { sql } from 'drizzle-orm';
 import { openDatabase } from '@daymark/db/sqlite';
 import {
   folderStore,
@@ -781,6 +783,32 @@ describe('public deck pages', () => {
     await call(ana, 'PATCH', `/api/decks/${deck.id}`, { password: 'new snowfall' });
     const again = await app.request('/d/snow', { headers: { cookie: cookie.split(';')[0] ?? '' } });
     expect(await again.text()).toContain('Enter the password');
+  });
+
+  it('opens a deck whose password was hashed before 1.0, and hashes it again at today’s cost', async () => {
+    const deck = await deckWith({ access: 'password', password: 'snowfall', slug: 'old-snow' });
+    // As stored before M46: scrypt N=2^14, r=8, p=1, in three parts.
+    const salt = Buffer.alloc(16, 3);
+    const legacy = [
+      'scrypt',
+      salt.toString('base64url'),
+      scryptSync('snowfall', salt, 32, { N: 16384, r: 8, p: 1 }).toString('base64url'),
+    ].join('$');
+    db.run(sql`update decks set password_hash = ${legacy} where id = ${deck.id}`);
+    const right = await unlock('old-snow', 'snowfall');
+    expect(right.status).toBe(303);
+    const stored = findDeckByRef(db, 'old-snow')?.passwordHash ?? '';
+    expect(stored.split('$').slice(0, 3)).toEqual([
+      'scrypt',
+      '32768.8.3',
+      salt.toString('base64url'),
+    ]);
+    // The cookie it gave, and the next check, work with the new hash.
+    const cookie = (right.headers.getSetCookie()[0] ?? '').split(';')[0] ?? '';
+    expect(await (await app.request('/d/old-snow', { headers: { cookie } })).text()).toContain(
+      'class="dm-moment',
+    );
+    expect((await unlock('old-snow', 'snowfall')).status).toBe(303);
   });
 
   it('never stores the password, and needs one before access by password', async () => {
