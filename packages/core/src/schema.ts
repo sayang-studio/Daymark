@@ -180,6 +180,8 @@ export const RepeatSchema = z
 export const MAX_ALBUM = 40;
 /** The most photographs a moment shows. */
 export const MAX_IMAGES = 20;
+/** The most photographs a deck's own slideshow holds (M44); it runs behind every moment. */
+export const MAX_DECK_IMAGES = 50;
 
 /**
  * What a moment keeps once its day is over (M26): a short note and an album of photographs from
@@ -345,7 +347,7 @@ export const DeckSchema = z
      * The deck's own photographs (M44): one slideshow behind every moment without photographs of
      * its own, running on while visitors move between moments. Absent: none.
      */
-    images: z.array(ImageSchema).max(MAX_IMAGES).optional(),
+    images: z.array(ImageSchema).max(MAX_DECK_IMAGES).optional(),
     /** In the owner's manual order; chronological decks sort when presented. */
     events: z.array(EventSchema).max(100),
   })
