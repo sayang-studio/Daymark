@@ -640,7 +640,7 @@ ${deck.backdrop ? `${backdropHtml(deck, deck.backdrop, opening, { imageUrl, imag
 ${sections}
 </div>
 ${controls && total > 1 ? `<nav class="dm-dots" aria-label="Moments in this deck">${dots}</nav>` : ''}
-${controls && total > 1 ? `<div class="dm-arrows"><button type="button" class="dm-icon" data-go="prev" aria-label="Previous moment">${ICON.up}</button><button type="button" class="dm-icon" data-go="next" aria-label="Next moment">${ICON.down}</button></div>` : ''}
+${controls && total > 1 ? `<div class="dm-arrows"><button type="button" class="dm-icon" data-go="prev" aria-label="Previous moment"${opening <= 0 ? ' aria-disabled="true"' : ''}>${ICON.up}</button><button type="button" class="dm-icon" data-go="next" aria-label="Next moment"${opening >= total - 1 ? ' aria-disabled="true"' : ''}>${ICON.down}</button></div>` : ''}
 ${controls && videoUrl && [...deck.events.flatMap((e) => e.images), ...(deck.backdrop?.images ?? [])].some((i) => i.video) ? `<button type="button" class="dm-icon dm-pausevideo" data-pause-video aria-pressed="false" aria-label="Pause the background video" hidden>${ICON.pause}</button>` : ''}
 ${!controls || homeHref === null ? '' : `<a class="dm-made" href="${esc(homeHref)}">Made with Daymark</a>`}
 ${controls && total > 1 ? `<dialog class="dm-sheet" aria-label="All moments" data-sheet><div class="dm-sheet-body"><div class="dm-sheet-head"><h2>All moments</h2><button type="button" class="dm-icon" data-close aria-label="Close">${ICON.close}</button></div><ul class="dm-rows">${rows}</ul></div></dialog>` : ''}

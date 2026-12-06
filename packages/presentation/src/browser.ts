@@ -237,6 +237,8 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   };
 
   let active = -1;
+  const prevArrow = root.querySelector<HTMLButtonElement>('.dm-arrows [data-go="prev"]');
+  const nextArrow = root.querySelector<HTMLButtonElement>('.dm-arrows [data-go="next"]');
   let slideTimer: number | undefined;
   let deckTimer: number | undefined;
   let advanceTimer: number | undefined;
@@ -336,6 +338,15 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
       list.forEach((el, j) => el.setAttribute('aria-current', String(j === i)));
     }
     if (pos) pos.textContent = `${pad2(i + 1)} / ${pad2(moments.length)}`;
+    // The deck doesn't wrap: at either end that arrow has nowhere to go. aria-disabled, not
+    // disabled, so a keyboard user's focus stays on the button they just pressed.
+    for (const [el, off] of [
+      [prevArrow, i <= 0],
+      [nextArrow, i >= moments.length - 1],
+    ] as const) {
+      if (off) el?.setAttribute('aria-disabled', 'true');
+      else el?.removeAttribute('aria-disabled');
+    }
     const style = moments[i]?.style;
     if (style) {
       for (const name of THEME_PROPERTIES) {
