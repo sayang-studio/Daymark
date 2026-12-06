@@ -101,6 +101,10 @@ const EnvSchema = z.object({
   DAYMARK_GITHUB_CLIENT_SECRET: z.string().min(1).max(300).optional(),
   /** The release this build is, such as `v1.2.0`; the Docker image sets it. */
   DAYMARK_RELEASE: z.string().max(40).optional(),
+  /** Where people write about their data; the privacy policy shows it. */
+  DAYMARK_CONTACT_EMAIL: z
+    .email({ error: 'DAYMARK_CONTACT_EMAIL must be an email address' })
+    .optional(),
   /** Whom browsers' push services may write to about this Daymark (M24); its address otherwise. */
   DAYMARK_PUSH_CONTACT: z
     .email({ error: 'DAYMARK_PUSH_CONTACT must be an email address' })
@@ -163,6 +167,8 @@ export type Config = {
   backup: BackupConfig | undefined;
   /** The running release, `undefined` for a build from source. */
   release: string | undefined;
+  /** Where people write about their data (`/privacy`), or `undefined`. */
+  contactEmail: string | undefined;
   /** Keys for sign-in providers; a provider without both is off. */
   providers: ProviderKeys;
   /** Keys for photo search; a provider without one is off. */
@@ -294,6 +300,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     mailFrom: e.DAYMARK_MAIL_FROM ?? e.DAYMARK_SMTP_FROM,
     backup,
     release: e.DAYMARK_RELEASE,
+    contactEmail: e.DAYMARK_CONTACT_EMAIL,
     photos: { unsplash: e.DAYMARK_UNSPLASH_KEY, pexels: e.DAYMARK_PEXELS_KEY },
     pushSubject: e.DAYMARK_PUSH_CONTACT ? `mailto:${e.DAYMARK_PUSH_CONTACT}` : baseUrl.origin,
     ffmpeg: e.DAYMARK_FFMPEG.toLowerCase() === 'off' ? null : e.DAYMARK_FFMPEG,

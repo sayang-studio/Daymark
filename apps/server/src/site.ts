@@ -176,7 +176,7 @@ export function siteFooter(): string {
   ).join('');
   return `<footer class="wrap">
 <span>Daymark · self-hosted countdowns</span>
-<nav aria-label="Footer">${cases}<a href="/self-hosting">Self-hosting</a><a href="${GUIDE}">Documentation</a><a href="${SOURCE}">Source code</a><a href="${SOURCE}/blob/main/LICENSE">MIT license</a></nav>
+<nav aria-label="Footer">${cases}<a href="/self-hosting">Self-hosting</a><a href="${GUIDE}">Documentation</a><a href="${SOURCE}">Source code</a><a href="${SOURCE}/blob/main/LICENSE">MIT license</a><a href="/privacy">Privacy</a></nav>
 </footer>`;
 }
 

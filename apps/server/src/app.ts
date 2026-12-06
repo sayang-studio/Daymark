@@ -158,7 +158,7 @@ import { webhookApi, type Fetcher } from './webhooks';
 import { importApi } from './import';
 import type { VapidKeys } from './push';
 import { memberReminderApi, reminderPages, visitorReminderApi } from './reminders';
-import { llmsTxt, selfHostingPage, useCasePage } from './content-pages';
+import { llmsTxt, privacyPage, selfHostingPage, useCasePage } from './content-pages';
 import { USE_CASES } from './content';
 import { demoDeck } from './demos';
 import { MAX_IMPORT_BYTES, transferApi } from './transfer';
@@ -221,6 +221,8 @@ export type AppOptions = {
   mailer?: Mailer | null;
   /** The sign-in providers whose keys are set (M35); only these show and answer. */
   providers?: ProviderKeys;
+  /** Where people write about their data, shown on `/privacy`. */
+  contactEmail?: string | undefined;
   /**
    * Paints link preview cards: sharp on Node, Cloudflare Images on Workers. Without it, links
    * show the deck's first photograph and `/card.jpg` answers 404.
@@ -363,6 +365,7 @@ export function createApp({
   webhookFetcher = fetcher,
   vapid = null,
   providers = {},
+  contactEmail,
   secret = randomBytes(32).toString('base64url'),
   oldSecrets = [],
   secretBox: box = makeSecretBox(secret, oldSecrets),
@@ -579,6 +582,20 @@ export function createApp({
     const page = sitePage(c);
     if (!page) return c.redirect('/app', 302);
     return c.html(selfHostingPage(page.options));
+  });
+  // Sign-in providers link to the privacy policy, so it stays up with the landing page off.
+  app.get('/privacy', (c) => {
+    const settings = getSettings(db);
+    const indexed = settings.landingPage && indexable(settings);
+    c.header('Cache-Control', 'no-cache');
+    c.header('Content-Security-Policy', PAGE_CSP);
+    if (!indexed) c.header('X-Robots-Tag', 'noindex, nofollow');
+    return c.html(
+      privacyPage(
+        { canJoin: signUpState(db, mode, !!mailer) !== 'closed', baseUrl, indexed, assets },
+        { contactEmail, providers: PROVIDERS.filter((p) => providers[p]) },
+      ),
+    );
   });
   app.get('/countdown/:kind', (c) => {
     const kind = useCase(c);

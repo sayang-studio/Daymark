@@ -1109,9 +1109,10 @@ describe('search engines', () => {
   });
 
   it('keeps the landing page under its size budget', async () => {
-    // About 34.2 KB (8.9 KB gzipped) with M13's FAQ, whose answers FAQPage must repeat, and M40's
-    // features; raise the budget only on purpose: it is the first paint. Screenshots load lazily.
-    const BUDGET = 36 * 1024;
+    // About 36 KB (9 KB gzipped) with M13's FAQ, whose answers FAQPage must repeat, M40's features
+    // and the footer's privacy link; raise the budget only on purpose: it is the first paint.
+    // Screenshots load lazily.
+    const BUDGET = 37 * 1024;
     const bytes = (await (await app.request('/')).arrayBuffer()).byteLength;
     expect(bytes).toBeLessThan(BUDGET);
   });
@@ -1125,6 +1126,7 @@ describe('content pages', () => {
     '/countdown/christmas',
     '/countdown/reunion',
     '/self-hosting',
+    '/privacy',
   ];
 
   it('renders each page with one h1, a canonical address and a description, without script', async () => {
@@ -1223,12 +1225,46 @@ describe('content pages', () => {
 
     // Without a landing page, the content pages go too.
     await call(admin, 'PATCH', '/api/settings', { landingPage: false });
-    for (const path of [...PAGES, '/countdown/trip/demo']) {
+    // All but the privacy policy, which sign-in providers link to.
+    for (const path of [...PAGES.filter((p) => p !== '/privacy'), '/countdown/trip/demo']) {
       const res = await app.request(path);
       expect(res.status, path).toBe(302);
       expect(res.headers.get('location')).toBe('/app');
     }
     expect((await app.request('/llms.txt')).status).toBe(404);
+  });
+});
+
+describe('privacy policy', () => {
+  it('says what is kept and how to delete it, and stays up with the landing page off', async () => {
+    let html = await (await app.request('/privacy')).text();
+    expect(html).toContain('<h2>What it keeps, and why.</h2>');
+    expect(html).toContain('id="delete"');
+    // No provider keys: no paragraph about one, and no contact address to show.
+    expect(html).not.toContain('id="sign-in"');
+    expect(html).toContain('ask the admin of this Daymark');
+
+    await call(admin, 'PATCH', '/api/settings', { landingPage: false });
+    const res = await app.request('/privacy');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+
+    app = createApp({
+      db,
+      auth,
+      baseUrl: BASE,
+      mode: 'multi-user',
+      contactEmail: 'privacy@example.com',
+      providers: {
+        google: { clientId: 'id', clientSecret: 'secret' },
+        facebook: { clientId: 'id', clientSecret: 'secret' },
+      },
+    });
+    html = await (await app.request('/privacy')).text();
+    expect(html).toContain('<h2>Signing in with Google or Facebook.</h2>');
+    expect(html).toContain('Signed in with Facebook? Remove Daymark in');
+    expect(html).not.toContain('GitHub');
+    expect(html).toContain('<a href="mailto:privacy@example.com">privacy@example.com</a>');
   });
 });
 

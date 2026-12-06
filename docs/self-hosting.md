@@ -103,6 +103,7 @@ variables are set by `compose.yml` itself.
 | `DAYMARK_SMTP_FROM`                | none                    | Needed with a host: the sender, such as `Daymark <daymark@example.com>`.                                                                                                         |
 | `DAYMARK_MAIL_FROM`                | `DAYMARK_SMTP_FROM`     | The sender for Cloudflare Email Sending on Workers; it must be an address on a domain set up there.                                                                              |
 | `DAYMARK_PUSH_CONTACT`             | none                    | Optional: an email address the browsers' push services may write to about your notifications.                                                                                    |
+| `DAYMARK_CONTACT_EMAIL`            | none                    | Optional: where people write about their data. The privacy policy at `/privacy` shows it; without it, it says to ask the admin.                                                  |
 | `DAYMARK_BACKUP_BUCKET`            | none                    | Optional nightly backups to this S3-compatible bucket; needs the three variables below. Unset, none are made.                                                                    |
 | `DAYMARK_BACKUP_ENDPOINT`          | none                    | The backup bucket's S3 service. Use another place than the images' own storage.                                                                                                  |
 | `DAYMARK_BACKUP_ACCESS_KEY_ID`     | none                    | Its access key; the key needs to list, write and delete in the bucket.                                                                                                           |
@@ -165,6 +166,11 @@ joins an existing account only when both have confirmed the same address; people
 disconnect providers under **Your account → Signing in**. An account made this way, or by a
 sign-in link, has no password. Daymark keeps no tokens from the provider. A required second step
 still follows.
+
+Google and Meta ask for a privacy policy before an app may sign in anyone: give them
+`https://daymark.example.com/privacy`, which every Daymark serves, and for Meta's data deletion
+instructions `https://daymark.example.com/privacy#delete`. Set `DAYMARK_CONTACT_EMAIL` so the page
+gives an address to write to.
 
 ### Passkeys and two-step sign-in
 

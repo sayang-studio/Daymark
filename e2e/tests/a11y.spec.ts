@@ -25,6 +25,12 @@ test('the landing page', async ({ page }) => {
   await expectNoSeriousA11yIssues(page);
 });
 
+test('the privacy policy', async ({ page }) => {
+  await page.goto('/privacy');
+  await expect(page.locator('h1')).toContainText('Privacy policy');
+  await expectNoSeriousA11yIssues(page);
+});
+
 test('a public deck, and its list of moments', async ({ page, owner, browser, daymark }) => {
   const deck = await owner.createDeck({ name: unique('Harbour days'), access: 'link', moments });
   const guest = await (

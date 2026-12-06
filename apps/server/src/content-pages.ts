@@ -6,6 +6,7 @@ import { countdown, type PresentedDeck } from '@daymark/core';
 import { esc } from '@daymark/presentation';
 
 import { FAQ, USE_CASES, type UseCase } from './content';
+import type { Provider } from './config';
 import type { PageAssets } from './pages';
 import {
   GUIDE,
@@ -231,6 +232,137 @@ ${siteFooter()}
 </html>`;
 }
 
+const PRIVACY_CSS = `
+.intro{display:flex;flex-direction:column;gap:28px;padding-top:40px;padding-bottom:72px}
+.intro h1{max-width:880px}
+.policy{display:flex;flex-direction:column;gap:48px;padding-top:96px;padding-bottom:96px}
+.policy h2{max-width:640px}
+.policy>p,.steps{margin:0;font-size:16px;line-height:1.65;color:var(--muted);max-width:720px}
+.steps{display:flex;flex-direction:column;gap:12px;padding-left:22px}`;
+
+/**
+ * What a Daymark keeps about the people who use it, each line true of the code. Sign-in
+ * providers ask for a privacy policy, and Meta for a way to delete one's data (#delete).
+ */
+const KEPT: readonly [string, string][] = [
+  [
+    'Your account',
+    'Your name and email address. With a password, only a scrypt hash of it, never the password itself. With a passkey, only its public key; with an authenticator app, its secret, encrypted.',
+  ],
+  [
+    'While you are signed in',
+    'A session cookie, and with each session the IP address and browser it began in. A session ends when you sign out, sign out everywhere else from your account, or it expires.',
+  ],
+  [
+    'What you make',
+    'Your decks, their moments, words and photographs, and the people you share them with. Uploads are kept in this Daymark’s own storage.',
+  ],
+  [
+    'What you leave on others’ decks',
+    'Greetings, photographs and reactions in a guest book are shown to that deck’s members with your name, and are kept until you or the deck’s maker remove them.',
+  ],
+  [
+    'Reminders',
+    'If you ask for one: the email address it goes to, or your browser’s notification subscription. Turn a reminder off and it is deleted.',
+  ],
+  [
+    'Visits',
+    'A count of a shared deck’s views per day, for its makers. Not who visited, nor from where.',
+  ],
+  [
+    'In your browser',
+    'A cookie for each password-protected deck you unlocked, and in local storage which surprises you have opened and the reminders you set. They stay on your device.',
+  ],
+];
+
+/** What each sign-in provider sends; Daymark asks for the basic profile only, and keeps no tokens. */
+const FROM_PROVIDER: Record<Provider, { name: string; settings: string }> = {
+  google: {
+    name: 'Google',
+    settings:
+      'Your Google Account, under Security, Your connections to third-party apps and services',
+  },
+  facebook: {
+    name: 'Facebook',
+    settings: 'Facebook’s Settings and privacy, under Apps and websites',
+  },
+  github: {
+    name: 'GitHub',
+    settings: 'GitHub’s Settings, under Applications, Authorized OAuth Apps',
+  },
+};
+
+export type PrivacyOptions = {
+  /** Where people write about their data (`DAYMARK_CONTACT_EMAIL`), if set. */
+  contactEmail?: string | undefined;
+  /** The sign-in providers switched on here, each with its own paragraph. */
+  providers: readonly Provider[];
+};
+
+/** The site's privacy policy; it stays up with the landing page off, since sign-in links to it. */
+export function privacyPage(options: ContentOptions, privacy: PrivacyOptions): string {
+  const kept = KEPT.map(([dt, dd]) => `<div><dt>${esc(dt)}</dt><dd>${esc(dd)}</dd></div>`).join('');
+  const names = privacy.providers.map((p) => FROM_PROVIDER[p].name);
+  const anyOf = names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names.at(-1)}` : names[0];
+  const providers = privacy.providers.length
+    ? `<section class="wrap policy" id="sign-in">
+<h2>Signing in with ${esc(anyOf ?? '')}.</h2>
+<p>When you choose one, it tells this Daymark your name, your email address and whether it is confirmed, your profile picture and an ID for your account there. Daymark asks for nothing more: not your password, contacts, friends, posts, mail or files. It uses what it gets only to make and sign in your account here, keeps none of the provider’s access tokens, never posts anything and never calls the provider again.</p>
+<p>${esc(names.join(', '))} keep${names.length === 1 ? 's' : ''} its own record that you signed in, under ${names.length === 1 ? 'its' : 'their'} own privacy policy.</p>
+</section>`
+    : '';
+  const removeApp = privacy.providers
+    .map(
+      (p) =>
+        `<li>Signed in with ${esc(FROM_PROVIDER[p].name)}? Remove Daymark in ${esc(FROM_PROVIDER[p].settings)}. That stops the sign-in; step 2 deletes what this Daymark holds.</li>`,
+    )
+    .join('');
+  const contact = privacy.contactEmail
+    ? `write to <a href="mailto:${esc(privacy.contactEmail)}">${esc(privacy.contactEmail)}</a>`
+    : 'ask the admin of this Daymark, the person who invited you';
+  return `${siteHead({
+    path: '/privacy',
+    title: 'Privacy policy · Daymark',
+    description:
+      'What this Daymark keeps about you, why, and how to have it deleted: no tracking, no ads, nothing sold or shared with anyone.',
+    baseUrl: options.baseUrl,
+    indexed: options.indexed,
+    assets: options.assets,
+    css: PRIVACY_CSS,
+    head: fontPreloads(options.assets),
+  })}
+<body>
+${siteHeader(options.canJoin, { how: '/#how', selfHost: '/self-hosting' })}
+<main>
+<section class="wrap intro">
+<h1><span class="eyebrow">Privacy policy</span> Your countdowns, <em>kept to themselves</em>.</h1>
+<p class="lead">This Daymark is run by its own admin on their own server. It keeps only what it needs to show your decks, has no analytics or ads, and never sells or shares what it keeps.</p>
+</section>
+<section class="band"><div class="wrap policy">
+<h2>What it keeps, and why.</h2>
+<dl class="qa">${kept}</dl>
+</div></section>
+${providers}
+<section class="wrap policy">
+<h2>Who sees it.</h2>
+<p>Your decks are seen by the people you share them with, and a deck you make public by anyone with its link. The admin of this Daymark can see accounts and open any deck, to look after the site and deal with reports. No one else gets your data: Daymark serves its own fonts and pictures. Photographs picked from Unsplash or Pexels load from their servers, as those services ask.</p>
+<p>The server that hosts this Daymark may keep its own access logs. Daymark’s own logs record errors, never passwords, addresses or what you made.</p>
+</section>
+<section class="wrap policy" id="delete">
+<h2>Deleting your data.</h2>
+<ol class="steps">
+<li>Delete a deck in the management app and its moments and photographs go with it.</li>
+<li>To delete your whole account, with every deck you own and everything you uploaded, ${contact}. The admin deletes it under People in the management app, and it is gone at once.</li>
+${removeApp}
+</ol>
+<p>For anything else about your data, ${contact}. Daymark is open source: <a href="${SOURCE}">read exactly what it does</a>.</p>
+</section>
+</main>
+${siteFooter()}
+</body>
+</html>`;
+}
+
 /** `/llms.txt`: what Daymark is, in Markdown, for AI assistants (llmstxt.org). */
 export function llmsTxt(baseUrl: URL): string {
   const at = (path: string) => new URL(path, baseUrl).href;
@@ -250,6 +382,7 @@ It runs as one Docker container with a SQLite database, or on Cloudflare Workers
 - [Daymark](${at('/')}): what Daymark is, how it works, and answers to common questions.
 ${cases}
 - [Self-hosting](${at('/self-hosting')}): how to run your own Daymark with Docker or on Cloudflare Workers.
+- [Privacy policy](${at('/privacy')}): what this Daymark keeps about you, and how to have it deleted.
 
 ## Questions
 
