@@ -92,12 +92,17 @@ export function Account({
     setProfile(null);
     try {
       if (name.trim() !== me.name) await api.updateName(name.trim());
+      let pending: string | undefined;
       if (emailChanged) {
-        await api.changeEmail(email.trim(), emailPassword);
+        pending = (await api.changeEmail(email.trim(), emailPassword)).pendingEmail;
         setEmailPassword('');
+        if (pending) setEmail(me.email);
       }
-      setProfile({ done: 'Saved.' });
-      announce('Saved');
+      const done = pending
+        ? `Saved. Open the link we sent to ${pending}: your email changes when you do.`
+        : 'Saved.';
+      setProfile({ done });
+      announce(done);
       onChanged();
     } catch (err) {
       setProfile({ error: message(err, 'Couldn’t save.') });

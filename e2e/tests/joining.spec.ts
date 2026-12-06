@@ -84,3 +84,25 @@ test('someone joins, confirms their address, waits for approval and signs in by 
   await adaApi.updateSettings({ registration: 'closed' });
   await ada.close();
 });
+
+test('a new email takes effect once the link sent to it is opened', async ({
+  browser,
+  fresh,
+  mail,
+}) => {
+  const ada = await browser.newContext({ baseURL: fresh.url });
+  await new Api(ada.request, fresh.url).signIn();
+  const page = await ada.newPage();
+  await page.goto('/app/account');
+  const profile = page.getByRole('form', { name: 'Name and email' });
+  await profile.getByLabel('Email', { exact: true }).fill('ada.new@example.test');
+  await profile.getByLabel('Your password, to change the email').fill(OWNER.password);
+  await profile.getByRole('button', { name: 'Save' }).click();
+  await expect(profile.getByText('Open the link we sent to ada.new@example.test')).toBeVisible();
+  await expect(page.getByText(`Signed in as ${OWNER.email}`)).toBeVisible();
+
+  await page.goto(await mail.linkTo('ada.new@example.test', /from now on/));
+  await expect(page).toHaveURL(/\/app\/account$/);
+  await expect(page.getByText('Signed in as ada.new@example.test')).toBeVisible();
+  await ada.close();
+});

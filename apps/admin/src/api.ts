@@ -246,7 +246,8 @@ export const api = {
   // Your own account.
   updateName: (name: string) => request('POST', '/api/auth/update-user', { name }),
   changeEmail: (email: string, password: string) =>
-    request<Me>('PUT', '/api/account/email', { email, password }),
+    // With mail the address waits for a link sent to it (M46): `pendingEmail` says where.
+    request<Me & { pendingEmail?: string }>('PUT', '/api/account/email', { email, password }),
   changePassword: (currentPassword: string, newPassword: string, revokeOtherSessions: boolean) =>
     request('POST', '/api/auth/change-password', {
       currentPassword,

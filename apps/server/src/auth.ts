@@ -37,7 +37,13 @@ import { twoFactor } from 'better-auth/plugins/two-factor';
 
 import { hashPassword, upgradedHash, verifyPassword } from './access';
 import { PROVIDERS, type Mode, type ProviderKeys } from './config';
-import { confirmEmailMail, magicLinkMail, passwordResetMail, type Mailer } from './mail';
+import {
+  changeEmailMail,
+  confirmEmailMail,
+  magicLinkMail,
+  passwordResetMail,
+  type Mailer,
+} from './mail';
 import { logError } from './log';
 
 export type AuthOptions = {
@@ -344,10 +350,17 @@ export function createAuth({
               user,
               url,
             }: {
-              user: { email: string; name: string };
+              user: { id: string; email: string; name: string };
               url: string;
             }) => {
-              await send(confirmEmailMail(user.email, user.name, url, baseUrl.host));
+              // The same hook carries the link for a new address (M46): the account's stored one
+              // still differs from where the mail goes.
+              const stored = getUser(db, user.id)?.email;
+              await send(
+                stored && stored !== user.email
+                  ? changeEmailMail(user.email, user.name, url, baseUrl.host)
+                  : confirmEmailMail(user.email, user.name, url, baseUrl.host),
+              );
             },
           },
         }
@@ -364,11 +377,16 @@ export function createAuth({
       },
     },
     user: {
+      // A new address takes effect only once a link sent to it is opened (M46). The change goes
+      // through `/api/account/email`, which asks for the password; Better Auth's own route,
+      // which wouldn't, is closed below.
+      changeEmail: { enabled: !!mailer },
       additionalFields: {
         mustConfirmEmail: { type: 'boolean', required: false, defaultValue: false, input: false },
         awaitingApproval: { type: 'boolean', required: false, defaultValue: false, input: false },
       },
     },
+    disabledPaths: ['/change-email'],
     // Password links and other one-time tokens are kept as hashes, never as they are sent.
     verification: { storeIdentifier: 'hashed' },
     session: {

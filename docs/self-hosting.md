@@ -139,7 +139,10 @@ choose a new password. Everyone changes their own name, email and password under
 in the account menu.
 
 None of this needs mail. With `DAYMARK_SMTP_HOST` and `DAYMARK_SMTP_FROM` set, the sign-in screen
-also offers **Forgot it?**, which mails such a link, and reminders go by mail as well. To try mail
+also offers **Forgot it?**, which mails such a link, and reminders go by mail as well. A new email
+under **Your account** then takes effect only once the person opens a link sent to it, and someone
+who isn't an admin can only pick an address in the sign-up domains, when the instance sets them.
+To try mail
 on your machine, run a mail catcher such as Mailpit and point `DAYMARK_SMTP_HOST` at it.
 
 ### Joining by oneself

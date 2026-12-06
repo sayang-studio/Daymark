@@ -41,6 +41,23 @@ export function confirmEmailMail(to: string, name: string, link: string, host: s
   };
 }
 
+/** The link that moves an account to a new address (M46), sent to that address. */
+export function changeEmailMail(to: string, name: string, link: string, host: string): Mail {
+  return {
+    to,
+    subject: 'Confirm your new email for Daymark',
+    text: [
+      `Hello${name ? ` ${name}` : ''},`,
+      '',
+      `Open this link to sign in to Daymark on ${host} with ${to} from now on:`,
+      '',
+      link,
+      '',
+      'It works for a day. Until you open it, your account keeps its old address. If you didn’t ask for this, ignore this mail: nothing changes without it.',
+    ].join('\n'),
+  };
+}
+
 /** The message that carries a sign-in link (M35). */
 export function magicLinkMail(to: string, link: string, host: string, minutes: number): Mail {
   return {

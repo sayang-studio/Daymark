@@ -578,3 +578,64 @@ describe('the server’s commands (M46)', () => {
     expect((await signIn('ana@example.com')).status).toBe(200);
   });
 });
+
+describe('changing one’s email with mail (M46)', () => {
+  beforeEach(async () => {
+    close();
+    await people('multi-user', true);
+    sent.length = 0;
+  });
+
+  it('keeps the old address until a link sent to the new one is opened', async () => {
+    const asked = await call(ana, 'PUT', '/api/account/email', {
+      email: 'ana.new@example.com',
+      password: PASSWORD,
+    });
+    expect(asked.status).toBe(202);
+    expect(asked.body).toMatchObject({
+      email: 'ana@example.com',
+      pendingEmail: 'ana.new@example.com',
+    });
+    expect((await call(ana, 'GET', '/api/me')).body).toMatchObject({ email: 'ana@example.com' });
+    const mail = sent.find((m) => m.to === 'ana.new@example.com');
+    expect(mail?.subject).toBe('Confirm your new email for Daymark');
+    const link = new URL(/https?:\/\/\S+/.exec(mail?.text ?? '')?.[0] ?? '');
+
+    const opened = await app.request(`${link.pathname}${link.search}`, {
+      headers: { cookie: ana.cookie, origin: BASE.origin },
+    });
+    expect(opened.status).toBe(302);
+    expect(opened.headers.get('location')).toBe('/app/account');
+    expect((await signIn('ana.new@example.com')).status).toBe(200);
+    expect((await signIn('ana@example.com')).status).toBe(401);
+  });
+
+  it('never changes it through Better Auth’s own route, which asks for no password', async () => {
+    const res = await app.request('/api/auth/change-email', {
+      method: 'POST',
+      headers: { cookie: ana.cookie, origin: BASE.origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ newEmail: 'mallory@example.com' }),
+    });
+    expect(res.status).toBe(404);
+    expect(sent).toEqual([]);
+  });
+
+  it('holds everyone but admins to the instance’s email domains', async () => {
+    await call(admin, 'PATCH', '/api/settings', { signUpDomains: ['example.com'] });
+    const outside = await call(ana, 'PUT', '/api/account/email', {
+      email: 'ana@elsewhere.test',
+      password: PASSWORD,
+    });
+    expect(outside).toMatchObject({ status: 400, body: { code: 'domain' } });
+    const inside = await call(ana, 'PUT', '/api/account/email', {
+      email: 'ana2@example.com',
+      password: PASSWORD,
+    });
+    expect(inside.status).toBe(202);
+    const mine = await call(admin, 'PUT', '/api/account/email', {
+      email: 'cy@elsewhere.test',
+      password: PASSWORD,
+    });
+    expect(mine.status).toBe(202);
+  });
+});

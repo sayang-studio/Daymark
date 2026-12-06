@@ -3,6 +3,7 @@
 
 import { randomBytes } from 'node:crypto';
 
+import { domainAllowed } from '@daymark/core';
 import {
   forgetLostSubscribers,
   addOrRaise,
@@ -32,6 +33,7 @@ import {
   type Db,
   type User,
   guestPhotoKeys,
+  getSettings,
 } from '@daymark/db';
 import type { ObjectStore } from '@daymark/storage';
 import { Hono, type Context } from 'hono';
@@ -398,6 +400,23 @@ export function accountApi({ db, auth, body, mailer }: PeopleOptions) {
     const taken = () =>
       c.json({ error: 'An account already uses that email', code: 'email-taken' }, 409);
     if (next !== me.email && emailTaken(db, next)) return taken();
+    // Admins pick whom to let in, so the instance's email domains bind everyone else (M46).
+    if (next !== me.email && me.role !== 'admin') {
+      if (!domainAllowed(next, getSettings(db).signUpDomains)) {
+        return c.json(
+          { error: 'This Daymark takes email addresses only from some domains', code: 'domain' },
+          400,
+        );
+      }
+    }
+    // With mail, the address changes only once a link sent to it is opened (M46).
+    if (mailer && next !== me.email) {
+      await auth.api.changeEmail({
+        headers: c.req.raw.headers,
+        body: { newEmail: next, callbackURL: '/app/account' },
+      });
+      return c.json({ ...me, pendingEmail: next }, 202);
+    }
     try {
       await ctx.internalAdapter.updateUser(me.id, { email: next, emailVerified: false });
     } catch (error) {
