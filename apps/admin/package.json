@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "description": "Daymark's management app: sign-in, dashboard and deck editor, in React and Vite.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",

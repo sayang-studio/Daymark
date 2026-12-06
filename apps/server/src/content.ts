@@ -9,7 +9,7 @@ import type { UseCaseSlug } from './site';
 export const FAQ: readonly { q: string; a: string }[] = [
   {
     q: 'Is Daymark free?',
-    a: 'Yes. Daymark has no price, no plans and no accounts with anyone: you run it yourself, and its source code is on GitHub.',
+    a: 'Yes. Daymark has no price and no plans: you run it yourself, and it is MIT-licensed, free to change and use for anything.',
   },
   {
     q: 'Can I host it myself?',

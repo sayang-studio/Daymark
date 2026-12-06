@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "description": "Daymark's database: Drizzle schema, migrations and owner-scoped queries on SQLite.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
