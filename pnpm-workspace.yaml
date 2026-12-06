@@ -21,3 +21,9 @@ trustPolicy: no-downgrade
 blockExoticSubdeps: true
 # Drops exclusions the lockfile no longer resolves, e.g. after Dependabot bumps a package.
 minimumReleaseAgeExcludePrune: true
+
+# Patched versions of development-only dependencies `pnpm audit` flagged (M42): eslint's
+# cross-spawn (Windows command injection) and wrangler's ws (memory exhaustion in local dev).
+overrides:
+  'cross-spawn@>=7.0.0 <7.1.1': 7.1.1
+  'ws@>=8.0.0 <8.23.0': 8.23.1
