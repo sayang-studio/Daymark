@@ -572,6 +572,8 @@ export async function removeFiles(db: Db, store: ObjectStore | null, keys: reado
   const gone = keys.filter((key) => !used.has(key));
   if (!store || gone.length === 0) return;
   await store.delete(gone.flatMap(storedKeys)).catch((error: unknown) => {
-    console.error(`Couldn’t delete photos from guests: ${String(error)}`);
+    console.error(
+      `Couldn’t delete photos from guests: ${error instanceof Error ? error.message : 'error'}`,
+    );
   });
 }

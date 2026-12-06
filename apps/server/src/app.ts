@@ -129,7 +129,10 @@ import { cardInput, cardMaxAge, cardPainter, cardVersion } from './cards';
 import { embedScript } from './embed-script';
 import type { UpdateStatus } from './update';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
+import { logError } from './log';
+import { ADDRESS_RULES, PERSON_RULES, rateLimits, tooMany } from './limits';
 import { memberApi, requireRole } from './members';
+import { secretBox as makeSecretBox, tokenHasher, type SecretBox } from './secrets';
 import { checkImageSources, imageApi, imageSaver, mediaRoute, removeFiles } from './media';
 import { heldChange, moderationApi, quotaGuard, reportApi, usageApi } from './moderation';
 import { deckEventsLd } from './discover';
@@ -161,8 +164,11 @@ import { printApi } from './print';
 import { SITE_FILES, indexable, robotsTxt, sitemapXml } from './seo';
 import {
   DEFAULT_ASSETS,
+  ADMIN_CSP,
+  DATA_CSP,
   EMBED_CSP,
   PAGE_CSP,
+  PERMISSIONS_POLICY,
   embedPage,
   deckPage,
   gatePage,
@@ -193,6 +199,10 @@ export type AppOptions = {
   now?: () => number;
   /** Signs the cookies that remember a visitor entered a deck's password. */
   secret?: string;
+  /** Secrets used before `secret`, newest first (`DAYMARK_OLD_SECRETS`, M42). */
+  oldSecrets?: readonly string[];
+  /** Seals what is stored and read back (M42); by default made from the secrets above. */
+  secretBox?: SecretBox;
   /** Where images are kept; without one, uploads answer 503 and `/media` 404. */
   store?: ObjectStore | null;
   /** Resizes uploads: sharp on Node, Cloudflare Images on Workers. Without it uploads answer 503. */
@@ -352,8 +362,12 @@ export function createApp({
   vapid = null,
   providers = {},
   secret = randomBytes(32).toString('base64url'),
+  oldSecrets = [],
+  secretBox: box = makeSecretBox(secret, oldSecrets),
 }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
+  // Tokens and invitation links are stored as a peppered hash (M42).
+  const hashToken = tokenHasher(secret, oldSecrets);
   // Storage, decks, photographs and videos per person (M38).
   const quotas = quotaGuard(db, store);
 
@@ -379,6 +393,21 @@ export function createApp({
       ? embedHeaders(c, next)
       : siteHeaders(c, next),
   );
+  // Every page has a content policy (M42): the one a route set, or the public pages' (the
+  // management app its own), and JSON a policy that loads nothing.
+  app.use('*', async (c, next) => {
+    await next();
+    const headers = c.res.headers;
+    headers.set('Permissions-Policy', PERMISSIONS_POLICY);
+    if (headers.has('Content-Security-Policy')) return;
+    const type = headers.get('Content-Type') ?? '';
+    if (type.startsWith('text/html')) {
+      const admin = c.req.path === '/app' || c.req.path.startsWith('/app/');
+      headers.set('Content-Security-Policy', admin ? ADMIN_CSP : PAGE_CSP);
+    } else if (type.startsWith('application/json')) {
+      headers.set('Content-Security-Policy', DATA_CSP);
+    }
+  });
   // JSON bodies stay small; only image uploads may be large.
   const smallBody = bodyLimit({ maxSize: 1024 * 1024 });
   const uploadBody = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 64 * 1024 });
@@ -408,6 +437,15 @@ export function createApp({
     }
     await next();
   });
+  // Rate limits per address before anyone is known (M42); a request whose address is unknown
+  // isn't put in one shared bucket with every other.
+  const addressLimits = rateLimits(ADDRESS_RULES);
+  app.use('/api/*', async (c, next) => {
+    const ip = visitorIp(c);
+    const wait = ip === 'unknown' ? null : addressLimits(ip, c.req.method, c.req.path, now());
+    if (wait !== null) return tooMany(c, wait);
+    await next();
+  });
 
   app.onError((error, c) => {
     if (error instanceof HTTPException) {
@@ -422,7 +460,7 @@ export function createApp({
     if (error instanceof MemberError) {
       return c.json({ error: error.message, code: error.code }, error.code === 'maker' ? 403 : 409);
     }
-    console.error(error);
+    logError(`${c.req.method} ${c.req.routePath}`, error);
     return c.json({ error: 'Something went wrong' }, 500);
   });
   app.notFound((c) => c.json({ error: 'Not found' }, 404));
@@ -699,7 +737,7 @@ export function createApp({
     try {
       recordView(db, deckId, viewDay(t));
     } catch (error) {
-      console.error('Couldn’t count a view:', error);
+      logError('Couldn’t count a view', error);
     }
   };
 
@@ -863,7 +901,7 @@ export function createApp({
       ({ body: bytes } = await paint(input));
     } catch (error) {
       // Nobody should keep a failure under the card's address.
-      console.error(error);
+      logError('A link preview card', error);
       c.header('Cache-Control', 'no-store');
       c.header('ETag', undefined);
       return c.body(null, 503);
@@ -939,7 +977,7 @@ export function createApp({
     const bytes =
       source && paintIcon
         ? await paintIcon(source, size).catch((error: unknown) => {
-            console.error(error);
+            logError('A deck icon', error);
             return null;
           })
         : null;
@@ -1222,7 +1260,7 @@ export function createApp({
   const asker = async (c: Context): Promise<Asker> => {
     const token = bearerToken(c);
     if (token !== null) {
-      const found = tokenUser(db, token, new Date(now()));
+      const found = await tokenUser(db, hashToken, token, new Date(now()));
       return found ? { user: found.user } : 'invalid-token';
     }
     return { user: await sessionUser(auth, db, c.req.raw) };
@@ -1235,6 +1273,7 @@ export function createApp({
     '/mcp',
     mcpApi({
       db,
+      hashToken,
       baseUrl,
       now,
       photos: photoProviders(photoKeys),
@@ -1264,6 +1303,7 @@ export function createApp({
   };
   const people: PeopleOptions = {
     db,
+    hashToken,
     auth,
     baseUrl,
     mode,
@@ -1278,7 +1318,7 @@ export function createApp({
 
   // Reminders (M24): the bell's subscriptions and the page every reminder links to.
   if (vapid) {
-    const reminderOptions = { db, baseUrl, now, mailer, vapid, secret, body };
+    const reminderOptions = { db, baseUrl, now, mailer, vapid, secret, box, body };
     app.route('/api/public', visitorReminderApi({ ...reminderOptions, visitorIp }));
     app.route('/', reminderPages({ db, baseUrl, now, secret, assets }));
   }
@@ -1448,7 +1488,7 @@ export function createApp({
     // A personal access token (M29) acts for its owner as an ordinary user, within its scope.
     const token = bearerToken(c);
     if (token !== null) {
-      const found = tokenUser(db, token, new Date(now()));
+      const found = await tokenUser(db, hashToken, token, new Date(now()));
       if (!found) return invalidToken(c);
       if (!tokenMayReach(found.scope, c.req.method, c.req.path)) {
         return c.json({ error: 'This token can’t do that', code: 'token-scope' }, 403);
@@ -1464,6 +1504,13 @@ export function createApp({
     }
     c.set('user', found.user);
     c.set('pending', found.pending);
+    await next();
+  });
+  // And per person or token, once known (M42).
+  const personLimits = rateLimits(PERSON_RULES);
+  api.use('*', async (c, next) => {
+    const wait = personLimits(c.get('user').id, c.req.method, c.req.path, now());
+    if (wait !== null) return tooMany(c, wait);
     await next();
   });
 
@@ -1680,13 +1727,15 @@ export function createApp({
   api.route('/', usageApi(db, quotas));
   api.route('/admin', moderationApi({ db, auth, baseUrl, mailer, body, now }));
   api.route('/', accountApi(people));
-  api.route('/', tokenApi({ db, body, now }));
-  api.route('/', memberApi({ db, baseUrl, mode, now, body }));
-  api.route('/', webhookApi({ db, baseUrl, now, fetcher: webhookFetcher, body }));
+  api.route('/', tokenApi({ db, body, now, hashToken }));
+  api.route('/', memberApi({ db, baseUrl, mode, now, body, hashToken }));
+  api.route('/', webhookApi({ db, baseUrl, now, fetcher: webhookFetcher, box, body }));
   // A calendar link is read like a webhook is called: never to a local network (M39).
   const checkNewDeck = (user: User) => quotas.check(user, { deck: true });
   api.route('/', importApi({ db, body, fetcher: webhookFetcher, now, checkNewDeck }));
-  if (vapid) api.route('/', memberReminderApi({ db, baseUrl, now, mailer, vapid, secret, body }));
+  if (vapid) {
+    api.route('/', memberReminderApi({ db, baseUrl, now, mailer, vapid, secret, box, body }));
+  }
   api.route('/', photoApi({ keys: photoKeys, fetcher }));
   api.route('/', guestBook.api);
   api.route(

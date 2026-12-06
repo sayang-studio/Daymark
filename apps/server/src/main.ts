@@ -17,9 +17,11 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
 
 import { createApp } from './app';
-import { createAuth, ensureOwner, loadSecret } from './auth';
+import { createAuth, ensureOwner, loadSecret, madeSecret } from './auth';
 import { runBackup, scheduleBackups } from './backup';
 import { loadConfig } from './config';
+import { logError } from './log';
+import { sealStoredSecrets, secretBox } from './secrets';
 import { DEFAULT_ASSETS } from './pages';
 import { smtpMailer } from './smtp';
 import { updateChecker } from './update';
@@ -46,6 +48,18 @@ const adminIndex = existsSync(adminHtml) ? readFileSync(adminHtml, 'utf8') : und
 const { db, close, serialize } = openDatabase({ path: config.databasePath, migrationsFolder });
 
 const secret = loadSecret(config.dataDir, config.secret);
+// Webhook and push secrets are sealed at rest (M42): seal any stored before, or under an older key.
+// A secret Daymark made before DAYMARK_SECRET was set still opens what it sealed, as on Workers.
+const made = madeSecret(config.dataDir, secret);
+const oldSecrets = [...config.oldSecrets, ...(made ? [made] : [])];
+const box = secretBox(secret, oldSecrets);
+const sealing = await sealStoredSecrets(db, box);
+if (sealing.sealed > 0) console.log(`Sealed ${String(sealing.sealed)} stored secrets.`);
+if (sealing.unreadable > 0) {
+  console.warn(
+    `${String(sealing.unreadable)} stored secrets were sealed under a secret Daymark no longer has: add it to DAYMARK_OLD_SECRETS.`,
+  );
+}
 const vapid = await loadVapidKeys(config.dataDir);
 const mailer = config.smtp ? smtpMailer(config.smtp) : null;
 const auth = createAuth({
@@ -94,6 +108,8 @@ const app = createApp({
   assets,
   store,
   secret,
+  oldSecrets,
+  secretBox: box,
   mailer,
   providers: config.providers,
   updateStatus: updateChecker({ current: config.release }),
@@ -125,7 +141,9 @@ void (async () => {
       return;
     } catch (error) {
       if (error instanceof StorageRefused || attempt === 15) {
-        console.error(`Image storage: ${String(error)}. Uploads may fail; check its settings.`);
+        console.error(
+          `Image storage: ${error instanceof Error ? error.message : 'error'}. Uploads may fail; check its settings.`,
+        );
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 2000));
@@ -163,8 +181,8 @@ const webhookTimer = setInterval(() => {
   if (sending) return;
   sending = true;
   const t = Date.now();
-  sendDueWebhooks({ db, baseUrl: config.baseUrl, now: t, fetcher: webhookFetcher })
-    .catch((error: unknown) => console.error('Webhooks:', error))
+  sendDueWebhooks({ db, baseUrl: config.baseUrl, now: t, fetcher: webhookFetcher, box })
+    .catch((error: unknown) => logError('Webhooks', error))
     .then(() =>
       sendDueReminders({
         db,
@@ -175,15 +193,14 @@ const webhookTimer = setInterval(() => {
         mailer,
         vapid,
         secret,
+        box,
         subject: config.pushSubject,
       }),
     )
-    .catch((error: unknown) =>
-      console.error('Reminders:', error instanceof Error ? error.message : error),
-    )
+    .catch((error: unknown) => logError('Reminders', error))
     // The admins' daily summary of new reports (M38), when mail is configured.
     .then(() => sendReportSummaries({ db, mailer, baseUrl: config.baseUrl, now: t }))
-    .catch((error: unknown) => console.error('Report summaries:', error))
+    .catch((error: unknown) => logError('Report summaries', error))
     .finally(() => (sending = false));
 }, 30_000);
 

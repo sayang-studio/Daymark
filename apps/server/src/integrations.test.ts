@@ -1,6 +1,6 @@
 // M29: personal access tokens, the v1 API and its e-ink endpoints, OpenAPI, webhooks and photo
 // search. Outside servers (Unsplash, Pexels, webhook receivers) are fakes; no real keys.
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -18,10 +18,12 @@ import { createAuth, type Auth } from './auth';
 import { joining } from './test-accounts';
 import { loadConfig } from './config';
 import type { NextAnswer } from './next';
+import { sealStoredSecrets, sealedKeyId, secretBox } from './secrets';
 import { sendDueWebhooks, webhookSignature, webhookTargetProblem, type Fetcher } from './webhooks';
 
 const BASE = new URL('http://localhost:3000');
 const SECRET = 'a test secret that is long enough to sign sessions';
+const box = secretBox(SECRET);
 const PASSWORD = 'correct horse battery';
 const T0 = Date.parse('2027-01-10T12:00:00Z');
 
@@ -49,6 +51,7 @@ function make(options: Partial<AppOptions> = {}) {
     auth,
     baseUrl: BASE,
     mode: 'multi-user',
+    secret: SECRET,
     now: () => clock,
     fetcher,
     ...options,
@@ -146,7 +149,7 @@ describe('personal access tokens', () => {
     expect(listed.body).toEqual([made]);
     expect(JSON.stringify(listed.body)).not.toContain(secret);
     const stored = db.all<{ token_hash: string }>(sql`select token_hash from api_tokens`);
-    expect(stored[0]?.token_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(stored[0]?.token_hash).toMatch(/^h1:[0-9a-f]{64}$/);
     expect(stored[0]?.token_hash).not.toContain(secret.slice(4));
   });
 
@@ -348,6 +351,44 @@ describe('/api/v1/next', () => {
   });
 });
 
+describe('headers and limits (M42)', () => {
+  it('gives every answer a content policy that fits it', async () => {
+    make({ adminIndex: '<!doctype html><title>Daymark</title>' });
+    const json = await request('/api/me', { cookie: ana.cookie });
+    expect(json.headers.get('content-security-policy')).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
+    expect(json.headers.get('permissions-policy')).toContain('camera=()');
+    expect(json.headers.get('x-content-type-options')).toBe('nosniff');
+    const admin = await request('/app/decks');
+    expect(admin.headers.get('content-security-policy')).toContain("script-src 'self'");
+    expect(admin.headers.get('content-security-policy')).toContain('blob:');
+    const lisbon = await deck(ana, { access: 'link' }, [fado]);
+    const page = await request(`/d/${lisbon.id}`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
+    expect(page.headers.get('x-frame-options')).toBe('SAMEORIGIN');
+    const embed = await request(`/e/${lisbon.id}/${lisbon.events[0]?.id ?? ''}`);
+    expect(embed.headers.get('content-security-policy')).toContain('frame-ancestors *');
+    expect(embed.headers.get('x-frame-options')).toBeNull();
+  });
+
+  it('holds back too many reports from one person', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      const res = await request('/api/reports', {
+        method: 'POST',
+        cookie: ben.cookie,
+        json: { kind: 'deck', target: `nothing-${String(i)}`, reason: 'spam', note: '' },
+      });
+      statuses.push(res.status);
+      if (res.status === 429) expect(res.headers.get('retry-after')).toBe('3600');
+    }
+    expect(statuses.slice(0, 10).every((s) => s !== 429)).toBe(true);
+    expect(statuses[10]).toBe(429);
+  });
+});
+
 describe('the API described', () => {
   it('serves OpenAPI 3.1 built from the core schemas', async () => {
     const res = await call('/api/openapi.json');
@@ -470,7 +511,7 @@ describe('webhooks', () => {
       json: { url: 'https://hooks.example.com/a' },
     });
     const run = (at: number) =>
-      sendDueWebhooks({ db, baseUrl: BASE, now: at, fetcher, retryAfterMs: 0 });
+      sendDueWebhooks({ db, baseUrl: BASE, now: at, fetcher, box, retryAfterMs: 0 });
     expect(await run(T0 + 30_000)).toBe(0);
     expect(await run(T0 + 90_000)).toBe(1);
     expect(await run(T0 + 120_000)).toBe(0);
@@ -501,7 +542,7 @@ describe('webhooks', () => {
       json: { url: 'https://hooks.example.com/a' },
     });
     const run = (now: number) =>
-      sendDueWebhooks({ db, baseUrl: BASE, now, fetcher, retryAfterMs: 0 });
+      sendDueWebhooks({ db, baseUrl: BASE, now, fetcher, box, retryAfterMs: 0 });
     const later = Date.parse('2027-01-10T13:00:00Z');
     expect(await run(later)).toBe(20);
     expect(await run(later + 30_000)).toBe(5);
@@ -530,6 +571,7 @@ describe('webhooks', () => {
       baseUrl: BASE,
       now: Date.parse('2027-01-14T12:00:30Z'),
       fetcher,
+      box,
       retryAfterMs: 0,
     });
     expect(sent).toBe(1);
@@ -567,6 +609,124 @@ describe('webhooks', () => {
     expect(await webhookSignature('whsec_x', '{"a":1}', 1_700_000_000)).toBe(
       `t=1700000000,v1=${mac}`,
     );
+  });
+});
+
+describe('secrets at rest (M42)', () => {
+  const NEW = 'the secret this test Daymark changed to, long enough';
+  const stored = () =>
+    [
+      ...db.all<{ v: string }>(sql`select secret as v from webhooks`),
+      ...db.all<{ v: string }>(sql`select auth as v from push_devices`),
+      ...db.all<{ v: string }>(sql`select auth as v from reminders where auth is not null`),
+    ].map((r) => r.v);
+
+  it('seals a new webhook secret and shows it to its owners opened', async () => {
+    const lisbon = await deck(ana);
+    const path = `/api/decks/${lisbon.id}/webhook`;
+    const put = { method: 'PUT', cookie: ana.cookie, json: { url: 'https://hooks.example.com/a' } };
+    const hook = (await call(path, put)).body as Webhook;
+    expect(hook.secret).toMatch(/^whsec_/);
+    expect(stored()).toHaveLength(1);
+    expect(stored()[0]).toMatch(/^dmk1\./);
+    expect(stored()[0]).not.toContain(hook.secret.slice(6));
+    expect(((await call(path, { cookie: ana.cookie })).body as Webhook).secret).toBe(hook.secret);
+    const turned = (await call(`${path}/secret`, { method: 'POST', cookie: ana.cookie }))
+      .body as Webhook;
+    expect(turned.secret).toMatch(/^whsec_/);
+    expect(turned.secret).not.toBe(hook.secret);
+  });
+
+  it('seals what a database from before M42 kept as it is, and again after a new secret', async () => {
+    const lisbon = await deck(ana, {}, [fado]);
+    const path = `/api/decks/${lisbon.id}/webhook`;
+    await call(path, {
+      method: 'PUT',
+      cookie: ana.cookie,
+      json: { url: 'https://hooks.example.com/a' },
+    });
+    // As M29 and M24 stored them: the webhook's secret and browsers' push secrets in plain text.
+    db.run(sql`update webhooks set secret = 'whsec_from_before'`);
+    db.run(sql`insert into push_devices (id, user_id, endpoint, p256dh, auth, created_at)
+      values ('pd1', ${ana.id}, 'https://fcm.googleapis.com/fcm/send/x', 'BKey', 'plain-auth-1', 0)`);
+    db.run(sql`insert into reminders (id, deck_id, event_id, user_id, offsets, at_time, by_mail,
+      by_push, email, endpoint, p256dh, auth, confirmed, created_at, checked_at)
+      values ('r1', ${lisbon.id}, null, null, '["1d"]', '09:00', 0, 1, null,
+      'https://fcm.googleapis.com/fcm/send/y', 'BKey', 'plain-auth-2', 1, 0, 0)`);
+    // Read as they are until the pass runs.
+    expect(((await call(path, { cookie: ana.cookie })).body as Webhook).secret).toBe(
+      'whsec_from_before',
+    );
+
+    expect(await sealStoredSecrets(db, box)).toEqual({ sealed: 3, unreadable: 0 });
+    const sealed = stored();
+    expect(sealed.every((v) => v.startsWith('dmk1.'))).toBe(true);
+    expect(sealed.join()).not.toMatch(/from_before|plain-auth/);
+    expect(
+      await Promise.all(
+        sealed.map((v, i) => box.open(i === 0 ? 'webhook-secret' : 'push-auth', v)),
+      ),
+    ).toEqual(['whsec_from_before', 'plain-auth-1', 'plain-auth-2']);
+    expect(((await call(path, { cookie: ana.cookie })).body as Webhook).secret).toBe(
+      'whsec_from_before',
+    );
+    // Running it again changes nothing.
+    expect(await sealStoredSecrets(db, box)).toEqual({ sealed: 0, unreadable: 0 });
+    expect(stored()).toEqual(sealed);
+
+    // A new DAYMARK_SECRET without the old one opens nothing and changes nothing…
+    expect(await sealStoredSecrets(db, secretBox(NEW))).toEqual({ sealed: 0, unreadable: 3 });
+    expect(stored()).toEqual(sealed);
+    // …and with it in DAYMARK_OLD_SECRETS, everything is sealed again under the new one.
+    const rotated = secretBox(NEW, [SECRET]);
+    expect(await sealStoredSecrets(db, rotated)).toEqual({ sealed: 3, unreadable: 0 });
+    const newId = await rotated.keyId();
+    expect(stored().every((v) => sealedKeyId(v) === newId)).toBe(true);
+    make({ secretBox: secretBox(NEW) });
+    expect(((await call(path, { cookie: ana.cookie })).body as Webhook).secret).toBe(
+      'whsec_from_before',
+    );
+
+    // Under a secret that opens none of it, the panel still opens and says to make a new one.
+    make({ secretBox: secretBox('a secret that sealed none of these values at all') });
+    const lost = await call(path, { cookie: ana.cookie });
+    expect(lost.status).toBe(200);
+    expect(lost.body).toMatchObject({
+      secret: '',
+      lastError: expect.stringContaining('make a new one'),
+    });
+    expect((await call(`${path}/test`, { method: 'POST', cookie: ana.cookie })).status).toBe(409);
+    const remade = await call(`${path}/secret`, { method: 'POST', cookie: ana.cookie });
+    expect((remade.body as Webhook).secret).toMatch(/^whsec_/);
+  });
+
+  it('still takes a token and a link stored before M42, and peppers the token then', async () => {
+    const { secret } = await token(ana, 'read');
+    const legacy = createHash('sha256').update(secret).digest('hex');
+    db.run(sql`update api_tokens set token_hash = ${legacy}`);
+    expect((await call('/api/decks', { token: secret })).status).toBe(200);
+    const after = db.all<{ h: string }>(sql`select token_hash as h from api_tokens`);
+    expect(after[0]?.h).toMatch(/^h1:[0-9a-f]{64}$/);
+    expect((await call('/api/decks', { token: secret })).status).toBe(200);
+
+    const made = await call('/api/admin/invites', {
+      method: 'POST',
+      cookie: admin.cookie,
+      json: { email: null, role: 'user' },
+    });
+    const link = (made.body as { link: string }).link;
+    const invite = link.slice(link.lastIndexOf('/') + 1);
+    db.run(
+      sql`update invites set token_hash = ${createHash('sha256').update(invite).digest('hex')}`,
+    );
+    expect((await call(`/api/invites/${invite}`)).status).toBe(200);
+    expect((await call(`/api/invites/${invite}x`)).status).toBe(404);
+
+    // A new DAYMARK_SECRET with the old one in DAYMARK_OLD_SECRETS: the token still works.
+    make({ secret: NEW, oldSecrets: [SECRET] });
+    expect((await call('/api/decks', { token: secret })).status).toBe(200);
+    make({ secret: NEW });
+    expect((await call('/api/decks', { token: secret })).status).toBe(200);
   });
 });
 

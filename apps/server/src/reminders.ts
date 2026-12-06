@@ -53,6 +53,7 @@ import type { Mail, Mailer } from './mail';
 import { requireRole } from './members';
 import { reminderPage, type PageAssets } from './pages';
 import { knownPushService, sendPush, type PushTarget, type VapidKeys } from './push';
+import type { SecretBox } from './secrets';
 import type { Fetcher } from './webhooks';
 
 type Env = { Variables: { user: User } };
@@ -151,6 +152,8 @@ export type SendOptions = {
   mailer: Mailer | null;
   vapid: VapidKeys;
   secret: string;
+  /** Opens browsers' push secrets, sealed at rest (M42). */
+  box: SecretBox;
   /** Who push services may contact about this Daymark: `mailto:` or its address. */
   subject: string;
 };
@@ -221,7 +224,7 @@ function plan(
  * reminders went out.
  */
 export async function sendDueReminders(options: SendOptions): Promise<number> {
-  const { db, baseUrl, now, fetcher, mailer, vapid, secret, subject } = options;
+  const { db, baseUrl, now, fetcher, mailer, vapid, secret, box, subject } = options;
   cleanUpReminders(db, new Date(now));
   const decks = new Map<string, Deck | null>();
   const deckOf = (id: string) => {
@@ -257,7 +260,13 @@ export async function sendDueReminders(options: SendOptions): Promise<number> {
         stop: stopUrl,
         tag: `${row.id}:${reminder.moment.id}${reminder.item ? `:${reminder.item.id}` : ''}`,
       };
-      const push = async (target: PushTarget) => {
+      const push = async (stored: PushTarget) => {
+        let target: PushTarget;
+        try {
+          target = { ...stored, auth: await box.open('push-auth', stored.auth) };
+        } catch {
+          return false;
+        }
         const result = await sendPush({ fetcher, target, payload, keys: vapid, subject, now });
         if (result === 'gone') forgetEndpoint(db, target.endpoint);
         return result === 'sent';
@@ -329,11 +338,13 @@ export type ReminderApiOptions = {
   mailer: Mailer | null;
   vapid: VapidKeys;
   secret: string;
+  /** Seals browsers' push secrets before they are stored (M42). */
+  box: SecretBox;
   body: Body;
 };
 
 /** A member's reminders: `/api/decks/:deck/reminders…` and their browsers, `/api/push-devices`. */
-export function memberReminderApi({ db, now, mailer, vapid, body }: ReminderApiOptions) {
+export function memberReminderApi({ db, now, mailer, vapid, box, body }: ReminderApiOptions) {
   const api = new Hono<Env>();
   const notFound = () => new HTTPException(404, { message: 'Not found' });
 
@@ -384,7 +395,8 @@ export function memberReminderApi({ db, now, mailer, vapid, body }: ReminderApiO
     if (!knownPushService(sub.endpoint)) {
       throw new HTTPException(400, { message: 'This browser’s push service isn’t supported' });
     }
-    addPushDevice(db, c.get('user').id, sub);
+    const auth = await box.seal('push-auth', sub.keys.auth);
+    addPushDevice(db, c.get('user').id, { ...sub, keys: { ...sub.keys, auth } });
     return c.body(null, 204);
   });
   api.post('/push-devices/remove', async (c) => {
@@ -405,6 +417,7 @@ export function visitorReminderApi({
   now,
   mailer,
   secret,
+  box,
   body,
   visitorIp,
 }: ReminderApiOptions & { visitorIp: (c: Context) => string }) {
@@ -443,7 +456,7 @@ export function visitorReminderApi({
         target: {
           endpoint: input.subscription.endpoint,
           p256dh: input.subscription.keys.p256dh,
-          auth: input.subscription.keys.auth,
+          auth: await box.seal('push-auth', input.subscription.keys.auth),
         },
         confirmed: true,
         now: t,

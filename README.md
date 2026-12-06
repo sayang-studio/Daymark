@@ -16,6 +16,7 @@ left to check. To run it, see
 - [Self-hosting](docs/self-hosting.md): install, configuration, upgrade and backup.
 - [Design](docs/design.md): the approved look and its tokens.
 - [Roadmap](docs/roadmap.md) and [milestones](docs/milestones/).
+- [Security](SECURITY.md): reporting a vulnerability, and how Daymark keeps secrets.
 - [`AGENTS.md`](AGENTS.md): rules for agents and contributors.
 
 ## Development

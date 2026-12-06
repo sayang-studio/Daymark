@@ -11,10 +11,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
 import { joining } from './test-accounts';
+import { secretBox } from './secrets';
 import { sendDueWebhooks, type Fetcher } from './webhooks';
 
 const BASE = new URL('http://localhost:3000');
 const SECRET_KEY = 'a test secret that is long enough to sign sessions';
+const box = secretBox(SECRET_KEY);
 const PASSWORD = 'correct horse battery';
 /** 5 December 2026, noon in Copenhagen. */
 const NOW = Date.parse('2026-12-05T11:00:00Z');
@@ -121,6 +123,7 @@ beforeEach(async () => {
     auth,
     baseUrl: BASE,
     mode: 'multi-user',
+    secret: SECRET_KEY,
     now: () => clock,
     renderCard,
     fetcher,
@@ -277,7 +280,7 @@ describe('before the reveal', () => {
       json: { url: 'https://hooks.example.com/a' },
     });
     const run = (at: number) =>
-      sendDueWebhooks({ db, baseUrl: BASE, now: at, fetcher, retryAfterMs: 0 });
+      sendDueWebhooks({ db, baseUrl: BASE, now: at, fetcher, box, retryAfterMs: 0 });
     expect(await run(REVEAL - 1000)).toBe(0);
     expect(await run(REVEAL + 1000)).toBe(1);
     const body = (await hooks[0]?.json()) as { type: string; moment: { headline: string } };

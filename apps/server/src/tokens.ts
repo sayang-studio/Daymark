@@ -9,6 +9,7 @@ import {
   authenticateToken,
   createToken,
   listTokens,
+  rehashToken,
   revokeToken,
   type Db,
   type User,
@@ -17,7 +18,7 @@ import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { z } from 'zod';
 
-import { hashToken } from './people';
+import type { TokenHasher } from './secrets';
 
 type Env = { Variables: { user: User } };
 
@@ -46,14 +47,25 @@ export const invalidToken = (c: Context) => {
   return c.json({ error: 'That token doesn’t work: it may have run out or been revoked' }, 401);
 };
 
-/** The person a token acts for, with an ordinary user's rights whatever their role. */
-export function tokenUser(
+/**
+ * The person a token acts for, with an ordinary user's rights whatever their role. A token stored
+ * before M42 (a plain SHA-256) or under an older secret still works, and is stored peppered with
+ * the current one from then on.
+ */
+export async function tokenUser(
   db: Db,
+  hashToken: TokenHasher,
   token: string,
   now: Date,
-): { user: User; scope: TokenScope } | null {
+): Promise<{ user: User; scope: TokenScope } | null> {
   if (!token.startsWith(TOKEN_PREFIX)) return null;
-  const found = authenticateToken(db, hashToken(token), now);
+  const hash = await hashToken(token);
+  let found = authenticateToken(db, hash.current, now);
+  for (const earlier of hash.earlier) {
+    if (found) break;
+    found = authenticateToken(db, earlier, now);
+    if (found) rehashToken(db, earlier, hash.current);
+  }
   return found && { user: { ...found.user, role: 'user' }, scope: found.scope };
 }
 
@@ -86,8 +98,10 @@ export function tokenApi({
   db,
   body,
   now,
+  hashToken,
 }: {
   db: Db;
+  hashToken: TokenHasher;
   body: <S extends z.ZodType>(c: Context, schema: S) => Promise<z.infer<S>>;
   now: () => number;
 }) {
@@ -106,7 +120,7 @@ export function tokenApi({
     const token = createToken(db, me, {
       name: input.name,
       scope: input.scope,
-      tokenHash: hashToken(secret),
+      tokenHash: (await hashToken(secret)).current,
       prefix: secret.slice(0, TOKEN_PREFIX.length + 4),
       expiresAt:
         input.expiresInDays === null ? null : new Date(t + input.expiresInDays * 86_400_000),

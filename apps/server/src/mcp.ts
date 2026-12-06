@@ -25,6 +25,8 @@ import { Hono, type Context } from 'hono';
 import { encode } from 'uqr';
 import { z } from 'zod';
 
+import { logError } from './log';
+import type { TokenHasher } from './secrets';
 import { bearerToken, invalidToken, tokenUser } from './tokens';
 
 /** The protocol versions this endpoint speaks, newest first. */
@@ -440,12 +442,14 @@ function limiter(perMinute: number) {
 
 export function mcpApi({
   db,
+  hashToken,
   baseUrl,
   now,
   photos,
   dispatch,
 }: {
   db: Db;
+  hashToken: TokenHasher;
   baseUrl: URL;
   now: () => number;
   photos: PhotoProvider[];
@@ -473,7 +477,7 @@ export function mcpApi({
       return c.json({ error: 'Send a Daymark access token as Authorization: Bearer dmk_…' }, 401);
     }
     const t = now();
-    const found = tokenUser(db, token, new Date(t));
+    const found = await tokenUser(db, hashToken, token, new Date(t));
     if (!found) return invalidToken(c);
     if (!allowed(found.user.id, t)) {
       c.header('Retry-After', '60');
@@ -586,7 +590,7 @@ async function answer(
       try {
         return rpcResult(id, await t.run(parsed.data, env));
       } catch (error) {
-        console.error(error);
+        logError('An MCP tool', error);
         return rpcResult(id, failure('Something went wrong'));
       }
     }

@@ -94,3 +94,11 @@ export function authenticateToken(
     scope: token.scope,
   };
 }
+
+/**
+ * Replaces a token's stored hash: a token stored before M42 as a plain SHA-256 is kept from its
+ * first use on as the peppered hash (apps/server/src/secrets.ts).
+ */
+export function rehashToken(db: Db, from: string, to: string): void {
+  db.update(apiTokens).set({ tokenHash: to }).where(eq(apiTokens.tokenHash, from)).run();
+}

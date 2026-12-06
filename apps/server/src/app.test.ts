@@ -1881,8 +1881,9 @@ describe('embedded countdowns', () => {
     for (const path of ['/d/lisbon', `/d/lisbon/${moment.id}`, '/app', '/e/lisbon']) {
       const res = await get(path);
       expect(res.headers.get('x-frame-options')).toBe('SAMEORIGIN');
-      expect(res.headers.get('content-security-policy') ?? "frame-ancestors 'self'").toContain(
-        "frame-ancestors 'self'",
+      // A page keeps `'self'`; a JSON answer (M42) lets nobody frame it.
+      expect(res.headers.get('content-security-policy') ?? "frame-ancestors 'self'").toMatch(
+        /frame-ancestors '(self|none)'/,
       );
     }
   });

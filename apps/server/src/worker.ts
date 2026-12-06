@@ -18,7 +18,9 @@ import {
 import { emailSendingMailer, type EmailBinding } from './cf-mail';
 import { mediaPreparer, type MediaBinding } from './cf-media';
 import { loadConfig } from './config';
+import { logError } from './log';
 import { DEFAULT_ASSETS } from './pages';
+import { sealStoredSecrets, secretBox } from './secrets';
 import { makeVapidKeys, validVapidKeys } from './push';
 import { nextSummaryAt, sendReportSummaries } from './moderation';
 import { nextReminderAt, sendDueReminders } from './reminders';
@@ -73,11 +75,22 @@ async function start(ctx: DurableObjectState, env: Env) {
   }
   const db = await openDurableDatabase(ctx.storage);
   // Without DAYMARK_SECRET, make one once and keep it beside the database.
-  let secret = config.secret ?? (await ctx.storage.get<string>('secret'));
+  const made = await ctx.storage.get<string>('secret');
+  let secret = config.secret ?? made;
   if (!secret) {
     const bytes = crypto.getRandomValues(new Uint8Array(32));
     secret = btoa(String.fromCharCode(...bytes));
     await ctx.storage.put('secret', secret);
+  }
+  // Webhook and push secrets are sealed at rest (M42). A secret made here before DAYMARK_SECRET
+  // was set still opens what it sealed, as the oldest of the older ones.
+  const older = [...config.oldSecrets, ...(made && made !== secret ? [made] : [])];
+  const box = secretBox(secret, older);
+  const sealing = await sealStoredSecrets(db, box);
+  if (sealing.unreadable > 0) {
+    console.warn(
+      `${String(sealing.unreadable)} stored secrets were sealed under a secret Daymark no longer has: add it to DAYMARK_OLD_SECRETS.`,
+    );
   }
   // Web push keys (M24), made once and kept beside the secret.
   let vapid = await ctx.storage.get<unknown>('vapid');
@@ -131,11 +144,22 @@ async function start(ctx: DurableObjectState, env: Env) {
     renderIcon: imagesIconRenderer(env.IMAGES),
     cutPhoto: imagesPhotoCutter(env.IMAGES),
     secret,
+    oldSecrets: older,
+    secretBox: box,
     vapid,
     mailer,
     ...(files.adminIndex ? { adminIndex: files.adminIndex } : {}),
   });
-  return { app, db, baseUrl: config.baseUrl, vapid, secret, subject: config.pushSubject, mailer };
+  return {
+    app,
+    db,
+    baseUrl: config.baseUrl,
+    vapid,
+    secret,
+    box,
+    subject: config.pushSubject,
+    mailer,
+  };
 }
 
 /** A minute: soon after a change, the alarm looks for moments the change made due. */
@@ -163,7 +187,7 @@ export class Daymark extends DurableObject<Env> {
     if (request.method !== 'GET' && request.method !== 'HEAD' && response.ok) {
       // The write has happened: a failure to set the alarm mustn't turn it into an error.
       await this.#schedule(started, Date.now() + SOON).catch((err: unknown) => {
-        console.error('Couldn’t set the alarm', err);
+        logError('Couldn’t set the alarm', err);
       });
     }
     return response;
@@ -172,23 +196,31 @@ export class Daymark extends DurableObject<Env> {
   // Webhooks (M29) and reminders (M24): the alarm wakes the object when the next moment of a
   // deck with a webhook or the next reminder is due, sends them, and sets itself again.
   override async alarm(): Promise<void> {
-    const { db, baseUrl, vapid, secret, subject, mailer } = await this.#started();
+    const { db, baseUrl, vapid, secret, box, subject, mailer } = await this.#started();
     try {
       // Plain `fetch`: a Worker can't reach a private network, so the name check in
       // `webhookTargetProblem` is all a local address needs here.
       const fetcher = (r: Request) => fetch(r);
       const now = Date.now();
-      await sendDueWebhooks({ db, baseUrl, now, fetcher }).catch((error: unknown) => {
-        console.error('Webhooks:', error);
+      await sendDueWebhooks({ db, baseUrl, now, fetcher, box }).catch((error: unknown) => {
+        logError('Webhooks', error);
       });
       // Reminders (M24) go by mail too when Email Sending is bound (M38).
-      await sendDueReminders({ db, baseUrl, now, fetcher, mailer, vapid, secret, subject }).catch(
-        (error: unknown) => {
-          console.error('Reminders:', error);
-        },
-      );
+      await sendDueReminders({
+        db,
+        baseUrl,
+        now,
+        fetcher,
+        mailer,
+        vapid,
+        secret,
+        box,
+        subject,
+      }).catch((error: unknown) => {
+        logError('Reminders', error);
+      });
       await sendReportSummaries({ db, mailer, baseUrl, now }).catch((error: unknown) => {
-        console.error('Report summaries:', error);
+        logError('Report summaries', error);
       });
     } finally {
       await this.#schedule({ db, mailer }, null);

@@ -50,7 +50,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M30 Decks in search results](milestones/m30.md) | Done | 3 | Owners may let search engines find a deck shared by link when the instance allows it; no public gallery |
 | [M31 Passkeys and two-step sign-in](milestones/m31.md) | Done | 4 | Sign in with a passkey or a one-time code from an authenticator app, and let admins require a second step |
 | [M32 Guest book and reactions](milestones/m32.md) | Done | 4 | Signed-in people may leave a reaction or a short greeting on a moment, when the instance and the deck allow it; owners approve before anything shows |
-| [M33 Photos from guests](milestones/m33.md) | In progress | 4 | Signed-in people may add photographs to a moment through an upload page, when the instance and the deck allow it; owners approve before they show |
+| [M33 Photos from guests](milestones/m33.md) | Done | 4 | Signed-in people may add photographs to a moment through an upload page, when the instance and the deck allow it; owners approve before they show |
 | [M34 The day itself](milestones/m34.md) | Done | 5 | On the day, a moment can turn from a countdown into its programme: what happens when, with “now” and “next” |
 | [M35 Social sign-in and verified sign-up](milestones/m35.md) | Done | 5 | Optional Google, Facebook and GitHub sign-in, magic links, required email verification for self sign-up, and safer open sign-up |
 | [M36 TV and kiosk mode](milestones/m36.md) | Done | 6 | A full-screen mode for a TV or a tablet on the wall that moves through a deck's moments by itself and stays readable for weeks |
@@ -59,7 +59,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M39 Import](milestones/m39.md) | Done | 7 | Make moments from a calendar file, a Google Calendar export or a list of birthdays, choosing what to bring in |
 | [M40 Landing page refresh](milestones/m40.md) | Planned |  | Update the landing page, use-case pages and screenshots so they show Daymark as it is after M12 to M39 |
 | [M41 MCP endpoint](milestones/m41.md) | Done | 4 | An optional /mcp endpoint so Claude Code, Claude Desktop and other MCP clients can read and edit decks with a personal access token |
-| [M42 Security and docs audit](milestones/m42.md) | Planned |  | A production-grade audit: secrets encrypted or hashed at rest, post-quantum-ready choices, hardened headers and limits, and docs that match the code |
+| [M42 Security and docs audit](milestones/m42.md) | In progress | 5 | A production-grade audit: secrets encrypted or hashed at rest, post-quantum-ready choices, hardened headers and limits, and docs that match the code |
 | [M43 Image library overhaul](milestones/m43.md) | Done | 4 | Collections become real records that are made first, renamed, ordered and given a cover, with images that belong to them by key and a searchable picker instead of a text field |
 
 <!-- milestones:end -->

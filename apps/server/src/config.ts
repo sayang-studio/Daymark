@@ -2,6 +2,8 @@ import { join, resolve } from 'node:path';
 
 import { z } from 'zod';
 
+import { olderSecrets } from './secrets';
+
 const EnvSchema = z.object({
   /** The public origin visitors and links use, e.g. https://daymark.example.com. */
   DAYMARK_BASE_URL: z
@@ -13,11 +15,19 @@ const EnvSchema = z.object({
   HOST: z.string().min(1).default('0.0.0.0'),
   /** `single-owner`: one account, no sign-up. `multi-user`: admins decide on registration. */
   DAYMARK_MODE: z.enum(['multi-user', 'single-owner']).default('multi-user'),
-  /** Signs sessions. Without it, Daymark makes one and keeps it in the data folder. */
+  /**
+   * Signs sessions and, through keys derived from it, seals stored secrets (M42). Without it,
+   * Daymark makes one and keeps it in the data folder.
+   */
   DAYMARK_SECRET: z
     .string()
     .min(32, { error: 'DAYMARK_SECRET must be at least 32 characters' })
     .optional(),
+  /**
+   * Secrets used before DAYMARK_SECRET, comma-separated, newest first: what they sealed still
+   * opens, and is sealed again with the current one at the next start (M42).
+   */
+  DAYMARK_OLD_SECRETS: z.string().optional(),
   /** Set when Daymark runs behind a reverse proxy that sets `X-Forwarded-For`. */
   DAYMARK_TRUST_PROXY: z.stringbool().default(false),
   /** The first owner, created on start when there is no account yet. */
@@ -139,6 +149,8 @@ export type Config = {
   databasePath: string;
   mode: Mode;
   secret: string | undefined;
+  /** Older secrets, newest first: see DAYMARK_OLD_SECRETS. */
+  oldSecrets: string[];
   trustProxy: boolean;
   owner: { email: string; password: string; name: string } | undefined;
   port: number;
@@ -288,6 +300,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     databasePath: join(dataDir, 'daymark.db'),
     mode: e.DAYMARK_MODE,
     secret: e.DAYMARK_SECRET,
+    oldSecrets: olderSecrets(e.DAYMARK_OLD_SECRETS),
     trustProxy: e.DAYMARK_TRUST_PROXY,
     owner:
       e.DAYMARK_OWNER_EMAIL && e.DAYMARK_OWNER_PASSWORD

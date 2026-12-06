@@ -99,7 +99,8 @@ export {
   withdrawInvite,
 } from './invites';
 export { deckViewDays, recordView, viewTotals } from './views';
-export { createToken, listTokens, revokeToken, authenticateToken } from './tokens';
+export { createToken, listTokens, revokeToken, authenticateToken, rehashToken } from './tokens';
+export { type StoredSecret, replaceStoredSecret, storedSecrets } from './sealing';
 export {
   type DueWebhook,
   deleteWebhook,
