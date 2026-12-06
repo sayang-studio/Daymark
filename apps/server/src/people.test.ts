@@ -2,7 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { addVisitorReminder, countVisitorReminders, type Db, type User } from '@daymark/db';
+import {
+  addVisitorReminder,
+  countVisitorReminders,
+  secondStepOf,
+  type Db,
+  type User,
+} from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import { folderStore, type ObjectStore } from '@daymark/storage';
 import { sql } from 'drizzle-orm';
@@ -10,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
+import { runCommand } from './cli';
 import { joining } from './test-accounts';
 import type { Mode } from './config';
 import type { Mail } from './mail';
@@ -528,5 +535,46 @@ describe('your account', () => {
     expect((await call(current, 'POST', '/api/auth/revoke-other-sessions', {})).status).toBe(200);
     expect((await call(third, 'GET', '/api/me')).status).toBe(401);
     expect((await call(current, 'GET', '/api/me')).status).toBe(200);
+  });
+});
+
+describe('the server’s commands (M46)', () => {
+  const run = async (...args: string[]) => {
+    const lines: string[] = [];
+    const code = await runCommand(args, db, (line) => lines.push(line), new Date());
+    return { code, out: lines.join('\n') };
+  };
+
+  it('reset a forgotten password from the command line, ending every session', async () => {
+    const { code, out } = await run('reset-password', 'ANA@example.com');
+    expect(code).toBe(0);
+    const password = /is now: (\S+)/.exec(out)?.[1] ?? '';
+    expect(password).toHaveLength(24);
+    expect((await call(ana, 'GET', '/api/me')).status).toBe(401);
+    expect((await signIn('ana@example.com')).status).toBe(401);
+    expect((await signIn('ana@example.com', password)).status).toBe(200);
+    // Ben is untouched.
+    expect((await call(ben, 'GET', '/api/me')).status).toBe(200);
+  });
+
+  it('clear a lost second step, and say when there was none', async () => {
+    db.run(
+      sql`insert into two_factors (id, user_id, secret, backup_codes) values ('tf', ${ana.id}, 's', 'c')`,
+    );
+    db.run(sql`update users set two_factor_enabled = 1 where id = ${ana.id}`);
+    const cleared = await run('clear-second-step', 'ana@example.com');
+    expect(cleared).toMatchObject({ code: 0 });
+    expect(cleared.out).toContain('Cleared the authenticator app from ana@example.com');
+    expect(secondStepOf(db, ana.id)).toEqual({ app: false, passkeys: 0 });
+    expect((await run('clear-second-step', 'ana@example.com')).out).toContain(
+      'had no second step to clear',
+    );
+  });
+
+  it('refuse an unknown address or a mistyped command', async () => {
+    expect((await run('reset-password', 'nobody@example.com')).code).toBe(1);
+    expect((await run('reset-pasword', 'ana@example.com')).code).toBe(2);
+    expect((await run('reset-password')).out).toContain('Usage:');
+    expect((await signIn('ana@example.com')).status).toBe(200);
   });
 });

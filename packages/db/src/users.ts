@@ -8,7 +8,7 @@ import {
 import { and, asc, count, eq, isNull, or, sql } from 'drizzle-orm';
 
 import type { Db } from './client';
-import { accounts, decks, settings, users } from './schema';
+import { accounts, decks, sessions, settings, users } from './schema';
 import { secondSteps, type SecondStep } from './second-step';
 import { providersByUser } from './sign-up';
 
@@ -166,4 +166,44 @@ export function emailTaken(db: Db, email: string): boolean {
  */
 export function upgradeAccountPassword(db: Db, from: string, to: string): void {
   db.update(accounts).set({ password: to }).where(eq(accounts.password, from)).run();
+}
+
+/**
+ * Sets someone's password hash from the server's own command line (M46), adding a password to an
+ * account made without one, and ends every session they had. Returns false for no such person.
+ */
+export function resetAccountPassword(db: Db, email: string, hash: string, now: Date): boolean {
+  const user = db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, email.trim().toLowerCase()))
+    .get();
+  if (!user) return false;
+  db.transaction((tx) => {
+    const credential = tx
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(and(eq(accounts.userId, user.id), eq(accounts.providerId, 'credential')))
+      .get();
+    if (credential) {
+      tx.update(accounts)
+        .set({ password: hash, updatedAt: now })
+        .where(eq(accounts.id, credential.id))
+        .run();
+    } else {
+      tx.insert(accounts)
+        .values({
+          id: crypto.randomUUID(),
+          userId: user.id,
+          accountId: user.id,
+          providerId: 'credential',
+          password: hash,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .run();
+    }
+    tx.delete(sessions).where(eq(sessions.userId, user.id)).run();
+  });
+  return true;
 }

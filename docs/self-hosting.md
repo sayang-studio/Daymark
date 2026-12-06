@@ -189,6 +189,23 @@ old one in `DAYMARK_OLD_SECRETS`; people then need a password link. An admin's o
 Daymark with one admin, keep the recovery codes somewhere safe: they are that admin's way back in.
 Personal access tokens made before a second step was required keep working.
 
+### Locked out
+
+Without mail there is no password link, and an admin who lost both their phone and their recovery
+codes has no other admin to clear it. Whoever runs the server can, with a command beside it:
+
+```sh
+docker compose exec daymark node dist/main.js reset-password ana@example.com
+docker compose exec daymark node dist/main.js clear-second-step ana@example.com
+```
+
+`reset-password` prints a new password, once, and ends that person's sessions; they sign in with
+it and change it under **Your account**. It also gives a password to an account made without one.
+`clear-second-step` removes their authenticator app and passkeys, as an admin's password link
+does. Without Docker, run the same from the server's folder (`node dist/main.js …`) with its
+environment. On Cloudflare Workers there is no command line: an admin clears a second step in
+**People**, and a password needs mail.
+
 ### Change the secret
 
 `DAYMARK_SECRET` signs sessions and seals what Daymark keeps and must read back: webhook secrets
