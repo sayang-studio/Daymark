@@ -904,6 +904,10 @@ export function Editor({
   };
   // A guest's photo (M33) joined or left a moment on the server: take its new photographs and
   // version, so the next save isn't refused as stale.
+  /**
+   * After a guest's photo is approved (M33): the server added it to the moment. Take only the new
+   * photographs and version, so an edit typed but not yet saved stays, and saves on that version.
+   */
   const refreshMoment = (id: string) => {
     api.deck(deckId).then(
       (d) => {
@@ -912,7 +916,12 @@ export function Editor({
         save.rebase(id, fresh.version);
         setDeck((current) =>
           current
-            ? { ...current, events: current.events.map((e) => (e.id === id ? fresh : e)) }
+            ? {
+                ...current,
+                events: current.events.map((e) =>
+                  e.id === id ? { ...e, images: fresh.images, version: fresh.version } : e,
+                ),
+              }
             : current,
         );
         setFormRev((n) => n + 1);
