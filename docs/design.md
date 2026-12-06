@@ -13,7 +13,8 @@ It has two pages:
   area, with its Paused and Offline notes); from M34, the day itself: a moment's programme in the
   countdown's place on a phone and on a TV, with “Now”, “Next · in …” and faded past items; and,
   from M38, the report link (a quiet flag icon in the deck's header for visitors who aren't
-  members; the artboard still draws it as a word at the foot).
+  members; the artboard still draws it as a word at the foot); and, from M32, the guest book sheet
+  signed in (reactions, greetings, your own waiting greeting, the form) and signed out.
 - **Management**: landing page and its FAQ section, the content pages (a use-case page, shown
   for the birthday, and the self-hosting page, M13), sign in (with single-owner and
   closed-registration variants), dashboard, deck editor and share and access; and, from M21, the
@@ -46,7 +47,8 @@ It has two pages:
   form, sent and already reported), the settings' Reports panel (the queue, “Hidden by an admin”,
   the daily summary switch), Quotas, People's Decks and Storage columns and the “Disable the
   account” dialog, the account's “Your storage”, the over-quota error in the editor and the
-  held-deck notice in share and access;
+  held-deck notice in share and access; from M32, Settings → Guests, deck settings' Guest book
+  section and the editor's guest book panel with its waiting count;
   and, from M35, sign-in with Google, Facebook and GitHub, “Email me a sign-in link”, joining and
   “Check your mail”, the sign-in errors (confirm first, waiting for an admin, invitation only,
   domain, sign in another way first), the account's connected accounts (with and without a
