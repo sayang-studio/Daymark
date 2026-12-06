@@ -1,5 +1,6 @@
 // M24: members' reminders, the bell's subscriptions, the stop page and the sender. Push
 // services and mail are fakes.
+import { secretBox } from './secrets';
 import { webcrypto } from 'node:crypto';
 
 import type { Deck, MemberReminders } from '@daymark/core';
@@ -136,6 +137,7 @@ const send = (now = clock, options: { mailer?: Mailer | null } = {}) =>
     mailer: options.mailer === undefined ? mailer : options.mailer,
     vapid,
     secret: SECRET,
+    box: secretBox(SECRET),
     subject: BASE.origin,
   });
 

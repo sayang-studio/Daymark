@@ -31,7 +31,8 @@ import { HTTPException } from 'hono/http-exception';
 import type { z } from 'zod';
 
 import type { Mode } from './config';
-import { INVITE_DAYS, hashToken } from './people';
+import { INVITE_DAYS, byToken } from './people';
+import type { TokenHasher } from './secrets';
 
 type Env = { Variables: { user: User } };
 
@@ -61,12 +62,14 @@ export function memberApi({
   mode,
   now,
   body,
+  hashToken,
 }: {
   db: Db;
   baseUrl: URL;
   mode: Mode;
   now: () => number;
   body: <S extends z.ZodType>(c: Context, schema: S) => Promise<z.infer<S>>;
+  hashToken: TokenHasher;
 }) {
   const api = new Hono<Env>();
   const deckId = (c: Context<Env>) => c.req.param('deck') ?? '';
@@ -115,7 +118,7 @@ export function memberApi({
     const invite = createDeckInvite(db, {
       deckId: deckId(c),
       role,
-      tokenHash: hashToken(token),
+      tokenHash: (await hashToken(token)).current,
       createdBy: c.get('user').id,
       expiresAt: new Date(now() + INVITE_DAYS * 24 * 3600 * 1000),
     });
@@ -130,10 +133,12 @@ export function memberApi({
   });
 
   // Someone signed in opens a deck's link and joins it.
-  api.post('/join/:token', (c) => {
+  api.post('/join/:token', async (c) => {
     if (mode === 'single-owner') throw notFound();
     const me = c.get('user').id;
-    const joined = joinDeck(db, hashToken(c.req.param('token')), me, new Date(now()));
+    const joined = await byToken(hashToken, c.req.param('token'), (hash) =>
+      joinDeck(db, hash, me, new Date(now())),
+    );
     const deck = joined ? getDeck(db, me, joined) : null;
     if (!deck) throw notFound();
     return c.json(deckForMember(deck, now()));

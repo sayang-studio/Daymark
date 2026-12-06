@@ -1,7 +1,7 @@
 // People (M21): the admins' users list, one-time invitations, disabling, roles, deleting and
 // password links, and the parts of everyone's account Better Auth doesn't answer by itself.
 
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 
 import {
   addOrRaise,
@@ -49,6 +49,7 @@ import {
 import type { Mode } from './config';
 import type { Mailer } from './mail';
 import { removeFiles, uploadFolder } from './media';
+import type { TokenHasher } from './secrets';
 
 type Env = { Variables: { user: User } };
 
@@ -71,8 +72,18 @@ const InviteAcceptSchema = z
 const RoleSchema = z.object({ role: Role }).strict();
 const EmailChangeSchema = z.object({ email: Email, password: z.string().min(1).max(256) }).strict();
 
-/** Only a hash of a one-time token is stored; the token itself exists only in its link. */
-export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+/**
+ * Finds what a one-time link's token opens. Only a hash of it is stored, peppered since M42; a
+ * link made before then is stored as a plain SHA-256 and found by that, until it runs out.
+ */
+export async function byToken<T>(
+  hashToken: TokenHasher,
+  token: string,
+  find: (hash: string) => T | null,
+): Promise<T | null> {
+  const hash = await hashToken(token);
+  return find(hash.current) ?? find(hash.legacy);
+}
 
 const notFound = () => new HTTPException(404, { message: 'Not found' });
 
@@ -95,6 +106,8 @@ export type PeopleOptions = {
   oneAtATime: <T>(task: () => Promise<T>) => Promise<T>;
   /** Confirms new addresses (M35); without it they stay unconfirmed. */
   mailer: Mailer | null;
+  /** Hashes one-time links' tokens (M42). */
+  hashToken: TokenHasher;
 };
 
 /**
@@ -113,16 +126,29 @@ async function confirmAddress(auth: Auth, mailer: Mailer | null, email: string):
  * token that is unknown, used, withdrawn or too old, all alike. A deck's invitation (M23) also
  * names the deck and the role, and makes the new account a member of it.
  */
-export function inviteApi({ db, mode, body, signIn, oneAtATime, auth, mailer }: PeopleOptions) {
+export function inviteApi({
+  db,
+  mode,
+  body,
+  signIn,
+  oneAtATime,
+  auth,
+  mailer,
+  hashToken,
+}: PeopleOptions) {
   const api = new Hono();
   const open = (token: string) =>
-    mode === 'single-owner' ? null : findOpenInvite(db, hashToken(token), new Date());
+    mode === 'single-owner'
+      ? null
+      : byToken(hashToken, token, (hash) => findOpenInvite(db, hash, new Date()));
 
-  api.get('/invites/:token', (c) => {
-    const invite = open(c.req.param('token'));
+  api.get('/invites/:token', async (c) => {
+    const invite = await open(c.req.param('token'));
     if (!invite) throw notFound();
     const deck = invite.deckId
-      ? findDeckInvite(db, hashToken(c.req.param('token')), new Date())
+      ? await byToken(hashToken, c.req.param('token'), (hash) =>
+          findDeckInvite(db, hash, new Date()),
+        )
       : null;
     if (invite.deckId && !deck) throw notFound();
     return c.json({
@@ -137,7 +163,7 @@ export function inviteApi({ db, mode, body, signIn, oneAtATime, auth, mailer }: 
     const input = await body(c, InviteAcceptSchema);
     const token = c.req.param('token');
     return oneAtATime(async () => {
-      const found = open(token);
+      const found = await open(token);
       if (!found) throw notFound();
       // An invitation that named an address went to it (M35): the account uses that address,
       // which counts as confirmed. One that named none is confirmed by mail, without waiting.
@@ -151,7 +177,7 @@ export function inviteApi({ db, mode, body, signIn, oneAtATime, auth, mailer }: 
       if (emailTaken(db, email)) {
         return c.json({ error: 'An account already uses that email', code: 'email-taken' }, 409);
       }
-      const invite = claimInvite(db, hashToken(token), new Date());
+      const invite = await byToken(hashToken, token, (hash) => claimInvite(db, hash, new Date()));
       if (!invite) throw notFound();
       let userId: string;
       try {
@@ -179,7 +205,7 @@ export function inviteApi({ db, mode, body, signIn, oneAtATime, auth, mailer }: 
 }
 
 /** `/api/admin/*`: admins only. Everyone else gets 404, as if there were nothing here. */
-export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions) {
+export function adminApi({ db, auth, baseUrl, mode, store, body, hashToken }: PeopleOptions) {
   const api = new Hono<Env>();
   api.use('*', async (c, next) => {
     if (c.get('user').role !== 'admin') throw notFound();
@@ -225,7 +251,7 @@ export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions
     const input = await body(c, InviteCreateSchema);
     const token = randomBytes(32).toString('base64url');
     const invite = createInvite(db, {
-      tokenHash: hashToken(token),
+      tokenHash: (await hashToken(token)).current,
       email: input.email?.trim().toLowerCase() || null,
       role: input.role,
       createdBy: c.get('user').id,

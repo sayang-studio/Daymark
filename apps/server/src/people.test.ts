@@ -13,7 +13,7 @@ import { createAuth, type Auth } from './auth';
 import { joining } from './test-accounts';
 import type { Mode } from './config';
 import type { Mail } from './mail';
-import { countUploads, hashToken } from './people';
+import { countUploads } from './people';
 
 const BASE = new URL('http://localhost:3000');
 const SECRET = 'a test secret that is long enough to sign sessions';
@@ -191,9 +191,10 @@ describe('invitations', () => {
     expect(link).toMatch(/^http:\/\/localhost:3000\/app\/invite\/[A-Za-z0-9_-]{43}$/);
     expect(made.email).toBe('dee@example.com');
     const token = tokenOf(link);
-    // Only a hash is kept.
+    // Only a peppered hash is kept (M42).
     const stored = db.all<{ token_hash: string }>(sql`select token_hash from invites`);
-    expect(stored).toEqual([{ token_hash: hashToken(token) }]);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.token_hash).toMatch(/^h1:[0-9a-f]{64}$/);
 
     expect((await call(null, 'GET', `/api/invites/${token}`)).body).toMatchObject({
       email: 'dee@example.com',

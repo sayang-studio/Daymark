@@ -12,6 +12,7 @@ import {
   nextHappeningAt,
   type Deck,
   type MomentTime,
+  type Webhook,
 } from '@daymark/core';
 import {
   deleteWebhook,
@@ -30,6 +31,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { z } from 'zod';
 
 import { requireRole } from './members';
+import type { SecretBox } from './secrets';
 
 type Env = { Variables: { user: User } };
 /**
@@ -240,12 +242,15 @@ export async function sendDueWebhooks({
   baseUrl,
   now,
   fetcher,
+  box,
   retryAfterMs = 2000,
 }: {
   db: Db;
   baseUrl: URL;
   now: number;
   fetcher: Fetcher;
+  /** Opens the webhooks' signing secrets, sealed at rest (M42). */
+  box: SecretBox;
   retryAfterMs?: number;
 }): Promise<number> {
   let calls = 0;
@@ -274,13 +279,21 @@ export async function sendDueWebhooks({
       continue;
     }
     const publicOnly = hook.ownerRole !== 'admin';
+    let secret: string;
+    try {
+      secret = await box.open('webhook-secret', hook.secret);
+    } catch {
+      const error = 'Its secret was sealed under a key this Daymark no longer has: make a new one';
+      recordWebhookCall(db, hook.deck.id, { at: new Date(now), status: null, error });
+      continue;
+    }
     for (const { type, moment } of arrived) {
       const payload = webhookPayload(hook.deck, moment, baseUrl, now, type);
-      let result = await deliver(fetcher, hook.url, hook.secret, payload, now, publicOnly);
+      let result = await deliver(fetcher, hook.url, secret, payload, now, publicOnly);
       // One more try for a server that is down or busy for a moment.
       if (result.status === null || result.status >= 500) {
         await new Promise((resolve) => setTimeout(resolve, retryAfterMs));
-        result = await deliver(fetcher, hook.url, hook.secret, payload, now, publicOnly);
+        result = await deliver(fetcher, hook.url, secret, payload, now, publicOnly);
       }
       recordWebhookCall(db, hook.deck.id, { at: new Date(now), ...result });
       calls++;
@@ -308,15 +321,21 @@ export function webhookApi({
   baseUrl,
   now,
   fetcher,
+  box,
   body,
 }: {
   db: Db;
   baseUrl: URL;
   now: () => number;
   fetcher: Fetcher;
+  box: SecretBox;
   body: <S extends z.ZodType>(c: Context, schema: S) => Promise<z.infer<S>>;
 }) {
   const api = new Hono<Env>();
+  // The secret is sealed at rest (M42) and opened for its owners, who sign checks with it.
+  const opened = async (hook: Webhook | null) =>
+    hook && { ...hook, secret: await box.open('webhook-secret', hook.secret) };
+  const newSecret = () => box.seal('webhook-secret', newWebhookSecret());
   const notFound = () => new HTTPException(404, { message: 'Not found' });
   // A webhook is the deck's owners' to see and set (M23); editors and viewers get 403.
   const deckOf = (c: Context<Env>) => {
@@ -326,40 +345,34 @@ export function webhookApi({
     return deck;
   };
 
-  api.get('/decks/:deck/webhook', (c) => {
+  api.get('/decks/:deck/webhook', async (c) => {
     const deck = deckOf(c);
     c.header('Cache-Control', 'no-store');
-    return c.json(getWebhook(db, c.get('user').id, deck.id));
+    return c.json(await opened(getWebhook(db, c.get('user').id, deck.id)));
   });
   api.put('/decks/:deck/webhook', async (c) => {
     const { url } = await body(c, WebhookPutSchema);
     const deck = deckOf(c);
     const problem = webhookTargetProblem(url, c.get('user').role);
     if (problem) throw new HTTPException(400, { message: problem });
-    const hook = setWebhook(
-      db,
-      c.get('user').id,
-      deck.id,
-      url,
-      newWebhookSecret(),
-      new Date(now()),
-    );
+    const hook = setWebhook(db, c.get('user').id, deck.id, url, await newSecret(), new Date(now()));
     if (!hook) throw notFound();
-    return c.json(hook);
+    return c.json(await opened(hook));
   });
   api.delete('/decks/:deck/webhook', (c) => {
     if (!deleteWebhook(db, c.get('user').id, deckOf(c).id)) throw notFound();
     return c.body(null, 204);
   });
-  api.post('/decks/:deck/webhook/secret', (c) => {
-    const hook = rotateWebhookSecret(db, c.get('user').id, deckOf(c).id, newWebhookSecret());
+  api.post('/decks/:deck/webhook/secret', async (c) => {
+    const deck = deckOf(c);
+    const hook = rotateWebhookSecret(db, c.get('user').id, deck.id, await newSecret());
     if (!hook) throw notFound();
-    return c.json(hook);
+    return c.json(await opened(hook));
   });
   // A `ping` the owner sends to see that the receiving end works and checks the signature.
   api.post('/decks/:deck/webhook/test', async (c) => {
     const deck = deckOf(c);
-    const hook = getWebhook(db, c.get('user').id, deck.id);
+    const hook = await opened(getWebhook(db, c.get('user').id, deck.id));
     if (!hook) throw notFound();
     const problem = webhookTargetProblem(hook.url, c.get('user').role);
     if (problem) throw new HTTPException(400, { message: problem });

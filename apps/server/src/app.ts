@@ -130,6 +130,7 @@ import { embedScript } from './embed-script';
 import type { UpdateStatus } from './update';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
 import { memberApi, requireRole } from './members';
+import { secretBox as makeSecretBox, tokenHasher, type SecretBox } from './secrets';
 import { checkImageSources, imageApi, imageSaver, mediaRoute, removeFiles } from './media';
 import { heldChange, moderationApi, quotaGuard, reportApi, usageApi } from './moderation';
 import { deckEventsLd } from './discover';
@@ -193,6 +194,11 @@ export type AppOptions = {
   now?: () => number;
   /** Signs the cookies that remember a visitor entered a deck's password. */
   secret?: string;
+  /**
+   * Seals what is stored and read back (M42); by default made from `secret` alone. Node and
+   * Workers pass one that also opens what older secrets sealed (`DAYMARK_OLD_SECRETS`).
+   */
+  secretBox?: SecretBox;
   /** Where images are kept; without one, uploads answer 503 and `/media` 404. */
   store?: ObjectStore | null;
   /** Resizes uploads: sharp on Node, Cloudflare Images on Workers. Without it uploads answer 503. */
@@ -352,8 +358,11 @@ export function createApp({
   vapid = null,
   providers = {},
   secret = randomBytes(32).toString('base64url'),
+  secretBox: box = makeSecretBox(secret),
 }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
+  // Tokens and invitation links are stored as a peppered hash (M42).
+  const hashToken = tokenHasher(secret);
   // Storage, decks, photographs and videos per person (M38).
   const quotas = quotaGuard(db, store);
 
@@ -1222,7 +1231,7 @@ export function createApp({
   const asker = async (c: Context): Promise<Asker> => {
     const token = bearerToken(c);
     if (token !== null) {
-      const found = tokenUser(db, token, new Date(now()));
+      const found = await tokenUser(db, hashToken, token, new Date(now()));
       return found ? { user: found.user } : 'invalid-token';
     }
     return { user: await sessionUser(auth, db, c.req.raw) };
@@ -1235,6 +1244,7 @@ export function createApp({
     '/mcp',
     mcpApi({
       db,
+      hashToken,
       baseUrl,
       now,
       photos: photoProviders(photoKeys),
@@ -1264,6 +1274,7 @@ export function createApp({
   };
   const people: PeopleOptions = {
     db,
+    hashToken,
     auth,
     baseUrl,
     mode,
@@ -1278,7 +1289,7 @@ export function createApp({
 
   // Reminders (M24): the bell's subscriptions and the page every reminder links to.
   if (vapid) {
-    const reminderOptions = { db, baseUrl, now, mailer, vapid, secret, body };
+    const reminderOptions = { db, baseUrl, now, mailer, vapid, secret, box, body };
     app.route('/api/public', visitorReminderApi({ ...reminderOptions, visitorIp }));
     app.route('/', reminderPages({ db, baseUrl, now, secret, assets }));
   }
@@ -1448,7 +1459,7 @@ export function createApp({
     // A personal access token (M29) acts for its owner as an ordinary user, within its scope.
     const token = bearerToken(c);
     if (token !== null) {
-      const found = tokenUser(db, token, new Date(now()));
+      const found = await tokenUser(db, hashToken, token, new Date(now()));
       if (!found) return invalidToken(c);
       if (!tokenMayReach(found.scope, c.req.method, c.req.path)) {
         return c.json({ error: 'This token can’t do that', code: 'token-scope' }, 403);
@@ -1680,13 +1691,15 @@ export function createApp({
   api.route('/', usageApi(db, quotas));
   api.route('/admin', moderationApi({ db, auth, baseUrl, mailer, body, now }));
   api.route('/', accountApi(people));
-  api.route('/', tokenApi({ db, body, now }));
-  api.route('/', memberApi({ db, baseUrl, mode, now, body }));
-  api.route('/', webhookApi({ db, baseUrl, now, fetcher: webhookFetcher, body }));
+  api.route('/', tokenApi({ db, body, now, hashToken }));
+  api.route('/', memberApi({ db, baseUrl, mode, now, body, hashToken }));
+  api.route('/', webhookApi({ db, baseUrl, now, fetcher: webhookFetcher, box, body }));
   // A calendar link is read like a webhook is called: never to a local network (M39).
   const checkNewDeck = (user: User) => quotas.check(user, { deck: true });
   api.route('/', importApi({ db, body, fetcher: webhookFetcher, now, checkNewDeck }));
-  if (vapid) api.route('/', memberReminderApi({ db, baseUrl, now, mailer, vapid, secret, body }));
+  if (vapid) {
+    api.route('/', memberReminderApi({ db, baseUrl, now, mailer, vapid, secret, box, body }));
+  }
   api.route('/', photoApi({ keys: photoKeys, fetcher }));
   api.route('/', guestBook.api);
   api.route(

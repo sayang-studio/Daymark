@@ -20,6 +20,7 @@ import { createApp } from './app';
 import { createAuth, ensureOwner, loadSecret } from './auth';
 import { runBackup, scheduleBackups } from './backup';
 import { loadConfig } from './config';
+import { sealStoredSecrets, secretBox } from './secrets';
 import { DEFAULT_ASSETS } from './pages';
 import { smtpMailer } from './smtp';
 import { updateChecker } from './update';
@@ -46,6 +47,15 @@ const adminIndex = existsSync(adminHtml) ? readFileSync(adminHtml, 'utf8') : und
 const { db, close, serialize } = openDatabase({ path: config.databasePath, migrationsFolder });
 
 const secret = loadSecret(config.dataDir, config.secret);
+// Webhook and push secrets are sealed at rest (M42): seal any stored before, or under an older key.
+const box = secretBox(secret, config.oldSecrets);
+const sealing = await sealStoredSecrets(db, box);
+if (sealing.sealed > 0) console.log(`Sealed ${String(sealing.sealed)} stored secrets.`);
+if (sealing.unreadable > 0) {
+  console.warn(
+    `${String(sealing.unreadable)} stored secrets were sealed under a secret Daymark no longer has: add it to DAYMARK_OLD_SECRETS.`,
+  );
+}
 const vapid = await loadVapidKeys(config.dataDir);
 const mailer = config.smtp ? smtpMailer(config.smtp) : null;
 const auth = createAuth({
@@ -94,6 +104,7 @@ const app = createApp({
   assets,
   store,
   secret,
+  secretBox: box,
   mailer,
   providers: config.providers,
   updateStatus: updateChecker({ current: config.release }),
@@ -163,7 +174,7 @@ const webhookTimer = setInterval(() => {
   if (sending) return;
   sending = true;
   const t = Date.now();
-  sendDueWebhooks({ db, baseUrl: config.baseUrl, now: t, fetcher: webhookFetcher })
+  sendDueWebhooks({ db, baseUrl: config.baseUrl, now: t, fetcher: webhookFetcher, box })
     .catch((error: unknown) => console.error('Webhooks:', error))
     .then(() =>
       sendDueReminders({
@@ -175,6 +186,7 @@ const webhookTimer = setInterval(() => {
         mailer,
         vapid,
         secret,
+        box,
         subject: config.pushSubject,
       }),
     )
