@@ -7,6 +7,7 @@ import {
   type PresentedDeck,
   type PresentedEvent,
   type PresentedImage,
+  type Theme,
 } from '@daymark/core';
 import {
   CALENDAR_CSS,
@@ -21,6 +22,7 @@ import {
   renderDeck,
   renderEmbed,
   renderEmbedMissing,
+  themeStyle,
   type CalendarOptions,
   type GuestBookOptions,
   type GuestPhotoOptions,
@@ -147,6 +149,14 @@ html,body{margin:0;height:100%;background:rgb(var(--dm-ink))}body{overflow:hidde
 .dm-gate button:focus-visible{outline:2px solid var(--dm-gold);outline-offset:2px}
 .dm-gate .dm-gate-error{color:var(--dm-cream);background:rgb(var(--dm-ink) / .55);border-radius:10px;padding:10px 14px;font-size:14px}
 .dm-gate a{color:var(--dm-blush)}
+.dm-gate-themed{background:linear-gradient(180deg,rgb(var(--dm-ink)) 0%,var(--dm-glow1) 40%,var(--dm-glow2) 72%,rgb(var(--dm-ink)) 100%);color:var(--dm-text);font-family:var(--dm-body)}
+.dm-gate-themed h1{font:var(--dm-flourish) 500 44px/1.05 var(--dm-display)}
+.dm-gate-themed .dm-gate-eyebrow,.dm-gate-themed a{color:var(--dm-accent-soft)}
+.dm-gate-themed p{color:color-mix(in srgb,var(--dm-text) 88%,transparent)}
+.dm-gate-themed input{font-family:var(--dm-body);color:var(--dm-text);border-color:color-mix(in srgb,var(--dm-text) 30%,transparent);background:color-mix(in srgb,var(--dm-text) 8%,transparent)}
+.dm-gate-themed input:focus,.dm-gate-themed button:focus-visible{outline-color:var(--dm-accent)}
+.dm-gate-themed button{background:var(--dm-text);font-family:var(--dm-body)}
+.dm-gate-themed .dm-gate-error{color:var(--dm-text)}
 .dm-install{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);z-index:30;max-width:480px;margin:0 auto;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:10px 6px 10px 14px;border-radius:18px;background:rgb(var(--dm-ink) / .9);border:1px solid color-mix(in srgb,var(--dm-cream) 18%,transparent);color:var(--dm-cream);font:400 13px/1.45 var(--dm-sans)}
 .dm-install[hidden]{display:none}
 .dm-install p{margin:0;flex:1}
@@ -348,6 +358,8 @@ export type GatePageOptions = {
   assets?: PageAssets;
   /** The neutral card a password deck shows in link previews. */
   image?: string | null;
+  /** The deck's own theme (M28): its ink, glow and fonts, in place of Classic's. */
+  theme?: Theme | null;
 };
 
 /** What a visitor sees before a password-protected deck: its name, and a password field. */
@@ -358,9 +370,11 @@ export function gatePage({
   error = null,
   assets = DEFAULT_ASSETS,
   image = null,
+  theme = null,
 }: GatePageOptions) {
   const count = moments === 1 ? '1 moment' : `${String(moments)} moments`;
-  const body = `<main class="dm-gate"><div class="dm-gate-card">
+  const look = theme ? ` dm-gate-themed" style="${themeStyle(theme)}` : '';
+  const body = `<main class="dm-gate${look}"><div class="dm-gate-card">
 <p class="dm-gate-eyebrow">A private deck · ${esc(count)}</p>
 <h1>${esc(name)}</h1>
 <p>Someone shared this deck with you. Enter the password they gave you to open it.</p>
@@ -373,7 +387,12 @@ ${error ? `<p class="dm-gate-error" role="alert" id="gate-error">${esc(error)}</
 <p>Is this your deck? <a href="/app">Sign in</a></p>
 </div></main>`;
   return document(
-    { title: `${name} · Daymark`, description: 'A deck shared with a password.', image },
+    {
+      title: `${name} · Daymark`,
+      description: 'A deck shared with a password.',
+      image,
+      ...(theme ? { fonts: themeFonts(theme), themeColor: theme.ink } : {}),
+    },
     body,
     assets,
     false,

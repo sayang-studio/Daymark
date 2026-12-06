@@ -2,7 +2,15 @@ import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { unzip, zip, type Deck, type DeckEvent } from '@daymark/core';
+import {
+  DEFAULT_SETTINGS,
+  resolveTheme,
+  unzip,
+  zip,
+  type Deck,
+  type DeckEvent,
+} from '@daymark/core';
+import { fontStack } from '@daymark/core/fonts';
 import { findDeckByRef, type Db, type User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import {
@@ -745,6 +753,14 @@ describe('public deck pages', () => {
     expect(gate.html).toContain('Winter &lt;3');
     expect(gate.html).not.toContain('class="dm-moment');
     expect(gate.html).not.toContain('snow.jpg');
+
+    // The gate wears the deck's theme (M28): its ink and fonts, not Classic's.
+    await call(ana, 'PATCH', `/api/decks/${deck.id}`, { theme: { preset: 'winter' } });
+    const themed = (await page(null, 'snow')).html;
+    const winter = resolveTheme(DEFAULT_SETTINGS.defaultTheme, { preset: 'winter' });
+    expect(themed).toContain('class="dm-gate dm-gate-themed"');
+    expect(themed).toContain(`--dm-display:${fontStack(winter.display).replaceAll("'", '&#39;')}`);
+    expect(themed).toContain(`<meta name="theme-color" content="${winter.ink}">`);
 
     const wrong = await unlock('snow', 'sunshine');
     expect(wrong.status).toBe(401);

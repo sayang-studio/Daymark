@@ -78,6 +78,7 @@ import {
   momentTitle,
   outlookCalendarUrl,
   presentDeck,
+  resolveTheme,
   type Deck,
   type InstanceSettings,
   type MemberDeck,
@@ -633,6 +634,7 @@ export function createApp({
         error,
         assets,
         image: gateImage(c),
+        theme: resolveTheme(getSettings(db).defaultTheme, found.deck.theme),
       }),
       status,
     );
