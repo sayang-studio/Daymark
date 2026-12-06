@@ -199,10 +199,9 @@ export type AppOptions = {
   now?: () => number;
   /** Signs the cookies that remember a visitor entered a deck's password. */
   secret?: string;
-  /**
-   * Seals what is stored and read back (M42); by default made from `secret` alone. Node and
-   * Workers pass one that also opens what older secrets sealed (`DAYMARK_OLD_SECRETS`).
-   */
+  /** Secrets used before `secret`, newest first (`DAYMARK_OLD_SECRETS`, M42). */
+  oldSecrets?: readonly string[];
+  /** Seals what is stored and read back (M42); by default made from the secrets above. */
   secretBox?: SecretBox;
   /** Where images are kept; without one, uploads answer 503 and `/media` 404. */
   store?: ObjectStore | null;
@@ -363,11 +362,12 @@ export function createApp({
   vapid = null,
   providers = {},
   secret = randomBytes(32).toString('base64url'),
-  secretBox: box = makeSecretBox(secret),
+  oldSecrets = [],
+  secretBox: box = makeSecretBox(secret, oldSecrets),
 }: AppOptions): Hono<Env> {
   const app = new Hono<Env>();
   // Tokens and invitation links are stored as a peppered hash (M42).
-  const hashToken = tokenHasher(secret);
+  const hashToken = tokenHasher(secret, oldSecrets);
   // Storage, decks, photographs and videos per person (M38).
   const quotas = quotaGuard(db, store);
 

@@ -48,8 +48,9 @@ export const invalidToken = (c: Context) => {
 };
 
 /**
- * The person a token acts for, with an ordinary user's rights whatever their role. A token made
- * before M42 is stored as a plain SHA-256: it still works, and is stored peppered from then on.
+ * The person a token acts for, with an ordinary user's rights whatever their role. A token stored
+ * before M42 (a plain SHA-256) or under an older secret still works, and is stored peppered with
+ * the current one from then on.
  */
 export async function tokenUser(
   db: Db,
@@ -60,9 +61,10 @@ export async function tokenUser(
   if (!token.startsWith(TOKEN_PREFIX)) return null;
   const hash = await hashToken(token);
   let found = authenticateToken(db, hash.current, now);
-  if (!found) {
-    found = authenticateToken(db, hash.legacy, now);
-    if (found) rehashToken(db, hash.legacy, hash.current);
+  for (const earlier of hash.earlier) {
+    if (found) break;
+    found = authenticateToken(db, earlier, now);
+    if (found) rehashToken(db, earlier, hash.current);
   }
   return found && { user: { ...found.user, role: 'user' }, scope: found.scope };
 }

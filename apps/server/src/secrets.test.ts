@@ -61,7 +61,11 @@ describe('tokenHasher', () => {
     expect(a.current).toMatch(/^h1:[0-9a-f]{64}$/);
     expect(a.current).not.toBe(b.current);
     expect(a.current).toBe((await tokenHasher(SECRET)('dmk_token')).current);
-    expect(a.legacy).toBe(createHash('sha256').update('dmk_token').digest('hex'));
+    expect(a.earlier).toEqual([createHash('sha256').update('dmk_token').digest('hex')]);
+    // After a new secret, the old one's hash comes first among the earlier ones.
+    const rotated = await tokenHasher(OLD, [SECRET])('dmk_token');
+    expect(rotated.current).toBe(b.current);
+    expect(rotated.earlier).toEqual([a.current, ...a.earlier]);
   });
 });
 

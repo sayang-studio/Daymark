@@ -105,6 +105,7 @@ const app = createApp({
   assets,
   store,
   secret,
+  oldSecrets: config.oldSecrets,
   secretBox: box,
   mailer,
   providers: config.providers,

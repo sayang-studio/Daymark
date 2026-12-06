@@ -74,7 +74,8 @@ const EmailChangeSchema = z.object({ email: Email, password: z.string().min(1).m
 
 /**
  * Finds what a one-time link's token opens. Only a hash of it is stored, peppered since M42; a
- * link made before then is stored as a plain SHA-256 and found by that, until it runs out.
+ * link stored before then (a plain SHA-256) or under an older secret is found too, until it runs
+ * out.
  */
 export async function byToken<T>(
   hashToken: TokenHasher,
@@ -82,7 +83,11 @@ export async function byToken<T>(
   find: (hash: string) => T | null,
 ): Promise<T | null> {
   const hash = await hashToken(token);
-  return find(hash.current) ?? find(hash.legacy);
+  for (const candidate of [hash.current, ...hash.earlier]) {
+    const found = find(candidate);
+    if (found !== null) return found;
+  }
+  return null;
 }
 
 const notFound = () => new HTTPException(404, { message: 'Not found' });

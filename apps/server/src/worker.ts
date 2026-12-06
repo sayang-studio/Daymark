@@ -144,6 +144,7 @@ async function start(ctx: DurableObjectState, env: Env) {
     renderIcon: imagesIconRenderer(env.IMAGES),
     cutPhoto: imagesPhotoCutter(env.IMAGES),
     secret,
+    oldSecrets: older,
     secretBox: box,
     vapid,
     mailer,

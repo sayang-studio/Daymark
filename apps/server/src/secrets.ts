@@ -119,37 +119,43 @@ export function secretBox(secret: string, older: readonly string[] = []): Secret
 
 /**
  * Hashes for tokens and links Daymark only compares: HMAC-SHA-256 keyed with a pepper derived
- * from DAYMARK_SECRET (`current`), and the plain SHA-256 of tokens stored before M42 (`legacy`),
- * which a lookup tries second and then replaces.
+ * from DAYMARK_SECRET (`current`). `earlier` are what the same token was stored as before: under
+ * an older secret's pepper, or as the plain SHA-256 of a token stored before M42. A lookup tries
+ * them after `current`, and a token found by one is stored as `current` from then on.
  */
-export type TokenHasher = (token: string) => Promise<{ current: string; legacy: string }>;
+export type TokenHasher = (token: string) => Promise<{ current: string; earlier: string[] }>;
 
-export function tokenHasher(secret: string): TokenHasher {
-  const pepper = (async () => {
-    const material = await crypto.subtle.importKey('raw', enc.encode(secret), 'HKDF', false, [
-      'deriveKey',
-    ]);
-    return crypto.subtle.deriveKey(
-      {
-        name: 'HKDF',
-        hash: 'SHA-256',
-        salt: new Uint8Array(),
-        info: enc.encode('daymark token pepper v1'),
-      },
-      material,
-      { name: 'HMAC', hash: 'SHA-256', length: 256 },
-      false,
-      ['sign'],
-    );
-  })();
+const pepperOf = async (secret: string) => {
+  const material = await crypto.subtle.importKey('raw', enc.encode(secret), 'HKDF', false, [
+    'deriveKey',
+  ]);
+  return crypto.subtle.deriveKey(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: new Uint8Array(),
+      info: enc.encode('daymark token pepper v1'),
+    },
+    material,
+    { name: 'HMAC', hash: 'SHA-256', length: 256 },
+    false,
+    ['sign'],
+  );
+};
+
+export function tokenHasher(secret: string, older: readonly string[] = []): TokenHasher {
+  const peppers = Promise.all([secret, ...older].map(pepperOf));
   return async (token) => {
     const bytes = enc.encode(token);
-    const [mac, digest] = await Promise.all([
-      crypto.subtle.sign('HMAC', await pepper, bytes),
+    const [macs, digest] = await Promise.all([
+      peppers.then((keys) =>
+        Promise.all(keys.map((key) => crypto.subtle.sign('HMAC', key, bytes))),
+      ),
       crypto.subtle.digest('SHA-256', bytes),
     ]);
     // `h1:` tells a peppered hash from a plain SHA-256 (64 hex characters) in the same column.
-    return { current: `h1:${hex(mac)}`, legacy: hex(digest) };
+    const [current, ...earlier] = macs.map((mac) => `h1:${hex(mac)}`);
+    return { current: current ?? '', earlier: [...earlier, hex(digest)] };
   };
 }
 

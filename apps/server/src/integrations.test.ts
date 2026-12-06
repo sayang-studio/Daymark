@@ -709,6 +709,12 @@ describe('secrets at rest (M42)', () => {
     );
     expect((await call(`/api/invites/${invite}`)).status).toBe(200);
     expect((await call(`/api/invites/${invite}x`)).status).toBe(404);
+
+    // A new DAYMARK_SECRET with the old one in DAYMARK_OLD_SECRETS: the token still works.
+    make({ secret: NEW, oldSecrets: [SECRET] });
+    expect((await call('/api/decks', { token: secret })).status).toBe(200);
+    make({ secret: NEW });
+    expect((await call('/api/decks', { token: secret })).status).toBe(200);
   });
 });
 
