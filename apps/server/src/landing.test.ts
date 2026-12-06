@@ -75,3 +75,16 @@ describe('what a deck can do', () => {
     }
   });
 });
+
+describe('the 30-second tour', () => {
+  it('waits for a click, says what it shows, and is described for search engines', () => {
+    const html = page({});
+    expect(html).toContain('<video controls preload="none" playsinline');
+    expect(html).toContain('src="/assets/landing/video/intro.mp4"');
+    expect(html).toContain('poster="/assets/landing/video/intro-poster.webp"');
+    expect(html).toContain('aria-describedby="tour-text"');
+    expect(html).not.toContain('autoplay');
+    expect(html).toContain('"@type":"VideoObject"');
+    expect(html).toContain('https://daymark.example/assets/landing/video/intro.mp4');
+  });
+});

@@ -1068,6 +1068,7 @@ describe('search engines', () => {
     const data = JSON.parse(json ?? '[]') as { '@type': string; url: string }[];
     expect(data.map((d) => [d['@type'], d.url])).toEqual([
       ['SoftwareApplication', 'http://localhost:3000/'],
+      ['VideoObject', undefined],
       ['WebSite', 'http://localhost:3000/'],
       ['FAQPage', undefined],
     ]);
