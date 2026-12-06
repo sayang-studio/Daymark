@@ -42,9 +42,16 @@ Project skills in [`.claude/skills/`](.claude/skills/):
 - `docs-audit`: finding docs that drifted from the code or from each other.
 - `library-images`: suggesting, drawing and uploading pictures for the image library.
 - `video`: videos of Daymark drawn in code, with composed music, rendered to MP4.
+- `deploy`: build, deploy to the live Worker, verify with `scripts/smoke.mts`, roll back on
+  failure.
 
 Project agents in [`.claude/agents/`](.claude/agents/): `reviewer` reviews a branch's diff
 before its pull request (on a smaller model; it changes nothing).
+
+`.claude/settings.json` runs `.claude/hooks/guard.mjs` before every shell command: it blocks the
+few that can't be undone (force-pushing or deleting main, `rm -rf` of a home or the whole folder,
+deleting a live Worker, bucket or secret, deleting a repository, dropping tables) and lets the rest
+through. Its tests: `node --test .claude/hooks/`.
 
 ## Hard rules
 
@@ -107,6 +114,7 @@ Node 24 (`.nvmrc`) and pnpm via Corepack (`corepack enable`). Run from the root:
 | Roadmap    | `pnpm roadmap` (`--check` in CI)               |
 | Migrations | `pnpm db:check` (fails on a missing migration) |
 | Checks     | `pnpm checks` (`--agent`, `--you`)             |
+| Smoke      | `node scripts/smoke.mts <base url>`            |
 | Legacy     | open `legacy/index.html` in a browser          |
 
 Before opening a pull request run `pnpm format:check`, `pnpm roadmap --check`, `pnpm lint`,
