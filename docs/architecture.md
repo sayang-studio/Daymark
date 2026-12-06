@@ -118,7 +118,13 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   their choice for the deck, or for one moment, overriding it) or a visitor (an email address, or a
   push address with its two keys, and whether a mailed one is confirmed); the offsets, the local time
   and, for members, mail and push; and the time up to which reminders were sent (`checkedAt`).
-- **Report** (`reports`, M38): what is reported (`kind`: `deck`, later `greeting` and `photo`) and
+- **Guest post** (`guest_posts`, M32): something a signed-in guest left on a moment (`kind`:
+  `greeting` now, `photo` with M33), its deck, moment and writer, the text, its `status`
+  (`pending` | `approved` | `hidden`) and who decided when. Deleting the deck, the moment or the
+  writer's account deletes it. **Reaction** (`reactions`, M32): one per person per moment (the
+  moment and the person are its key), with its deck and when. The deck's own `guest_book` holds
+  its switch and “Show greetings at once”.
+- **Report** (`reports`, M38): what is reported (`kind`: `deck`, `greeting` (M32), later `photo`) and
   its id, the deck it belongs to, who reported it, the reason and an optional note, when, and its
   status (`open` | `dismissed` | `actioned`, with who resolved it). One per person per item.
   A deck an admin acted on carries `moderation` (`unlisted` | `disabled`, when and the reasons);
@@ -128,7 +134,8 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
 - **Instance settings**: registration (`open` | `approval` | `closed`) and the email domains that
   may join (M35), which image sources are on, default
   theme choices, whether `/` shows the landing page, whether search engines may index it, and
-  whether admins see the update notice, and the quotas (M38). Deployment configuration stays in the environment.
+  whether admins see the update notice, the quotas (M38) and whether owners may open guest books
+  (M32). Deployment configuration stays in the environment.
 
 **Themes** layer field by field: an event's choices over its deck's, over the instance's defaults,
 over `DEFAULT_THEME` (the design canvas's look). A layer that picks one of the curated themes
@@ -291,6 +298,15 @@ is taken back and the browser goes to `/app/sign-in?step=code`.
 Callbacks come back to `${DAYMARK_BASE_URL}/api/auth/callback/<provider>`.
 Mail goes through a `Mailer` (`mail.ts`); on Node it is SMTP through nodemailer (`smtp.ts`), on
 Workers Cloudflare Email Sending through the `send_email` binding (`cf-mail.ts`).
+
+**Guest book (M32).** `packages/core/src/guestbook.ts` has the reactions, the greeting's length
+and the shapes the page and the editor read; `packages/db/src/guestbook.ts` the queue, reactions
+and what the deck page shows a viewer. `apps/server/src/guestbook.ts` answers
+`/d/<ref>/guestbook.json` behind the deck's own access, the session-only writes under
+`/api/guestbook/<ref>/…` and the editor's queue under `/api/decks/<deck>/guestbook`.
+`packages/presentation/src/guestbook.ts` draws the button and an empty sheet;
+`guestbook-browser.ts` fills it, setting what people wrote as text. A reported greeting goes
+through M38's queue (`/api/admin/reports/greeting/<id>`: dismiss, hide, or disable its writer).
 
 **Moderation and quotas (M38).** `packages/core/src/moderation.ts` has the report reasons, the
 admins' actions and the quota check; `packages/db/src/moderation.ts` the reports, holds and the

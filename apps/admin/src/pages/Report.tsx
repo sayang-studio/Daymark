@@ -1,5 +1,5 @@
-// Reporting a deck (M38): a signed-in person tells the admins what is wrong with a deck shared
-// with them. One report per person per deck; the deck's owners never learn who sent it.
+// Reporting a deck (M38) or a greeting in its guest book (M32): a signed-in person tells the
+// admins what is wrong with it. One report per person per item; nobody learns who sent it.
 import {
   REPORT_NOTE_MAX,
   REPORT_REASONS,
@@ -21,7 +21,13 @@ type State =
   | { kind: 'form'; target: ReportTarget }
   | { kind: 'done'; target: ReportTarget; already: boolean };
 
-export function Report({ deckRef }: { deckRef: string }) {
+export function Report({
+  deckRef,
+  greeting = null,
+}: {
+  deckRef: string;
+  greeting?: string | null;
+}) {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
@@ -29,7 +35,7 @@ export function Report({ deckRef }: { deckRef: string }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.reportTarget(deckRef).then(
+    (greeting ? api.greetingReportTarget(greeting) : api.reportTarget(deckRef)).then(
       (target) =>
         setState(
           target.reported ? { kind: 'done', target, already: true } : { kind: 'form', target },
@@ -44,7 +50,8 @@ export function Report({ deckRef }: { deckRef: string }) {
               },
         ),
     );
-  }, [deckRef]);
+  }, [deckRef, greeting]);
+  const what = greeting ? 'greeting' : 'deck';
 
   const back = deckPath(deckRef);
   const backLink = (
@@ -64,8 +71,8 @@ export function Report({ deckRef }: { deckRef: string }) {
     setError(null);
     try {
       await api.report({
-        kind: 'deck',
-        target: state.target.ref,
+        kind: greeting ? 'greeting' : 'deck',
+        target: greeting ?? state.target.ref,
         reason,
         ...(note.trim() ? { note: note.trim() } : {}),
       });
@@ -86,7 +93,9 @@ export function Report({ deckRef }: { deckRef: string }) {
   } else if (state.kind === 'missing' || state.kind === 'error') {
     body = (
       <>
-        <h1>{state.kind === 'missing' ? 'This deck can’t be reported' : 'Something went wrong'}</h1>
+        <h1>
+          {state.kind === 'missing' ? `This ${what} can’t be reported` : 'Something went wrong'}
+        </h1>
         <p className="notice error" role="alert">
           {state.kind === 'missing'
             ? 'It isn’t here any more, or it isn’t shared with visitors.'
@@ -97,11 +106,11 @@ export function Report({ deckRef }: { deckRef: string }) {
   } else if (state.kind === 'done') {
     body = (
       <>
-        <h1>{state.already ? 'You reported this deck already' : 'Thank you'}</h1>
+        <h1>{state.already ? `You reported this ${what} already` : 'Thank you'}</h1>
         <p className="muted" style={{ margin: 0, fontSize: 16 }} role="status">
           {state.already
-            ? 'Each person reports a deck once. An admin will look at it.'
-            : 'Your report is with the admins of this Daymark. Nothing changes for the deck until one of them looks at it.'}
+            ? `Each person reports a ${what} once. An admin will look at it.`
+            : `Your report is with the admins of this Daymark. Nothing changes for the ${what} until one of them looks at it.`}
         </p>
         <div>{backLink}</div>
       </>
@@ -111,7 +120,10 @@ export function Report({ deckRef }: { deckRef: string }) {
       <>
         <h1>This is one of your decks</h1>
         <p className="muted" style={{ margin: 0, fontSize: 16 }}>
-          You’re a member of “{state.target.name}”: change it in Daymark instead of reporting it.
+          You’re a member of “{state.target.name}”:{' '}
+          {greeting
+            ? 'hide the greeting in the editor instead of reporting it.'
+            : 'change it in Daymark instead of reporting it.'}
         </p>
         <div>
           <a className="btn btn-primary" href="/app/">
@@ -124,11 +136,26 @@ export function Report({ deckRef }: { deckRef: string }) {
     body = (
       <form className="form-col" onSubmit={(e) => void send(e)} noValidate>
         <div className="field-group" style={{ gap: 8 }}>
-          <h1>Report “{state.target.name}”</h1>
-          <p className="muted" style={{ margin: 0, fontSize: 16 }}>
-            An admin of this Daymark looks at it. The deck’s owners are told what an admin hides,
-            never who reported it.
-          </p>
+          {state.target.greeting ? (
+            <>
+              <h1>Report a greeting</h1>
+              <blockquote className="report-note" style={{ margin: 0 }}>
+                “{state.target.greeting.text}” — {state.target.greeting.name}, in “
+                {state.target.name}”
+              </blockquote>
+              <p className="muted" style={{ margin: 0, fontSize: 16 }}>
+                An admin of this Daymark looks at it. Nobody is told who reported it.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1>Report “{state.target.name}”</h1>
+              <p className="muted" style={{ margin: 0, fontSize: 16 }}>
+                An admin of this Daymark looks at it. The deck’s owners are told what an admin
+                hides, never who reported it.
+              </p>
+            </>
+          )}
         </div>
         <fieldset className="radios">
           <legend>What is wrong with it?</legend>

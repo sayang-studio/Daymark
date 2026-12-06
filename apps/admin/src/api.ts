@@ -2,6 +2,8 @@
 import type {
   DeckCreate,
   DeckEvent,
+  DeckGuestBook,
+  GuestPost,
   DeckInvitation,
   DeckMember,
   DeckRole,
@@ -93,6 +95,8 @@ export type Instance = {
   video: boolean;
   /** Whether an admin switched on the MCP endpoint for AI assistants (M41). */
   mcp: boolean;
+  /** Whether owners may open a guest book on their decks (M32). */
+  guestBooks: boolean;
 };
 /** One person on the admins' users list. Dates arrive as ISO strings. */
 export type Person = Me & {
@@ -432,19 +436,34 @@ export const api = {
   // Reports and quotas (M38).
   reportTarget: (ref: string) =>
     request<ReportTarget>('GET', `/api/reports/deck/${encodeURIComponent(ref)}`),
+  greetingReportTarget: (id: string) =>
+    request<ReportTarget>('GET', `/api/reports/greeting/${encodeURIComponent(id)}`),
   report: (input: ReportCreate) => request<null>('POST', '/api/reports', input),
   reports: () => request<ReportQueue>('GET', '/api/admin/reports'),
-  actOnReport: (deck: string, action: ReportAction) =>
-    request<null>('POST', `/api/admin/reports/deck/${deck}`, { action }),
+  actOnReport: (kind: 'deck' | 'greeting', target: string, action: ReportAction) =>
+    request<null>('POST', `/api/admin/reports/${kind}/${target}`, { action }),
   releaseDeck: (deck: string) => request<null>('POST', `/api/admin/held/${deck}/release`),
   setReportSummary: (on: boolean) =>
     request<{ summary: boolean }>('PUT', '/api/admin/reports/summary', { on }),
+  // The guest book's queue (M32), for a deck's owners and editors.
+  guestBook: (deck: string) => request<DeckGuestBook>('GET', `/api/decks/${deck}/guestbook`),
+  decideGuestPost: (deck: string, id: string, status: 'approved' | 'hidden') =>
+    request<GuestPost>('PATCH', `/api/decks/${deck}/guestbook/${id}`, { status }),
+  deleteGuestPost: (deck: string, id: string) =>
+    request<null>('DELETE', `/api/decks/${deck}/guestbook/${id}`),
   myUsage: () => request<QuotaStatus>('GET', '/api/account/usage'),
   usage: () => request<{ quotas: Quotas; usage: Record<string, Usage> }>('GET', '/api/admin/usage'),
 };
 
 /** What the report form shows about a deck. */
-export type ReportTarget = { name: string; ref: string; member: boolean; reported: boolean };
+export type ReportTarget = {
+  name: string;
+  ref: string;
+  member: boolean;
+  reported: boolean;
+  /** A reported greeting (M32): its words and writer. */
+  greeting?: { text: string; name: string };
+};
 
 /** The admins' moderation queue. */
 export type ReportQueue = {

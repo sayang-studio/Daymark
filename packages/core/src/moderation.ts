@@ -34,10 +34,11 @@ export const ReportCreateSchema = z
 
 /**
  * What an admin does with the reports of one item: dismiss them, take a deck out of search
- * results, disable it for visitors, or disable the account of the person who made it.
+ * results, disable it for visitors, hide a greeting (M32), or disable the account of the person
+ * who made the item.
  */
 export const ReportActionSchema = z
-  .object({ action: z.enum(['dismiss', 'unlist', 'disable', 'ban']) })
+  .object({ action: z.enum(['dismiss', 'unlist', 'disable', 'hide', 'ban']) })
   .strict();
 
 /** An admin's own choice to get a daily mail of new reports. */
@@ -61,6 +62,15 @@ export type ReportGroup = {
     inSearch: boolean;
     maker: { id: string; name: string; email: string; disabled: boolean; role: 'admin' | 'user' };
   };
+  /**
+   * A reported greeting (M32): its words and writer, and whether it shows now. `null` once its
+   * writer or an owner deleted it.
+   */
+  greeting?: {
+    text: string;
+    status: 'pending' | 'approved' | 'hidden';
+    author: { id: string; name: string; disabled: boolean; role: 'admin' | 'user' };
+  } | null;
   /** How many people reported it, per reason. */
   reasons: Partial<Record<ReportReason, number>>;
   count: number;

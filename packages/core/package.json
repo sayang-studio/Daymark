@@ -15,7 +15,8 @@
     "./themes": "./src/themes.ts",
     "./share": "./src/share.ts",
     "./reveal": "./src/reveal.ts",
-    "./programme": "./src/programme.ts"
+    "./programme": "./src/programme.ts",
+    "./guestbook": "./src/guestbook.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",

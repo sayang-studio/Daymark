@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 
 import { ApiError, api, type Instance, type Me } from './api';
 import { Dashboard } from './pages/Dashboard';
-import { REPORT_SIGN_IN } from './pages/report-words';
+import { GUESTBOOK_SIGN_IN, REPORT_SIGN_IN } from './pages/report-words';
 import { SignIn } from './pages/SignIn';
 import { navigate, usePath } from './router';
 
@@ -101,6 +101,12 @@ export function App() {
   }
   // A deck's report link (M38) asks a visitor to sign in first, then opens the report form.
   const reporting = /^\/report\/([^/]+)$/.exec(path)?.[1];
+  // A guest book's sign-in link (M32) comes back to the deck once someone is signed in.
+  const greeting = /^\/guestbook\/([^/]+)$/.exec(path)?.[1];
+  if (greeting && state.kind === 'signed-in') {
+    location.replace(`/d/${greeting}`);
+    return loading;
+  }
   if (state.kind === 'signed-out') {
     if (path === '/forgot-password' && state.instance.mail) {
       return (
@@ -113,7 +119,7 @@ export function App() {
       <SignIn
         instance={state.instance}
         notice={notice}
-        heading={reporting ? REPORT_SIGN_IN : null}
+        heading={reporting ? REPORT_SIGN_IN : greeting ? GUESTBOOK_SIGN_IN : null}
         onSignedIn={() => void load()}
       />
     );
@@ -149,7 +155,10 @@ export function App() {
             key={editing[1]}
           />
         ) : reporting ? (
-          <Report deckRef={decodeURIComponent(reporting)} />
+          <Report
+            deckRef={decodeURIComponent(reporting)}
+            greeting={new URLSearchParams(location.search).get('greeting')}
+          />
         ) : path === '/start' ? (
           <FirstDeck />
         ) : path === '/library' && state.me.role === 'admin' ? (
@@ -170,6 +179,7 @@ export function App() {
             origin={state.instance.baseUrl}
             single={state.instance.mode === 'single-owner'}
             archive={path === '/archive'}
+            guestBooks={state.instance.guestBooks}
             onSignOut={() => void signOut()}
           />
         )}

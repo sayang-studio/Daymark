@@ -395,6 +395,20 @@ export function Settings({
               </Setting>
             </section>
 
+            <section className="panel form-panel" aria-labelledby="guests">
+              <h2 id="guests">Guests</h2>
+              <Setting
+                title="Guest books"
+                hint="Lets owners open a guest book on their decks, where people signed in here react to a moment and leave a short greeting. Off: every guest book is closed; nothing is deleted."
+              >
+                <Switch
+                  on={settings.guestBooks}
+                  label="Allow guest books"
+                  onChange={(on) => void save({ guestBooks: on })}
+                />
+              </Setting>
+            </section>
+
             <section className="panel form-panel" aria-labelledby="assistants">
               <h2 id="assistants">AI assistants</h2>
               <Setting

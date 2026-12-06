@@ -189,6 +189,17 @@ everyone's notifications stop after a restore. They need the public address on H
 (`DAYMARK_BASE_URL`). On an iPhone or iPad, notifications work only once the deck is added to the
 Home Screen.
 
+## Guest books
+
+An admin may let owners open a **guest book** on their decks (**Settings → Guests**, off by
+default). Owners then switch it on in **Deck settings**: people signed in to this Daymark who can
+open the deck react to a moment and leave a short greeting, and visitors who aren't signed in see
+the approved greetings and a link to sign in. Greetings wait until an owner or editor approves
+them in the editor, unless the deck shows them at once. Switching either off closes every guest
+book at once; nothing is deleted. Visitors who aren't members may report a greeting; it joins the
+Reports queue, where an admin hides it or disables its writer. Accounts come from your usual
+joining rules: with registration closed, invite people or give them a deck's one-time link.
+
 ## Search engines
 
 A new instance keeps search engines out: `/robots.txt` disallows everything, there is no

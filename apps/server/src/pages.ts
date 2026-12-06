@@ -11,6 +11,7 @@ import {
   CALENDAR_CSS,
   DECK_CSS,
   EMBED_CSS,
+  GUESTBOOK_CSS,
   REMIND_CSS,
   TOKENS,
   TOKENS_CSS,
@@ -20,6 +21,7 @@ import {
   renderEmbed,
   renderEmbedMissing,
   type CalendarOptions,
+  type GuestBookOptions,
   type KioskOptions,
   type ReminderOptions,
 } from '@daymark/presentation';
@@ -186,7 +188,7 @@ ${head.discover ? `<link rel="canonical" href="${esc(head.discover.canonical)}">
 ${head.install ? installHead(head.install) : ICON_LINKS}
 <link rel="stylesheet" href="${esc(assets.fontsCss)}">
 ${themeFontLinks(head.fonts ?? [], assets)}
-<style>${PAGE_CSS}${DECK_CSS}${CALENDAR_CSS}${REMIND_CSS}</style>
+<style>${PAGE_CSS}${DECK_CSS}${CALENDAR_CSS}${REMIND_CSS}${GUESTBOOK_CSS}</style>
 </head>
 <body>
 ${body}
@@ -222,6 +224,8 @@ export type DeckPageOptions = {
   kiosk?: KioskOptions | null;
   /** “Report this deck” (M38), for visitors of a deck shared by link. */
   reportHref?: string | null;
+  /** The guest book (M32), while the instance and the deck allow it; never in a kiosk. */
+  guestBook?: GuestBookOptions | null;
 };
 
 /** A public deck: server-rendered, then enhanced by the presentation script. */
@@ -238,6 +242,7 @@ export function deckPage({
   reminders = null,
   kiosk = null,
   reportHref = null,
+  guestBook = null,
 }: DeckPageOptions) {
   const count = deck.events.length;
   const opening = deck.events[Math.max(0, deck.opening)];
@@ -258,6 +263,7 @@ export function deckPage({
       reminders,
       kiosk,
       reportHref,
+      guestBook: kiosk ? null : guestBook,
     }) +
     (notice ? `<p class="dm-notice" role="status">${esc(notice)}</p>` : '') +
     // The owner's notice sits where the hint would; they don't need the hint, nor does a TV.

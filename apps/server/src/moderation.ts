@@ -7,6 +7,7 @@ import {
   ReportCreateSchema,
   ReportSummarySchema,
   NO_QUOTAS,
+  guestBookOpen,
   hasQuotas,
   opensToVisitors,
   quotaProblem,
@@ -24,7 +25,9 @@ import {
   findDeckByRef,
   getSettings,
   getUser,
+  guestPostById,
   hasReported,
+  hideGuestPost,
   heldDecks,
   holdDeck,
   listMembers,
@@ -33,6 +36,7 @@ import {
   newReports,
   openReasons,
   releaseDeck,
+  reportableGreeting,
   reportQueue,
   reportSummaryOn,
   resolveReports,
@@ -48,6 +52,7 @@ import type { z } from 'zod';
 
 import { isLastAdmin, serially, type Auth } from './auth';
 import type { Mail, Mailer } from './mail';
+import { openMoments } from './guestbook';
 import { uploadFolder } from './media';
 
 type Env = { Variables: { user: User } };
@@ -66,7 +71,24 @@ function reportableDeck(db: Db, ref: string): Deck | null {
   return deck;
 }
 
-/** `/api/reports`: a signed-in person's report of a deck (never a token: tokens.ts). */
+/**
+ * The greeting a visitor may report (M32): an approved one, in an open guest book on a deck they
+ * may report. Anything else answers like a missing greeting.
+ */
+function reportableGuestGreeting(db: Db, id: string, t: number) {
+  const greeting = reportableGreeting(db, id);
+  const owner = greeting && deckById(db, greeting.deckId);
+  const deck = owner && reportableDeck(db, owner.slug ?? owner.id);
+  if (!greeting || !deck || !guestBookOpen(deck, getSettings(db))) return null;
+  // Only a greeting the deck page shows: on a moment that isn't covered or hidden, by a writer
+  // whose account isn't disabled.
+  if (!openMoments(db, deck, t).includes(greeting.eventId)) return null;
+  const post = guestPostById(db, id);
+  if (!post || getUser(db, post.author.id)?.disabled) return null;
+  return { deck, post };
+}
+
+/** `/api/reports`: a signed-in person's report of a deck or a greeting (never a token: tokens.ts). */
 export function reportApi({ db, body, now }: { db: Db; body: Body; now: () => number }) {
   const api = new Hono<Env>();
 
@@ -83,11 +105,28 @@ export function reportApi({ db, body, now }: { db: Db; body: Body; now: () => nu
     });
   });
 
+  // A greeting's report form (M32): the greeting's words and writer, and its deck's name.
+  api.get('/reports/greeting/:id', (c) => {
+    const found = reportableGuestGreeting(db, c.req.param('id'), now());
+    if (!found) throw notFound();
+    const me = c.get('user').id;
+    return c.json({
+      name: found.deck.name,
+      ref: found.deck.slug ?? found.deck.id,
+      member: deckRole(db, me, found.deck.id) !== null,
+      reported: hasReported(db, 'greeting', found.post.id, me),
+      greeting: { text: found.post.text, name: found.post.author.name },
+    });
+  });
+
   api.post('/reports', async (c) => {
     const input = await body(c, ReportCreateSchema);
-    // Greetings (M32) and guests' photographs (M33) come with their milestones.
+    if (input.kind === 'greeting') return reportGreeting(c, input);
+    // Guests' photographs (M33) come with their milestone.
     if (input.kind !== 'deck') {
-      throw new HTTPException(400, { message: 'Only decks can be reported here yet' });
+      throw new HTTPException(400, {
+        message: 'Only decks and greetings can be reported here yet',
+      });
     }
     const deck = reportableDeck(db, input.target);
     if (!deck) throw notFound();
@@ -112,6 +151,32 @@ export function reportApi({ db, body, now }: { db: Db; body: Body; now: () => nu
     }
     return c.body(null, 201);
   });
+
+  // Members approve and hide greetings in the editor; only visitors report them.
+  const reportGreeting = (c: Context<Env>, input: z.infer<typeof ReportCreateSchema>) => {
+    const found = reportableGuestGreeting(db, input.target, now());
+    if (!found) throw notFound();
+    const me = c.get('user').id;
+    if (deckRole(db, me, found.deck.id) !== null) {
+      return c.json(
+        { error: 'You’re a member of this deck: hide it in the editor instead', code: 'member' },
+        409,
+      );
+    }
+    const added = addReport(db, {
+      kind: 'greeting',
+      targetId: found.post.id,
+      deckId: found.deck.id,
+      reporterId: me,
+      reason: input.reason,
+      note: input.note,
+      at: new Date(now()),
+    });
+    if (added === 'duplicate') {
+      return c.json({ error: 'You reported this greeting already', code: 'reported' }, 409);
+    }
+    return c.body(null, 201);
+  };
   return api;
 }
 
@@ -203,9 +268,50 @@ export function moderationApi({
     return c.json({ summary: reportSummaryOn(db, c.get('user').id) });
   });
 
+  // A reported greeting (M32): dismiss the reports, hide it, or disable its writer's account.
+  api.post('/reports/greeting/:target', async (c) => {
+    const { action } = await body(c, ReportActionSchema);
+    const id = c.req.param('target');
+    const me = c.get('user');
+    const at = new Date(now());
+    if (action === 'dismiss') {
+      resolveReports(db, 'greeting', id, 'dismissed', me.id, at);
+      return c.body(null, 204);
+    }
+    if (action !== 'hide' && action !== 'ban') {
+      throw new HTTPException(400, { message: 'A greeting can be hidden or its writer disabled' });
+    }
+    if (openReasons(db, 'greeting', id).length === 0) {
+      return c.json({ error: 'These reports were dealt with already', code: 'resolved' }, 409);
+    }
+    const post = guestPostById(db, id);
+    if (!post) throw notFound();
+    if (action === 'ban') {
+      const writer = post.author.id;
+      if (writer === me.id) {
+        throw new HTTPException(400, { message: 'Ask another admin to do this to your account' });
+      }
+      await oneAtATime(async () => {
+        if (isLastAdmin(db, writer)) {
+          const res = Response.json(
+            { error: 'Daymark needs at least one admin', code: 'last-admin' },
+            { status: 409 },
+          );
+          throw new HTTPException(409, { res });
+        }
+        await auth.api.banUser({ headers: c.req.raw.headers, body: { userId: writer } });
+      });
+    }
+    // Disabling the writer hides their greeting too: a banned account's words stay up otherwise.
+    hideGuestPost(db, id, me.id, at);
+    resolveReports(db, 'greeting', id, 'actioned', me.id, at);
+    return c.body(null, 204);
+  });
+
   api.post('/reports/:kind/:target', async (c) => {
     const { action } = await body(c, ReportActionSchema);
     if (c.req.param('kind') !== 'deck') throw notFound();
+    if (action === 'hide') throw new HTTPException(400, { message: 'Only a greeting is hidden' });
     const deck = deckById(db, c.req.param('target'));
     if (!deck) throw notFound();
     const me = c.get('user');

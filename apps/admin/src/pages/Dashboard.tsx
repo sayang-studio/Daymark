@@ -502,6 +502,7 @@ export function Dashboard({
   origin,
   single = false,
   archive = false,
+  guestBooks = false,
   onSignOut,
 }: {
   me: Me;
@@ -511,6 +512,8 @@ export function Dashboard({
   single?: boolean;
   /** The Archive (M26): archived decks only, and the year in review. */
   archive?: boolean;
+  /** Whether this Daymark lets owners open guest books (M32). */
+  guestBooks?: boolean;
   onSignOut: () => void;
 }) {
   const [decks, setDecks] = useState<MemberDeck[] | null>(null);
@@ -797,6 +800,7 @@ export function Dashboard({
       {settingsFor && (
         <DeckSettings
           deck={settingsFor}
+          guestBooks={guestBooks}
           onClose={() => setSettingsFor(null)}
           onSaved={(d) => {
             replace(d);

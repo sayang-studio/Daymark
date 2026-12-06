@@ -43,6 +43,58 @@ function ReportCard({
   const { deck } = group;
   const reasons = Object.entries(group.reasons) as [ReportReason, number][];
   const maker = firstName(deck.maker.name);
+  const chips = (
+    <div className="chips">
+      {reasons.map(([reason, n]) => (
+        <span className="chip lock" key={reason}>
+          {REPORT_REASONS[reason]} · {n}
+        </span>
+      ))}
+    </div>
+  );
+  const notes = group.notes.map((n) => (
+    <blockquote className="report-note" key={`${n.by}-${n.at}`}>
+      “{n.note}” — {n.by}
+    </blockquote>
+  ));
+  // A greeting in a deck's guest book (M32): hide it, or disable its writer.
+  if (group.kind === 'greeting') {
+    const writer = group.greeting?.author;
+    return (
+      <article className="report-card" aria-label={`Greeting in ${deck.name}`}>
+        <div className="field-group" style={{ gap: 4 }}>
+          <h3>
+            Greeting {writer ? `by ${writer.name}` : '(deleted)'} in{' '}
+            <a href={deckPath(deck.ref)} target="_blank" rel="noreferrer">
+              {deck.name}
+            </a>
+          </h3>
+          <span className="hint">
+            {group.greeting?.status === 'hidden' ? 'Hidden · ' : ''}reported by{' '}
+            {people(group.count)}, last {when(group.lastAt)}
+          </span>
+        </div>
+        {group.greeting && <p className="greeting-text">“{group.greeting.text}”</p>}
+        {chips}
+        {notes}
+        <div className="actions">
+          <button type="button" className="btn btn-quiet" onClick={() => onAct('dismiss')}>
+            Dismiss
+          </button>
+          {group.greeting && group.greeting.status !== 'hidden' && (
+            <button type="button" className="btn btn-danger" onClick={() => onAct('hide')}>
+              Hide the greeting
+            </button>
+          )}
+          {writer && writer.id !== self && !writer.disabled && (
+            <button type="button" className="btn btn-danger" onClick={() => onAct('ban')}>
+              Disable {firstName(writer.name)}’s account
+            </button>
+          )}
+        </div>
+      </article>
+    );
+  }
   return (
     <article className="report-card" aria-label={deck.name}>
       <div className="field-group" style={{ gap: 4 }}>
@@ -57,18 +109,8 @@ function ReportCard({
           {when(group.lastAt)}
         </span>
       </div>
-      <div className="chips">
-        {reasons.map(([reason, n]) => (
-          <span className="chip lock" key={reason}>
-            {REPORT_REASONS[reason]} · {n}
-          </span>
-        ))}
-      </div>
-      {group.notes.map((n) => (
-        <blockquote className="report-note" key={`${n.by}-${n.at}`}>
-          “{n.note}” — {n.by}
-        </blockquote>
-      ))}
+      {chips}
+      {notes}
       <div className="actions">
         <button type="button" className="btn btn-quiet" onClick={() => onAct('dismiss')}>
           Dismiss
@@ -91,6 +133,10 @@ function ReportCard({
   );
 }
 
+/** Whose account a report's ban disables: a greeting's writer (M32), or a deck's maker. */
+const banned = (group: ReportGroup) =>
+  (group.kind === 'greeting' ? group.greeting?.author : null) ?? group.deck.maker;
+
 function BanDialog({
   group,
   onClose,
@@ -100,15 +146,16 @@ function BanDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
-  const { maker } = group.deck;
+  const maker = banned(group);
   const first = firstName(maker.name);
   return (
     <Dialog label={`Disable ${maker.name}`} onClose={onClose}>
       <div className="dialog-body">
         <h2>Disable {maker.name}?</h2>
         <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5 }}>
-          {first} is signed out everywhere and can’t sign in, and their decks answer visitors like
-          missing ones. Nothing is deleted: enable {first} again in People.
+          {first} is signed out everywhere and can’t sign in, their decks answer visitors like
+          missing ones and their greetings no longer show. Nothing is deleted: enable {first} again
+          in People.
         </p>
         <div className="dialog-actions">
           <button type="button" className="btn btn-quiet" onClick={onClose}>
@@ -158,13 +205,18 @@ export function Reports({ me, email }: { me: string; email: string }) {
   const act = async (group: ReportGroup, action: ReportAction) => {
     setError(null);
     try {
-      await api.actOnReport(group.targetId, action);
+      await api.actOnReport(
+        group.kind === 'greeting' ? 'greeting' : 'deck',
+        group.targetId,
+        action,
+      );
       announce(
         {
           dismiss: 'Reports dismissed',
           unlist: 'Taken out of search results',
           disable: 'Deck disabled for visitors',
-          ban: `${group.deck.maker.name} disabled`,
+          hide: 'Greeting hidden',
+          ban: `${banned(group).name} disabled`,
         }[action],
       );
     } catch (err) {
@@ -209,8 +261,8 @@ export function Reports({ me, email }: { me: string; email: string }) {
           Reports {open > 0 && <span className="chip lock">{open} open</span>}
         </h2>
         <span className="hint">
-          Decks people with an account reported. Owners are told what you hide, never who reported
-          it.
+          Decks and greetings people with an account reported. Owners are told what you hide, never
+          who reported it.
         </span>
       </div>
       {error && (

@@ -51,6 +51,7 @@ const settings: InstanceSettings = {
   secondStep: 'off',
   quotas: { storageMb: null, decks: null, photos: null, videos: null },
   mcp: false,
+  guestBooks: false,
 };
 
 describe('demo decks', () => {

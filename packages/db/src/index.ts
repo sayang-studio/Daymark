@@ -168,3 +168,16 @@ export {
   setReportSummary,
   summaryReaders,
 } from './moderation';
+export {
+  addGuestPost,
+  clearReaction,
+  decideGuestPost,
+  deckGuestBook,
+  deleteGuestPost,
+  guestPostById,
+  guestPostCounts,
+  hideGuestPost,
+  publicGuestBook,
+  reportableGreeting,
+  setReaction,
+} from './guestbook';

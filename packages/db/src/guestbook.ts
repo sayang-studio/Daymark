@@ -1,0 +1,286 @@
+// The guest book (M32): greetings and reactions on a deck's moments, and the queue owners and
+// editors approve them in. Who may read or write is the server's to check (deck access, the
+// switches, covered moments); these queries keep every post and reaction to its deck. The queue
+// takes any kind of guest post, so photographs from guests (M33) join it as another kind.
+import {
+  noReactions,
+  type DeckGuestBook,
+  type GuestPost,
+  type GuestPostKind,
+  type GuestPostStatus,
+  type PublicGreeting,
+  type PublicMomentBook,
+  type Reaction,
+} from '@daymark/core';
+import { and, asc, count, eq, inArray, isNull, or } from 'drizzle-orm';
+
+import type { Db } from './client';
+import { guestPosts, reactions, users } from './schema';
+
+type PostRow = typeof guestPosts.$inferSelect;
+
+const toPost = (row: PostRow, name: string): GuestPost => ({
+  id: row.id,
+  kind: row.kind,
+  eventId: row.eventId,
+  text: row.text,
+  status: row.status,
+  author: { id: row.userId, name },
+  createdAt: row.createdAt.toISOString(),
+  decidedAt: row.decidedAt?.toISOString() ?? null,
+});
+
+/** Adds a guest's post to a moment, waiting or approved as the deck says. */
+export function addGuestPost(
+  db: Db,
+  input: {
+    kind: GuestPostKind;
+    deckId: string;
+    eventId: string;
+    userId: string;
+    text: string;
+    status: 'pending' | 'approved';
+    at: Date;
+  },
+): GuestPost {
+  const row = db
+    .insert(guestPosts)
+    .values({
+      id: crypto.randomUUID(),
+      kind: input.kind,
+      deckId: input.deckId,
+      eventId: input.eventId,
+      userId: input.userId,
+      text: input.text,
+      status: input.status,
+      createdAt: input.at,
+      ...(input.status === 'approved' ? { decidedAt: input.at } : {}),
+    })
+    .returning()
+    .get();
+  const name = db.select({ name: users.name }).from(users).where(eq(users.id, input.userId)).get();
+  return toPost(row, name?.name ?? '');
+}
+
+/** How many of someone's posts on a deck still wait, and how many a moment holds in all. */
+export function guestPostCounts(
+  db: Db,
+  deckId: string,
+  eventId: string,
+  userId: string,
+): { pendingMine: number; onMoment: number } {
+  const pendingMine =
+    db
+      .select({ n: count() })
+      .from(guestPosts)
+      .where(
+        and(
+          eq(guestPosts.deckId, deckId),
+          eq(guestPosts.userId, userId),
+          eq(guestPosts.status, 'pending'),
+        ),
+      )
+      .get()?.n ?? 0;
+  const onMoment =
+    db.select({ n: count() }).from(guestPosts).where(eq(guestPosts.eventId, eventId)).get()?.n ?? 0;
+  return { pendingMine, onMoment };
+}
+
+/** A post with its deck, for checks before acting on it; null when there is none. */
+export function guestPostById(db: Db, id: string): (GuestPost & { deckId: string }) | null {
+  const row = db
+    .select({ post: guestPosts, name: users.name })
+    .from(guestPosts)
+    .innerJoin(users, eq(users.id, guestPosts.userId))
+    .where(eq(guestPosts.id, id))
+    .get();
+  return row ? { ...toPost(row.post, row.name), deckId: row.post.deckId } : null;
+}
+
+/** The editor's queue: every post on the deck, newest first, and each moment's reactions. */
+export function deckGuestBook(db: Db, deckId: string): DeckGuestBook {
+  const posts = db
+    .select({ post: guestPosts, name: users.name })
+    .from(guestPosts)
+    .innerJoin(users, eq(users.id, guestPosts.userId))
+    .where(eq(guestPosts.deckId, deckId))
+    .orderBy(asc(guestPosts.createdAt))
+    .all()
+    .reverse()
+    .map((r) => toPost(r.post, r.name));
+  const counted: DeckGuestBook['reactions'] = {};
+  for (const r of db
+    .select({ eventId: reactions.eventId, reaction: reactions.reaction, n: count() })
+    .from(reactions)
+    .where(eq(reactions.deckId, deckId))
+    .groupBy(reactions.eventId, reactions.reaction)
+    .all()) {
+    (counted[r.eventId] ??= noReactions())[r.reaction] = r.n;
+  }
+  return { posts, reactions: counted };
+}
+
+/** An owner's or editor's decision; false when the post isn't on this deck. */
+export function decideGuestPost(
+  db: Db,
+  deckId: string,
+  id: string,
+  status: Exclude<GuestPostStatus, 'pending'>,
+  by: string,
+  at: Date,
+): GuestPost | null {
+  const row = db
+    .update(guestPosts)
+    .set({ status, decidedAt: at, decidedBy: by })
+    .where(and(eq(guestPosts.id, id), eq(guestPosts.deckId, deckId)))
+    .returning()
+    .get();
+  if (!row) return null;
+  const name = db.select({ name: users.name }).from(users).where(eq(users.id, row.userId)).get();
+  return toPost(row, name?.name ?? '');
+}
+
+/**
+ * Deletes a post: by the deck's editors (`deckId` given), or by its own writer (`userId` given),
+ * whatever its status. False when there is no such post for them.
+ */
+export function deleteGuestPost(
+  db: Db,
+  id: string,
+  by: { deckId: string } | { userId: string },
+): boolean {
+  const owned =
+    'deckId' in by ? eq(guestPosts.deckId, by.deckId) : eq(guestPosts.userId, by.userId);
+  return (
+    db
+      .delete(guestPosts)
+      .where(and(eq(guestPosts.id, id), owned))
+      .returning({ id: guestPosts.id })
+      .all().length > 0
+  );
+}
+
+/** Hides a post after reports (M38), whoever decided before. */
+export function hideGuestPost(db: Db, id: string, by: string, at: Date): boolean {
+  return (
+    db
+      .update(guestPosts)
+      .set({ status: 'hidden', decidedAt: at, decidedBy: by })
+      .where(eq(guestPosts.id, id))
+      .returning({ id: guestPosts.id })
+      .all().length > 0
+  );
+}
+
+/** Sets someone's reaction to a moment, replacing the one they had. */
+export function setReaction(
+  db: Db,
+  input: { deckId: string; eventId: string; userId: string; reaction: Reaction; at: Date },
+): void {
+  db.insert(reactions)
+    .values({
+      deckId: input.deckId,
+      eventId: input.eventId,
+      userId: input.userId,
+      reaction: input.reaction,
+      createdAt: input.at,
+    })
+    .onConflictDoUpdate({
+      target: [reactions.eventId, reactions.userId],
+      set: { reaction: input.reaction, createdAt: input.at },
+    })
+    .run();
+}
+
+/** Takes someone's reaction to a moment back. */
+export function clearReaction(db: Db, eventId: string, userId: string): void {
+  db.delete(reactions)
+    .where(and(eq(reactions.eventId, eventId), eq(reactions.userId, userId)))
+    .run();
+}
+
+/**
+ * The guest book of the given moments as the deck page shows it to `viewer` (null: nobody signed
+ * in): reaction counts, the viewer's own reaction, approved greetings, and the viewer's own
+ * greetings whatever their status. Moments not named (covered, hidden) are left out entirely.
+ */
+export function publicGuestBook(
+  db: Db,
+  deckId: string,
+  eventIds: readonly string[],
+  viewer: string | null,
+): Record<string, PublicMomentBook> {
+  const books: Record<string, PublicMomentBook> = {};
+  for (const id of eventIds) books[id] = { reactions: noReactions(), mine: null, greetings: [] };
+  if (eventIds.length === 0) return books;
+  const ids = [...eventIds];
+  for (const r of db
+    .select({ eventId: reactions.eventId, reaction: reactions.reaction, n: count() })
+    .from(reactions)
+    .where(and(eq(reactions.deckId, deckId), inArray(reactions.eventId, ids)))
+    .groupBy(reactions.eventId, reactions.reaction)
+    .all()) {
+    const book = books[r.eventId];
+    if (book) book.reactions[r.reaction] = r.n;
+  }
+  if (viewer) {
+    for (const r of db
+      .select({ eventId: reactions.eventId, reaction: reactions.reaction })
+      .from(reactions)
+      .where(
+        and(
+          eq(reactions.deckId, deckId),
+          eq(reactions.userId, viewer),
+          inArray(reactions.eventId, ids),
+        ),
+      )
+      .all()) {
+      const book = books[r.eventId];
+      if (book) book.mine = r.reaction;
+    }
+  }
+  const shown = viewer
+    ? or(eq(guestPosts.status, 'approved'), eq(guestPosts.userId, viewer))
+    : eq(guestPosts.status, 'approved');
+  for (const r of db
+    .select({ post: guestPosts, name: users.name })
+    .from(guestPosts)
+    .innerJoin(users, eq(users.id, guestPosts.userId))
+    .where(
+      and(
+        eq(guestPosts.deckId, deckId),
+        eq(guestPosts.kind, 'greeting'),
+        inArray(guestPosts.eventId, ids),
+        shown,
+        // A disabled account's greetings (M38) leave with it, as its decks do.
+        or(isNull(users.banned), eq(users.banned, false)),
+      ),
+    )
+    .orderBy(asc(guestPosts.createdAt))
+    .all()) {
+    const greeting: PublicGreeting = {
+      id: r.post.id,
+      name: r.name,
+      text: r.post.text,
+      at: r.post.createdAt.toISOString(),
+      mine: r.post.userId === viewer,
+      status: r.post.status,
+    };
+    books[r.post.eventId]?.greetings.push(greeting);
+  }
+  return books;
+}
+
+/** An approved greeting, the only kind a visitor can report (M38); null for any other. */
+export const reportableGreeting = (db: Db, id: string) =>
+  db
+    .select({ id: guestPosts.id, deckId: guestPosts.deckId, eventId: guestPosts.eventId })
+    .from(guestPosts)
+    .where(
+      and(
+        eq(guestPosts.id, id),
+        eq(guestPosts.kind, 'greeting'),
+        eq(guestPosts.status, 'approved'),
+      ),
+    )
+    .get() ?? null;

@@ -1,0 +1,205 @@
+// The guest book (M32): people signed in to this Daymark react to a deck's moments and leave
+// short greetings, while the instance and the deck both allow it; owners and editors approve each
+// greeting before it shows (unless the deck shows them at once). The deck page reads it as JSON,
+// so its own HTML, the offline copy and link previews never carry a greeting. A covered moment
+// (M25) has no guest book until its reveal; a hidden one takes its guest book with it.
+import {
+  GreetingCreateSchema,
+  GuestPostDecisionSchema,
+  ReactionSchema,
+  guestBookOpen,
+  presentDeck,
+  type Deck,
+  type PublicGuestBook,
+} from '@daymark/core';
+import {
+  addGuestPost,
+  clearReaction,
+  decideGuestPost,
+  deckGuestBook,
+  deleteGuestPost,
+  getSettings,
+  guestPostCounts,
+  publicGuestBook,
+  setReaction,
+  type Db,
+  type User,
+} from '@daymark/db';
+import { Hono, type Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import type { z } from 'zod';
+
+import { requireRole } from './members';
+
+type Env = { Variables: { user: User } };
+type Body = <S extends z.ZodType>(c: Context, schema: S) => Promise<z.infer<S>>;
+
+/** Greetings one person may leave in ten minutes, and reactions in a minute. */
+export const GREETINGS_PER_10_MIN = 10;
+export const REACTIONS_PER_MINUTE = 60;
+/** Greetings one person may have waiting on a deck, and the most one moment holds. */
+export const MAX_WAITING = 10;
+export const MAX_ON_MOMENT = 500;
+
+/** Who may see a deck right now: null when it is missing, closed to them or behind its gate. */
+export type GuestAccess = (c: Context) => Promise<{ deck: Deck; isMember: boolean } | null>;
+
+const notFound = () => new HTTPException(404, { message: 'Not found' });
+
+/** A fixed window per person and kind of action, kept in memory like the MCP endpoint's. */
+function limiter(limit: number, windowMs: number) {
+  const windows = new Map<string, { start: number; count: number }>();
+  return (key: string, now: number): boolean => {
+    const w = windows.get(key);
+    if (!w || now - w.start >= windowMs) {
+      if (windows.size > 10_000) windows.clear();
+      windows.set(key, { start: now, count: 1 });
+      return true;
+    }
+    w.count += 1;
+    return w.count <= limit;
+  };
+}
+
+/** The moments of a deck that have a guest book now: shown to visitors and not covered. */
+export function openMoments(db: Db, deck: Deck, t: number): string[] {
+  return presentDeck(deck, getSettings(db), t)
+    .events.filter((e) => !e.covered)
+    .map((e) => e.id);
+}
+
+export function guestBookApi({
+  db,
+  now,
+  body,
+  access,
+  viewer,
+}: {
+  db: Db;
+  now: () => number;
+  body: Body;
+  access: GuestAccess;
+  /** The person signed in on this request, if any. */
+  viewer: (c: Context) => Promise<User | null>;
+}) {
+  const greetings = limiter(GREETINGS_PER_10_MIN, 10 * 60_000);
+  const reacts = limiter(REACTIONS_PER_MINUTE, 60_000);
+
+  /** The deck and the moment a write is about, or the answer that refuses it. */
+  const target = async (c: Context, eventId: string) => {
+    const seen = await access(c);
+    if (!seen || !guestBookOpen(seen.deck, getSettings(db))) throw notFound();
+    if (!openMoments(db, seen.deck, now()).includes(eventId)) throw notFound();
+    return seen;
+  };
+
+  // What the deck page shows: `/d/<ref>/guestbook.json`.
+  const page = new Hono();
+  page.get('/:ref/guestbook.json', async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+    const seen = await access(c);
+    const settings = getSettings(db);
+    if (!seen || !guestBookOpen(seen.deck, settings)) return c.json({ error: 'Not found' }, 404);
+    const me = await viewer(c);
+    const ref = c.req.param('ref');
+    const answer: PublicGuestBook = {
+      signedIn: !!me,
+      signIn: `/app/guestbook/${encodeURIComponent(ref)}`,
+      autoApprove: !!seen.deck.guestBook?.autoApprove,
+      canReport: !!me && !seen.isMember,
+      reportBase: `/app/report/${encodeURIComponent(ref)}?greeting=`,
+      moments: publicGuestBook(db, seen.deck.id, openMoments(db, seen.deck, now()), me?.id ?? null),
+    };
+    return c.json(answer);
+  });
+
+  // What people signed in do: `/api/guestbook/<ref>/…`, a session only (tokens.ts).
+  const api = new Hono<Env>();
+  api.post('/guestbook/:ref/:event/greetings', async (c) => {
+    const { text } = await body(c, GreetingCreateSchema);
+    const eventId = c.req.param('event');
+    const { deck } = await target(c, eventId);
+    const me = c.get('user');
+    const t = now();
+    const counts = guestPostCounts(db, deck.id, eventId, me.id);
+    const auto = !!deck.guestBook?.autoApprove;
+    if (!auto && counts.pendingMine >= MAX_WAITING) {
+      return c.json(
+        { error: 'Wait until the owner has read your other greetings', code: 'waiting' },
+        429,
+      );
+    }
+    if (counts.onMoment >= MAX_ON_MOMENT) {
+      return c.json({ error: 'This moment’s guest book is full', code: 'full' }, 409);
+    }
+    if (!greetings(me.id, t)) {
+      c.header('Retry-After', '600');
+      return c.json({ error: 'Too many greetings. Wait a little.' }, 429);
+    }
+    const post = addGuestPost(db, {
+      kind: 'greeting',
+      deckId: deck.id,
+      eventId,
+      userId: me.id,
+      text,
+      status: auto ? 'approved' : 'pending',
+      at: new Date(t),
+    });
+    return c.json(post, 201);
+  });
+
+  // A writer deletes their own greeting at any time, whatever became of it.
+  api.delete('/guestbook/:ref/greetings/:id', (c) => {
+    if (!deleteGuestPost(db, c.req.param('id'), { userId: c.get('user').id })) throw notFound();
+    return c.body(null, 204);
+  });
+
+  api.put('/guestbook/:ref/:event/reaction', async (c) => {
+    const { reaction } = await body(c, ReactionSchema);
+    const eventId = c.req.param('event');
+    const { deck } = await target(c, eventId);
+    const me = c.get('user');
+    const t = now();
+    if (!reacts(me.id, t)) {
+      c.header('Retry-After', '60');
+      return c.json({ error: 'Too many reactions. Wait a little.' }, 429);
+    }
+    setReaction(db, { deckId: deck.id, eventId, userId: me.id, reaction, at: new Date(t) });
+    return c.body(null, 204);
+  });
+  api.delete('/guestbook/:ref/:event/reaction', async (c) => {
+    const eventId = c.req.param('event');
+    await target(c, eventId);
+    clearReaction(db, eventId, c.get('user').id);
+    return c.body(null, 204);
+  });
+
+  // The editor's queue: every post on a deck for its owners and editors, whatever the switches,
+  // so turning the guest book off never hides what is waiting from them.
+  api.get('/decks/:deck/guestbook', (c) => {
+    requireRole(db, c, 'editor');
+    return c.json(deckGuestBook(db, c.req.param('deck')));
+  });
+  api.patch('/decks/:deck/guestbook/:id', async (c) => {
+    const { status } = await body(c, GuestPostDecisionSchema);
+    requireRole(db, c, 'editor');
+    const post = decideGuestPost(
+      db,
+      c.req.param('deck'),
+      c.req.param('id'),
+      status,
+      c.get('user').id,
+      new Date(now()),
+    );
+    if (!post) throw notFound();
+    return c.json(post);
+  });
+  api.delete('/decks/:deck/guestbook/:id', (c) => {
+    requireRole(db, c, 'editor');
+    if (!deleteGuestPost(db, c.req.param('id'), { deckId: c.req.param('deck') })) throw notFound();
+    return c.body(null, 204);
+  });
+
+  return { page, api };
+}

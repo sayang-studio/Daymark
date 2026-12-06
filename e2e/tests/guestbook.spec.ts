@@ -1,0 +1,122 @@
+// M32 Guest book and reactions: an admin allows guest books, the owner opens one on a deck, a
+// visitor signs in from the deck to react and leave a greeting, the owner approves it in the
+// editor, and then everyone sees it. A server of its own: it changes instance settings and
+// several people sign in.
+import { test as base, expect, request } from '@playwright/test';
+
+import { Api } from '../support/api';
+import { expectNoSeriousA11yIssues } from '../support/axe';
+import { startDaymark, type Daymark } from '../support/server';
+
+const test = base.extend<{ fresh: Daymark; ada: Api }>({
+  fresh: async ({}, use) => {
+    const daymark = await startDaymark();
+    await use(daymark);
+    await daymark.stop();
+  },
+  baseURL: async ({ fresh }, use) => use(fresh.url),
+  ada: async ({ page, fresh }, use) => {
+    const api = new Api(page.request, fresh.url);
+    await api.signIn();
+    await use(api);
+  },
+});
+
+const MIA = { name: 'Mia Holm', email: 'mia@example.test', password: 'a fictional passphrase' };
+
+/** Makes an account through an admin's invitation, which needs no mail (M35). */
+async function makeAccount(ada: Api, fresh: Daymark, person: typeof MIA): Promise<void> {
+  const { link } = await ada.invite(person.email);
+  const token = new URL(link).pathname.split('/').pop() ?? '';
+  const context = await request.newContext({ baseURL: fresh.url });
+  const res = await context.post(`/api/invites/${token}`, {
+    headers: { origin: fresh.url },
+    data: person,
+  });
+  expect(res.ok(), await res.text()).toBe(true);
+  await context.dispose();
+}
+
+test('a visitor greets a moment and the owner approves it', async ({
+  page,
+  browser,
+  fresh,
+  ada,
+}) => {
+  await makeAccount(ada, fresh, MIA);
+  const deck = await ada.createDeck({
+    name: 'Mira turns 7',
+    access: 'link',
+    moments: [{ headline: 'Garden party', localDateTime: '2031-06-12T15:00' }],
+  });
+
+  // Ada, an admin, allows guest books, then opens one on her deck.
+  await page.goto('/app/settings');
+  const guests = page.getByRole('region', { name: 'Guests' });
+  const allow = guests.getByRole('button', { name: 'Allow guest books' });
+  await expect(allow).toHaveAttribute('aria-pressed', 'false');
+  await allow.click();
+  await expect(allow).toHaveAttribute('aria-pressed', 'true');
+  await page.goto(`/app/decks/${deck.id}`);
+  await page.getByRole('button', { name: 'Deck settings' }).first().click();
+  const settings = page.getByRole('dialog', { name: 'Deck settings' });
+  await settings.getByRole('button', { name: 'Guest book', exact: true }).click();
+  await settings.getByRole('button', { name: 'Save' }).click();
+  await expect(settings).toBeHidden();
+
+  // Mia, not signed in, opens the deck's guest book and is asked to sign in.
+  const visitor = await browser.newContext({ baseURL: fresh.url });
+  const mia = await visitor.newPage();
+  await mia.goto(`/d/${deck.id}`);
+  await mia.getByRole('button', { name: 'Guest book' }).click();
+  const sheet = mia.getByRole('dialog', { name: 'Guest book' });
+  await expect(sheet.getByText('Sign in to react or leave a greeting.')).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Love, 0' })).toBeDisabled();
+  await sheet.getByRole('link', { name: 'Sign in' }).click();
+  await expect(mia.getByRole('heading', { name: 'Sign in to leave a greeting' })).toBeVisible();
+  await mia.getByLabel('Email').fill(MIA.email);
+  await mia.getByLabel('Password').fill(MIA.password);
+  await mia.getByRole('button', { name: 'Sign in', exact: true }).click();
+
+  // Back on the deck, she reacts and leaves a greeting, which waits for the owner.
+  await mia.waitForURL(`**/d/${deck.id}`);
+  await mia.getByRole('button', { name: 'Guest book' }).click();
+  const love = sheet.getByRole('button', { name: /^Love, / });
+  await expect(love).toHaveAttribute('aria-pressed', 'false');
+  await love.click();
+  await expect(sheet.getByRole('button', { name: 'Love, 1' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await sheet.getByLabel('Leave a greeting').fill('Seven already! We’ll bring the kite.');
+  await sheet.getByRole('button', { name: 'Send' }).click();
+  await expect(sheet.getByRole('status')).toHaveText('Thank you. The owner sees it first.');
+  await expect(sheet.getByText('Waiting for the owner')).toBeVisible();
+  await expectNoSeriousA11yIssues(mia);
+
+  // Someone who isn't signed in sees the reaction, and no greeting yet.
+  const stranger = await browser.newContext({ baseURL: fresh.url });
+  const anyone = await stranger.newPage();
+  await anyone.goto(`/d/${deck.id}`);
+  await anyone.getByRole('button', { name: 'Guest book' }).click();
+  const theirs = anyone.getByRole('dialog', { name: 'Guest book' });
+  await expect(theirs.getByRole('button', { name: 'Love, 1' })).toBeVisible();
+  await expect(theirs.getByText('No greetings yet.')).toBeVisible();
+
+  // Ada approves it in the editor.
+  await page.reload();
+  await expect(page.getByText('1 waiting').first()).toBeVisible();
+  const panel = page.getByRole('region', { name: 'Guest book' });
+  await expect(panel.getByText('Seven already! We’ll bring the kite.')).toBeVisible();
+  await panel.getByRole('button', { name: 'Approve the greeting from Mia Holm' }).click();
+  await expect(panel.getByText(/^Shown · /)).toBeVisible();
+
+  // Now everyone sees it, with its writer's name.
+  await anyone.reload();
+  await anyone.getByRole('button', { name: 'Guest book' }).click();
+  await expect(theirs.getByText('Seven already! We’ll bring the kite.')).toBeVisible();
+  await expect(theirs.getByText('Mia Holm')).toBeVisible();
+
+  await visitor.close();
+  await stranger.close();
+});
