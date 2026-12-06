@@ -8,19 +8,24 @@ import {
   GuestPostDecisionSchema,
   ReactionSchema,
   guestBookOpen,
+  isPast,
   presentDeck,
   type Deck,
   type PublicGuestBook,
 } from '@daymark/core';
 import {
+  addGuestImage,
   addGuestPost,
   clearReaction,
   decideGuestPost,
+  deckById,
   deckGuestBook,
   deleteGuestPost,
   getSettings,
+  guestPostById,
   guestPostCounts,
   publicGuestBook,
+  removeGuestImage,
   setReaction,
   type Db,
   type User,
@@ -29,7 +34,9 @@ import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { z } from 'zod';
 
+import { removeFiles } from './media';
 import { requireRole } from './members';
+import type { ObjectStore } from '@daymark/storage';
 
 type Env = { Variables: { user: User } };
 type Body = <S extends z.ZodType>(c: Context, schema: S) => Promise<z.infer<S>>;
@@ -47,7 +54,7 @@ export type GuestAccess = (c: Context) => Promise<{ deck: Deck; isMember: boolea
 const notFound = () => new HTTPException(404, { message: 'Not found' });
 
 /** A fixed window per person and kind of action, kept in memory like the MCP endpoint's. */
-function limiter(limit: number, windowMs: number) {
+export function limiter(limit: number, windowMs: number) {
   const windows = new Map<string, { start: number; count: number }>();
   return (key: string, now: number): boolean => {
     const w = windows.get(key);
@@ -74,8 +81,11 @@ export function guestBookApi({
   body,
   access,
   viewer,
+  store = null,
 }: {
   db: Db;
+  /** Where guests' photographs (M33) are kept, so deleting one deletes its files. */
+  store?: ObjectStore | null;
   now: () => number;
   body: Body;
   access: GuestAccess;
@@ -184,6 +194,33 @@ export function guestBookApi({
   api.patch('/decks/:deck/guestbook/:id', async (c) => {
     const { status } = await body(c, GuestPostDecisionSchema);
     requireRole(db, c, 'editor');
+    const deckId = c.req.param('deck');
+    const found = guestPostById(db, c.req.param('id'));
+    if (!found || found.deckId !== deckId) throw notFound();
+    // A guest's photograph (M33) joins the moment when approved: its photographs, or its memory's
+    // album once the day is over. It is rejected by deleting it, never hidden.
+    if (found.kind === 'photo') {
+      if (status === 'hidden') {
+        throw new HTTPException(400, { message: 'Delete a photo instead of hiding it' });
+      }
+      if (found.status === 'approved') return c.json(found);
+      const event = deckById(db, deckId)?.events.find((e) => e.id === found.eventId);
+      if (!event || !found.photo) throw notFound();
+      const album = isPast(event, now());
+      const added = addGuestImage(db, deckId, event.id, found.photo.key, found.text || null, album);
+      if (added === 'full') {
+        return c.json(
+          {
+            error: album
+              ? 'The memory’s album is full: remove a photo from it first'
+              : 'This moment has as many photographs as it can show: remove one first',
+            code: 'full',
+          },
+          409,
+        );
+      }
+      if (!added) throw notFound();
+    }
     const post = decideGuestPost(
       db,
       c.req.param('deck'),
@@ -195,9 +232,17 @@ export function guestBookApi({
     if (!post) throw notFound();
     return c.json(post);
   });
-  api.delete('/decks/:deck/guestbook/:id', (c) => {
+  api.delete('/decks/:deck/guestbook/:id', async (c) => {
     requireRole(db, c, 'editor');
-    if (!deleteGuestPost(db, c.req.param('id'), { deckId: c.req.param('deck') })) throw notFound();
+    const deckId = c.req.param('deck');
+    const found = guestPostById(db, c.req.param('id'));
+    if (!found || found.deckId !== deckId) throw notFound();
+    if (!deleteGuestPost(db, found.id, { deckId })) throw notFound();
+    // A photograph (M33) leaves the moment it joined, and its files go.
+    if (found.photo) {
+      removeGuestImage(db, deckId, found.photo.key);
+      await removeFiles(db, store, [found.photo.key]);
+    }
     return c.body(null, 204);
   });
 

@@ -1,6 +1,8 @@
 import type {
   AfterDay,
   GuestBook,
+  GuestPhoto,
+  GuestPhotos,
   GuestPostKind,
   GuestPostStatus,
   Reaction,
@@ -231,6 +233,8 @@ export const decks = sqliteTable(
     moderation: text('moderation', { mode: 'json' }).$type<Moderation>(),
     /** The guest book (M32), as its owners set it; null: off. */
     guestBook: text('guest_book', { mode: 'json' }).$type<GuestBook>(),
+    /** Photographs from guests (M33): on or off, and the moments that take them. */
+    guestPhotos: text('guest_photos', { mode: 'json' }).$type<GuestPhotos>(),
     theme: text('theme', { mode: 'json' }).$type<ThemeOverride>().notNull(),
     createdAt: createdAt(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
@@ -564,7 +568,7 @@ export const guestPosts = sqliteTable(
   {
     id: text('id').primaryKey(),
     kind: text('kind', {
-      enum: ['greeting'] as const satisfies readonly GuestPostKind[],
+      enum: ['greeting', 'photo'] as const satisfies readonly GuestPostKind[],
     }).notNull(),
     deckId: text('deck_id')
       .notNull()
@@ -576,6 +580,8 @@ export const guestPosts = sqliteTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     text: text('text').notNull(),
+    /** A photograph's upload (M33), in the deck maker's folder; null for a greeting. */
+    photo: text('photo', { mode: 'json' }).$type<GuestPhoto>(),
     status: text('status', {
       enum: ['pending', 'approved', 'hidden'] as const satisfies readonly GuestPostStatus[],
     }).notNull(),

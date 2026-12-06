@@ -25,8 +25,8 @@ export const GREETING_MAX = 280;
 export const GUEST_POST_STATUSES = ['pending', 'approved', 'hidden'] as const;
 export type GuestPostStatus = (typeof GUEST_POST_STATUSES)[number];
 
-/** What a guest may post: a greeting now, a photograph with M33. */
-export const GUEST_POST_KINDS = ['greeting'] as const;
+/** What a guest may post: a greeting (M32) or a photograph (M33). */
+export const GUEST_POST_KINDS = ['greeting', 'photo'] as const;
 export type GuestPostKind = (typeof GUEST_POST_KINDS)[number];
 
 /** A deck's guest book: on or off, and whether greetings show without approval. */
@@ -37,6 +37,33 @@ export const guestBookOpen = (
   deck: { guestBook?: GuestBook | undefined },
   settings: { guestBooks: boolean },
 ): boolean => settings.guestBooks && !!deck.guestBook?.on;
+
+/**
+ * Photographs from guests (M33): on or off, and the moments that take them (`null`: every moment
+ * shown to visitors).
+ */
+export type GuestPhotos = { on: boolean; moments: string[] | null };
+
+/** The longest line a guest may add to their photographs, in characters. */
+export const GUEST_PHOTO_CAPTION_MAX = 200;
+
+/** Whether a deck takes photographs from guests: the instance allows them and its owners turned it on. */
+export const guestPhotosOpen = (
+  deck: { guestPhotos?: GuestPhotos | undefined },
+  settings: { guestPhotos: boolean },
+): boolean => settings.guestPhotos && !!deck.guestPhotos?.on;
+
+/** Whether one moment takes photographs from guests, by the deck's switch and its chosen moments. */
+export const guestPhotosFor = (
+  deck: { guestPhotos?: GuestPhotos | undefined },
+  settings: { guestPhotos: boolean },
+  eventId: string,
+): boolean =>
+  guestPhotosOpen(deck, settings) &&
+  (deck.guestPhotos?.moments == null || deck.guestPhotos.moments.includes(eventId));
+
+/** A stored photograph from a guest: its upload's key and size. */
+export type GuestPhoto = { key: string; width: number; height: number };
 
 /** One greeting as the deck page shows it. */
 export type PublicGreeting = {
@@ -76,7 +103,10 @@ export type GuestPost = {
   id: string;
   kind: GuestPostKind;
   eventId: string;
+  /** A greeting's words, or a photograph's line (empty without one). */
   text: string;
+  /** A photograph's upload (M33); null for a greeting. */
+  photo: GuestPhoto | null;
   status: GuestPostStatus;
   author: { id: string; name: string };
   createdAt: string;
@@ -92,3 +122,13 @@ export type DeckGuestBook = {
 /** Every reaction at zero. */
 export const noReactions = (): Record<Reaction, number> =>
   Object.fromEntries(REACTIONS.map((r) => [r, 0])) as Record<Reaction, number>;
+
+/** What a guest's upload page shows (M33): the moment, their own photographs and what is left. */
+export type GuestPhotoPage = {
+  deck: { name: string; ref: string };
+  moment: { id: string; headline: string };
+  photos: GuestPost[];
+  /** How many more this person may add to the deck. */
+  left: number;
+  limit: number;
+};

@@ -503,6 +503,7 @@ export function Dashboard({
   single = false,
   archive = false,
   guestBooks = false,
+  guestPhotos = false,
   onSignOut,
 }: {
   me: Me;
@@ -514,6 +515,8 @@ export function Dashboard({
   archive?: boolean;
   /** Whether this Daymark lets owners open guest books (M32). */
   guestBooks?: boolean;
+  /** Whether this Daymark lets owners take photos from guests (M33). */
+  guestPhotos?: boolean;
   onSignOut: () => void;
 }) {
   const [decks, setDecks] = useState<MemberDeck[] | null>(null);
@@ -801,6 +804,7 @@ export function Dashboard({
         <DeckSettings
           deck={settingsFor}
           guestBooks={guestBooks}
+          guestPhotos={guestPhotos}
           onClose={() => setSettingsFor(null)}
           onSaved={(d) => {
             replace(d);

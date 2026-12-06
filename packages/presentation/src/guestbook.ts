@@ -12,6 +12,17 @@ export type GuestBookOptions = {
   action: string;
 };
 
+/**
+ * “Add photos” (M33), while the instance and the deck take photos from guests: a link to the
+ * management app's upload page for the moment in view.
+ */
+export type GuestPhotoOptions = {
+  /** The upload page without the moment: `/app/guest-photos/<ref>/`. */
+  base: string;
+  /** Each moment's id where it takes photos, in the deck's order; `''` where it doesn't. */
+  ids: readonly string[];
+};
+
 type Esc = (value: string) => string;
 
 const svg = (body: string, size = 18) =>
@@ -31,11 +42,24 @@ const BOOK = svg(
   '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5zM20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"/>',
   16,
 );
+const CAMERA = svg(
+  '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.5-2h5L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="13" r="3.2"/>',
+  16,
+);
 const CLOSE = svg('<path d="M6 6l12 12M18 6L6 18"/>', 16);
 
 /** The header's button. */
 export function guestBookButton(): string {
   return `<button type="button" class="dm-ghost" data-guestbook aria-haspopup="dialog" aria-label="Guest book">${BOOK}<span class="dm-ghost-label" aria-hidden="true">Guest book</span></button>`;
+}
+
+/**
+ * The header's “Add photos” link (M33). `guestphotos` in the browser points it at the moment in
+ * view and hides it on moments that take no photos.
+ */
+export function guestPhotoLink(options: GuestPhotoOptions, opening: number, esc: Esc): string {
+  const id = options.ids[opening] ?? '';
+  return `<a class="dm-ghost" data-guest-photos data-base="${esc(options.base)}" data-ids="${esc(options.ids.join(' '))}" href="${esc(options.base + id)}" aria-label="Add photos"${id ? '' : ' hidden'}>${CAMERA}<span class="dm-ghost-label" aria-hidden="true">Add photos</span></a>`;
 }
 
 export function guestBookSheet(
@@ -73,6 +97,7 @@ export function guestBookSheet(
 
 /** The sheet's styles; it borrows `.dm-sheet` and its head. */
 export const GUESTBOOK_CSS = `
+.dm-ghost[hidden] { display: none; }
 .dm-gb-moment { margin: 0 8px 18px; font: 400 22px/1.25 var(--dm-serif); }
 .dm-gb-book { display: flex; flex-direction: column; gap: 24px; padding: 0 8px; }
 .dm-gb-book[hidden], .dm-gb-form[hidden], .dm-gb-signin[hidden], .dm-gb-note[hidden] { display: none; }

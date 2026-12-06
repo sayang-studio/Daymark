@@ -49,8 +49,8 @@ agent can run, `--you` for the ones that need the owner).
 | [M29 API and integrations](milestones/m29.md) | Done | 6 | Personal access tokens, a documented API, webhooks and optional image providers, for home dashboards, e-ink frames and scripts |
 | [M30 Decks in search results](milestones/m30.md) | Done | 3 | Owners may let search engines find a deck shared by link when the instance allows it; no public gallery |
 | [M31 Passkeys and two-step sign-in](milestones/m31.md) | Done | 4 | Sign in with a passkey or a one-time code from an authenticator app, and let admins require a second step |
-| [M32 Guest book and reactions](milestones/m32.md) | In progress | 4 | Signed-in people may leave a reaction or a short greeting on a moment, when the instance and the deck allow it; owners approve before anything shows |
-| [M33 Photos from guests](milestones/m33.md) | Planned |  | Signed-in people may add photographs to a moment through an upload page, when the instance and the deck allow it; owners approve before they show |
+| [M32 Guest book and reactions](milestones/m32.md) | Done | 4 | Signed-in people may leave a reaction or a short greeting on a moment, when the instance and the deck allow it; owners approve before anything shows |
+| [M33 Photos from guests](milestones/m33.md) | In progress | 4 | Signed-in people may add photographs to a moment through an upload page, when the instance and the deck allow it; owners approve before they show |
 | [M34 The day itself](milestones/m34.md) | Done | 5 | On the day, a moment can turn from a countdown into its programme: what happens when, with “now” and “next” |
 | [M35 Social sign-in and verified sign-up](milestones/m35.md) | Done | 5 | Optional Google, Facebook and GitHub sign-in, magic links, required email verification for self sign-up, and safer open sign-up |
 | [M36 TV and kiosk mode](milestones/m36.md) | Done | 6 | A full-screen mode for a TV or a tablet on the wall that moves through a deck's moments by itself and stays readable for weeks |

@@ -200,6 +200,16 @@ book at once; nothing is deleted. Visitors who aren't members may report a greet
 Reports queue, where an admin hides it or disables its writer. Accounts come from your usual
 joining rules: with registration closed, invite people or give them a deck's one-time link.
 
+## Photos from guests
+
+An admin may also let owners ask for **photos from guests** (**Settings → Guests**, off by
+default). Owners switch it on in **Deck settings**, for every moment or chosen ones; the deck then
+shows **Add photos**, which leads people signed in to this Daymark to an upload page for the moment
+in view. Each photo is resized like an owner's, keeps no location or camera details, counts
+against the deck owner's storage and quota, and waits until an owner or editor approves it in the
+editor's guest book panel, where it joins the moment (or its memory's album). Rejected and deleted
+photos, and those on a deleted deck or moment, are deleted from storage.
+
 ## Search engines
 
 A new instance keeps search engines out: `/robots.txt` disallows everything, there is no

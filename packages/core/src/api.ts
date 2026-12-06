@@ -12,6 +12,7 @@ import {
   VideoSchema,
   InstanceSettingsSchema,
   GuestBookSchema,
+  GuestPhotosSchema,
   type Deck,
   type DeckRole,
   type ImageCredit,
@@ -20,6 +21,7 @@ import {
   LocalDateTimeSchema,
   ProgrammeSchema,
   MAX_ALBUM,
+  MAX_IMAGES,
   RepeatSchema,
   RevealSchema,
   RouteSchema,
@@ -71,6 +73,8 @@ export const DeckPatchSchema = z
     kioskSeconds: KioskSecondsSchema,
     /** The guest book (M32): on, and whether greetings show without approval. Owners only. */
     guestBook: GuestBookSchema,
+    /** Photographs from guests (M33), for every moment or the chosen ones. Owners only. */
+    guestPhotos: GuestPhotosSchema,
   })
   .partial()
   .strict();
@@ -103,7 +107,7 @@ const eventFields = {
   visible: z.boolean(),
   theme: ThemeOverrideSchema.nullable(),
   /** The event's whole image list, in order; images keep no ids across edits yet (M6). */
-  images: z.array(ImageInputSchema).max(20),
+  images: z.array(ImageInputSchema).max(MAX_IMAGES),
   /** Makes the moment a memory, or changes it (M26); `null` makes it a moment again. */
   memory: MemoryInputSchema.nullable(),
   /** The day's programme (M34), whole; `null` removes it. */
@@ -311,6 +315,7 @@ export const SHARING_FIELDS = [
   'archive',
   // Who may write on the deck's moments (M32).
   'guestBook',
+  'guestPhotos',
 ] as const;
 
 /** Adds someone who has an account here to a deck, by their email. */

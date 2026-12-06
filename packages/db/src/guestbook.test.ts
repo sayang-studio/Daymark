@@ -4,14 +4,26 @@ import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type Db } from './client';
-import { createDeck, deleteDeck, deleteEvent, updateDeck } from './decks';
+import {
+  addGuestImage,
+  createDeck,
+  deleteDeck,
+  deleteEvent,
+  getDeck,
+  removeGuestImage,
+  updateDeck,
+  uploadsInUse,
+} from './decks';
 import {
   addGuestPost,
   clearReaction,
   decideGuestPost,
   deckGuestBook,
   deleteGuestPost,
+  guestPhotoCounts,
+  guestPhotoKeys,
   guestPostCounts,
+  myGuestPhotos,
   publicGuestBook,
   reportableGreeting,
   setReaction,
@@ -161,5 +173,72 @@ describe('what goes with what', () => {
   it('keeps the deck’s guest book setting', () => {
     const deck = updateDeck(db, ana.id, deckId, { guestBook: { on: true, autoApprove: false } });
     expect(deck?.guestBook).toEqual({ on: true, autoApprove: false });
+  });
+});
+
+describe('photos from guests (M33)', () => {
+  const photo = (userId: string, key: string, eventId = lake) =>
+    addGuestPost(db, {
+      kind: 'photo',
+      deckId,
+      eventId,
+      userId,
+      text: '',
+      photo: { key, width: 800, height: 600 },
+      status: 'pending',
+      at: new Date((tick += 1)),
+    });
+
+  it('keeps them apart from greetings, counted per person', () => {
+    const first = photo(ben.id, `uploads/${ana.id}/p1`);
+    photo(ben.id, `uploads/${ana.id}/p2`, trip);
+    greet(ben.id, 'Hello');
+    expect(guestPhotoCounts(db, deckId, ben.id)).toEqual({ total: 2, pending: 2 });
+    expect(guestPostCounts(db, deckId, lake, ben.id)).toEqual({ pendingMine: 1, onMoment: 1 });
+    expect(myGuestPhotos(db, lake, ben.id)).toEqual([
+      expect.objectContaining({
+        id: first.id,
+        photo: { key: `uploads/${ana.id}/p1`, width: 800, height: 600 },
+      }),
+    ]);
+    expect(publicGuestBook(db, deckId, [lake], ben.id)[lake]?.greetings.map((g) => g.text)).toEqual(
+      ['Hello'],
+    );
+    expect(guestPhotoKeys(db, { eventId: trip })).toEqual([`uploads/${ana.id}/p2`]);
+    expect(guestPhotoKeys(db, { deckId }).sort()).toEqual([
+      `uploads/${ana.id}/p1`,
+      `uploads/${ana.id}/p2`,
+    ]);
+    expect(guestPhotoKeys(db, { userId: cy.id })).toEqual([]);
+    expect(guestPhotoKeys(db, { userId: ben.id }).sort()).toEqual([
+      `uploads/${ana.id}/p1`,
+      `uploads/${ana.id}/p2`,
+    ]);
+    // Waiting photos sit in the maker's folder, so deleting another account keeps them.
+    expect(uploadsInUse(db, `uploads/${ana.id}`).has(`uploads/${ana.id}/p1`)).toBe(true);
+  });
+
+  it('joins a moment’s photographs, or its album, and leaves them again', () => {
+    const key = `uploads/${ana.id}/p1`;
+    expect(addGuestImage(db, deckId, lake, key, 'At the lake', false)).toBe('added');
+    expect(addGuestImage(db, deckId, trip, `uploads/${ana.id}/p2`, null, true)).toBe('added');
+    const deck = getDeck(db, ana.id, deckId);
+    const lakeEvent = deck?.events.find((e) => e.id === lake);
+    expect(lakeEvent?.images.map((i) => [i.source, i.alt])).toEqual([
+      [{ kind: 'upload', key }, 'At the lake'],
+    ]);
+    expect(deck?.events.find((e) => e.id === trip)?.memory?.images).toHaveLength(1);
+    removeGuestImage(db, deckId, key);
+    expect(getDeck(db, ana.id, deckId)?.events.find((e) => e.id === lake)?.images).toEqual([]);
+    expect(addGuestImage(db, 'no-deck', lake, key, null, false)).toBeNull();
+  });
+
+  it('refuses a photograph once the moment is full', () => {
+    for (let i = 0; i < 20; i++) {
+      expect(addGuestImage(db, deckId, lake, `uploads/${ana.id}/f${String(i)}`, null, false)).toBe(
+        'added',
+      );
+    }
+    expect(addGuestImage(db, deckId, lake, `uploads/${ana.id}/f20`, null, false)).toBe('full');
   });
 });

@@ -19,7 +19,7 @@ import { deckViewDays, recordView, viewTotals } from './views';
 import { listWebhooks } from './webhooks';
 import { addVisitorReminder, memberReminders, setDeckReminders } from './reminders';
 import { addReport, reportQueue, reportSummaryOn } from './moderation';
-import { addGuestPost, publicGuestBook } from './guestbook';
+import { addGuestPost, deckGuestBook, publicGuestBook } from './guestbook';
 
 const MIGRATIONS = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
 
@@ -950,6 +950,59 @@ describe('guest book', () => {
       at: new Date(5),
     });
     expect(publicGuestBook(db, 'd1', ['e1'], null).e1?.greetings).toHaveLength(1);
+    close();
+  });
+});
+
+describe('photos from guests', () => {
+  it('keeps decks and greetings as they were, every deck taking no photos', () => {
+    const journal = JSON.parse(
+      readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'),
+    ) as Journal;
+    const at = journal.entries.findIndex((e) => e.tag.endsWith('_guest_photos'));
+    expect(at).toBeGreaterThan(0);
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, at) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'user', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into decks (id, owner_id, name, enabled, show_on_dashboard, access,
+           order_mode, theme, guest_book, created_at, updated_at)
+         values ('d1', 'u1', 'Summer', 1, 1, 'link', 'chronological', '{}',
+           '{"on":true,"autoApprove":false}', 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into deck_members (deck_id, user_id, role, position, created_at)
+         values ('d1', 'u1', 'owner', 0, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into events (id, deck_id, position, local_date_time, time_zone, headline, visible)
+         values ('e1', 'd1', 0, '2027-07-01T12:00', 'Europe/Copenhagen', 'Lake house', 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into guest_posts (id, kind, deck_id, event_id, user_id, text, status, created_at)
+         values ('g1', 'greeting', 'd1', 'e1', 'u1', 'Hello', 'approved', 5)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    const deck = getDeck(db, 'u1', 'd1');
+    expect(deck?.guestPhotos).toBeUndefined();
+    expect(deck?.guestBook).toEqual({ on: true, autoApprove: false });
+    expect(deckGuestBook(db, 'd1').posts).toMatchObject([{ id: 'g1', text: 'Hello', photo: null }]);
     close();
   });
 });

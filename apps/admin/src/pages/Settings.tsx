@@ -407,6 +407,16 @@ export function Settings({
                   onChange={(on) => void save({ guestBooks: on })}
                 />
               </Setting>
+              <Setting
+                title="Photos from guests"
+                hint="Lets owners ask for photos on their decks: people signed in here add them to a moment, and an owner approves each before it shows. They count against the deck owner’s storage. Off: no deck takes photos; nothing is deleted."
+              >
+                <Switch
+                  on={settings.guestPhotos}
+                  label="Allow photos from guests"
+                  onChange={(on) => void save({ guestPhotos: on })}
+                />
+              </Setting>
             </section>
 
             <section className="panel form-panel" aria-labelledby="assistants">

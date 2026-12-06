@@ -22,6 +22,7 @@ import {
   renderEmbedMissing,
   type CalendarOptions,
   type GuestBookOptions,
+  type GuestPhotoOptions,
   type KioskOptions,
   type ReminderOptions,
 } from '@daymark/presentation';
@@ -226,6 +227,7 @@ export type DeckPageOptions = {
   reportHref?: string | null;
   /** The guest book (M32), while the instance and the deck allow it; never in a kiosk. */
   guestBook?: GuestBookOptions | null;
+  guestPhotos?: GuestPhotoOptions | null;
 };
 
 /** A public deck: server-rendered, then enhanced by the presentation script. */
@@ -243,6 +245,7 @@ export function deckPage({
   kiosk = null,
   reportHref = null,
   guestBook = null,
+  guestPhotos = null,
 }: DeckPageOptions) {
   const count = deck.events.length;
   const opening = deck.events[Math.max(0, deck.opening)];
@@ -264,6 +267,7 @@ export function deckPage({
       kiosk,
       reportHref,
       guestBook: kiosk ? null : guestBook,
+      guestPhotos: kiosk ? null : guestPhotos,
     }) +
     (notice ? `<p class="dm-notice" role="status">${esc(notice)}</p>` : '') +
     // The owner's notice sits where the hint would; they don't need the hint, nor does a TV.

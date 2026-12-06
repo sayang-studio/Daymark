@@ -178,6 +178,8 @@ export const RepeatSchema = z
 
 /** The most photographs a memory's album holds (M26). */
 export const MAX_ALBUM = 40;
+/** The most photographs a moment shows. */
+export const MAX_IMAGES = 20;
 
 /**
  * What a moment keeps once its day is over (M26): a short note and an album of photographs from
@@ -243,7 +245,7 @@ export const EventSchema = z.object({
   arrivalText: text(140).optional(),
   route: RouteSchema.optional(),
   visible: z.boolean(),
-  images: z.array(ImageSchema).max(20),
+  images: z.array(ImageSchema).max(MAX_IMAGES),
   theme: ThemeOverrideSchema.optional(),
   /** Raised by every save on the server (M23); a save names the version it started from. */
   version: z.number().int().min(1).optional(),
@@ -255,6 +257,11 @@ export const EventSchema = z.object({
 
 /** A deck's guest book (M32): on or off, and whether greetings show without approval. */
 export const GuestBookSchema = z.object({ on: z.boolean(), autoApprove: z.boolean() }).strict();
+
+/** Photographs from guests on a deck (M33): on or off, for every moment or the chosen ones. */
+export const GuestPhotosSchema = z
+  .object({ on: z.boolean(), moments: z.array(IdSchema).max(200).nullable() })
+  .strict();
 
 export const DeckAccessSchema = z.enum(['private', 'link', 'password']);
 export const DeckOrderSchema = z.enum(['chronological', 'manual']);
@@ -331,6 +338,8 @@ export const DeckSchema = z
     moderation: ModerationSchema.optional(),
     /** The deck's guest book (M32), as its owners set it; absent: off. Never in an export. */
     guestBook: GuestBookSchema.optional(),
+    /** Photographs from guests (M33), as its owners set them; absent: off. Never in an export. */
+    guestPhotos: GuestPhotosSchema.optional(),
     theme: ThemeOverrideSchema,
     /** In the owner's manual order; chronological decks sort when presented. */
     events: z.array(EventSchema).max(100),
@@ -404,6 +413,8 @@ export const InstanceSettingsSchema = z.object({
   mcp: z.boolean(),
   /** Owners may open a guest book on their decks (M32); off by default. */
   guestBooks: z.boolean(),
+  /** Whether owners may let guests add photographs (M33). */
+  guestPhotos: z.boolean(),
 });
 
 export type Id = z.infer<typeof IdSchema>;
@@ -458,4 +469,5 @@ export const DEFAULT_SETTINGS: InstanceSettings = {
   quotas: { storageMb: null, decks: null, photos: null, videos: null },
   mcp: false,
   guestBooks: false,
+  guestPhotos: false,
 };

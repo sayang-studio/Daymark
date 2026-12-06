@@ -3304,6 +3304,100 @@ textarea.field {
   white-space: pre-line;
 }
 
+/* Photos from guests (M33): the upload page, and the photos in the editor's guest book panel. */
+.guest-photos-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.guest-photos-head .eyebrow {
+  margin: 8px 0 0;
+}
+.guest-photos-mine h2 {
+  margin: 0 0 4px;
+}
+.guest-photos-mine ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.guest-photo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.guest-photo img {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--line);
+}
+.guest-photo > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.guest-photo .state {
+  font-size: 13px;
+  color: var(--muted);
+}
+.guest-photo .state.error {
+  color: var(--danger);
+}
+.guest-photo-caption {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.guest-photo .bar {
+  display: block;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.guest-photo .bar > span {
+  display: block;
+  height: 100%;
+  background: var(--rose);
+  transition: width 0.2s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .guest-photo .bar > span {
+    transition: none;
+  }
+}
+.guest-photo-moments {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 4px;
+}
+.guest-photo-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 14px;
+}
+.guest-photo-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.guest-photo-card img {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--line);
+}
+
 /* Import (M39): a file or a link, then the moments found with a checkbox each. */
 .import-choose {
   display: flex;

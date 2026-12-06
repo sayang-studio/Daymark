@@ -69,6 +69,8 @@ const SESSION_ONLY = [
   /^\/api\/reports(\/|$)/,
   // Greetings and reactions (M32) are a person's own words, never a script's.
   /^\/api\/guestbook(\/|$)/,
+  // Photos from guests (M33) likewise: a person's own, uploaded from the management app.
+  /^\/api\/guest-photos(\/|$)/,
   // Import (M39) reads links on the server; a script adds moments through the events API.
   /^\/api\/import(\/|$)/,
 ];

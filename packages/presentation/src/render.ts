@@ -7,7 +7,13 @@ import { themeFonts, themePreset } from '@daymark/core/themes';
 import { countdown } from '@daymark/core/time';
 
 import { calendarButton, calendarSheet, type CalendarOptions } from './calendar';
-import { guestBookButton, guestBookSheet, type GuestBookOptions } from './guestbook';
+import {
+  guestBookButton,
+  guestBookSheet,
+  guestPhotoLink,
+  type GuestBookOptions,
+  type GuestPhotoOptions,
+} from './guestbook';
 import { remindButton, remindSheet, type ReminderOptions } from './remind';
 import {
   agoWords,
@@ -49,6 +55,8 @@ export type RenderOptions = {
   reportHref?: string | null;
   /** The guest book (M32), while the instance and the deck allow it; left out when `null`. */
   guestBook?: GuestBookOptions | null;
+  /** “Add photos” (M33), while the instance and the deck take photos from guests. */
+  guestPhotos?: GuestPhotoOptions | null;
 };
 
 /** What a kiosk's script needs (M36), carried on the deck's element. */
@@ -526,6 +534,7 @@ export function renderDeck(deck: PresentedDeck, options: RenderOptions): string 
     kiosk = null,
     reportHref = null,
     guestBook = null,
+    guestPhotos = null,
   } = options;
   const total = deck.events.length;
   // A kiosk (M36) has nothing to press: no buttons, dots, sheets or links of ours.
@@ -539,7 +548,7 @@ export function renderDeck(deck: PresentedDeck, options: RenderOptions): string 
   const chrome = first ? themeStyle(first.theme) : '';
   const head = `<header class="dm-top">
 <div class="dm-title"><h1 class="dm-name">${esc(deck.name)}</h1>${total > 0 ? `<span class="dm-pos" data-pos>${pad2(opening + 1)} / ${pad2(total)}</span>` : ''}</div>
-${controls ? `<div class="dm-actions">${guestBook && total > 0 ? guestBookButton() : ''}${reminders && total > 0 ? remindButton() : ''}${calendar && total > 0 ? calendarButton() : ''}${total > 1 ? `<button type="button" class="dm-ghost" data-all aria-haspopup="dialog" aria-label="All moments">${ICON.list}<span class="dm-ghost-label" aria-hidden="true">All moments</span></button>` : ''}${reportHref ? `<a class="dm-icon dm-report" href="${esc(reportHref)}" aria-label="Report this deck" title="Report this deck">${ICON.flag}</a>` : ''}</div>` : '<p class="dm-kiosk-status" data-kiosk-status role="status" hidden></p>'}
+${controls ? `<div class="dm-actions">${guestPhotos && total > 0 ? guestPhotoLink(guestPhotos, opening, esc) : ''}${guestBook && total > 0 ? guestBookButton() : ''}${reminders && total > 0 ? remindButton() : ''}${calendar && total > 0 ? calendarButton() : ''}${total > 1 ? `<button type="button" class="dm-ghost" data-all aria-haspopup="dialog" aria-label="All moments">${ICON.list}<span class="dm-ghost-label" aria-hidden="true">All moments</span></button>` : ''}${reportHref ? `<a class="dm-icon dm-report" href="${esc(reportHref)}" aria-label="Report this deck" title="Report this deck">${ICON.flag}</a>` : ''}</div>` : '<p class="dm-kiosk-status" data-kiosk-status role="status" hidden></p>'}
 </header>`;
   if (total === 0) {
     return `<div class="${deckClass}" data-daymark-deck${kioskData}>${head}<div class="dm-stage"><div class="dm-fallback"></div></div><div class="dm-scrim"></div><div class="dm-empty"><p>Nothing to count down to yet.</p></div></div>`;

@@ -448,6 +448,7 @@ describe('accounts', () => {
       video: false,
       mcp: false,
       guestBooks: false,
+      guestPhotos: false,
     });
     close();
     start('multi-user');
@@ -576,6 +577,7 @@ describe('single-owner mode', () => {
       video: false,
       mcp: false,
       guestBooks: false,
+      guestPhotos: false,
     });
     const res = await post('/api/auth/sign-in/email', {
       email: owner.email,

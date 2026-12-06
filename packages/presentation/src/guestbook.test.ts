@@ -52,3 +52,23 @@ describe('the guest book on a deck page', () => {
     expect(renderDeck(deck, { ...options, guestBook, kiosk })).not.toContain('data-guestbook');
   });
 });
+
+describe('“Add photos” on a deck page (M33)', () => {
+  const guestPhotos = { base: '/app/guest-photos/aurora/', ids: ['', 'b'] };
+
+  it('links to the upload page of the moment in view, hidden where a moment takes none', () => {
+    const first = renderDeck(deck, { ...options, guestPhotos });
+    expect(first).toContain(
+      'data-guest-photos data-base="/app/guest-photos/aurora/" data-ids=" b"',
+    );
+    expect(first).toContain('href="/app/guest-photos/aurora/" aria-label="Add photos" hidden>');
+    const second = renderDeck({ ...deck, opening: 1 }, { ...options, guestPhotos });
+    expect(second).toContain('href="/app/guest-photos/aurora/b" aria-label="Add photos">');
+  });
+
+  it('is left out without the option, and in a kiosk', () => {
+    expect(renderDeck(deck, options)).not.toContain('data-guest-photos');
+    const kiosk = { seconds: 30, version: 'v', poll: '/d/aurora/kiosk.json' };
+    expect(renderDeck(deck, { ...options, guestPhotos, kiosk })).not.toContain('data-guest-photos');
+  });
+});
