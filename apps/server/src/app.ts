@@ -138,6 +138,7 @@ import { heldChange, moderationApi, quotaGuard, reportApi, usageApi } from './mo
 import { deckEventsLd } from './discover';
 import { deckVersion } from './kiosk';
 import { landingPage } from './landing';
+import type { SiteFeatures } from './site';
 import { guestBookApi, openMoments } from './guestbook';
 import { guestPhotoApi } from './guestphotos';
 import { mcpApi } from './mcp';
@@ -510,6 +511,22 @@ export function createApp({
   };
   app.get('/app', adminPage);
   app.get('/app/*', adminPage);
+  // What the public pages may promise (M40): what an admin left on and the server can do.
+  const siteFeatures = (settings: InstanceSettings): SiteFeatures => ({
+    reminders: !!vapid,
+    mail: !!(vapid && mailer),
+    guestBooks: settings.guestBooks,
+    guestPhotos: settings.guestBooks && settings.guestPhotos,
+    mcp: settings.mcp,
+    providers: PROVIDERS.filter((p) => providers[p]),
+    video: !!(store && prepareImage && prepareVideo),
+    images: {
+      uploads: settings.imageSources.uploads && !!store,
+      library: settings.imageSources.library && !!store,
+      urls: settings.imageSources.urls,
+    },
+  });
+
   // The front door: the landing page, or the management app when an admin switched it off.
   app.get('/', (c) => {
     const settings = getSettings(db);
@@ -525,6 +542,7 @@ export function createApp({
         assets,
         baseUrl,
         indexed,
+        features: siteFeatures(settings),
       }),
     );
   });

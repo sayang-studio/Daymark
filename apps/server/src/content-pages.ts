@@ -160,11 +160,11 @@ const GETS: readonly [string, string][] = [
   ],
   [
     'One owner or many',
-    'Run it for yourself, or for family and friends, with registration on or off.',
+    'Run it for yourself, or for family and friends, with registration open, by approval or closed, and quotas per person.',
   ],
   [
     'Out of search engines',
-    'A new site asks search engines to stay away until its admin turns indexing on. Shared decks are never indexed.',
+    'A new site asks search engines to stay away until its admin turns indexing on. A shared deck is found only when its owner and the admin both allow it.',
   ],
   [
     'Move decks freely',

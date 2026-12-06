@@ -21,6 +21,39 @@ export const USE_CASE_LINKS = [
 
 export type UseCaseSlug = (typeof USE_CASE_LINKS)[number]['slug'];
 
+/**
+ * What this instance offers, for the public pages (M40): they promise only what an admin left on
+ * and what the server is set up for.
+ */
+export type SiteFeatures = {
+  /** Reminders by the browser's notifications (VAPID keys). */
+  reminders: boolean;
+  /** Reminders by mail as well (VAPID keys and mail: reminders exist only with the keys). */
+  mail: boolean;
+  guestBooks: boolean;
+  guestPhotos: boolean;
+  /** The `/mcp` endpoint for AI assistants (M41). */
+  mcp: boolean;
+  /** Sign-in providers with keys (M35): `google`, `facebook`, `github`. */
+  providers: readonly string[];
+  /** Video and Live Photo backgrounds can be prepared (M27). */
+  video: boolean;
+  /** The image sources an admin left on (and uploads only with storage). */
+  images: { uploads: boolean; library: boolean; urls: boolean };
+};
+
+/** Everything on: for tests and for pages that don't depend on the instance. */
+export const ALL_FEATURES: SiteFeatures = {
+  reminders: true,
+  mail: true,
+  guestBooks: true,
+  guestPhotos: true,
+  mcp: true,
+  providers: ['google'],
+  video: true,
+  images: { uploads: true, library: true, urls: true },
+};
+
 // The management look, as on the canvas; the admin app defines the same tokens in its own CSS.
 export const SITE_CSS = `
 :root{--paper:#f7f1ec;--surface:#fffcf9;--line:#e6d9d2;--line-strong:#d9cbc3;--wash:#efe6e0;--ink:#2e1f24;--muted:#4f3f45;--soft:#6b5960;--rose:#9e4f68;--rose-deep:#7d3a50;--brass:#c48a35;--earth:#8a5a3a;--cream:#fbf3ef;--blush:#f6d9d8;--gold-soft:#f0c896;--code:#f6e9e4;--code-muted:#b9a3a9;--white:#fff;--frame:#1c1216;--serif:'Cormorant Garamond',Georgia,serif;--sans:'Jost',system-ui,sans-serif}

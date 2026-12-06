@@ -57,7 +57,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M37 Print kit](milestones/m37.md) | Done | 6 | Printable posters, place cards and advent sheets as PDF with a QR code, drawn by the server itself |
 | [M38 Moderation and quotas](milestones/m38.md) | Done | 5 | Reports of shared decks by signed-in people, an admin queue that holds decks or disables accounts, quotas per person, a daily summary by mail, and mail on Workers through Email Sending |
 | [M39 Import](milestones/m39.md) | Done | 7 | Make moments from a calendar file, a Google Calendar export or a list of birthdays, choosing what to bring in |
-| [M40 Landing page refresh](milestones/m40.md) | Planned |  | Update the landing page, use-case pages and screenshots so they show Daymark as it is after M12 to M39 |
+| [M40 Landing page refresh](milestones/m40.md) | In progress | 4 | The landing page, use-case pages and screenshots show Daymark as it is after M12 to M43, promising only what the instance offers |
 | [M41 MCP endpoint](milestones/m41.md) | Done | 4 | An optional /mcp endpoint so Claude Code, Claude Desktop and other MCP clients can read and edit decks with a personal access token |
 | [M42 Security and docs audit](milestones/m42.md) | Done | 5 | A production-grade audit: secrets encrypted or hashed at rest, post-quantum-ready choices, hardened headers and limits, and docs that match the code |
 | [M43 Image library overhaul](milestones/m43.md) | Done | 4 | Collections become real records that are made first, renamed, ordered and given a cover, with images that belong to them by key and a searchable picker instead of a text field |
