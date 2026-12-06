@@ -6,6 +6,7 @@ import {
   type ImageSource,
   type PresentedDeck,
   type PresentedEvent,
+  type PresentedImage,
 } from '@daymark/core';
 import {
   CALENDAR_CSS,
@@ -288,7 +289,7 @@ export function deckPage({
 }: DeckPageOptions) {
   const count = deck.events.length;
   const opening = deck.events[Math.max(0, deck.opening)];
-  const first = opening?.images[0];
+  const first = opening?.images[0] ?? deck.backdrop?.images[0];
   const image = first ? new URL(imageUrl(first.source), url).href : null;
   const description =
     deck.description ||
@@ -414,6 +415,8 @@ ${link ? `<p><a href="${esc(link.href)}">${esc(link.label)}</a></p>` : ''}
 export type EmbedPageOptions = EmbedOptions & {
   /** The moment, or `null` when visitors may not see it: then the quiet “not available” card. */
   event: PresentedEvent | null;
+  /** The deck's first photograph (M44), for a moment without one of its own. */
+  fallbackImage?: PresentedImage | null;
   deckName: string;
   now: number;
   /** Absolute addresses: the page is shown inside another site. */
@@ -425,6 +428,7 @@ export type EmbedPageOptions = EmbedOptions & {
 /** One moment's countdown, made for an iframe on another website. */
 export function embedPage({
   event,
+  fallbackImage = null,
   deckName,
   now,
   href,
@@ -434,7 +438,17 @@ export function embedPage({
   assets = DEFAULT_ASSETS,
 }: EmbedPageOptions): string {
   const body = event
-    ? renderEmbed(event, { now, size, style, imageUrl, imageSrcset, deckName, href, creditHref })
+    ? renderEmbed(event, {
+        now,
+        size,
+        style,
+        imageUrl,
+        imageSrcset,
+        deckName,
+        href,
+        creditHref,
+        fallbackImage,
+      })
     : renderEmbedMissing({ size, style });
   return `<!doctype html>
 <html lang="en">

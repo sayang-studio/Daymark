@@ -9,6 +9,7 @@ import {
   KioskSecondsSchema,
   ProgrammeSchema,
   MAX_ALBUM,
+  MAX_IMAGES,
   LocalDateTimeSchema,
   RepeatSchema,
   RevealSchema,
@@ -28,11 +29,11 @@ import {
  * Version 2 added the countdown layout to themes, version 3 an event's repeat rule, version 4 a
  * theme's preset and tokens (fonts, ink, transition), version 5 memories, what a deck does after
  * a moment's day and a photograph's credit (M26), version 6 a photograph's video (M27), version 7
- * a moment's programme for its day (M34); older files read as the current version unchanged, their
- * moments happening once in the default theme.
+ * a moment's programme for its day (M34), version 8 the deck's own photographs (M44); older files
+ * read as the current version unchanged, their moments happening once in the default theme.
  */
 export const EXPORT_FORMAT = 'daymark.deck';
-export const EXPORT_VERSION = 7;
+export const EXPORT_VERSION = 8;
 
 /** A file in the export's `images/` folder; a plain name, so it can't point outside it. */
 const ExportFileSchema = z
@@ -170,7 +171,15 @@ export const DeckExportV7Schema = DeckExportV6Schema.extend({
   }),
 });
 
-export type DeckExport = z.infer<typeof DeckExportV7Schema>;
+/** Version 7 with the deck's own photographs (M44), shown behind moments without their own. */
+export const DeckExportV8Schema = DeckExportV7Schema.extend({
+  version: z.literal(8),
+  deck: DeckExportV7Schema.shape.deck.extend({
+    images: z.array(ExportImageV6Schema).max(MAX_IMAGES).optional(),
+  }),
+});
+
+export type DeckExport = z.infer<typeof DeckExportV8Schema>;
 export type ExportImage = z.infer<typeof ExportImageV6Schema>;
 export type ExportVideoFile = z.infer<typeof ExportVideoFileSchema>;
 
@@ -200,6 +209,7 @@ export function exportDeck(
       ...(deck.afterDay === undefined ? {} : { afterDay: deck.afterDay }),
       ...(deck.kioskSeconds === undefined ? {} : { kioskSeconds: deck.kioskSeconds }),
       theme: deck.theme,
+      ...(deck.images && deck.images.length > 0 ? { images: deck.images.map(toFile) } : {}),
       events: deck.events.map((event) => {
         // The version only guards saves on this server (M23); it means nothing in a file.
         const { id, images, version, memory, ...rest } = event;
@@ -221,7 +231,7 @@ export function exportDeck(
     },
   };
   // Fails loudly on a bad file name from `fileFor` rather than writing an export nobody can read.
-  return DeckExportV7Schema.parse(doc);
+  return DeckExportV8Schema.parse(doc);
 
   function toFile(image: Image): ExportImage {
     const { id: imageId, source, video, ...details } = image;
@@ -259,10 +269,11 @@ export function parseDeckExport(input: unknown): ParsedExport {
     DeckExportV4Schema,
     DeckExportV5Schema,
     DeckExportV6Schema,
+    DeckExportV7Schema,
   ][head.data.version - 1];
   const parsed = older
     ? older.transform((doc): DeckExport => ({ ...doc, version: EXPORT_VERSION })).safeParse(input)
-    : DeckExportV7Schema.safeParse(input);
+    : DeckExportV8Schema.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const where = issue?.path.join('.') ?? '';

@@ -147,7 +147,13 @@ describe('presentDeck', () => {
 
   it('never carries access details to visitors', () => {
     const presented = presentDeck(sampleDeck({ access: 'password' }), DEFAULT_SETTINGS, now);
-    expect(Object.keys(presented).sort()).toEqual(['description', 'events', 'name', 'opening']);
+    expect(Object.keys(presented).sort()).toEqual([
+      'backdrop',
+      'description',
+      'events',
+      'name',
+      'opening',
+    ]);
   });
 });
 
@@ -201,5 +207,58 @@ describe('repeating moments', () => {
     expect(shown?.headline).toBe('Ana turns {years}');
     const once = presentDeck(sampleDeck(), DEFAULT_SETTINGS, now).events[0];
     expect(once).toMatchObject({ repeat: null, until: null, years: null, template: null });
+  });
+});
+
+describe('the deck’s own photographs (M44)', () => {
+  const now = Date.UTC(2026, 11, 1);
+  const fjord = { kind: 'upload' as const, key: 'uploads/ana/fjord.webp' };
+  const dusk = { kind: 'url' as const, url: 'https://example.com/dusk.jpg' };
+  const images = [
+    { id: 'd1', source: fjord },
+    {
+      id: 'd2',
+      source: dusk,
+      alt: 'Dusk',
+      focus: { x: 0.2, y: 0.8 },
+    },
+  ];
+
+  it('is a backdrop in the deck’s own look, with every detail filled in', () => {
+    const deck = sampleDeck({ images, theme: { preset: 'winter', slideSeconds: 9 } });
+    const shown = presentDeck(deck, DEFAULT_SETTINGS, now);
+    expect(shown.backdrop?.images).toEqual([
+      { source: fjord, focus: { x: 0.5, y: 0.5 }, alt: '', credit: null, video: null },
+      {
+        source: dusk,
+        focus: { x: 0.2, y: 0.8 },
+        alt: 'Dusk',
+        credit: null,
+        video: null,
+      },
+    ]);
+    expect(shown.backdrop?.theme.slideSeconds).toBe(9);
+    expect(shown.backdrop?.theme.preset).toBe('winter');
+  });
+
+  it('is null without photographs, or when the admin switched off every source they use', () => {
+    expect(presentDeck(sampleDeck(), DEFAULT_SETTINGS, now).backdrop).toBeNull();
+    const off = {
+      ...DEFAULT_SETTINGS,
+      imageSources: { uploads: false, library: true, urls: false },
+    };
+    expect(presentDeck(sampleDeck({ images }), off, now).backdrop).toBeNull();
+  });
+
+  it('leaves a covered moment carrying nothing of its own, over the deck’s photographs', () => {
+    const covered = sampleEvent({
+      id: 'secret',
+      headline: 'The surprise trip',
+      reveal: { localDateTime: '2027-06-01T09:00', timeZone: 'Europe/Copenhagen' },
+    });
+    const shown = presentDeck(sampleDeck({ images, events: [covered] }), DEFAULT_SETTINGS, now);
+    expect(shown.events[0]?.covered).toBe(true);
+    expect(shown.events[0]?.images).toEqual([]);
+    expect(JSON.stringify(shown.backdrop)).not.toContain('surprise');
   });
 });

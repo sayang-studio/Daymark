@@ -148,6 +148,13 @@
       "when": 1796520415404,
       "tag": "0020_guest_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796568545206,
+      "tag": "0021_deck_images",
+      "breakpoints": true
     }
   ]
 }

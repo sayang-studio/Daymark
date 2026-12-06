@@ -47,6 +47,7 @@ const event = (over: Partial<PresentedEvent>): PresentedEvent => ({
 const deck: PresentedDeck = {
   name: 'Winter, worth waiting for',
   description: '',
+  backdrop: null,
   opening: 1,
   events: [
     event({
@@ -214,6 +215,7 @@ describe('themes', () => {
   const themed: PresentedDeck = {
     name: 'Themes',
     description: '',
+    backdrop: null,
     opening: 0,
     events: [event({ id: 'a', theme: winter }), event({ id: 'b', theme: party })],
   };
@@ -441,6 +443,7 @@ describe('repeating moments', () => {
   const one = (e: PresentedEvent) => ({
     name: 'Birthdays',
     description: '',
+    backdrop: null,
     opening: 0,
     events: [e],
   });
@@ -537,7 +540,7 @@ describe('memories (M26)', () => {
     memory: { days: 40, note: 'That rooftop <gold>', photos: 12 },
   });
   const html = renderDeck(
-    { name: 'Lisbon', description: '', opening: 0, events: [event({}), memory] },
+    { name: 'Lisbon', description: '', backdrop: null, opening: 0, events: [event({}), memory] },
     { now: NOW, imageUrl: () => null },
   );
 
@@ -569,5 +572,70 @@ describe('agoWords', () => {
       'A year ago',
       'Two years ago',
     ]);
+  });
+});
+
+describe('the deck’s own photographs (M44)', () => {
+  const photo = (url: string, alt = '') => ({
+    source: { kind: 'url' as const, url },
+    focus: { x: 0.5, y: 0.5 },
+    alt,
+    credit: null,
+    video: null,
+  });
+  const withBackdrop: PresentedDeck = {
+    name: 'Winter',
+    description: '',
+    backdrop: {
+      images: [
+        photo('https://example.com/fjord.jpg', 'Fjord'),
+        photo('https://example.com/dusk.jpg'),
+      ],
+      theme: resolveTheme({ slideSeconds: 9, transition: 'slow' }),
+    },
+    opening: 0,
+    events: [
+      event({ id: 'a', headline: 'Birthday lunch' }),
+      event({ id: 'b', headline: 'A week of sun', images: [photo('https://example.com/sun.jpg')] }),
+      event({ id: 'c', headline: 'Covered', covered: true }),
+    ],
+  };
+  const html = renderDeck(withBackdrop, {
+    now: NOW,
+    imageUrl: (s) => (s.kind === 'url' ? s.url : null),
+  });
+
+  it('draws one backdrop before the track, in the deck’s pace and cross-fade', () => {
+    expect(html.match(/data-backdrop/g)).toHaveLength(1);
+    expect(html.indexOf('data-backdrop')).toBeLessThan(html.indexOf('data-track'));
+    expect(html).toContain(
+      'class="dm-stage dm-deck-photos dm-tr-slow dm-kb dm-kb-standard" data-deck-photos data-slide-seconds="9"',
+    );
+    expect(html).toContain('alt="Fjord"');
+  });
+
+  it('lays a moment’s own photographs over it, shown while that moment is, and none in the moments', () => {
+    expect(html).toContain('data-own="1"');
+    expect(html).not.toContain('data-own="0"');
+    expect(html).not.toContain('data-own="2"');
+    expect(html.slice(html.indexOf('data-track'))).not.toContain('dm-slide');
+    const opened = renderDeck(
+      { ...withBackdrop, opening: 1 },
+      { now: NOW, imageUrl: (s) => (s.kind === 'url' ? s.url : null) },
+    );
+    expect(opened).toMatch(/dm-own [^"]*is-shown" data-own="1"/);
+  });
+
+  it('keeps a covered moment’s doors in its own section, over the deck’s photographs', () => {
+    expect(html).toContain('dm-stage dm-cover');
+  });
+
+  it('leaves a deck without its own photographs as it was', () => {
+    const plain = renderDeck(
+      { ...withBackdrop, backdrop: null },
+      { now: NOW, imageUrl: () => null },
+    );
+    expect(plain).not.toContain('data-backdrop');
+    expect(plain).toContain('<div class="dm-stage"><div class="dm-fallback"></div></div>');
   });
 });

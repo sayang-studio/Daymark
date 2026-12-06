@@ -48,7 +48,10 @@ export type IndexedDeck = {
   next: IndexedMoment | null;
   /** Every moment still to come that isn't covered, soonest first. */
   upcoming: IndexedMoment[];
-  /** The next moment's first photograph, else one from any uncovered moment, else null. */
+  /**
+   * The next moment's first photograph, else one from any uncovered moment, else the deck's own
+   * first (M44), else null.
+   */
   image: PresentedImage | null;
 };
 
@@ -74,6 +77,8 @@ export function indexedDeck(deck: PresentedDeck, now: number): IndexedDeck {
     next?.image ??
     upcoming.find((m) => m.image)?.image ??
     open.find((e) => e.images.length > 0)?.images[0] ??
+    // The deck's own photographs (M44) never carry anything of a covered moment.
+    deck.backdrop?.images[0] ??
     null;
   return { name: deck.name, next, upcoming, image };
 }

@@ -1006,3 +1006,58 @@ describe('photos from guests', () => {
     close();
   });
 });
+
+describe('deck photographs (M44)', () => {
+  it('keeps decks and their moments’ photographs as they were, every deck without its own', () => {
+    const journal = JSON.parse(
+      readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'),
+    ) as Journal;
+    const at = journal.entries.findIndex((e) => e.tag.endsWith('_deck_images'));
+    expect(at).toBeGreaterThan(0);
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, at) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'user', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into decks (id, owner_id, name, enabled, show_on_dashboard, access,
+           order_mode, theme, created_at, updated_at)
+         values ('d1', 'u1', 'Summer', 1, 1, 'link', 'chronological', '{}', 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into deck_members (deck_id, user_id, role, position, created_at)
+         values ('d1', 'u1', 'owner', 0, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into events (id, deck_id, position, local_date_time, time_zone, headline, visible)
+         values ('e1', 'd1', 0, '2027-07-01T12:00', 'Europe/Copenhagen', 'Lake house', 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into images (id, event_id, position, source, album)
+         values ('i1', 'e1', 0, '{"kind":"url","url":"https://example.com/lake.jpg"}', 0)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    const deck = getDeck(db, 'u1', 'd1');
+    expect(deck?.images).toEqual([]);
+    expect(deck?.events[0]?.images.map((i) => i.id)).toEqual(['i1']);
+    const saved = updateDeck(db, 'u1', 'd1', {
+      images: [{ source: { kind: 'url', url: 'https://example.com/sea.jpg' } }],
+    });
+    expect(saved?.images).toHaveLength(1);
+    close();
+  });
+});

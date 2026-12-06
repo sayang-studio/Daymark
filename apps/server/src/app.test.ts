@@ -1478,6 +1478,56 @@ describe('images', () => {
     expect((await app.request(`/media/${first.source.key}`)).status).toBe(200);
   });
 
+  it('keeps a deck’s own photographs (M44): only from its members’ sources, through export, import and a copy', async () => {
+    const photo = (await upload(ana, '/api/images', PNG)).body.source as { key: string };
+    const bens = (await upload(ben, '/api/images', PNG)).body.source as { key: string };
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Fjord days' })).body as Deck;
+    const images = [
+      { source: { kind: 'upload', key: photo.key }, focus: { x: 0.3, y: 0.7 }, alt: 'Fjord' },
+      { source: { kind: 'url', url: 'https://images.example.com/dusk.jpg' } },
+    ];
+    // Someone else's upload isn't Ana's to show; a stranger can't touch the deck.
+    expect(
+      (
+        await call(ana, 'PATCH', `/api/decks/${deck.id}`, {
+          images: [{ source: { kind: 'upload', key: bens.key } }],
+        })
+      ).status,
+    ).toBe(400);
+    expect((await call(ben, 'PATCH', `/api/decks/${deck.id}`, { images })).status).toBe(404);
+    expect((await call(ben, 'GET', `/api/decks/${deck.id}`)).status).toBe(404);
+    const saved = (await call(ana, 'PATCH', `/api/decks/${deck.id}`, { images })).body as Deck;
+    expect(saved.images?.map((i) => i.alt ?? null)).toEqual(['Fjord', null]);
+
+    const copy = (await call(ana, 'POST', `/api/decks/${deck.id}/duplicate`)).body as Deck;
+    expect(copy.images?.map((i) => i.source)).toEqual(saved.images?.map((i) => i.source));
+
+    const res = await app.request(`/api/decks/${deck.id}/export`, {
+      headers: { cookie: ana.cookie },
+    });
+    const archive = new Uint8Array(await res.arrayBuffer());
+    const files = await unzip(archive);
+    expect([...files.keys()]).toEqual(['deck.json', 'images/1.webp']);
+    const doc = JSON.parse(new TextDecoder().decode(files.get('deck.json'))) as {
+      version: number;
+      deck: { images?: unknown[] };
+    };
+    expect(doc.version).toBe(8);
+    expect(doc.deck.images).toHaveLength(2);
+    const imported = await app.request('/api/decks/import', {
+      method: 'POST',
+      headers: { origin: BASE.origin, cookie: ben.cookie, 'content-type': 'application/zip' },
+      body: archive,
+    });
+    expect(imported.status).toBe(201);
+    const [first, second] = ((await imported.json()) as Deck).images ?? [];
+    expect(first).toMatchObject({ focus: { x: 0.3, y: 0.7 }, alt: 'Fjord' });
+    expect(first?.source.kind === 'upload' && first.source.key).toMatch(
+      new RegExp(`^uploads/${ben.id}/`),
+    );
+    expect(second?.source).toEqual({ kind: 'url', url: 'https://images.example.com/dusk.jpg' });
+  });
+
   it('refuses an import that isn’t a Daymark export, and photographs when uploads are off', async () => {
     const send = (body: Uint8Array) =>
       app.request('/api/decks/import', {
@@ -1918,6 +1968,23 @@ describe('embedded countdowns', () => {
     expect((await get(`/e/lisbon/${moment.id}?size=huge`)).text).toContain(
       'dm-embed-card dm-embed-dark',
     );
+  });
+
+  it('shows the deck’s first photograph (M44) for a moment without one of its own', async () => {
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Fjord days' })).body as Deck;
+    const moment = (await call(ana, 'POST', `/api/decks/${deck.id}/events`, event))
+      .body as DeckEvent;
+    await call(ana, 'PATCH', `/api/decks/${deck.id}`, {
+      access: 'link',
+      slug: 'fjord',
+      images: [{ source: { kind: 'url', url: 'https://images.example.com/fjord.jpg' } }],
+    });
+    expect((await get(`/e/fjord/${moment.id}`)).text).toContain(
+      'src="https://images.example.com/fjord.jpg"',
+    );
+    const page = (await get('/d/fjord')).text;
+    expect(page).toContain('data-backdrop');
+    expect(page).toContain('content="https://images.example.com/fjord.jpg"');
   });
 
   it('keeps every other page from being framed', async () => {

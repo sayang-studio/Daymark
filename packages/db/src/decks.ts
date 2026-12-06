@@ -18,12 +18,13 @@ import { and, asc, eq, inArray, isNull, max, or, sql } from 'drizzle-orm';
 
 import type { Db } from './client';
 import { deckRole, insertMember, memberDeckIds, memberships, reachDeck } from './members';
-import { deckMembers, decks, events, guestPosts, images, users } from './schema';
+import { deckImages, deckMembers, decks, events, guestPosts, images, users } from './schema';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type DeckRow = typeof decks.$inferSelect;
 type EventRow = typeof events.$inferSelect;
 type ImageRow = typeof images.$inferSelect;
+type DeckImageRow = typeof deckImages.$inferSelect;
 
 export const MAX_EVENTS = 100;
 
@@ -50,7 +51,7 @@ const newId = () => crypto.randomUUID();
 // (M23), with a role that allows what it does: a deck they aren't on looks exactly like one that
 // doesn't exist.
 
-function toImage(row: ImageRow): Image {
+function toImage(row: ImageRow | DeckImageRow): Image {
   return {
     id: row.id,
     source: row.source,
@@ -84,7 +85,12 @@ function toEvent(row: EventRow, imageRows: ImageRow[]): DeckEvent {
   };
 }
 
-function toDeck(row: DeckRow, eventRows: EventRow[], imageRows: ImageRow[]): Deck {
+function toDeck(
+  row: DeckRow,
+  eventRows: EventRow[],
+  imageRows: ImageRow[],
+  deckImageRows: DeckImageRow[],
+): Deck {
   return {
     id: row.id,
     name: row.name,
@@ -105,6 +111,7 @@ function toDeck(row: DeckRow, eventRows: EventRow[], imageRows: ImageRow[]): Dec
     ...(row.guestBook === null ? {} : { guestBook: row.guestBook }),
     ...(row.guestPhotos === null ? {} : { guestPhotos: row.guestPhotos }),
     theme: row.theme,
+    images: deckImageRows.map(toImage),
     events: eventRows.map((e) =>
       toEvent(
         e,
@@ -160,11 +167,23 @@ function loadDecks(tx: Tx | Db, rows: DeckRow[]): Deck[] {
           )
           .orderBy(asc(images.position))
           .all();
+  const deckImageRows = tx
+    .select()
+    .from(deckImages)
+    .where(
+      inArray(
+        deckImages.deckId,
+        rows.map((r) => r.id),
+      ),
+    )
+    .orderBy(asc(deckImages.position))
+    .all();
   return rows.map((row) =>
     toDeck(
       row,
       eventRows.filter((e) => e.deckId === row.id),
       imageRows,
+      deckImageRows.filter((i) => i.deckId === row.id),
     ),
   );
 }
@@ -314,7 +333,7 @@ export function updateDeck(
   try {
     return db.transaction((tx) => {
       if (!reachDeck(tx, userId, deckId, 'editor')) return null;
-      const { archive, ...fields } = patch;
+      const { archive, images: list, ...fields } = patch;
       // Only a deck shared by link without a password can be found (M30): sharing it any other
       // way switches that off, so sharing it by link again doesn't list it unasked.
       const unlisted = fields.access !== undefined && fields.access !== 'link';
@@ -327,6 +346,11 @@ export function updateDeck(
         })
         .where(eq(decks.id, deckId))
         .run();
+      // The deck's photographs (M44) are replaced whole, as a moment's are.
+      if (list) {
+        tx.delete(deckImages).where(eq(deckImages.deckId, deckId)).run();
+        insertDeckImages(tx, deckId, list);
+      }
       return memberDeck(tx, userId, reachDeck(tx, userId, deckId, 'viewer'));
     });
   } catch (error) {
@@ -378,6 +402,7 @@ export function duplicateDeck(db: Db, userId: string, deckId: string): MemberDec
       })
       .run();
     insertMember(tx, copyId, userId, 'owner');
+    insertDeckImages(tx, copyId, deck.images ?? []);
     deck.events.forEach((event, position) => insertEvent(tx, copyId, position, event));
     return memberDeck(tx, userId, reachDeck(tx, userId, copyId, 'owner'));
   });
@@ -396,6 +421,8 @@ export type DeckImport = {
   /** Absent (a file from before M36's pace reached the export): the default minute. */
   kioskSeconds?: number | undefined;
   theme: ThemeOverride;
+  /** The deck's own photographs (M44); absent in a file from before them. */
+  images?: (Image | ImageInput)[] | undefined;
   events: EventValues[];
 };
 
@@ -429,6 +456,7 @@ export function importDeck(db: Db, ownerId: string, input: DeckImport): MemberDe
       })
       .run();
     insertMember(tx, id, ownerId, 'owner');
+    insertDeckImages(tx, id, (input.images ?? []).slice(0, MAX_IMAGES));
     input.events
       .slice(0, MAX_EVENTS)
       .forEach((event, position) => insertEvent(tx, id, position, event));
@@ -529,6 +557,26 @@ function insertImages(tx: Tx, eventId: string, list: (Image | ImageInput)[], alb
         credit: image.credit ?? null,
         video: (image.source.kind === 'upload' && image.video) || null,
         album,
+      })
+      .run(),
+  );
+}
+
+/** The deck's own photographs (M44), in order. */
+function insertDeckImages(tx: Tx, deckId: string, list: (Image | ImageInput)[]) {
+  list.forEach((image, position) =>
+    tx
+      .insert(deckImages)
+      .values({
+        id: newId(),
+        deckId,
+        position,
+        source: image.source,
+        focusX: image.focus?.x ?? null,
+        focusY: image.focus?.y ?? null,
+        alt: image.alt ?? null,
+        credit: image.credit ?? null,
+        video: (image.source.kind === 'upload' && image.video) || null,
       })
       .run(),
   );
@@ -799,13 +847,24 @@ export function uploadsInUse(db: Db, folder: string): Set<string> {
       ),
     )
     .all();
+  // A deck's own photographs (M44) count as shown too.
+  const behind = db
+    .select({ key: sql<string>`json_extract(${deckImages.source}, '$.key')` })
+    .from(deckImages)
+    .where(
+      and(
+        sql`json_extract(${deckImages.source}, '$.kind') = 'upload'`,
+        sql`json_extract(${deckImages.source}, '$.key') LIKE ${`${folder}/%`}`,
+      ),
+    )
+    .all();
   // Photos from guests (M33) still waiting on a deck are kept in its maker's folder too.
   const waiting = db
     .select({ key: sql<string>`json_extract(${guestPosts.photo}, '$.key')` })
     .from(guestPosts)
     .where(sql`json_extract(${guestPosts.photo}, '$.key') LIKE ${`${folder}/%`}`)
     .all();
-  return new Set([...rows, ...waiting].map((r) => r.key));
+  return new Set([...rows, ...behind, ...waiting].map((r) => r.key));
 }
 
 /** A year in review's name: `2026 in memories`. */

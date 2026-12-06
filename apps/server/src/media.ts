@@ -89,12 +89,12 @@ export function checkImageSources(
     if (!deckId) return false;
     folders ??= memberIds(db, deckId).map((id) => `${uploadFolder(id)}/`);
     if (folders.some((folder) => key.startsWith(folder))) return true;
+    const deck = deckById(db, deckId);
     inUse ??= new Set(
-      (deckById(db, deckId)?.events ?? []).flatMap((e) =>
-        [...e.images, ...(e.memory?.images ?? [])].flatMap((i) =>
-          i.source.kind === 'upload' ? [i.source.key] : [],
-        ),
-      ),
+      [
+        ...(deck?.images ?? []),
+        ...(deck?.events ?? []).flatMap((e) => [...e.images, ...(e.memory?.images ?? [])]),
+      ].flatMap((i) => (i.source.kind === 'upload' ? [i.source.key] : [])),
     );
     return inUse.has(key);
   };

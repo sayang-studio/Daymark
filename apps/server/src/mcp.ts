@@ -14,6 +14,7 @@ import {
   isCovered,
   momentPath,
   type DeckEvent,
+  type Image,
   type ImageCredit,
   type MemberDeck,
   type PhotoProvider,
@@ -123,6 +124,7 @@ function deckOut(deck: MemberDeck, env: ToolEnv) {
     access: deck.access,
     enabled: deck.enabled,
     archived: !!deck.archived,
+    photos: (deck.images ?? []).length,
     url: new URL(deckPath(ref(deck)), env.baseUrl).href,
   };
 }
@@ -196,9 +198,9 @@ const MomentEditInput = z
   })
   .strict();
 
-/** A moment's images as the API takes them back, so adding one keeps the others. */
-const imageInputs = (event: DeckEvent) =>
-  event.images.map(({ source, focus, alt, credit, video }) => ({
+/** Images as the API takes them back, so adding one keeps the others. */
+const imageInputs = (list: readonly Image[]) =>
+  list.map(({ source, focus, alt, credit, video }) => ({
     source,
     ...(focus ? { focus } : {}),
     ...(alt === undefined ? {} : { alt }),
@@ -358,11 +360,13 @@ export const TOOLS: Tool[] = [
     name: 'add_photo',
     title: 'Add a photograph',
     description:
-      'Add a photograph by its web address to a moment, after the ones it has. From search_photos, pass its url, alt, credit and id.',
+      'Add a photograph by its web address to a moment, after the ones it has; leave out the moment to add it to the deck’s own photographs, the slideshow behind every moment without photographs of its own. From search_photos, pass its url, alt, credit and id.',
     input: z
       .object({
         deck: DeckArg,
-        moment: MomentArg,
+        moment: MomentArg.optional().describe(
+          'The moment’s id; left out, the photograph goes to the deck itself',
+        ),
         url: ImageUrlSchema.describe('An https address of the photograph'),
         alt: z.string().trim().max(200).optional().describe('What the photograph shows'),
         credit: ImageCreditSchema.optional().describe('The credit from search_photos'),
@@ -373,24 +377,36 @@ export const TOOLS: Tool[] = [
     run: async ({ deck, moment, url, alt, credit, id }, env) => {
       const got = await json<MemberDeck>(await env.call('GET', `/api/decks/${deck}`));
       if (!got.ok) return got.error;
-      const event = got.value.events.find((e) => e.id === moment);
-      if (!event) return failure('No such moment');
-      if (got.value.membership.role === 'viewer') return failure('Viewers can’t change moments');
+      if (got.value.membership.role === 'viewer') return failure('Viewers can’t change decks');
       const image = {
         source: { kind: 'url' as const, url },
         ...(alt ? { alt } : {}),
         ...(credit ? { credit: credit satisfies ImageCredit } : {}),
       };
+      // Unsplash asks to hear when one of its photographs is used (as the editor does).
+      const used = async () => {
+        if (credit?.provider === 'unsplash' && id) {
+          await env.call('POST', `/api/photos/unsplash/${encodeURIComponent(id)}/download`);
+        }
+      };
+      if (moment === undefined) {
+        const res = await env.call('PATCH', `/api/decks/${deck}`, {
+          images: [...imageInputs(got.value.images ?? []), image],
+        });
+        const saved = await json<MemberDeck>(res);
+        if (!saved.ok) return saved.error;
+        await used();
+        return text({ deck: got.value.id, photos: saved.value.images?.length ?? 0 });
+      }
+      const event = got.value.events.find((e) => e.id === moment);
+      if (!event) return failure('No such moment');
       const res = await env.call('PATCH', `/api/decks/${deck}/events/${moment}`, {
-        images: [...imageInputs(event), image],
+        images: [...imageInputs(event.images), image],
         ...(event.version === undefined ? {} : { version: event.version }),
       });
       const saved = await json<DeckEvent>(res);
       if (!saved.ok) return saved.error;
-      // Unsplash asks to hear when one of its photographs is used (as the editor does).
-      if (credit?.provider === 'unsplash' && id) {
-        await env.call('POST', `/api/photos/unsplash/${encodeURIComponent(id)}/download`);
-      }
+      await used();
       return text({ moment, photos: saved.value.images.length });
     },
   }),

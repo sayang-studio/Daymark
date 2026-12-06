@@ -736,7 +736,8 @@ export function createApp({
     t: number,
   ) => {
     if (!paint) {
-      const first = (event ?? presented.events[presented.opening])?.images[0];
+      const first =
+        (event ?? presented.events[presented.opening])?.images[0] ?? presented.backdrop?.images[0];
       return first ? new URL(imageUrl(first.source), baseUrl).href : null;
     }
     const version = await cardVersion(cardInput(deck, presented, event, t));
@@ -1104,10 +1105,11 @@ export function createApp({
     const deck = found?.deck;
     const t = now();
     const settings = getSettings(db);
-    const event =
+    const presented =
       deck && opensToVisitors(deck) && deck.access === 'link'
-        ? presentDeck(deck, settings, t).events.find((e) => e.id === c.req.param('moment'))
+        ? presentDeck(deck, settings, t)
         : undefined;
+    const event = presented?.events.find((e) => e.id === c.req.param('moment'));
     if (!deck || !event) {
       c.header('Cache-Control', 'public, max-age=60');
       return c.html(
@@ -1128,6 +1130,7 @@ export function createApp({
       embedPage({
         ...options,
         event,
+        fallbackImage: presented?.backdrop?.images[0] ?? null,
         deckName: deck.name,
         now: t,
         href: new URL(momentPath(c.req.param('ref'), event.id), baseUrl).href,
@@ -1615,6 +1618,8 @@ export function createApp({
     if (patch.guestPhotos?.on && !getSettings(db).guestPhotos) {
       throw new HTTPException(400, { message: 'This Daymark doesn’t allow photos from guests' });
     }
+    // The deck's own photographs (M44) come from the same places as a moment's.
+    checkImageSources(db, c.get('user'), patch.images, current.id);
     const update: DeckUpdate = { ...patch };
     if (password !== undefined) {
       update.passwordHash = password === null ? null : await hashPassword(password);

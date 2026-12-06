@@ -16,7 +16,7 @@ import {
 import { and, asc, count, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 
 import type { Db } from './client';
-import { guestPosts, images, reactions, users } from './schema';
+import { deckImages, guestPosts, images, reactions, users } from './schema';
 
 type PostRow = typeof guestPosts.$inferSelect;
 
@@ -372,10 +372,15 @@ export function uploadKeysInUse(db: Db, keys: readonly string[]): Set<string> {
     .from(images)
     .where(inArray(sql`json_extract(${images.source}, '$.key')`, [...keys]))
     .all();
+  const behind = db
+    .select({ key: sql<string>`json_extract(${deckImages.source}, '$.key')` })
+    .from(deckImages)
+    .where(inArray(sql`json_extract(${deckImages.source}, '$.key')`, [...keys]))
+    .all();
   const posted = db
     .select({ key: sql<string>`json_extract(${guestPosts.photo}, '$.key')` })
     .from(guestPosts)
     .where(inArray(sql`json_extract(${guestPosts.photo}, '$.key')`, [...keys]))
     .all();
-  return new Set([...shown, ...posted].map((r) => r.key));
+  return new Set([...shown, ...behind, ...posted].map((r) => r.key));
 }

@@ -71,36 +71,39 @@ export async function exportArchive(
   const files: ZipEntry[] = [];
   const fileOfKey = new Map<string, string>();
   const videoOfKey = new Map<string, ExportVideoFile[]>();
-  for (const event of deck.events) {
-    for (const image of [...event.images, ...(event.memory?.images ?? [])]) {
-      const { source } = image;
-      if (source.kind === 'url' || fileOfKey.has(source.key) || !store) continue;
-      for (const width of LARGEST_FIRST) {
-        const object = await store.get(variantKey(source.key, width));
-        if (object) {
-          const file = `images/${String(files.length + 1)}.webp`;
-          files.push({ name: file, data: object.body });
-          fileOfKey.set(source.key, file);
-          break;
-        }
+  const everyImage = [
+    ...(deck.images ?? []),
+    ...deck.events.flatMap((event) => [...event.images, ...(event.memory?.images ?? [])]),
+  ];
+  for (const image of everyImage) {
+    const { source } = image;
+    if (source.kind === 'url' || fileOfKey.has(source.key) || !store) continue;
+    for (const width of LARGEST_FIRST) {
+      const object = await store.get(variantKey(source.key, width));
+      if (object) {
+        const file = `images/${String(files.length + 1)}.webp`;
+        files.push({ name: file, data: object.body });
+        fileOfKey.set(source.key, file);
+        break;
       }
-      if (!image.video || !fileOfKey.has(source.key)) continue;
-      const clips: ExportVideoFile[] = [];
-      for (const size of image.video.sizes) {
-        for (const format of image.video.formats) {
-          const object = await store.get(videoKey(source.key, size, format));
-          if (!object) continue;
-          const file = `images/${String(files.length + 1)}.${format}`;
-          files.push({ name: file, data: object.body });
-          clips.push({ size, format, file });
-        }
-      }
-      videoOfKey.set(source.key, clips);
     }
+    if (!image.video || !fileOfKey.has(source.key)) continue;
+    const clips: ExportVideoFile[] = [];
+    for (const size of image.video.sizes) {
+      for (const format of image.video.formats) {
+        const object = await store.get(videoKey(source.key, size, format));
+        if (!object) continue;
+        const file = `images/${String(files.length + 1)}.${format}`;
+        files.push({ name: file, data: object.body });
+        clips.push({ size, format, file });
+      }
+    }
+    videoOfKey.set(source.key, clips);
   }
   const present = (image: Image) => image.source.kind === 'url' || fileOfKey.has(image.source.key);
   const kept: Deck = {
     ...deck,
+    ...(deck.images ? { images: deck.images.filter(present) } : {}),
     events: deck.events.map((event) => ({
       ...event,
       images: event.images.filter(present),
@@ -174,7 +177,10 @@ export function transferApi(
     if (!parsed.ok) throw new HTTPException(400, { message: parsed.error });
     const doc = parsed.value.deck;
 
-    const all = doc.events.flatMap((e) => [...e.images, ...(e.memory?.images ?? [])]);
+    const all = [
+      ...(doc.images ?? []),
+      ...doc.events.flatMap((e) => [...e.images, ...(e.memory?.images ?? [])]),
+    ];
     const wanted = new Set(all.flatMap((i) => (i.source.kind === 'file' ? [i.source.file] : [])));
     // A video's files come along when its poster does (M27).
     const clips = new Set(
@@ -246,7 +252,11 @@ export function transferApi(
         images: images.flatMap(image),
         ...(memory ? { memory: { ...memory, images: memory.images.flatMap(image) } } : {}),
       }));
-      const deck = importDeck(db, user.id, { ...doc, events });
+      const deck = importDeck(db, user.id, {
+        ...doc,
+        images: (doc.images ?? []).flatMap(image),
+        events,
+      });
       return c.json(deck, 201);
     } catch (error) {
       await store?.delete([...keyOfFile.values()].flatMap(storedKeys)).catch(() => undefined);

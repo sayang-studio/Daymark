@@ -199,6 +199,8 @@ export function App() {
             archive={path === '/archive'}
             guestBooks={state.instance.guestBooks}
             guestPhotos={state.instance.guestPhotos}
+            photoProviders={state.instance.photos}
+            video={state.instance.video}
             onSignOut={() => void signOut()}
           />
         )}

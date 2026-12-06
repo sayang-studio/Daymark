@@ -131,6 +131,13 @@ export const DECK_CSS = `
     radial-gradient(120% 70% at 70% 30%, rgb(var(--dm-ink) / 0) 0%, rgb(var(--dm-ink) / 0.55) 100%),
     linear-gradient(160deg, var(--dm-glow1) 0%, var(--dm-glow2) 48%, var(--dm-glow3) 72%, rgb(var(--dm-ink)) 100%);
 }
+/* The deck's photographs (M44): one layer behind the track that stays put while the moments
+   move over it. A moment's own photographs lie in it too, shown while that moment is. */
+.dm-backdrop { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.dm-own { opacity: 0; z-index: 1; transition: opacity var(--dm-fade, 1.8s) ease; }
+.dm-own.is-shown { opacity: 1; }
+.dm-own[data-past],
+.dm-backdrop[data-past] .dm-deck-photos { filter: saturate(0.6) brightness(0.8); }
 .dm-scrim {
   position: absolute;
   inset: 0;
@@ -796,7 +803,7 @@ export const DECK_CSS = `
   .dm-video, .dm-pausevideo { display: none; }
   .dm-kb .dm-slide.is-active img, .dm-moment.is-active .dm-plane, .dm-spark { animation: none; }
   .dm-spark { display: none; }
-  .dm-slide, .dm-dot, .dm-tr-bloom .dm-slide { transition: none; }
+  .dm-slide, .dm-dot, .dm-tr-bloom .dm-slide, .dm-own { transition: none; }
   .dm-tr-bloom .dm-slide { transform: none; }
   .dm-track { scroll-behavior: auto; }
   .dm-unveil .dm-veil { display: none; }
