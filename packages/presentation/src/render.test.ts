@@ -132,6 +132,17 @@ describe('renderDeck', () => {
     );
   });
 
+  it('dims the arrow that has nowhere to go: neither in the middle, up on the first, down on the last', () => {
+    const arrows = (h: string) => h.match(/<div class="dm-arrows">.*?<\/div>/)?.[0] ?? '';
+    expect(arrows(html)).not.toContain('aria-disabled');
+    const first = arrows(renderDeck({ ...deck, opening: 0 }, { now: NOW, imageUrl: () => null }));
+    expect(first).toMatch(/data-go="prev"[^>]*aria-disabled="true"/);
+    expect(first).not.toMatch(/data-go="next"[^>]*aria-disabled/);
+    const last = arrows(renderDeck({ ...deck, opening: 2 }, { now: NOW, imageUrl: () => null }));
+    expect(last).toMatch(/data-go="next"[^>]*aria-disabled="true"/);
+    expect(last).not.toMatch(/data-go="prev"[^>]*aria-disabled/);
+  });
+
   it('shows the arrival for a moment that has passed', () => {
     expect(html).toMatch(/id="moment-1"[^>]*data-state="arrived"/);
     expect(html).toContain('<p class="dm-arrived">We are home</p>');
