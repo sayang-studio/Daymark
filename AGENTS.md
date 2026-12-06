@@ -66,7 +66,7 @@ before its pull request (on a smaller model; it changes nothing).
 ## Repository map
 
 ```
-apps/server            Hono: configuration, the JSON API, auth, public decks, the landing page;
+apps/server            Hono: configuration, the JSON API and /mcp, auth, public decks, the landing page;
                        main.ts runs it on Node, worker.ts on Cloudflare Workers
 apps/admin             management app, React and Vite, served at /app → its AGENTS.md
 packages/core          domain types, zod schemas (also the API's input), countdown math, export

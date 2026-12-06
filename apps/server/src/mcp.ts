@@ -1,0 +1,582 @@
+// The MCP endpoint (M41): Claude Code, Claude Desktop and other MCP clients read and edit decks
+// with a personal access token. Streamable HTTP without a server-side session, written as a small
+// JSON-RPC handler so the same code runs on Node and Workers. Every tool is a thin wrapper that
+// sends a request into Daymark's own API with the caller's token, so membership, roles, covered
+// moments, quotas and a token's scope are decided in one place.
+
+import {
+  DeckCreateSchema,
+  EventCreateSchema,
+  IdSchema,
+  ImageCreditSchema,
+  ImageUrlSchema,
+  deckPath,
+  isCovered,
+  momentPath,
+  type DeckEvent,
+  type ImageCredit,
+  type MemberDeck,
+  type PhotoProvider,
+  type TokenScope,
+} from '@daymark/core';
+import { getSettings, type Db, type User } from '@daymark/db';
+import { grayPng } from '@daymark/storage';
+import { Hono, type Context } from 'hono';
+import { encode } from 'uqr';
+import { z } from 'zod';
+
+import { bearerToken, invalidToken, tokenUser } from './tokens';
+
+/** The protocol versions this endpoint speaks, newest first. */
+export const MCP_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
+/** Calls one token may make a minute; a client looping on a tool shouldn't hold up the server. */
+export const MCP_CALLS_PER_MINUTE = 120;
+
+type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
+type RpcId = string | number | null;
+type RpcMessage = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown };
+type ToolContent =
+  { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
+type ToolResult = { content: ToolContent[]; isError?: boolean };
+
+/** The API as a tool sees it: a request with the caller's token, answered by Daymark itself. */
+type Call = (method: string, path: string, body?: unknown) => Promise<Response>;
+
+type Tool<S extends z.ZodType = z.ZodType> = {
+  name: string;
+  title: string;
+  description: string;
+  input: S;
+  /** Changes something: offered to write tokens only. */
+  writes: boolean;
+  destructive?: boolean;
+  /** Offered only when this holds, such as a photo provider being configured. */
+  when?: (ctx: ToolEnv) => boolean;
+  run: (args: z.infer<S>, ctx: ToolEnv) => Promise<ToolResult>;
+};
+type ToolEnv = { call: Call; baseUrl: URL; now: number; photos: PhotoProvider[] };
+
+const tool = <S extends z.ZodType>(t: Tool<S>): Tool => t as unknown as Tool;
+
+const text = (value: unknown): ToolResult => ({
+  content: [{ type: 'text', text: JSON.stringify(value, null, 2) }],
+});
+const failure = (message: string): ToolResult => ({
+  content: [{ type: 'text', text: message }],
+  isError: true,
+});
+
+/** An API answer as JSON, or the tool error that says why it was refused. */
+async function json<T>(
+  res: Response,
+): Promise<{ ok: true; value: T } | { ok: false; error: ToolResult }> {
+  if (res.ok) return { ok: true, value: (res.status === 204 ? null : await res.json()) as T };
+  let message = `Daymark answered ${String(res.status)}`;
+  try {
+    const body = (await res.json()) as { error?: unknown; code?: unknown };
+    if (typeof body.error === 'string') message = body.error;
+    if (body.code === 'token-scope') message = 'This token is read only, or can’t do that';
+  } catch {
+    // Not JSON: keep the status.
+  }
+  if (res.status === 404) message = 'Not found: no such deck or moment, or you aren’t on it';
+  return { ok: false, error: failure(message) };
+}
+
+const ref = (deck: Pick<MemberDeck, 'id' | 'slug'>) => deck.slug ?? deck.id;
+
+/** A moment as a tool shows it. A covered one (M25) is as the API gave it: covered for a viewer. */
+function momentOut(deck: MemberDeck, event: DeckEvent, env: ToolEnv) {
+  return {
+    id: event.id,
+    headline: event.headline,
+    eyebrow: event.eyebrow ?? null,
+    localDateTime: event.localDateTime,
+    timeZone: event.timeZone,
+    repeat: event.repeat ?? null,
+    reveal: event.reveal ?? null,
+    covered: isCovered(event, env.now),
+    arrivalText: event.arrivalText ?? null,
+    route: event.route ?? null,
+    visible: event.visible,
+    photos: event.images.map((image) => ({
+      alt: image.alt ?? null,
+      ...(image.credit ? { by: image.credit.name } : {}),
+    })),
+    memory: event.memory
+      ? { note: event.memory.note ?? null, photos: event.memory.images.length }
+      : null,
+    url: new URL(momentPath(ref(deck), event.id), env.baseUrl).href,
+  };
+}
+
+function deckOut(deck: MemberDeck, env: ToolEnv) {
+  return {
+    id: deck.id,
+    name: deck.name,
+    description: deck.description ?? null,
+    yourRole: deck.membership.role,
+    access: deck.access,
+    enabled: deck.enabled,
+    archived: !!deck.archived,
+    url: new URL(deckPath(ref(deck)), env.baseUrl).href,
+  };
+}
+
+/** A QR code of `text` as a PNG, black on white, eight pixels a module. */
+export async function qrPng(text: string): Promise<Uint8Array> {
+  const { data, size } = encode(text, { ecc: 'M', border: 2 });
+  const scale = 8;
+  const side = size * scale;
+  const pixels = new Uint8Array(side * side).fill(255);
+  data.forEach((row, y) =>
+    row.forEach((on, x) => {
+      if (!on) return;
+      for (let dy = 0; dy < scale; dy++) {
+        pixels.fill(
+          0,
+          (y * scale + dy) * side + x * scale,
+          (y * scale + dy) * side + (x + 1) * scale,
+        );
+      }
+    }),
+  );
+  return grayPng(side, side, pixels);
+}
+
+const base64 = (bytes: Uint8Array) => {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(s);
+};
+
+const DeckArg = IdSchema.describe('The deck’s id, from list_decks');
+const MomentArg = IdSchema.describe('The moment’s id, from get_deck');
+const momentFields = {
+  headline: EventCreateSchema.shape.headline.describe(
+    'What the moment is, such as “Mum’s birthday”',
+  ),
+  localDateTime: EventCreateSchema.shape.localDateTime.describe(
+    'The wall-clock date and time where it happens, YYYY-MM-DDTHH:mm, without an offset',
+  ),
+  timeZone: EventCreateSchema.shape.timeZone.describe(
+    'The IANA time zone where it happens, such as Europe/Copenhagen',
+  ),
+  eyebrow: EventCreateSchema.shape.eyebrow.describe('A short line above the headline'),
+  arrivalText: EventCreateSchema.shape.arrivalText.describe('What the deck says when it arrives'),
+  repeat: EventCreateSchema.shape.repeat.describe('Repeats every year or month; null for once'),
+  reveal: EventCreateSchema.shape.reveal.describe(
+    'Keeps it a surprise: visitors see a cover until this local date and time in this zone',
+  ),
+  visible: EventCreateSchema.shape.visible.describe('Shown to visitors; true unless said'),
+};
+const MomentCreateInput = z.object({ deck: DeckArg, ...momentFields }).strict();
+const MomentEditInput = z
+  .object({
+    deck: DeckArg,
+    moment: MomentArg,
+    headline: momentFields.headline.optional(),
+    localDateTime: momentFields.localDateTime.optional(),
+    timeZone: momentFields.timeZone.optional(),
+    eyebrow: momentFields.eyebrow,
+    arrivalText: momentFields.arrivalText,
+    repeat: momentFields.repeat,
+    reveal: momentFields.reveal,
+    visible: momentFields.visible,
+  })
+  .strict();
+
+/** A moment's images as the API takes them back, so adding one keeps the others. */
+const imageInputs = (event: DeckEvent) =>
+  event.images.map(({ source, focus, alt, credit, video }) => ({
+    source,
+    ...(focus ? { focus } : {}),
+    ...(alt === undefined ? {} : { alt }),
+    ...(credit ? { credit } : {}),
+    ...(video ? { video } : {}),
+  }));
+
+export const TOOLS: Tool[] = [
+  tool({
+    name: 'list_decks',
+    title: 'List decks',
+    description:
+      'The Daymark decks you are a member of: each a collection of moments counted down to, with its id, your role and its public link.',
+    input: z.object({}).strict(),
+    writes: false,
+    run: async (_args, env) => {
+      const got = await json<MemberDeck[]>(await env.call('GET', '/api/decks'));
+      if (!got.ok) return got.error;
+      return text(
+        got.value.map((deck) => ({ ...deckOut(deck, env), moments: deck.events.length })),
+      );
+    },
+  }),
+  tool({
+    name: 'get_deck',
+    title: 'Read a deck',
+    description:
+      'One deck with all its moments: headline, local date and time with its IANA zone, how it repeats, and whether it is still covered as a surprise.',
+    input: z.object({ deck: DeckArg }).strict(),
+    writes: false,
+    run: async ({ deck }, env) => {
+      const got = await json<MemberDeck>(await env.call('GET', `/api/decks/${deck}`));
+      if (!got.ok) return got.error;
+      return text({
+        ...deckOut(got.value, env),
+        moments: got.value.events.map((e) => momentOut(got.value, e, env)),
+      });
+    },
+  }),
+  tool({
+    name: 'whats_next',
+    title: 'What’s next',
+    description:
+      'The next moment to come and how long until it, across all your decks or in one. A moment still covered as a surprise shows only when it is revealed.',
+    input: z.object({ deck: DeckArg.optional() }).strict(),
+    writes: false,
+    run: async ({ deck }, env) => {
+      const query = deck ? `?deck=${encodeURIComponent(deck)}` : '';
+      const got = await json<unknown>(await env.call('GET', `/api/v1/next${query}`));
+      return got.ok ? text(got.value) : got.error;
+    },
+  }),
+  tool({
+    name: 'share_link',
+    title: 'Share link and QR code',
+    description:
+      'The public link of a deck, or of one of its moments, with a QR code for it, and who can open it.',
+    input: z.object({ deck: DeckArg, moment: MomentArg.optional() }).strict(),
+    writes: false,
+    run: async ({ deck, moment }, env) => {
+      const got = await json<MemberDeck>(await env.call('GET', `/api/decks/${deck}`));
+      if (!got.ok) return got.error;
+      const d = got.value;
+      if (moment && !d.events.some((e) => e.id === moment)) return failure('No such moment');
+      const url = new URL(moment ? momentPath(ref(d), moment) : deckPath(ref(d)), env.baseUrl).href;
+      const who = !d.enabled
+        ? 'Switched off: visitors see that it isn’t available. Only members open it in Daymark.'
+        : d.access === 'link'
+          ? 'Anyone with the link can open it.'
+          : d.access === 'password'
+            ? 'Anyone with the link and the deck’s password can open it.'
+            : 'Private: only its members can open it. Change who can open it in Daymark’s share dialog.';
+      return {
+        content: [
+          { type: 'text', text: JSON.stringify({ url, access: d.access, who }, null, 2) },
+          { type: 'image', mimeType: 'image/png', data: base64(await qrPng(url)) },
+        ],
+      };
+    },
+  }),
+  tool({
+    name: 'search_photos',
+    title: 'Search photographs',
+    description:
+      'Search a photo provider for photographs to add to a moment with add_photo; pass the result’s url, alt, credit and id along.',
+    input: z
+      .object({
+        provider: z.enum(['unsplash', 'pexels']),
+        query: z.string().trim().min(1).max(100),
+        page: z.number().int().min(1).max(50).optional(),
+      })
+      .strict(),
+    writes: false,
+    when: (env) => env.photos.length > 0,
+    run: async ({ provider, query, page }, env) => {
+      const q = new URLSearchParams({ provider, q: query, page: String(page ?? 1) });
+      const got = await json<unknown>(await env.call('GET', `/api/photos/search?${q.toString()}`));
+      return got.ok ? text(got.value) : got.error;
+    },
+  }),
+  tool({
+    name: 'create_deck',
+    title: 'Make a deck',
+    description: 'Make a new private deck to gather moments in; share it later in Daymark.',
+    input: DeckCreateSchema.pick({ name: true, description: true }).strict(),
+    writes: true,
+    run: async (args, env) => {
+      const got = await json<MemberDeck>(await env.call('POST', '/api/decks', args));
+      return got.ok ? text(deckOut(got.value, env)) : got.error;
+    },
+  }),
+  tool({
+    name: 'add_moment',
+    title: 'Add a moment',
+    description:
+      'Add a moment to count down to in a deck. Give its time as a local date and time plus the IANA zone where it happens.',
+    input: MomentCreateInput,
+    writes: true,
+    run: async ({ deck, ...input }, env) => {
+      const res = await env.call('POST', `/api/decks/${deck}/events`, input);
+      const got = await json<DeckEvent>(res);
+      if (!got.ok) return got.error;
+      return text({ id: got.value.id, headline: got.value.headline, added: true });
+    },
+  }),
+  tool({
+    name: 'edit_moment',
+    title: 'Edit a moment',
+    description:
+      'Change a moment’s words or time. Name only what changes; null clears an optional field.',
+    input: MomentEditInput,
+    writes: true,
+    run: async ({ deck, moment, ...patch }, env) => {
+      if (Object.keys(patch).length === 0) return failure('Name something to change');
+      const res = await env.call('PATCH', `/api/decks/${deck}/events/${moment}`, patch);
+      const got = await json<DeckEvent>(res);
+      if (!got.ok) return got.error;
+      return text({ id: got.value.id, headline: got.value.headline, changed: Object.keys(patch) });
+    },
+  }),
+  tool({
+    name: 'delete_moment',
+    title: 'Delete a moment',
+    description: 'Delete a moment from a deck, with its photographs. It can’t be undone.',
+    input: z.object({ deck: DeckArg, moment: MomentArg }).strict(),
+    writes: true,
+    destructive: true,
+    run: async ({ deck, moment }, env) => {
+      const got = await json<null>(await env.call('DELETE', `/api/decks/${deck}/events/${moment}`));
+      return got.ok ? text({ deleted: moment }) : got.error;
+    },
+  }),
+  tool({
+    name: 'add_photo',
+    title: 'Add a photograph',
+    description:
+      'Add a photograph by its web address to a moment, after the ones it has. From search_photos, pass its url, alt, credit and id.',
+    input: z
+      .object({
+        deck: DeckArg,
+        moment: MomentArg,
+        url: ImageUrlSchema.describe('An https address of the photograph'),
+        alt: z.string().trim().max(200).optional().describe('What the photograph shows'),
+        credit: ImageCreditSchema.optional().describe('The credit from search_photos'),
+        id: z.string().max(64).optional().describe('The id from search_photos'),
+      })
+      .strict(),
+    writes: true,
+    run: async ({ deck, moment, url, alt, credit, id }, env) => {
+      const got = await json<MemberDeck>(await env.call('GET', `/api/decks/${deck}`));
+      if (!got.ok) return got.error;
+      const event = got.value.events.find((e) => e.id === moment);
+      if (!event) return failure('No such moment');
+      if (got.value.membership.role === 'viewer') return failure('Viewers can’t change moments');
+      const image = {
+        source: { kind: 'url' as const, url },
+        ...(alt ? { alt } : {}),
+        ...(credit ? { credit: credit satisfies ImageCredit } : {}),
+      };
+      const res = await env.call('PATCH', `/api/decks/${deck}/events/${moment}`, {
+        images: [...imageInputs(event), image],
+        ...(event.version === undefined ? {} : { version: event.version }),
+      });
+      const saved = await json<DeckEvent>(res);
+      if (!saved.ok) return saved.error;
+      // Unsplash asks to hear when one of its photographs is used (as the editor does).
+      if (credit?.provider === 'unsplash' && id) {
+        await env.call('POST', `/api/photos/unsplash/${encodeURIComponent(id)}/download`);
+      }
+      return text({ moment, photos: saved.value.images.length });
+    },
+  }),
+];
+
+/** The tools a token of `scope` is offered here. */
+export const toolsFor = (scope: TokenScope, env: ToolEnv) =>
+  TOOLS.filter((t) => (scope === 'write' || !t.writes) && (t.when?.(env) ?? true));
+
+const schemaOf = (s: z.ZodType) => {
+  const schema: Record<string, unknown> = z.toJSONSchema(s, {
+    io: 'input',
+    unrepresentable: 'any',
+  });
+  delete schema.$schema;
+  return schema;
+};
+
+const listed = (t: Tool) => ({
+  name: t.name,
+  title: t.title,
+  description: t.description,
+  inputSchema: schemaOf(t.input),
+  annotations: {
+    title: t.title,
+    readOnlyHint: !t.writes,
+    destructiveHint: !!t.destructive,
+    openWorldHint: false,
+  },
+});
+
+const rpcError = (id: RpcId, code: number, message: string) => ({
+  jsonrpc: '2.0',
+  id,
+  error: { code, message },
+});
+const rpcResult = (id: RpcId, result: Json | object) => ({ jsonrpc: '2.0', id, result });
+
+/** A fixed one-minute window per person: enough for any assistant, not for a runaway loop. */
+function limiter(perMinute: number) {
+  const windows = new Map<string, { start: number; count: number }>();
+  return (key: string, now: number): boolean => {
+    const w = windows.get(key);
+    if (!w || now - w.start >= 60_000) {
+      if (windows.size > 10_000) windows.clear();
+      windows.set(key, { start: now, count: 1 });
+      return true;
+    }
+    w.count += 1;
+    return w.count <= perMinute;
+  };
+}
+
+export function mcpApi({
+  db,
+  baseUrl,
+  now,
+  photos,
+  dispatch,
+}: {
+  db: Db;
+  baseUrl: URL;
+  now: () => number;
+  photos: PhotoProvider[];
+  /** Sends a request into this Daymark's own app, with the context of the request it came from. */
+  dispatch: (c: Context, request: Request) => Promise<Response>;
+}) {
+  const app = new Hono();
+  const allowed = limiter(MCP_CALLS_PER_MINUTE);
+
+  // No server-to-client stream and no session to end: only POST is spoken here.
+  app.on(['GET', 'DELETE'], '/', (c) => {
+    if (!getSettings(db).mcp) return c.json({ error: 'Not found' }, 404);
+    c.header('Allow', 'POST');
+    return c.json({ error: 'Send JSON-RPC requests with POST' }, 405);
+  });
+
+  app.post('/', async (c) => {
+    if (!getSettings(db).mcp) return c.json({ error: 'Not found' }, 404);
+    // A browser page on another site can't use this, even with a token it somehow holds.
+    const origin = c.req.header('origin');
+    if (origin && origin !== baseUrl.origin) return c.json({ error: 'Origin not allowed' }, 403);
+    const token = bearerToken(c);
+    if (!token) {
+      c.header('WWW-Authenticate', 'Bearer realm="daymark"');
+      return c.json({ error: 'Send a Daymark access token as Authorization: Bearer dmk_…' }, 401);
+    }
+    const t = now();
+    const found = tokenUser(db, token, new Date(t));
+    if (!found) return invalidToken(c);
+    if (!allowed(found.user.id, t)) {
+      c.header('Retry-After', '60');
+      return c.json({ error: 'Too many calls. Wait a minute.' }, 429);
+    }
+
+    let body: unknown;
+    try {
+      body = await c.req.json();
+    } catch {
+      return c.json(rpcError(null, -32700, 'Parse error'), 400);
+    }
+
+    const call: Call = (method, path, json) => {
+      const headers = new Headers({ authorization: `Bearer ${token}`, accept: 'application/json' });
+      if (json !== undefined) headers.set('content-type', 'application/json');
+      return dispatch(
+        c,
+        new Request(new URL(path, baseUrl), {
+          method,
+          headers,
+          ...(json === undefined ? {} : { body: JSON.stringify(json) }),
+        }),
+      );
+    };
+    const env: ToolEnv = { call, baseUrl, now: t, photos };
+    const handle = (message: unknown) => answer(message, found, env);
+
+    if (Array.isArray(body)) {
+      if (body.length === 0) return c.json(rpcError(null, -32600, 'Invalid request'), 400);
+      const answers = (await Promise.all(body.map(handle))).filter((a) => a !== null);
+      return answers.length ? c.json(answers) : c.body(null, 202);
+    }
+    const one = await handle(body);
+    return one === null ? c.body(null, 202) : c.json(one);
+  });
+
+  return app;
+}
+
+/** The answer to one JSON-RPC message, or `null` for a notification or a client's response. */
+async function answer(
+  message: unknown,
+  who: { user: User; scope: TokenScope },
+  env: ToolEnv,
+): Promise<object | null> {
+  if (typeof message !== 'object' || message === null) {
+    return rpcError(null, -32600, 'Invalid request');
+  }
+  const m = message as RpcMessage;
+  const hasId = 'id' in m && (typeof m.id === 'string' || typeof m.id === 'number');
+  // Notifications (`notifications/initialized`) and a client's responses need no answer.
+  if (!hasId) {
+    const known = typeof m.method === 'string' || 'result' in m || 'error' in m;
+    return known ? null : rpcError(null, -32600, 'Invalid request');
+  }
+  const id = m.id as string | number;
+  if (m.jsonrpc !== '2.0' || typeof m.method !== 'string') {
+    return rpcError(id, -32600, 'Invalid request');
+  }
+  const params = (typeof m.params === 'object' && m.params !== null ? m.params : {}) as Record<
+    string,
+    unknown
+  >;
+
+  switch (m.method) {
+    case 'initialize': {
+      const asked = params.protocolVersion;
+      const version = MCP_VERSIONS.find((v) => v === asked) ?? MCP_VERSIONS[0];
+      return rpcResult(id, {
+        protocolVersion: version,
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'daymark', title: 'Daymark', version: '1' },
+        instructions:
+          'Daymark counts down to moments gathered in decks. Times are a local date and time plus an IANA zone. ' +
+          (who.scope === 'read'
+            ? 'This token is read only: it can look, not change anything.'
+            : 'This token can read and change the decks its person may edit.'),
+      });
+    }
+    case 'ping':
+      return rpcResult(id, {});
+    case 'tools/list':
+      return rpcResult(id, { tools: toolsFor(who.scope, env).map(listed) });
+    case 'tools/call': {
+      const name = params.name;
+      const t = TOOLS.find((x) => x.name === name && (x.when?.(env) ?? true));
+      if (!t) return rpcError(id, -32602, `Unknown tool: ${String(name)}`);
+      if (t.writes && who.scope !== 'write') {
+        return rpcResult(
+          id,
+          failure('This token is read only: make a read-and-write token to change decks'),
+        );
+      }
+      const parsed = t.input.safeParse(params.arguments ?? {});
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        const where = issue?.path.length ? `${issue.path.join('.')}: ` : '';
+        return rpcResult(id, failure(`${where}${issue?.message ?? 'Not valid'}`));
+      }
+      try {
+        return rpcResult(id, await t.run(parsed.data, env));
+      } catch (error) {
+        console.error(error);
+        return rpcResult(id, failure('Something went wrong'));
+      }
+    }
+    default:
+      return rpcError(id, -32601, `Method not found: ${m.method}`);
+  }
+}

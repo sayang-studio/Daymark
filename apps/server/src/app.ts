@@ -128,6 +128,7 @@ import { heldChange, moderationApi, quotaGuard, reportApi, usageApi } from './mo
 import { deckEventsLd } from './discover';
 import { deckVersion } from './kiosk';
 import { landingPage } from './landing';
+import { mcpApi } from './mcp';
 import { nextApi, type Asker } from './next';
 import { apiDocsPage, openApiDocument } from './openapi';
 import { photoApi, photoProviders, type PhotoKeys } from './photos';
@@ -1123,6 +1124,7 @@ export function createApp({
       signUpDomains: getSettings(db).signUpDomains.length > 0,
       photos: photoProviders(photoKeys),
       video: !!(store && prepareImage && prepareVideo),
+      mcp: getSettings(db).mcp,
     }),
   );
 
@@ -1150,6 +1152,19 @@ export function createApp({
     return { user: await sessionUser(auth, db, c.req.raw) };
   };
   app.route('/api/v1', nextApi({ db, baseUrl, now, asker, faces }));
+
+  // The MCP endpoint (M41): its tools call this same app with the caller's token.
+  app.use('/mcp', smallBody);
+  app.route(
+    '/mcp',
+    mcpApi({
+      db,
+      baseUrl,
+      now,
+      photos: photoProviders(photoKeys),
+      dispatch: async (c, request) => app.fetch(request, c.env),
+    }),
+  );
 
   const oneAtATime = serially();
   const forward = (c: Context, request: Request = c.req.raw) => {

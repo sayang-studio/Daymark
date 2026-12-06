@@ -34,7 +34,7 @@ commands are listed in [`AGENTS.md`](AGENTS.md#commands).
 ## Layout
 
 ```
-apps/server     the server: Hono on Node (or Cloudflare Workers), the JSON API, sign-in, public
+apps/server     the server: Hono on Node (or Cloudflare Workers), the JSON API and /mcp, sign-in, public
                 decks, the landing page
 apps/admin      the management app: first deck, dashboard and deck editor (React, Vite)
 packages/core   domain types, schemas and countdown math
