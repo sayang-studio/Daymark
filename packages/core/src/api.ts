@@ -11,6 +11,7 @@ import {
   ImageSourceSchema,
   VideoSchema,
   InstanceSettingsSchema,
+  GuestBookSchema,
   type Deck,
   type DeckRole,
   type ImageCredit,
@@ -27,6 +28,7 @@ import {
   TimeZoneSchema,
 } from './schema';
 import { REMINDER_OFFSETS, type ReminderOffset } from './reminders';
+import { GREETING_MAX, REACTIONS } from './guestbook';
 
 /**
  * What the API accepts, shared by the server and the management app. Patches name only the
@@ -63,6 +65,8 @@ export const DeckPatchSchema = z
     archive: z.object({ link: z.boolean() }).strict().nullable(),
     /** How long a TV or kiosk shows each moment (M36). */
     kioskSeconds: KioskSecondsSchema,
+    /** The guest book (M32): on, and whether greetings show without approval. Owners only. */
+    guestBook: GuestBookSchema,
   })
   .partial()
   .strict();
@@ -301,6 +305,8 @@ export const SHARING_FIELDS = [
   'discoverable',
   // Archiving may close the deck's link (M26).
   'archive',
+  // Who may write on the deck's moments (M32).
+  'guestBook',
 ] as const;
 
 /** Adds someone who has an account here to a deck, by their email. */
@@ -422,3 +428,24 @@ export type DeckReminders = z.infer<typeof DeckRemindersSchema>;
 export type MomentReminders = z.infer<typeof MomentRemindersSchema>;
 export type PushSubscriptionInput = z.infer<typeof PushSubscriptionSchema>;
 export type VisitorReminders = z.infer<typeof VisitorRemindersSchema>;
+
+// The guest book (M32).
+
+/** A greeting someone signed in leaves on a moment: plain text, kept as typed but trimmed. */
+export const GreetingCreateSchema = z
+  .object({
+    text: z
+      .string()
+      .trim()
+      .min(1, 'Write a few words')
+      .max(GREETING_MAX, `Use at most ${String(GREETING_MAX)} characters`),
+  })
+  .strict();
+
+/** A person's reaction to a moment: one of a fixed few. */
+export const ReactionSchema = z.object({ reaction: z.enum(REACTIONS) }).strict();
+
+/** An owner's or editor's decision on a guest's post. */
+export const GuestPostDecisionSchema = z
+  .object({ status: z.enum(['approved', 'hidden']) })
+  .strict();

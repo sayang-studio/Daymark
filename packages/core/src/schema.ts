@@ -253,6 +253,9 @@ export const EventSchema = z.object({
   programme: ProgrammeSchema.optional(),
 });
 
+/** A deck's guest book (M32): on or off, and whether greetings show without approval. */
+export const GuestBookSchema = z.object({ on: z.boolean(), autoApprove: z.boolean() }).strict();
+
 export const DeckAccessSchema = z.enum(['private', 'link', 'password']);
 export const DeckOrderSchema = z.enum(['chronological', 'manual']);
 
@@ -326,6 +329,8 @@ export const DeckSchema = z
     kioskSeconds: KioskSecondsSchema.optional(),
     /** Set while an admin holds the deck after reports (M38); never in an export. */
     moderation: ModerationSchema.optional(),
+    /** The deck's guest book (M32), as its owners set it; absent: off. Never in an export. */
+    guestBook: GuestBookSchema.optional(),
     theme: ThemeOverrideSchema,
     /** In the owner's manual order; chronological decks sort when presented. */
     events: z.array(EventSchema).max(100),
@@ -397,6 +402,8 @@ export const InstanceSettingsSchema = z.object({
   quotas: QuotasSchema,
   /** The `/mcp` endpoint for AI assistants, signed in with an access token (M41); off by default. */
   mcp: z.boolean(),
+  /** Owners may open a guest book on their decks (M32); off by default. */
+  guestBooks: z.boolean(),
 });
 
 export type Id = z.infer<typeof IdSchema>;
@@ -450,4 +457,5 @@ export const DEFAULT_SETTINGS: InstanceSettings = {
   secondStep: 'off',
   quotas: { storageMb: null, decks: null, photos: null, videos: null },
   mcp: false,
+  guestBooks: false,
 };

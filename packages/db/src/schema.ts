@@ -1,5 +1,9 @@
 import type {
   AfterDay,
+  GuestBook,
+  GuestPostKind,
+  GuestPostStatus,
+  Reaction,
   ImageCredit,
   Video,
   ReminderOffset,
@@ -225,6 +229,8 @@ export const decks = sqliteTable(
      * for visitors. Its owners can't switch either back; a copy of the deck keeps it.
      */
     moderation: text('moderation', { mode: 'json' }).$type<Moderation>(),
+    /** The guest book (M32), as its owners set it; null: off. */
+    guestBook: text('guest_book', { mode: 'json' }).$type<GuestBook>(),
     theme: text('theme', { mode: 'json' }).$type<ThemeOverride>().notNull(),
     createdAt: createdAt(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
@@ -545,4 +551,68 @@ export const reports = sqliteTable(
     index('reports_status').on(t.status, t.createdAt),
     index('reports_deck').on(t.deckId),
   ],
+);
+
+/**
+ * What guests leave on a deck's moments (M32): a greeting now, a photograph with M33. Each waits
+ * as `pending` until an owner or editor approves or hides it (or shows at once when the deck says
+ * so). It keeps only its writer's account, its text and times: nothing about their device. It
+ * goes with its moment, its deck and its writer's account.
+ */
+export const guestPosts = sqliteTable(
+  'guest_posts',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind', {
+      enum: ['greeting'] as const satisfies readonly GuestPostKind[],
+    }).notNull(),
+    deckId: text('deck_id')
+      .notNull()
+      .references(() => decks.id, { onDelete: 'cascade' }),
+    eventId: text('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    text: text('text').notNull(),
+    status: text('status', {
+      enum: ['pending', 'approved', 'hidden'] as const satisfies readonly GuestPostStatus[],
+    }).notNull(),
+    createdAt: createdAt(),
+    decidedAt: integer('decided_at', { mode: 'timestamp_ms' }),
+    decidedBy: text('decided_by').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    index('guest_posts_deck').on(t.deckId, t.status),
+    index('guest_posts_event').on(t.eventId, t.status),
+    index('guest_posts_user').on(t.userId),
+  ],
+);
+
+/** One reaction per person per moment (M32); it goes with its moment and its person's account. */
+export const reactions = sqliteTable(
+  'reactions',
+  {
+    eventId: text('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    deckId: text('deck_id')
+      .notNull()
+      .references(() => decks.id, { onDelete: 'cascade' }),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reaction: text('reaction', {
+      enum: [
+        'love',
+        'celebrate',
+        'cantwait',
+        'cheers',
+        'wonderful',
+      ] as const satisfies readonly Reaction[],
+    }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.userId] }), index('reactions_deck').on(t.deckId)],
 );

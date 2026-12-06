@@ -6,7 +6,7 @@ import { and, asc, count, desc, eq, gt, isNotNull, isNull, lte, or } from 'drizz
 import { alias } from 'drizzle-orm/sqlite-core';
 
 import type { Db } from './client';
-import { decks, reports, users } from './schema';
+import { decks, guestPosts, reports, users } from './schema';
 
 const isUniqueViolation = (error: unknown) =>
   error instanceof Error && /UNIQUE constraint failed/i.test(error.message);
@@ -134,6 +134,28 @@ export function reportQueue(db: Db, searchAllowed: boolean): ReportGroup[] {
         at: row.createdAt.toISOString(),
       });
     }
+  }
+  // A greeting's words and writer (M32), for the admin to judge.
+  for (const group of groups.values()) {
+    if (group.kind !== 'greeting') continue;
+    const post = db
+      .select({ text: guestPosts.text, status: guestPosts.status, author: users })
+      .from(guestPosts)
+      .innerJoin(users, eq(users.id, guestPosts.userId))
+      .where(eq(guestPosts.id, group.targetId))
+      .get();
+    group.greeting = post
+      ? {
+          text: post.text,
+          status: post.status,
+          author: {
+            id: post.author.id,
+            name: post.author.name,
+            disabled: !!post.author.banned,
+            role: post.author.role,
+          },
+        }
+      : null;
   }
   return [...groups.values()].sort((a, b) => b.count - a.count || b.lastAt.localeCompare(a.lastAt));
 }

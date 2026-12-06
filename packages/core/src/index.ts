@@ -158,3 +158,23 @@ export {
   programmeDay,
   programmeState,
 } from './programme';
+export type {
+  DeckGuestBook,
+  GuestBook,
+  GuestPost,
+  GuestPostKind,
+  GuestPostStatus,
+  PublicGreeting,
+  PublicGuestBook,
+  PublicMomentBook,
+  Reaction,
+} from './guestbook';
+export {
+  GREETING_MAX,
+  GUEST_POST_KINDS,
+  GUEST_POST_STATUSES,
+  REACTIONS,
+  REACTION_LABELS,
+  guestBookOpen,
+  noReactions,
+} from './guestbook';
