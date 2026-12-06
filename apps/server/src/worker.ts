@@ -255,7 +255,8 @@ export class Daymark extends DurableObject<Env> {
       nextReminderAt(db, t) ?? Infinity,
       // The admins' daily summary (M38); with no mail there is none to wake for.
       (mailer ? nextSummaryAt(db) : null) ?? Infinity,
-      ((await this.ctx.storage.get<number>('sweptAt')) ?? t) + SWEEP_EVERY,
+      // A sweep that failed tries again an hour on, never in a tight loop.
+      Math.max(((await this.ctx.storage.get<number>('sweptAt')) ?? t) + SWEEP_EVERY, t + 3600_000),
     );
     const at = Math.min(next, soon ?? Infinity);
     if (at === Infinity) await this.ctx.storage.deleteAlarm();
