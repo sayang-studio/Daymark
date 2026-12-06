@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
-import { ffmpegPreparer, findFfmpeg } from './ffmpeg';
+import { MAX_VIDEO_FPS, ffmpegPreparer, findFfmpeg, frameRate } from './ffmpeg';
 import {
   VideoError,
   checkLength,
@@ -124,6 +124,16 @@ describe('sizes and keys', () => {
   });
 });
 
+describe('frameRate (M46)', () => {
+  it('reads ffprobe rates and refuses nonsense', () => {
+    expect(frameRate('30000/1001')).toBeCloseTo(29.97, 2);
+    expect(frameRate('240/1')).toBe(240);
+    expect(frameRate('25')).toBe(25);
+    expect(frameRate('0/0')).toBeNull();
+    expect(frameRate(undefined)).toBeNull();
+  });
+});
+
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
 /** A clip made by ffmpeg from its test sources; MP4 needs a file it can go back in. */
@@ -161,6 +171,27 @@ describe.skipIf(!hasFfmpeg)('ffmpegPreparer', () => {
     expect(text).not.toContain('+55.6');
     expect(text).not.toContain('soun');
     expect((await sharp(prepared.poster).metadata()).width).toBe(1280);
+  }, 60_000);
+
+  it('encodes a 120 frames-a-second clip at 30 (M46)', async () => {
+    const found = await findFfmpeg();
+    if (!found) return;
+    const clip = makeClip([
+      ...['-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=120:duration=1', '-c:v', 'libx264'],
+    ]);
+    const prepared = await ffmpegPreparer(found)(clip, 'loop');
+    const dir = mkdtempSync(join(tmpdir(), 'daymark-fps-'));
+    try {
+      const out = join(dir, 'out.mp4');
+      writeFileSync(out, prepared.renditions[0]?.body ?? new Uint8Array());
+      const probed = spawnSync('ffprobe', [
+        ...['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=avg_frame_rate'],
+        ...['-of', 'csv=p=0', out],
+      ]);
+      expect(frameRate(probed.stdout.toString().trim())).toBeLessThanOrEqual(MAX_VIDEO_FPS);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }, 60_000);
 
   it('refuses a file that isn’t a video, and one that is too long', async () => {
