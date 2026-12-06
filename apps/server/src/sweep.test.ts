@@ -3,12 +3,12 @@ import { mkdtempSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createDeck, createUser, type Db } from '@daymark/db';
+import { KEYS_PER_QUERY, createDeck, createUser, type Db } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import { folderStore, type ObjectStore } from '@daymark/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { SWEEP_BATCH, UPLOAD_GRACE_MS, sweepUploads } from './media';
+import { UPLOAD_GRACE_MS, sweepUploads } from './media';
 
 const NOW = Date.parse('2027-01-10T12:00:00Z');
 const DAY = 24 * 3600_000;
@@ -70,7 +70,7 @@ describe('the upload sweep', () => {
   });
 
   it('looks uploads up in batches a Durable Object can bind', async () => {
-    const count = SWEEP_BATCH * 2 + 5;
+    const count = KEYS_PER_QUERY * 2 + 5;
     for (let i = 0; i < count; i++) await upload(`old-${String(i)}`, 30);
     const kept = await upload('kept', 30);
     createDeck(db, owner, {

@@ -184,6 +184,7 @@ export {
   guestPhotoCounts,
   guestPhotoKeys,
   uploadKeysInUse,
+  KEYS_PER_QUERY,
   guestPostById,
   guestPostCounts,
   hideGuestPost,

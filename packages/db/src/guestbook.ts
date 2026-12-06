@@ -361,11 +361,22 @@ export function guestPhotoKeys(
     .flatMap((r) => (r.photo ? [r.photo.key] : []));
 }
 
+/** Keys looked up in one query, under a Durable Object's 100 bound values. */
+export const KEYS_PER_QUERY = 90;
+
 /**
  * Of these upload keys, those an image or a guest's post still uses: a duplicated deck or moment
  * shares its photographs' files (M33), so they stay until nothing shows them.
  */
 export function uploadKeysInUse(db: Db, keys: readonly string[]): Set<string> {
+  // A Durable Object's SQLite binds at most 100 values a query, and each lookup binds one a key.
+  if (keys.length > KEYS_PER_QUERY) {
+    const used = new Set<string>();
+    for (let i = 0; i < keys.length; i += KEYS_PER_QUERY) {
+      for (const key of uploadKeysInUse(db, keys.slice(i, i + KEYS_PER_QUERY))) used.add(key);
+    }
+    return used;
+  }
   if (keys.length === 0) return new Set();
   const shown = db
     .select({ key: sql<string>`json_extract(${images.source}, '$.key')` })
