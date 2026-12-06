@@ -7,7 +7,7 @@ import { esc } from '@daymark/presentation';
 import type { PageAssets } from './pages';
 import { ICON_LINKS, SOCIAL_CARD } from './seo';
 
-export const SOURCE = 'https://github.com/KristofferK/Daymark';
+export const SOURCE = 'https://github.com/sayang-studio/Daymark';
 export const GUIDE = `${SOURCE}/blob/main/docs/self-hosting.md`;
 
 /** The use-case pages, in the order the site lists them. */

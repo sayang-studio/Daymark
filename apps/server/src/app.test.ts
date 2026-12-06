@@ -1309,7 +1309,7 @@ describe('content pages', () => {
     const text = await llms.text();
     expect(text).toMatch(/^# Daymark\n\n> /);
     for (const path of ['/', ...PAGES]) expect(text).toContain(`(http://localhost:3000${path})`);
-    expect(text).toContain('(https://github.com/KristofferK/Daymark)');
+    expect(text).toContain('(https://github.com/sayang-studio/Daymark)');
 
     // Without a landing page, the content pages go too.
     await call(admin, 'PATCH', '/api/settings', { landingPage: false });

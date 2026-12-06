@@ -2,8 +2,8 @@
 // only while an admin has the check switched on. Nothing about this instance is sent.
 
 /** Daymark's public tags; a release is a tag such as `v1.2.0`. */
-export const TAGS_URL = 'https://api.github.com/repos/KristofferK/Daymark/tags?per_page=100';
-export const RELEASES_PAGE = 'https://github.com/KristofferK/Daymark/tags';
+export const TAGS_URL = 'https://api.github.com/repos/sayang-studio/Daymark/tags?per_page=100';
+export const RELEASES_PAGE = 'https://github.com/sayang-studio/Daymark/tags';
 const DAY = 86_400_000;
 
 export type UpdateStatus = {
