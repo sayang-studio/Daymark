@@ -104,8 +104,11 @@ tracking (0.22–0.38em).
 | `gold`     | `#d8a657` | the one accent: dots, route arc, rule |
 | `goldSoft` | `#f0c896` | arrival text                          |
 
-A gradient scrim (`ink` at 45% → 5% → 30% → 86%, top to bottom) keeps text readable on any
-photo. Photos drift with a 16-second Ken Burns zoom and cross-fade over 1.8 s; both stop under
+A gradient scrim (`ink` at 45% → 5% → 30% → 86%, top to bottom), with a soft oval of `ink` at
+50% → 0% behind the words, keeps text readable on any photo, a busy night city included; the small
+capitals (eyebrow, date, route) are 12–14 px with a faint `ink` shadow. A past moment's photo
+steps back (60% saturation, 80% brightness). Photographers' credits sit behind an ⓘ at the
+bottom right that names the provider (“Photo · Unsplash”); a kiosk shows them open. Photos drift with a 16-second Ken Burns zoom and cross-fade over 1.8 s; both stop under
 `prefers-reduced-motion`.
 
 **Management** (light, warm, practical):

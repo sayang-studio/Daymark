@@ -25,6 +25,7 @@ const event = (id: string, headline: string, iso: string): PresentedEvent => ({
   images: [],
   theme: DEFAULT_THEME,
   memory: null,
+  past: false,
   covered: false,
   revealedAt: null,
   programme: null,

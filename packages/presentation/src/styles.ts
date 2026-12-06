@@ -136,7 +136,10 @@ export const DECK_CSS = `
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  background: linear-gradient(
+  /* The oval keeps a busy photo (city lights) from shining through the words; the edges stay bright. */
+  background:
+    radial-gradient(78% 52% at 50% 62%, rgb(var(--dm-ink) / 0.5) 0%, rgb(var(--dm-ink) / 0.3) 55%, rgb(var(--dm-ink) / 0) 100%),
+    linear-gradient(
     180deg,
     rgb(var(--dm-ink) / 0.45) 0%,
     rgb(var(--dm-ink) / 0.05) 26%,
@@ -158,10 +161,11 @@ export const DECK_CSS = `
 }
 .dm-eyebrow {
   margin: 0 0 clamp(14px, 2cqh, 18px);
-  font-size: clamp(11px, 0.9cqw, 13px);
-  letter-spacing: 0.36em;
+  font-size: clamp(12px, 1cqw, 14px);
+  letter-spacing: 0.26em;
   text-transform: uppercase;
   color: var(--dm-label);
+  text-shadow: 0 1px 12px rgb(var(--dm-ink) / 0.7);
 }
 .dm-headline {
   margin: 0 0 clamp(26px, 4.4cqh, 40px);
@@ -213,9 +217,10 @@ export const DECK_CSS = `
 }
 .dm-when {
   margin: 0;
-  font-size: clamp(12px, 0.9cqw, 13px);
-  letter-spacing: 0.14em;
-  color: color-mix(in srgb, var(--dm-text) 85%, transparent);
+  font-size: clamp(13px, 1cqw, 14px);
+  letter-spacing: 0.12em;
+  color: color-mix(in srgb, var(--dm-text) 94%, transparent);
+  text-shadow: 0 1px 12px rgb(var(--dm-ink) / 0.7);
 }
 
 /* The other countdown layouts; the full clock above is the default. */
@@ -323,10 +328,11 @@ export const DECK_CSS = `
 }
 .dm-since {
   margin: 0;
-  font-size: clamp(11px, 0.9cqw, 13px);
-  letter-spacing: 0.22em;
+  font-size: clamp(12px, 1cqw, 14px);
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--dm-text) 82%, transparent);
+  color: color-mix(in srgb, var(--dm-text) 94%, transparent);
+  text-shadow: 0 1px 12px rgb(var(--dm-ink) / 0.7);
 }
 .dm-next {
   margin-top: 24px;
@@ -426,7 +432,7 @@ export const DECK_CSS = `
 }
 
 .dm-route { display: flex; align-items: center; gap: clamp(10px, 1.1cqw, 16px); margin-top: clamp(20px, 3cqh, 28px); }
-.dm-city { font-size: clamp(11px, 0.9cqw, 13px); letter-spacing: 0.22em; }
+.dm-city { font-size: clamp(12px, 1cqw, 14px); letter-spacing: 0.2em; text-shadow: 0 1px 12px rgb(var(--dm-ink) / 0.8); }
 .dm-arc { position: relative; width: clamp(132px, 15.3cqw, 220px); aspect-ratio: 220 / 36; }
 .dm-arc svg.dm-arc-line { width: 100%; height: 100%; overflow: visible; display: block; }
 .dm-via {
@@ -434,9 +440,10 @@ export const DECK_CSS = `
   top: -22px;
   left: 0;
   right: 0;
-  font-size: 11px;
-  letter-spacing: 0.22em;
+  font-size: 12px;
+  letter-spacing: 0.2em;
   color: var(--dm-accent-soft);
+  text-shadow: 0 1px 12px rgb(var(--dm-ink) / 0.8);
 }
 .dm-plane {
   position: absolute;
@@ -604,16 +611,44 @@ export const DECK_CSS = `
 .dm-row:hover { background: color-mix(in srgb, var(--dm-text) 8%, transparent); }
 .dm-credit {
   position: absolute;
-  right: clamp(24px, 3.9cqw, 56px);
+  right: clamp(16px, 3.4cqw, 48px);
   bottom: calc(env(safe-area-inset-bottom, 0px) + 4px);
   z-index: 4;
-  max-width: min(520px, 70%);
-  margin: 0;
-  font-size: 11px;
+  font-size: 12px;
   text-align: right;
-  color: color-mix(in srgb, var(--dm-text) 78%, transparent);
+  color: color-mix(in srgb, var(--dm-text) 85%, transparent);
+  text-shadow: 0 1px 10px rgb(var(--dm-ink) / 0.8);
 }
-.dm-credit a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; text-underline-offset: 2px; }
+.dm-credit summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px;
+  list-style: none;
+  cursor: pointer;
+  border-radius: 999px;
+}
+.dm-credit summary::-webkit-details-marker { display: none; }
+.dm-credit summary:focus-visible { outline: 2px solid var(--dm-accent); outline-offset: 2px; }
+.dm-credit[open] summary { color: var(--dm-text); }
+.dm-credit-list {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  width: max-content;
+  max-width: min(420px, calc(100cqw - 32px));
+  margin: 0;
+  padding: 6px 16px;
+  list-style: none;
+  border-radius: 14px;
+  background: rgb(var(--dm-ink) / 0.88);
+  text-shadow: none;
+}
+.dm-credit-list li { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 0.3em; min-height: 44px; }
+.dm-credit a { color: inherit; text-underline-offset: 2px; }
+/* Past moments (M26): the photograph steps back, so the words read and it looks like a memory. */
+.dm-moment[data-past] .dm-stage { filter: saturate(0.6) brightness(0.8); }
 .dm-row[aria-current='true'] { background: color-mix(in srgb, var(--dm-accent) 14%, transparent); }
 .dm-badge { width: 52px; font-family: var(--dm-display); font-size: 30px; line-height: 1; color: var(--dm-accent); font-variant-numeric: lining-nums tabular-nums; flex: none; }
 .dm-row-text { display: flex; flex-direction: column; gap: 4px; }
@@ -734,6 +769,9 @@ export const DECK_CSS = `
 .dm-kiosk .dm-moment[data-state] .dm-next { display: none; }
 /* Photographers stay credited (M29), large enough to read from the sofa. */
 .dm-kiosk .dm-credit { font-size: clamp(11px, 0.9cqw, 30px); }
+.dm-kiosk .dm-credit summary { display: none; }
+.dm-kiosk .dm-credit-list { position: static; background: none; padding: 0; }
+.dm-kiosk .dm-credit-list li { min-height: 0; }
 .dm-kiosk-status {
   margin: 0;
   padding: 0.5em 1.1em;
