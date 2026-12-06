@@ -21,6 +21,7 @@ import {
   markSecondStep,
   markSignedIn,
   secondStepOf,
+  upgradeAccountPassword,
   type Db,
   type User,
 } from '@daymark/db';
@@ -29,11 +30,12 @@ import { APIError, betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { deleteSessionCookie } from 'better-auth/cookies';
-import { generateRandomString } from 'better-auth/crypto';
+import { generateRandomString, verifyPassword as verifyLegacyPassword } from 'better-auth/crypto';
 import { admin } from 'better-auth/plugins/admin';
 import { magicLink } from 'better-auth/plugins/magic-link';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 
+import { hashPassword, upgradedHash, verifyPassword } from './access';
 import { PROVIDERS, type Mode, type ProviderKeys } from './config';
 import { confirmEmailMail, magicLinkMail, passwordResetMail, type Mailer } from './mail';
 
@@ -290,6 +292,24 @@ export function createAuth({
       enabled: true,
       minPasswordLength: 10,
       maxPasswordLength: 256,
+      // Hashed as deck passwords are, at OWASP's scrypt cost (M46). A hash Better Auth made
+      // (N=2^14, r=16) still checks, and is hashed again at today's cost once it does.
+      password: {
+        hash: (password) => hashPassword(password),
+        verify: async ({ hash, password }) => {
+          const legacy = !hash.startsWith('scrypt$');
+          const right = legacy
+            ? await verifyLegacyPassword({ hash, password })
+            : await verifyPassword(password, hash);
+          if (right) {
+            const upgraded = legacy
+              ? await hashPassword(password)
+              : await upgradedHash(password, hash);
+            if (upgraded) upgradeAccountPassword(db, hash, upgraded);
+          }
+          return right;
+        },
+      },
       resetPasswordTokenExpiresIn: PASSWORD_LINK_HOURS * 3600,
       revokeSessionsOnPasswordReset: true,
       // Signing up never signs in (M35): the address is confirmed first. The very first account

@@ -46,6 +46,7 @@ export {
   getUser,
   soleUserEmail,
   updateSettings,
+  upgradeAccountPassword,
 } from './users';
 export { authSchema } from './schema';
 export {

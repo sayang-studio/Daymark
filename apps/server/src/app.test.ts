@@ -13,6 +13,7 @@ import {
 } from '@daymark/core';
 import { fontStack } from '@daymark/core/fonts';
 import { findDeckByRef, type Db, type User } from '@daymark/db';
+import { hashPassword as betterAuthHash } from 'better-auth/crypto';
 import { sql } from 'drizzle-orm';
 import { openDatabase } from '@daymark/db/sqlite';
 import {
@@ -473,6 +474,28 @@ describe('accounts', () => {
     });
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ code: 'registration-closed' });
+  });
+
+  it('signs in with a password Better Auth hashed, and hashes it again at today’s cost (M46)', async () => {
+    const legacy = await betterAuthHash(PASSWORD);
+    db.run(sql`update accounts set password = ${legacy} where password is not null`);
+    const passwords = () =>
+      db.all<{ password: string }>(sql`select password from accounts where password is not null`);
+    expect(
+      (await post('/api/auth/sign-in/email', { email: 'ana@example.com', password: PASSWORD }))
+        .status,
+    ).toBe(200);
+    const [ana] = passwords();
+    expect(ana?.password.split('$').slice(0, 2)).toEqual(['scrypt', '32768.8.3']);
+    // And the new hash signs in too; a wrong password still doesn't.
+    expect(
+      (await post('/api/auth/sign-in/email', { email: 'ana@example.com', password: PASSWORD }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await post('/api/auth/sign-in/email', { email: 'ana@example.com', password: 'wrong one!!' }))
+        .status,
+    ).toBe(401);
   });
 
   it('signs in with the password, refuses a wrong one, and signs out', async () => {

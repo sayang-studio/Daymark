@@ -8,7 +8,7 @@ import {
 import { and, asc, count, eq, isNull, or, sql } from 'drizzle-orm';
 
 import type { Db } from './client';
-import { decks, settings, users } from './schema';
+import { accounts, decks, settings, users } from './schema';
 import { secondSteps, type SecondStep } from './second-step';
 import { providersByUser } from './sign-up';
 
@@ -158,4 +158,12 @@ export function emailTaken(db: Db, email: string): boolean {
     .where(eq(users.email, email.trim().toLowerCase()))
     .get();
   return !!row;
+}
+
+/**
+ * Swaps an account's password hash for the same password at a higher cost (M46), only while the
+ * old hash is still stored: a password changed meanwhile wins.
+ */
+export function upgradeAccountPassword(db: Db, from: string, to: string): void {
+  db.update(accounts).set({ password: to }).where(eq(accounts.password, from)).run();
 }
