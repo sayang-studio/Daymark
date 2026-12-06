@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "description": "Daymark's image storage: object stores (a folder or S3-compatible) and resizing.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",

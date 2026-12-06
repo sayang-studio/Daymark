@@ -48,3 +48,7 @@ legacy/         the original static page, a visual reference
 docs/           specification, brief, architecture, design, self-hosting, roadmap
 scripts/        repository helpers
 ```
+
+## License
+
+[MIT](LICENSE): use, change, share, host and sell Daymark as you like; keep the copyright notice.

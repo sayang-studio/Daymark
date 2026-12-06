@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "description": "Daymark's end-to-end tests: Playwright against the built server on a fresh data folder.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",

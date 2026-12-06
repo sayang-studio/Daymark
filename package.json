@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "A self-hosted platform for beautiful countdowns, presented as full-screen decks.",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "engines": {
