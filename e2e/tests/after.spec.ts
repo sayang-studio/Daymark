@@ -57,7 +57,12 @@ test('a past moment becomes a memory with a note and a photo from the day', asyn
   await visitor.close();
 
   // And back to a moment.
+  // With photos in the album, it asks first.
   await memory.getByRole('button', { name: 'No longer a memory' }).click();
+  await memory.getByRole('button', { name: 'Keep it' }).click();
+  await expect(memory.getByRole('button', { name: /Photo 1 from the day/ })).toBeVisible();
+  await memory.getByRole('button', { name: 'No longer a memory' }).click();
+  await memory.getByRole('button', { name: 'Drop the memory' }).click();
   await expect(page.getByRole('button', { name: 'Make it a memory' })).toBeVisible();
 });
 
