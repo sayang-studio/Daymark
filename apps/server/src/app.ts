@@ -388,6 +388,8 @@ export function createApp({
   app.use('/api/*', (c, next) => {
     if (c.req.method !== 'POST') return smallBody(c, next);
     if (/^\/api\/(images|library)$/.test(c.req.path)) return uploadBody(c, next);
+    // A guest's photo (M33): the upload itself, not its other routes.
+    if (/^\/api\/guest-photos\/[^/]+\/[^/]+$/.test(c.req.path)) return uploadBody(c, next);
     if (c.req.path === '/api/videos') return videoBody(c, next);
     if (c.req.path === '/api/decks/import') return importBody(c, next);
     // A calendar or contacts file as JSON text (M39): its limit, plus room for escaping.

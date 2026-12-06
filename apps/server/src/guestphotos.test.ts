@@ -289,6 +289,26 @@ describe('uploads', () => {
     expect((await deck()).events.find((e) => e.id === lakeId)?.images).toEqual([]);
   });
 
+  it('takes a phone-sized photo, and refuses one over 20 MB', async () => {
+    await openPhotos();
+    // Noise barely compresses, so this is a JPEG of several megabytes, as a phone's camera makes.
+    const width = 2000;
+    const height = 1500;
+    const noise = new Uint8Array(width * height * 3);
+    for (let i = 0; i < noise.length; i += 65_536) {
+      crypto.getRandomValues(noise.subarray(i, Math.min(i + 65_536, noise.length)));
+    }
+    const large = new Uint8Array(
+      await sharp(noise, { raw: { width, height, channels: 3 } })
+        .jpeg({ quality: 100 })
+        .toBuffer(),
+    );
+    expect(large.byteLength).toBeGreaterThan(3 * 1024 * 1024);
+    expect((await add(ben, { bytes: large })).status).toBe(201);
+    const tooLarge = new Uint8Array(21 * 1024 * 1024);
+    expect((await add(ben, { bytes: tooLarge })).status).toBe(413);
+  });
+
   it('refuses what isn’t a photo, and a caption that is too long', async () => {
     await openPhotos();
     expect((await add(ben, { bytes: new TextEncoder().encode('hello') })).status).toBe(415);
