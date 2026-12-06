@@ -500,7 +500,8 @@ describe('your account', () => {
       email: 'ana.new@example.com',
     });
     expect((await signIn('ana.new@example.com')).status).toBe(200);
-  });
+    // A dozen password checks at scrypt's 1.0 cost (M46).
+  }, 20_000);
 
   it('changes the name and password, and signs out other devices', async () => {
     expect((await call(ana, 'POST', '/api/auth/update-user', { name: 'Ana Lund' })).status).toBe(

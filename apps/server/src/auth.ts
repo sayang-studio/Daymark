@@ -38,6 +38,7 @@ import { twoFactor } from 'better-auth/plugins/two-factor';
 import { hashPassword, upgradedHash, verifyPassword } from './access';
 import { PROVIDERS, type Mode, type ProviderKeys } from './config';
 import { confirmEmailMail, magicLinkMail, passwordResetMail, type Mailer } from './mail';
+import { logError } from './log';
 
 export type AuthOptions = {
   db: Db;
@@ -304,11 +305,16 @@ export function createAuth({
           const right = legacy
             ? await verifyLegacyPassword({ hash, password })
             : await verifyPassword(password, hash);
+          // A failed upgrade never fails the sign-in: the next one tries again.
           if (right) {
-            const upgraded = legacy
-              ? await hashPassword(password)
-              : await upgradedHash(password, hash);
-            if (upgraded) upgradeAccountPassword(db, hash, upgraded);
+            try {
+              const upgraded = legacy
+                ? await hashPassword(password)
+                : await upgradedHash(password, hash);
+              if (upgraded) upgradeAccountPassword(db, hash, upgraded);
+            } catch (error) {
+              logError('Couldn’t upgrade an account password', error);
+            }
           }
           return right;
         },

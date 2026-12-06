@@ -1211,7 +1211,8 @@ export function createApp({
     }
     attempts.clear(who);
     // A hash from before 1.0 moves up to today's cost now that the password is known (M46); it
-    // keeps its salt, so other visitors' cookies stay good. A failed save waits for the next one.
+    // keeps its salt, so cookies signed since 1.0 stay good; older ones (signed over the whole
+    // hash) ask for the password once more. A failed save waits for the next one.
     try {
       const upgraded = await upgradedHash(password, found.passwordHash);
       if (upgraded) upgradePasswordHash(db, deck.id, found.passwordHash, upgraded);

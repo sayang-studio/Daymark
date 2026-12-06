@@ -251,6 +251,7 @@ describe('switches', () => {
     expect(cookies.map((c) => /Path=([^;]+)/.exec(c)?.[1]).sort()).toEqual([
       '/api/guest-photos/',
       '/api/guestbook/',
+      '/api/reports',
       '/d/',
     ]);
     const unlock = cookies[0]?.split(';')[0] ?? '';
