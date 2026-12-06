@@ -14,6 +14,7 @@ import {
   type FaceLoader,
   type IconRenderer,
   type ImagePreparer,
+  type PhotoCutter,
 } from '@daymark/storage';
 
 type Transformer = {
@@ -134,6 +135,17 @@ export function imagesIconRenderer(images: ImagesBinding): IconRenderer {
       .input(stream(photo))
       .transform({ width: size, height: size, fit: 'cover', gravity: focus })
       .output({ format: 'image/png' });
+    return new Uint8Array(await out.response().arrayBuffer());
+  };
+}
+
+/** Cuts a photograph for a printed poster (M37) with the Images binding, as a JPEG. */
+export function imagesPhotoCutter(images: ImagesBinding): PhotoCutter {
+  return async (photo, focus, width, height) => {
+    const out = await images
+      .input(stream(photo))
+      .transform({ width, height, fit: 'cover', gravity: focus })
+      .output({ format: 'image/jpeg', quality: 85 });
     return new Uint8Array(await out.response().arrayBuffer());
   };
 }

@@ -83,6 +83,7 @@ import {
   MAX_UPLOAD_BYTES,
   type CardRenderer,
   type FaceLoader,
+  type PhotoCutter,
   type IconRenderer,
   type IconSize,
   type ImagePreparer,
@@ -146,6 +147,7 @@ import { llmsTxt, selfHostingPage, useCasePage } from './content-pages';
 import { USE_CASES } from './content';
 import { demoDeck } from './demos';
 import { MAX_IMPORT_BYTES, transferApi } from './transfer';
+import { printApi } from './print';
 import { SITE_FILES, indexable, robotsTxt, sitemapXml } from './seo';
 import {
   DEFAULT_ASSETS,
@@ -207,6 +209,11 @@ export type AppOptions = {
    * Images on Workers. Without it, installed decks get Daymark's mark.
    */
   renderIcon?: IconRenderer | null;
+  /**
+   * Cuts photographs for printed posters (M37): sharp on Node, Cloudflare Images on Workers.
+   * Without it, posters print the theme's gradient.
+   */
+  cutPhoto?: PhotoCutter | null;
   /** The update notice for admins; without it the check answers that it is off. */
   updateStatus?: ((enabled: boolean) => Promise<UpdateStatus>) | null;
   /** The deck fonts' outlines, for the e-ink picture (M29); without them it answers 503. */
@@ -326,6 +333,7 @@ export function createApp({
   mailer = null,
   renderCard = null,
   renderIcon = null,
+  cutPhoto = null,
   updateStatus = null,
   faces = null,
   photoKeys = {},
@@ -1572,6 +1580,7 @@ export function createApp({
   const images = imageSaver(store, prepareImage, prepareVideo);
   api.route('/', imageApi(db, store, images.save, images.video, quotas));
   api.route('/', transferApi(db, store, images.bulk, quotas));
+  api.route('/', printApi({ db, baseUrl, now, store, faces, cutPhoto }));
   api.route('/', reportApi({ db, body, now }));
   api.route('/', usageApi(db, quotas));
   api.route('/admin', moderationApi({ db, auth, baseUrl, mailer, body, now }));

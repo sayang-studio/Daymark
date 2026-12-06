@@ -11,6 +11,7 @@ import { createAuth, ensureOwner } from './auth';
 import {
   imagesCardRenderer,
   imagesIconRenderer,
+  imagesPhotoCutter,
   imagesPreparer,
   type ImagesBinding,
 } from './cf-images';
@@ -128,6 +129,7 @@ async function start(ctx: DurableObjectState, env: Env) {
     photoKeys: config.photos,
     providers: config.providers,
     renderIcon: imagesIconRenderer(env.IMAGES),
+    cutPhoto: imagesPhotoCutter(env.IMAGES),
     secret,
     vapid,
     mailer,
