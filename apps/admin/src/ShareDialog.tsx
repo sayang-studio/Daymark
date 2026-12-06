@@ -1,8 +1,8 @@
 // Share and access: who can open the deck, its password, what to share (the deck or one moment,
 // M15) with its link, QR code and link preview, or a moment as a countdown for other websites
 // (M14), the short link, whether the deck is enabled and on the dashboard, and, while the instance
-// allows it, whether anyone may find it (M30); and the deck on a TV or a wall (M36). Every change
-// saves as it is made.
+// allows it, whether anyone may find it (M30); the deck on a TV or a wall (M36); and the way to
+// Print (M37). Every change saves as it is made.
 import {
   canBeDiscoverable,
   DEFAULT_EMBED,
@@ -110,8 +110,11 @@ export function ShareDialog({
   origin,
   onClose,
   onSaved,
+  onPrint,
 }: {
   deck: MemberDeck;
+  /** Opens Print (M37) in this dialog's place. */
+  onPrint?: () => void;
   /** The public origin from `/api/instance`. */
   origin: string;
   onClose: () => void;
@@ -563,6 +566,28 @@ export function ShareDialog({
                       ? 'The screen asks for the password once, then remembers it.'
                       : 'Only shows where a member of this deck is signed in.'}
                 </span>
+              </section>
+            )}
+
+            {onPrint && !chosen.moment && (
+              <section className="field-group share-kiosk" aria-labelledby="print-title">
+                <div className="share-kiosk-head">
+                  <Icon name="print" />
+                  <div>
+                    <h3 className="lbl" id="print-title">
+                      Print it
+                    </h3>
+                    <span className="hint">
+                      A poster for the fridge, place cards for the table, or an advent calendar’s
+                      doors: a PDF to print at home.
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <button type="button" className="btn btn-quiet" onClick={onPrint}>
+                    Print…
+                  </button>
+                </div>
               </section>
             )}
 

@@ -51,7 +51,9 @@ It has two pages:
   “Check your mail”, the sign-in errors (confirm first, waiting for an admin, invitation only,
   domain, sign in another way first), the account's connected accounts (with and without a
   password, an address to confirm) and Settings' registration with its domains and People's
-  approval.
+  approval; and, from M37, Print: the share dialog's “Print it” section and the Print dialog
+  (what to print, the moment, the paper, the days left and the first page's preview), and the
+  printed poster, place cards and advent doors.
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).

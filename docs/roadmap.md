@@ -54,7 +54,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M34 The day itself](milestones/m34.md) | Done | 5 | On the day, a moment can turn from a countdown into its programme: what happens when, with “now” and “next” |
 | [M35 Social sign-in and verified sign-up](milestones/m35.md) | Done | 5 | Optional Google, Facebook and GitHub sign-in, magic links, required email verification for self sign-up, and safer open sign-up |
 | [M36 TV and kiosk mode](milestones/m36.md) | Done | 6 | A full-screen mode for a TV or a tablet on the wall that moves through a deck's moments by itself and stays readable for weeks |
-| [M37 Print kit](milestones/m37.md) | In progress |  | Printable posters, place cards and advent sheets as PDF with a QR code, drawn by the server itself |
+| [M37 Print kit](milestones/m37.md) | In progress | 6 | Printable posters, place cards and advent sheets as PDF with a QR code, drawn by the server itself |
 | [M38 Moderation and quotas](milestones/m38.md) | Done | 5 | Reports of shared decks by signed-in people, an admin queue that holds decks or disables accounts, quotas per person, a daily summary by mail, and mail on Workers through Email Sending |
 | [M39 Import](milestones/m39.md) | Planned |  | Make moments from a calendar file, a Google Calendar export or a list of birthdays, choosing what to bring in |
 | [M40 Landing page refresh](milestones/m40.md) | Planned |  | Update the landing page, use-case pages and screenshots so they show Daymark as it is after M12 to M39 |
