@@ -21,7 +21,7 @@ export type Deck = {
   slug: string | null;
   access: 'private' | 'link' | 'password';
   kioskSeconds?: number;
-  events: { id: string; headline: string }[];
+  events: { id: string; headline: string; repeat?: { every: string; startYear?: number } | null }[];
 };
 
 export type DeckSeed = {
