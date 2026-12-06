@@ -112,6 +112,7 @@ const app = createApp({
   secretBox: box,
   mailer,
   providers: config.providers,
+  contactEmail: config.contactEmail,
   updateStatus: updateChecker({ current: config.release }),
   ...(adminIndex ? { adminIndex } : {}),
   staticFiles: serveStatic({

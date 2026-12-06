@@ -14,6 +14,7 @@ export const INDEXED_PAGES: readonly string[] = [
   '/countdown/christmas',
   '/countdown/reunion',
   '/self-hosting',
+  '/privacy',
 ];
 
 /**

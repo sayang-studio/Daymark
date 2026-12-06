@@ -142,6 +142,7 @@ async function start(ctx: DurableObjectState, env: Env) {
     faces,
     photoKeys: config.photos,
     providers: config.providers,
+    contactEmail: config.contactEmail,
     renderIcon: imagesIconRenderer(env.IMAGES),
     cutPhoto: imagesPhotoCutter(env.IMAGES),
     secret,
