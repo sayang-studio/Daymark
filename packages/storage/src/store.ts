@@ -7,8 +7,11 @@ import { AwsClient } from 'aws4fetch';
 /** Storage answered in a way waiting won't change, such as keys it refuses. */
 export class StorageRefused extends Error {}
 
-/** A stored file's key and size in bytes. */
-export type StoredSize = { key: string; size: number };
+/**
+ * A stored file's key, size in bytes and when it was written (milliseconds since 1970), for the
+ * sweep of uploads nothing shows (M46); 0 when the store didn't say.
+ */
+export type StoredSize = { key: string; size: number; modified: number };
 
 export type StoredObject = { body: Uint8Array<ArrayBuffer>; contentType: string };
 
@@ -80,16 +83,16 @@ export function folderStore(root: string): ObjectStore {
             .map(async (e) => {
               const file = join(e.parentPath, e.name);
               // A file deleted since the listing is simply gone, not a reason to count nothing.
-              const size = await stat(file).then(
-                (s) => s.size,
+              const info = await stat(file).then(
+                (s) => ({ size: s.size, modified: s.mtimeMs }),
                 (err: unknown) => {
                   if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
                   throw err;
                 },
               );
-              return size === null
+              return info === null
                 ? null
-                : { key: `${folder}/${relative(dir, file).split(sep).join('/')}`, size };
+                : { key: `${folder}/${relative(dir, file).split(sep).join('/')}`, ...info };
             }),
         );
         return found.filter((f) => f !== null);
@@ -185,6 +188,8 @@ export function s3Store(options: S3Options, fetcher: typeof fetch = fetch): Obje
           files.push({
             key: unescapeXml(key),
             size: Number(/<Size>(\d+)<\/Size>/.exec(entry)?.[1] ?? 0),
+            modified:
+              Date.parse(/<LastModified>([^<]*)<\/LastModified>/.exec(entry)?.[1] ?? '') || 0,
           });
         }
         token = /<IsTruncated>true<\/IsTruncated>/.test(xml)

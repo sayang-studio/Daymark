@@ -56,6 +56,9 @@ milestone is in [`roadmap.md`](roadmap.md).
   `/media/<key>?w=<width>` from whichever store is configured. An upload that is a video's poster
   (M27) has the clip beside it as `<key>/<960|1920>.<mp4|webm>` (the longest side), served at
   `/media/<key>?f=<mp4|webm>&w=<size>` with byte ranges; the image row's `video` says which.
+- A daily sweep (`sweepUploads`, M46; a timer on Node, the Durable Object's alarm on Workers)
+  deletes an upload no image row, deck photograph or guest's photo points at once all its files
+  are a week old; a disabled account's uploads answer 404 at `/media/`.
 
 ## Data model
 
