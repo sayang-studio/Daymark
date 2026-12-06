@@ -651,3 +651,14 @@ export function serially(): <T>(task: () => Promise<T>) => Promise<T> {
     return run;
   };
 }
+
+/**
+ * The secret Daymark made in the data folder, when there is one and `DAYMARK_SECRET` replaced it:
+ * what it sealed (M42) still opens, as the oldest of the older secrets.
+ */
+export function madeSecret(dataDir: string, current: string): string | null {
+  const path = join(dataDir, 'secret');
+  if (!existsSync(path)) return null;
+  const made = readFileSync(path, 'utf8').trim();
+  return made.length >= 32 && made !== current ? made : null;
+}

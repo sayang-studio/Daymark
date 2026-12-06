@@ -51,7 +51,9 @@ export const PERSON_RULES: readonly Rule[] = [
 
 /** Per address, before anyone is known: links opened by visitors and everything else. */
 export const ADDRESS_RULES: readonly Rule[] = [
-  { name: 'invite-link', path: /^\/api\/invites\//, limit: 30, windowMs: 15 * MINUTE },
+  // Opening and accepting an invitation; behind a proxy without DAYMARK_TRUST_PROXY every visitor
+  // shares one address, so this leaves room for a few people at once.
+  { name: 'invite-link', path: /^\/api\/invites\//, limit: 120, windowMs: 15 * MINUTE },
   { name: 'api', path: /^\/api\//, limit: 1200, windowMs: MINUTE },
 ];
 

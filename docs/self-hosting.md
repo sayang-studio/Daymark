@@ -49,7 +49,8 @@ server on Node 24, with the data folder at `./data` unless `DAYMARK_DATA_DIR` sa
 
 Daymark speaks plain HTTP on port 3000. Put a proxy that terminates TLS in front of it (Caddy,
 Traefik, nginx), set `DAYMARK_BASE_URL` to the `https://` address and `DAYMARK_TRUST_PROXY=true`,
-so the password gate counts attempts per visitor rather than per proxy. Only turn that on when
+so the password gate and the API's rate limits count per visitor rather than per proxy; without
+it, every visitor shares the proxy's address and its limits. Only turn that on when
 the proxy is the only way in: Daymark then trusts the last `X-Forwarded-For` entry.
 
 ```
@@ -193,7 +194,9 @@ are kept as hashes peppered with it. To change it, for example after a leak:
 3. Leave the old secret there for as long as access tokens and invitation links made before
    should keep working: each is moved to the new secret when it is next used. Then remove it.
 
-A secret Daymark can no longer open is logged at start (`… sealed under a secret Daymark no
+A secret Daymark made in `<data dir>/secret` before you set `DAYMARK_SECRET` keeps working by
+itself. Once a version with M42 has started, don't go back to an older one: it can't read the
+sealed secrets. A secret Daymark can no longer open is logged at start (`… sealed under a secret Daymark no
 longer has`); the webhook then reports that its owner should make a new secret in deck settings,
 and a browser's reminders stop until it subscribes again.
 

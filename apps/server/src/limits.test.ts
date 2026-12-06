@@ -21,7 +21,7 @@ describe('rateLimits', () => {
     let refused = 0;
     for (let i = 0; i < 1300; i++) if (check('203.0.113.9', 'GET', '/api/public/x', t)) refused++;
     expect(refused).toBe(100);
-    for (let i = 0; i < 30; i++) check('198.51.100.1', 'GET', '/api/invites/abc', t);
+    for (let i = 0; i < 120; i++) check('198.51.100.1', 'GET', '/api/invites/abc', t);
     expect(check('198.51.100.1', 'GET', '/api/invites/abc', t)).toBe(900);
   });
 });

@@ -17,7 +17,7 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
 
 import { createApp } from './app';
-import { createAuth, ensureOwner, loadSecret } from './auth';
+import { createAuth, ensureOwner, loadSecret, madeSecret } from './auth';
 import { runBackup, scheduleBackups } from './backup';
 import { loadConfig } from './config';
 import { logError } from './log';
@@ -49,7 +49,10 @@ const { db, close, serialize } = openDatabase({ path: config.databasePath, migra
 
 const secret = loadSecret(config.dataDir, config.secret);
 // Webhook and push secrets are sealed at rest (M42): seal any stored before, or under an older key.
-const box = secretBox(secret, config.oldSecrets);
+// A secret Daymark made before DAYMARK_SECRET was set still opens what it sealed, as on Workers.
+const made = madeSecret(config.dataDir, secret);
+const oldSecrets = [...config.oldSecrets, ...(made ? [made] : [])];
+const box = secretBox(secret, oldSecrets);
 const sealing = await sealStoredSecrets(db, box);
 if (sealing.sealed > 0) console.log(`Sealed ${String(sealing.sealed)} stored secrets.`);
 if (sealing.unreadable > 0) {
@@ -105,7 +108,7 @@ const app = createApp({
   assets,
   store,
   secret,
-  oldSecrets: config.oldSecrets,
+  oldSecrets,
   secretBox: box,
   mailer,
   providers: config.providers,
@@ -138,7 +141,9 @@ void (async () => {
       return;
     } catch (error) {
       if (error instanceof StorageRefused || attempt === 15) {
-        console.error(`Image storage: ${String(error)}. Uploads may fail; check its settings.`);
+        console.error(
+          `Image storage: ${error instanceof Error ? error.message : 'error'}. Uploads may fail; check its settings.`,
+        );
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 2000));

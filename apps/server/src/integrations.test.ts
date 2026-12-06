@@ -686,6 +686,18 @@ describe('secrets at rest (M42)', () => {
     expect(((await call(path, { cookie: ana.cookie })).body as Webhook).secret).toBe(
       'whsec_from_before',
     );
+
+    // Under a secret that opens none of it, the panel still opens and says to make a new one.
+    make({ secretBox: secretBox('a secret that sealed none of these values at all') });
+    const lost = await call(path, { cookie: ana.cookie });
+    expect(lost.status).toBe(200);
+    expect(lost.body).toMatchObject({
+      secret: '',
+      lastError: expect.stringContaining('make a new one'),
+    });
+    expect((await call(`${path}/test`, { method: 'POST', cookie: ana.cookie })).status).toBe(409);
+    const remade = await call(`${path}/secret`, { method: 'POST', cookie: ana.cookie });
+    expect((remade.body as Webhook).secret).toMatch(/^whsec_/);
   });
 
   it('still takes a token and a link stored before M42, and peppers the token then', async () => {

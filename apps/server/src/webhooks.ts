@@ -31,7 +31,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { z } from 'zod';
 
 import { requireRole } from './members';
-import type { SecretBox } from './secrets';
+import { SecretError, type SecretBox } from './secrets';
 
 type Env = { Variables: { user: User } };
 /**
@@ -55,6 +55,10 @@ export const CATCH_UP_MS = 24 * 3_600_000;
 /** At most this many calls per deck in one pass, so a deck of many moments can't flood a server. */
 const MAX_PER_PASS = 20;
 const TIMEOUT_MS = 10_000;
+
+/** What a webhook says when its sealed secret no longer opens (M42). */
+const LOST_SECRET =
+  'Its secret was sealed under a secret this Daymark no longer has: make a new one';
 
 export const newWebhookSecret = () => `whsec_${randomBytes(24).toString('base64url')}`;
 
@@ -283,8 +287,7 @@ export async function sendDueWebhooks({
     try {
       secret = await box.open('webhook-secret', hook.secret);
     } catch {
-      const error = 'Its secret was sealed under a key this Daymark no longer has: make a new one';
-      recordWebhookCall(db, hook.deck.id, { at: new Date(now), status: null, error });
+      recordWebhookCall(db, hook.deck.id, { at: new Date(now), status: null, error: LOST_SECRET });
       continue;
     }
     for (const { type, moment } of arrived) {
@@ -333,8 +336,17 @@ export function webhookApi({
 }) {
   const api = new Hono<Env>();
   // The secret is sealed at rest (M42) and opened for its owners, who sign checks with it.
-  const opened = async (hook: Webhook | null) =>
-    hook && { ...hook, secret: await box.open('webhook-secret', hook.secret) };
+  // One sealed under a secret Daymark no longer has shows no secret and says to make a new one,
+  // so the panel still opens.
+  const opened = async (hook: Webhook | null): Promise<Webhook | null> => {
+    if (!hook) return null;
+    try {
+      return { ...hook, secret: await box.open('webhook-secret', hook.secret) };
+    } catch (error) {
+      if (!(error instanceof SecretError)) throw error;
+      return { ...hook, secret: '', lastError: LOST_SECRET };
+    }
+  };
   const newSecret = () => box.seal('webhook-secret', newWebhookSecret());
   const notFound = () => new HTTPException(404, { message: 'Not found' });
   // A webhook is the deck's owners' to see and set (M23); editors and viewers get 403.
@@ -374,6 +386,7 @@ export function webhookApi({
     const deck = deckOf(c);
     const hook = await opened(getWebhook(db, c.get('user').id, deck.id));
     if (!hook) throw notFound();
+    if (!hook.secret) throw new HTTPException(409, { message: LOST_SECRET });
     const problem = webhookTargetProblem(hook.url, c.get('user').role);
     if (problem) throw new HTTPException(400, { message: problem });
     const t = now();

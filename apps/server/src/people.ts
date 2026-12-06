@@ -349,7 +349,9 @@ export function adminApi({ db, auth, baseUrl, mode, store, body, hashToken }: Pe
     // keys); files after, except the pictures decks it shared with others still show.
     const files = await uploadsOf(user.id).catch(() => []);
     await store?.delete(files).catch((error: unknown) => {
-      console.error(`Couldn’t delete the uploads of a deleted account: ${String(error)}`);
+      console.error(
+        `Couldn’t delete the uploads of a deleted account: ${error instanceof Error ? error.message : 'error'}`,
+      );
     });
     await removeFiles(db, store, guestFiles);
     return c.body(null, 204);

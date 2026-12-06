@@ -59,7 +59,13 @@ export function limiter(limit: number, windowMs: number) {
   return (key: string, now: number): boolean => {
     const w = windows.get(key);
     if (!w || now - w.start >= windowMs) {
-      if (windows.size > 10_000) windows.clear();
+      // Keep the map small by forgetting finished windows, never live ones: clearing them all
+      // would let a spray of new addresses reset everyone's count (M42).
+      if (windows.size > 10_000) {
+        for (const [k, v] of windows) if (now - v.start >= windowMs) windows.delete(k);
+        // A bound on memory all the same.
+        if (windows.size > 100_000) windows.clear();
+      }
       windows.set(key, { start: now, count: 1 });
       return true;
     }
