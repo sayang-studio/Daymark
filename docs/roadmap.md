@@ -62,5 +62,6 @@ agent can run, `--you` for the ones that need the owner).
 | [M42 Security and docs audit](milestones/m42.md) | Done | 5 | A production-grade audit: secrets encrypted or hashed at rest, post-quantum-ready choices, hardened headers and limits, and docs that match the code |
 | [M43 Image library overhaul](milestones/m43.md) | Done | 4 | Collections become real records that are made first, renamed, ordered and given a cover, with images that belong to them by key and a searchable picker instead of a text field |
 | [M44 Deck photographs](milestones/m44.md) | Done | 2 | One set of photographs for the whole deck, shown as a slideshow that keeps running behind every moment without photographs of its own |
+| [M45 MCP tools, round two](milestones/m45.md) | Planned | 3 | MCP tools to finish a deck from an assistant — remove, order and edit photographs, the library, edit_deck and moment order |
 
 <!-- milestones:end -->
