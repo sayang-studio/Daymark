@@ -83,6 +83,9 @@ The landing page's screenshots (M40) are not drawn: they are taken from a local 
 fictional decks by `e2e/tests/screens.spec.ts` (`DAYMARK_SCREENS=1`), never from a live one, and
 saved as WebP in `apps/server/landing/screens/`. Take them again when a screen they show changes.
 
+The landing page's 30-second tour is drawn in code with the `video` skill from those screenshots and
+the library's pictures; it plays only when a visitor presses play. Render it again when they change.
+
 ## Tokens
 
 Two surfaces with distinct treatments that share the type.

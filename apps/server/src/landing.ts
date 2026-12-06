@@ -46,6 +46,13 @@ h1{font-size:clamp(48px,6vw,84px)}
 .unit span{font-size:9px;letter-spacing:.26em;text-transform:uppercase;color:var(--blush)}
 .phone-count{font:400 36px/1 var(--serif)}
 .phone-route{font-size:10px;letter-spacing:.24em;margin-top:12px}
+.tour{display:flex;flex-direction:column;gap:40px;padding-bottom:112px}
+.tour-video{margin:0}
+.tour-video video{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:18px;background:var(--ink);box-shadow:0 30px 80px rgba(46,31,36,.22)}
+.tour-text{margin-top:18px;font-size:15px;line-height:1.65;color:var(--muted);max-width:760px}
+.tour-text summary{cursor:pointer;color:var(--rose);font-weight:500;padding:10px 0;min-height:44px}
+.tour-text summary:focus-visible{outline:2px solid var(--rose);outline-offset:3px;border-radius:6px}
+.tour-text p{margin:6px 0 0}
 .how{display:flex;flex-direction:column;gap:56px;padding-top:96px;padding-bottom:96px}
 .how-head{display:flex;flex-direction:column;gap:14px;max-width:640px}
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:40px}
@@ -173,6 +180,14 @@ function cards(moments: Moment[]): string {
 }
 
 const SCREENS = `${PICTURES}/screens`;
+/** The 30-second tour, drawn and scored in code with the video skill (docs/brief.md). */
+const TOUR = {
+  video: `${PICTURES}/video/intro.mp4`,
+  poster: `${PICTURES}/video/intro-poster.webp`,
+  description:
+    'A countdown over a sunset, moments landing as cards, a deck on a desktop and a phone, the editor and a QR code. Music, no speech.',
+};
+
 const PROVIDER_NAMES: Record<string, string> = {
   google: 'Google',
   facebook: 'Facebook',
@@ -316,6 +331,16 @@ function structuredData(url: string, image: string): string {
       featureList: FEATURE_LIST,
       sameAs: SOURCE,
     },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'VideoObject',
+      name: 'Daymark in 30 seconds',
+      description: TOUR.description,
+      thumbnailUrl: new URL(TOUR.poster, url).href,
+      contentUrl: new URL(TOUR.video, url).href,
+      uploadDate: '2026-12-06',
+      duration: 'PT30S',
+    },
     { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Daymark', url },
     {
       '@context': 'https://schema.org',
@@ -373,6 +398,13 @@ ${siteHeader(canJoin, { how: '#how', selfHost: '#self-host' })}
 <div class="screen screen-phone"><div class="scene pic" style="${pic('ocean-sunset')}"></div><div class="scrim"></div>
 <div class="moment"><span class="moment-title">A week of sun</span><span class="phone-count">72 · 10 · 47</span><span class="phone-route">AAL — LIS</span></div></div>
 </div>
+</section>
+<section id="tour" class="wrap tour" aria-labelledby="tour-title">
+<div class="how-head"><p class="eyebrow">See it in 30 seconds</p><h2 id="tour-title">From the first moment to sharing it.</h2></div>
+<figure class="tour-video">
+<video controls preload="none" playsinline width="1280" height="720" poster="${TOUR.poster}" aria-describedby="tour-text"><source src="${TOUR.video}" type="video/mp4"></video>
+<figcaption><details class="tour-text"><summary>What the video shows</summary><p id="tour-text">${esc(TOUR.description)}</p></details></figcaption>
+</figure>
 </section>
 <section class="wrap moments" aria-labelledby="moments-title">
 <div class="moments-head"><div><p class="eyebrow">For every kind of moment</p><h2 id="moments-title">Whatever you are waiting for, give it a picture.</h2></div>
