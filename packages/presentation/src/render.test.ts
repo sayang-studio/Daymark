@@ -568,6 +568,26 @@ describe('memories (M26)', () => {
     expect(html).toContain(' · a memory</span>');
   });
 
+  it('says until when it is fresh: the next midnight in any of its moments’ zones', () => {
+    // 12:00Z on 4 Dec: Copenhagen's next day starts at 23:00Z, Auckland's (UTC+13) at 11:00Z on
+    // the 5th, Honolulu's (UTC-10) at 10:00Z on the 5th; the earliest counts.
+    expect(html).toContain(`data-fresh-until="${String(at('2026-12-04T23:00:00Z'))}"`);
+    const far = renderDeck(
+      {
+        name: 'Far away',
+        description: '',
+        backdrop: null,
+        opening: 0,
+        events: [
+          event({ timeZone: 'Pacific/Honolulu' }),
+          event({ id: 'n', timeZone: 'Pacific/Auckland' }),
+        ],
+      },
+      { now: NOW, imageUrl: () => null },
+    );
+    expect(far).toContain(`data-fresh-until="${String(at('2026-12-05T10:00:00Z'))}"`);
+  });
+
   it('hides the arrival and the countdown for a memory', () => {
     expect(DECK_CSS).toContain(".dm-moment[data-state='memory'] .dm-counting { display: none; }");
   });

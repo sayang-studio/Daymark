@@ -11,6 +11,7 @@ import { fontStack, hasItalic, type FontId } from '@daymark/core/fonts';
 import { YEARS_TOKEN } from '@daymark/core/recurrence';
 import { programmeState } from '@daymark/core/programme';
 import { revealedOn } from '@daymark/core/reveal';
+import { nextDayStart } from '@daymark/core/share';
 import { themeFonts, themePreset } from '@daymark/core/themes';
 import { countdown } from '@daymark/core/time';
 
@@ -634,7 +635,10 @@ ${controls ? `<div class="dm-actions">${guestPhotos && total > 0 ? guestPhotoLin
       return `<li><button type="button" class="dm-row" data-index="${String(i)}" aria-current="${String(i === opening)}"><span class="dm-badge">${pad2(i + 1)}</span><span class="dm-row-text"><span class="dm-row-title">${esc(event.headline)}</span><span class="dm-row-sub">${esc(sub)}</span></span></button></li>`;
     })
     .join('');
-  return `<div class="${deckClass}" data-daymark-deck data-opening="${String(opening)}"${kioskData} style="${chrome}">
+  // The next midnight in any of the moments' zones: from then on the server would draw the deck
+  // differently (a memory, “2 days ago”, a new order), so an open page loads again (M26).
+  const freshUntil = Math.min(...deck.events.map((e) => nextDayStart(e.timeZone, now)));
+  return `<div class="${deckClass}" data-daymark-deck data-opening="${String(opening)}" data-fresh-until="${String(freshUntil)}"${kioskData} style="${chrome}">
 ${deck.backdrop ? `${backdropHtml(deck, deck.backdrop, opening, { imageUrl, imageSrcset, videoUrl })}\n` : ''}${head}
 <div class="dm-track" data-track tabindex="0" role="group" aria-label="Moments">
 ${sections}

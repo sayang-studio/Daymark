@@ -34,6 +34,11 @@ export type MountOptions = {
   onPause?: (paused: boolean) => void;
   /** Told each time another moment comes into view. */
   onMove?: (index: number) => void;
+  /**
+   * Once a new day begins in one of the moments' zones (`data-fresh-until`), the server would draw
+   * the deck anew: a memory, a later “days ago”, a re-sorted order. Public pages load again.
+   */
+  onNewDay?: () => void;
 };
 
 const REVEALED_KEY = 'daymark.revealed';
@@ -367,9 +372,15 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     options.onMove?.(i);
   };
 
+  const freshUntil = Number(root.dataset.freshUntil) || 0;
+  let newDay = false;
   const tick = () => {
     const t = now();
     for (const moment of moments) tickMoment(moment, t, options.onReveal);
+    if (freshUntil && t >= freshUntil && !newDay) {
+      newDay = true;
+      options.onNewDay?.();
+    }
   };
 
   // Open on the moment in the address, or the one the server chose; follow later changes to it.
@@ -537,6 +548,51 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   return () => cleanups.forEach((stop) => stop());
 }
 
+/** How long a visitor leaves the deck alone before a new day's reload, and the least wait. */
+const QUIET_MS = 10 * 60_000;
+const AFTER_MIDNIGHT_MS = 60 * 60_000;
+
+/**
+ * Loads a deck's page again for a new day (M26) when no one is watching closely: at once when the
+ * tab comes back from the background, else an hour after midnight (a New Year's countdown keeps
+ * its celebration) once the deck has been left alone for ten minutes. Never offline, where the
+ * reload would only find the kept copy. Returns a function that stops waiting.
+ */
+export function reloadForNewDay(
+  now: () => number = () => Date.now(),
+  reload: () => void = () => {
+    // The server chooses the opening moment again: the order may have changed.
+    history.replaceState(null, '', location.pathname + location.search);
+    location.reload();
+  },
+): () => void {
+  const since = now();
+  let touched = since;
+  const touch = () => (touched = now());
+  const go = () => {
+    if (!navigator.onLine) return;
+    stop();
+    reload();
+  };
+  const onVisible = () => {
+    if (!document.hidden) go();
+  };
+  const check = () => {
+    const t = now();
+    if (t - since >= AFTER_MIDNIGHT_MS && t - touched >= QUIET_MS) go();
+  };
+  const timer = window.setInterval(check, 60_000);
+  const events = ['keydown', 'pointerdown', 'wheel', 'touchstart'] as const;
+  for (const type of events) document.addEventListener(type, touch, { passive: true });
+  document.addEventListener('visibilitychange', onVisible);
+  const stop = () => {
+    window.clearInterval(timer);
+    for (const type of events) document.removeEventListener(type, touch);
+    document.removeEventListener('visibilitychange', onVisible);
+  };
+  return stop;
+}
+
 /** Keeps an embedded moment's countdown running (M14); returns a function that stops it. */
 export function mountEmbed(
   root: HTMLElement,
@@ -552,10 +608,10 @@ export function mountEmbed(
 /** Mounts every deck and embed on the page; the public pages' script. */
 export function mountAll(): void {
   document.querySelectorAll<HTMLElement>('[data-daymark-deck]').forEach((root) => {
-    mountDeck(
-      root,
-      root.dataset.kiosk ? startKiosk(root, reloadForReveal) : { onReveal: reloadForReveal },
-    );
+    mountDeck(root, {
+      ...(root.dataset.kiosk ? startKiosk(root, reloadForReveal) : { onReveal: reloadForReveal }),
+      onNewDay: () => void reloadForNewDay(),
+    });
   });
   document
     .querySelectorAll<HTMLElement>('[data-daymark-embed]')
