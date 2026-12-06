@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a tag such as v1.2.0 publishes ghcr.io/kristofferk/daymark:1.2.0, :1.2 and, unless it is
+# Pushing a tag such as v1.2.0 publishes ghcr.io/sayang-studio/daymark:1.2.0, :1.2 and, unless it is
 # a pre-release, :latest. Only a tag on main is published, and only once CI has passed on that very
 # commit and the arm64 image has answered a smoke test (M46).
 on:
@@ -77,7 +77,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ghcr.io/kristofferk/daymark
+          images: ghcr.io/sayang-studio/daymark
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}

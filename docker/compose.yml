@@ -6,7 +6,7 @@ name: daymark
 
 services:
   daymark:
-    image: ghcr.io/kristofferk/daymark:${DAYMARK_VERSION:-latest}
+    image: ghcr.io/sayang-studio/daymark:${DAYMARK_VERSION:-latest}
     build:
       context: ..
       dockerfile: docker/Dockerfile

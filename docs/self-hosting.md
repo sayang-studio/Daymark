@@ -2,7 +2,7 @@
 
 Daymark runs as one container. The image holds the server, the management app and the deck
 renderer; it keeps its SQLite database and secret in `/data` and its images either there or in an
-S3-compatible bucket. The image is `ghcr.io/kristofferk/daymark`, published for `linux/amd64`
+S3-compatible bucket. The image is `ghcr.io/sayang-studio/daymark`, published for `linux/amd64`
 and `linux/arm64` from every release tag on `main`, once CI has passed on that commit and the
 arm64 image has answered a smoke test. The Node base image and RustFS are pinned by tag and
 digest, and Dependabot proposes their updates.
@@ -14,7 +14,7 @@ an S3-compatible store for the images. Daymark creates its bucket on start, and 
 only from Daymark, not from the host.
 
 ```bash
-git clone https://github.com/KristofferK/Daymark.git
+git clone https://github.com/sayang-studio/Daymark.git
 cd Daymark/docker
 cp .env.example .env
 ```
@@ -41,7 +41,7 @@ The image alone keeps images in `/data/media`, so one volume holds everything:
 
 ```bash
 docker run -d --name daymark -p 3000:3000 -v daymark-data:/data \
-  -e DAYMARK_BASE_URL=https://daymark.example.com ghcr.io/kristofferk/daymark:latest
+  -e DAYMARK_BASE_URL=https://daymark.example.com ghcr.io/sayang-studio/daymark:latest
 ```
 
 Outside Docker, `pnpm install && pnpm build` and `node apps/server/dist/main.js` run the same
@@ -447,7 +447,7 @@ downloaded:
 ```bash
 gunzip -k daymark.db.gz
 docker run --rm --user root -v daymark-data:/data -v "$PWD:/backup" --entrypoint sh \
-  ghcr.io/kristofferk/daymark -c 'find /data -mindepth 1 ! -name secret -delete \
+  ghcr.io/sayang-studio/daymark -c 'find /data -mindepth 1 ! -name secret -delete \
   && cp /backup/daymark.db /data/daymark.db && mkdir -p /data/media \
   && cp -R /backup/media/. /data/media/ && chown -R node:node /data'
 ```

@@ -416,7 +416,7 @@ ML-DSA when WebAuthn does.
 
 ## Deployment targets
 
-- **Docker** (first): one image, `ghcr.io/kristofferk/daymark`, published from version tags;
+- **Docker** (first): one image, `ghcr.io/sayang-studio/daymark`, published from version tags;
   `docker/compose.yml` with RustFS, volumes for the data folder and the images. See
   [`self-hosting.md`](self-hosting.md).
   **Link previews** (`apps/server/src/cards.ts`): a deck page and a moment page carry `og:title`,
