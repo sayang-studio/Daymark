@@ -12,6 +12,7 @@ import {
   YearReviewSchema,
   canArchive,
   canBeDiscoverable,
+  startYearProblem,
   countsAsView,
   domainAllowed,
   indexedDeck,
@@ -1578,9 +1579,15 @@ export function createApp({
   // A viewer (M23) gets covered moments (M25) as visitors do; owners and editors get them whole.
   const forMember = <D extends MemberDeck>(deck: D): D => deckForMember(deck, now());
   api.get('/decks', (c) => c.json(listDecks(db, c.get('user').id).map(forMember)));
+  /** A start year after the moment's own year (M46), from any writer: the editor, a token, MCP. */
+  const checkStartYear = (event: Parameters<typeof startYearProblem>[0]) => {
+    const problem = startYearProblem(event);
+    if (problem) throw new HTTPException(400, { message: problem });
+  };
   api.post('/decks', async (c) => {
     const input = await body(c, DeckCreateSchema);
     for (const event of input.events ?? []) {
+      checkStartYear(event);
       checkImageSources(db, c.get('user'), event.images);
       checkImageSources(db, c.get('user'), event.memory?.images);
     }
@@ -1701,6 +1708,7 @@ export function createApp({
   api.post('/decks/:deck/events', async (c) => {
     const input = await body(c, EventCreateSchema);
     role(c, 'editor');
+    checkStartYear(input);
     checkImageSources(db, c.get('user'), input.images, c.req.param('deck'));
     checkImageSources(db, c.get('user'), input.memory?.images, c.req.param('deck'));
     const event = createEvent(db, c.get('user').id, c.req.param('deck'), input);
@@ -1720,6 +1728,17 @@ export function createApp({
   api.patch('/decks/:deck/events/:event', async (c) => {
     const patch = await body(c, EventPatchSchema);
     role(c, 'editor');
+    if (patch.repeat !== undefined || patch.localDateTime !== undefined) {
+      const current = getDeck(db, c.get('user').id, c.req.param('deck'))?.events.find(
+        (e) => e.id === c.req.param('event'),
+      );
+      if (current) {
+        checkStartYear({
+          localDateTime: patch.localDateTime ?? current.localDateTime,
+          repeat: patch.repeat === undefined ? current.repeat : patch.repeat,
+        });
+      }
+    }
     checkImageSources(db, c.get('user'), patch.images, c.req.param('deck'));
     checkImageSources(db, c.get('user'), patch.memory?.images, c.req.param('deck'));
     const event = updateEvent(

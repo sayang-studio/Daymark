@@ -737,6 +737,33 @@ describe('public deck pages', () => {
       repeat: { every: 'month', startYear: 1990 },
     });
     expect(bad.status).toBe(400);
+    // A start year after the moment's own is refused from any writer (M46), on its own or with
+    // a new date; one no later than the date is fine.
+    const later = await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+      ...event,
+      localDateTime: '2000-06-14T00:00',
+      repeat: { every: 'year', startYear: 2001 },
+    });
+    expect(later.status).toBe(400);
+    const id = (created.body as { id: string }).id;
+    const patchMoment = (patch: unknown) =>
+      call(ana, 'PATCH', `/api/decks/${deck.id}/events/${id}`, patch);
+    expect((await patchMoment({ repeat: { every: 'year', startYear: 2005 } })).status).toBe(400);
+    expect((await patchMoment({ localDateTime: '1985-06-14T00:00' })).status).toBe(400);
+    expect(
+      (
+        await call(ana, 'POST', '/api/decks', {
+          name: 'Too late',
+          events: [
+            {
+              ...event,
+              localDateTime: '2000-01-01T00:00',
+              repeat: { every: 'year', startYear: 2002 },
+            },
+          ],
+        })
+      ).status,
+    ).toBe(400);
     await call(ana, 'PATCH', `/api/decks/${deck.id}`, { access: 'link' });
     const res = await page(null, deck.id);
     expect(res.html).toContain('data-every="year" data-start-year="1990"');
