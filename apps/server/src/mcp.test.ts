@@ -342,6 +342,7 @@ describe('tools', () => {
       localDateTime: '2027-03-03T10:00',
       timeZone: 'Europe/Copenhagen',
       repeat: { every: 'year' },
+      route: { from: 'AAL', via: 'AMS', to: 'LIS' },
     });
     expect(added.body?.result?.isError).toBeUndefined();
     const { id } = parsed<{ id: string }>(added);
@@ -349,6 +350,7 @@ describe('tools', () => {
       deck: deck.id,
       moment: id,
       eyebrow: 'Copenhagen',
+      route: { from: 'AAL', to: 'LIS' },
     });
     expect(edited.body?.result?.isError).toBeUndefined();
     const read = await api<MemberDeck>(`/api/decks/${deck.id}`, { cookie: ana.cookie });
@@ -358,7 +360,12 @@ describe('tools', () => {
       localDateTime: '2027-03-03T10:00',
       timeZone: 'Europe/Copenhagen',
       repeat: { every: 'year' },
+      route: { from: 'AAL', to: 'LIS' },
     });
+    const cleared = await tool(secret, 'edit_moment', { deck: deck.id, moment: id, route: null });
+    expect(cleared.body?.result?.isError).toBeUndefined();
+    const plain = await api<MemberDeck>(`/api/decks/${deck.id}`, { cookie: ana.cookie });
+    expect(plain.body.events[0]?.route ?? null).toBeNull();
     const bad = await tool(secret, 'add_moment', {
       deck: deck.id,
       headline: 'Nowhere',
