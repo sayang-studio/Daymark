@@ -119,11 +119,13 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   push address with its two keys, and whether a mailed one is confirmed); the offsets, the local time
   and, for members, mail and push; and the time up to which reminders were sent (`checkedAt`).
 - **Guest post** (`guest_posts`, M32): something a signed-in guest left on a moment (`kind`:
-  `greeting` now, `photo` with M33), its deck, moment and writer, the text, its `status`
-  (`pending` | `approved` | `hidden`) and who decided when. Deleting the deck, the moment or the
-  writer's account deletes it. **Reaction** (`reactions`, M32): one per person per moment (the
+  `greeting`, or `photo` from M33 with its stored `photo` key and size), its deck, moment and
+  writer, the text (a photo's line), its `status` (`pending` | `approved` | `hidden`) and who
+  decided when. Deleting the deck, the moment or the writer's account deletes it (and a photo's
+  files, unless approved for a deck that stays). **Reaction** (`reactions`, M32): one per person per moment (the
   moment and the person are its key), with its deck and when. The deck's own `guest_book` holds
-  its switch and “Show greetings at once”.
+  its switch and “Show greetings at once”; its `guest_photos` (M33) whether guests may add photos
+  and on which moments (all when `moments` is null).
 - **Report** (`reports`, M38): what is reported (`kind`: `deck`, `greeting` (M32), later `photo`) and
   its id, the deck it belongs to, who reported it, the reason and an optional note, when, and its
   status (`open` | `dismissed` | `actioned`, with who resolved it). One per person per item.
@@ -135,7 +137,7 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   may join (M35), which image sources are on, default
   theme choices, whether `/` shows the landing page, whether search engines may index it, and
   whether admins see the update notice, the quotas (M38) and whether owners may open guest books
-  (M32). Deployment configuration stays in the environment.
+  (M32) and take photos from guests (M33). Deployment configuration stays in the environment.
 
 **Themes** layer field by field: an event's choices over its deck's, over the instance's defaults,
 over `DEFAULT_THEME` (the design canvas's look). A layer that picks one of the curated themes
@@ -307,6 +309,14 @@ and what the deck page shows a viewer. `apps/server/src/guestbook.ts` answers
 `packages/presentation/src/guestbook.ts` draws the button and an empty sheet;
 `guestbook-browser.ts` fills it, setting what people wrote as text. A reported greeting goes
 through M38's queue (`/api/admin/reports/greeting/<id>`: dismiss, hide, or disable its writer).
+
+**Photos from guests (M33).** `apps/server/src/guestphotos.ts` answers the upload page under
+`/api/guest-photos/<ref>/<moment>` (session only, behind the deck's own access): it saves through
+`imageSaver` into the deck maker's `uploads/` folder, checked against the maker's quota, and adds
+a pending `photo` post. The editor's queue routes in `guestbook.ts` approve one into the moment's
+images (`addGuestImage`, the memory's album once the day is over) and delete one with its files
+(`removeFiles` in `media.ts`). `packages/presentation` draws “Add photos” in the header, pointed
+at the moment in view by `guestbook-browser.ts`; the page itself is `apps/admin/src/pages/GuestPhotos.tsx`.
 
 **Moderation and quotas (M38).** `packages/core/src/moderation.ts` has the report reasons, the
 admins' actions and the quota check; `packages/db/src/moderation.ts` the reports, holds and the

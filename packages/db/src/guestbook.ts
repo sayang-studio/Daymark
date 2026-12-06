@@ -5,6 +5,7 @@
 import {
   noReactions,
   type DeckGuestBook,
+  type GuestPhoto,
   type GuestPost,
   type GuestPostKind,
   type GuestPostStatus,
@@ -12,7 +13,7 @@ import {
   type PublicMomentBook,
   type Reaction,
 } from '@daymark/core';
-import { and, asc, count, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNull, ne, or } from 'drizzle-orm';
 
 import type { Db } from './client';
 import { guestPosts, reactions, users } from './schema';
@@ -24,6 +25,7 @@ const toPost = (row: PostRow, name: string): GuestPost => ({
   kind: row.kind,
   eventId: row.eventId,
   text: row.text,
+  photo: row.photo ?? null,
   status: row.status,
   author: { id: row.userId, name },
   createdAt: row.createdAt.toISOString(),
@@ -39,6 +41,8 @@ export function addGuestPost(
     eventId: string;
     userId: string;
     text: string;
+    /** A photograph's upload (M33). */
+    photo?: GuestPhoto;
     status: 'pending' | 'approved';
     at: Date;
   },
@@ -52,6 +56,7 @@ export function addGuestPost(
       eventId: input.eventId,
       userId: input.userId,
       text: input.text,
+      photo: input.photo ?? null,
       status: input.status,
       createdAt: input.at,
       ...(input.status === 'approved' ? { decidedAt: input.at } : {}),
@@ -62,7 +67,7 @@ export function addGuestPost(
   return toPost(row, name?.name ?? '');
 }
 
-/** How many of someone's posts on a deck still wait, and how many a moment holds in all. */
+/** How many of someone's greetings on a deck still wait, and how many a moment holds in all. */
 export function guestPostCounts(
   db: Db,
   deckId: string,
@@ -77,12 +82,17 @@ export function guestPostCounts(
         and(
           eq(guestPosts.deckId, deckId),
           eq(guestPosts.userId, userId),
+          eq(guestPosts.kind, 'greeting'),
           eq(guestPosts.status, 'pending'),
         ),
       )
       .get()?.n ?? 0;
   const onMoment =
-    db.select({ n: count() }).from(guestPosts).where(eq(guestPosts.eventId, eventId)).get()?.n ?? 0;
+    db
+      .select({ n: count() })
+      .from(guestPosts)
+      .where(and(eq(guestPosts.eventId, eventId), eq(guestPosts.kind, 'greeting')))
+      .get()?.n ?? 0;
   return { pendingMine, onMoment };
 }
 
@@ -284,3 +294,69 @@ export const reportableGreeting = (db: Db, id: string) =>
       ),
     )
     .get() ?? null;
+
+/** Someone's photographs on a deck (M33): how many in all, and how many still wait. */
+export function guestPhotoCounts(
+  db: Db,
+  deckId: string,
+  userId: string,
+): { total: number; pending: number } {
+  const rows = db
+    .select({ status: guestPosts.status, n: count() })
+    .from(guestPosts)
+    .where(
+      and(
+        eq(guestPosts.deckId, deckId),
+        eq(guestPosts.userId, userId),
+        eq(guestPosts.kind, 'photo'),
+      ),
+    )
+    .groupBy(guestPosts.status)
+    .all();
+  return {
+    total: rows.reduce((n, r) => n + r.n, 0),
+    pending: rows.find((r) => r.status === 'pending')?.n ?? 0,
+  };
+}
+
+/** Someone's own photographs on a moment, newest first, for their upload page. */
+export function myGuestPhotos(db: Db, eventId: string, userId: string): GuestPost[] {
+  return db
+    .select({ post: guestPosts, name: users.name })
+    .from(guestPosts)
+    .innerJoin(users, eq(users.id, guestPosts.userId))
+    .where(
+      and(
+        eq(guestPosts.eventId, eventId),
+        eq(guestPosts.userId, userId),
+        eq(guestPosts.kind, 'photo'),
+      ),
+    )
+    .orderBy(asc(guestPosts.createdAt))
+    .all()
+    .reverse()
+    .map((r) => toPost(r.post, r.name));
+}
+
+/**
+ * The stored photographs from guests (M33) of a deck, a moment or a person, so their files go when
+ * the rows do (a deck's, a moment's or an account's deletion cascades only the rows). A person's
+ * are those not yet approved: an approved one is the deck's and stays with it.
+ */
+export function guestPhotoKeys(
+  db: Db,
+  of: { deckId: string } | { eventId: string } | { userId: string },
+): string[] {
+  const where =
+    'deckId' in of
+      ? eq(guestPosts.deckId, of.deckId)
+      : 'eventId' in of
+        ? eq(guestPosts.eventId, of.eventId)
+        : and(eq(guestPosts.userId, of.userId), ne(guestPosts.status, 'approved'));
+  return db
+    .select({ photo: guestPosts.photo })
+    .from(guestPosts)
+    .where(and(where, eq(guestPosts.kind, 'photo')))
+    .all()
+    .flatMap((r) => (r.photo ? [r.photo.key] : []));
+}

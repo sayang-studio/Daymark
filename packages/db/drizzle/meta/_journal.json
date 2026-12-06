@@ -141,6 +141,13 @@
       "when": 1796517048652,
       "tag": "0019_guest_book",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1796520415404,
+      "tag": "0020_guest_photos",
+      "breakpoints": true
     }
   ]
 }

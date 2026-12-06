@@ -204,3 +204,25 @@ export function setUpGuestBook(): void {
       });
   });
 }
+
+/** Points “Add photos” at the moment in view, as the visitor moves through the deck. */
+export function setUpGuestPhotoLink(): void {
+  const link = document.querySelector<HTMLAnchorElement>('[data-guest-photos]');
+  if (!link) return;
+  const base = link.dataset.base ?? '';
+  // Ids carry no spaces (they are UUIDs), so a space-separated list keeps the empty places.
+  const ids = (link.dataset.ids ?? '').split(' ');
+  const update = () => {
+    const index = Number(
+      document.querySelector<HTMLElement>('.dm-moment.is-active')?.dataset.index ?? '0',
+    );
+    const id = ids[index] ?? '';
+    link.hidden = !id;
+    if (id) link.href = base + id;
+  };
+  const observer = new MutationObserver(update);
+  for (const moment of document.querySelectorAll('.dm-moment')) {
+    observer.observe(moment, { attributes: true, attributeFilter: ['class'] });
+  }
+  update();
+}

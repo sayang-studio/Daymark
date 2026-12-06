@@ -52,6 +52,7 @@ const settings: InstanceSettings = {
   quotas: { storageMb: null, decks: null, photos: null, videos: null },
   mcp: false,
   guestBooks: false,
+  guestPhotos: false,
 };
 
 describe('demo decks', () => {

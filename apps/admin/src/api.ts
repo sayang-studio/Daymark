@@ -3,6 +3,7 @@ import type {
   DeckCreate,
   DeckEvent,
   DeckGuestBook,
+  GuestPhotoPage,
   GuestPost,
   DeckInvitation,
   DeckMember,
@@ -97,6 +98,8 @@ export type Instance = {
   mcp: boolean;
   /** Whether owners may open a guest book on their decks (M32). */
   guestBooks: boolean;
+  /** Whether owners may take photos from guests on their decks (M33). */
+  guestPhotos: boolean;
 };
 /** One person on the admins' users list. Dates arrive as ISO strings. */
 export type Person = Me & {
@@ -451,6 +454,17 @@ export const api = {
     request<GuestPost>('PATCH', `/api/decks/${deck}/guestbook/${id}`, { status }),
   deleteGuestPost: (deck: string, id: string) =>
     request<null>('DELETE', `/api/decks/${deck}/guestbook/${id}`),
+  // Photos from guests (M33): the upload page for a moment, and taking one back.
+  guestPhotoPage: (ref: string, moment: string) =>
+    request<GuestPhotoPage>(
+      'GET',
+      `/api/guest-photos/${encodeURIComponent(ref)}/${encodeURIComponent(moment)}`,
+    ),
+  deleteGuestPhoto: (ref: string, id: string) =>
+    request<null>(
+      'DELETE',
+      `/api/guest-photos/${encodeURIComponent(ref)}/photos/${encodeURIComponent(id)}`,
+    ),
   myUsage: () => request<QuotaStatus>('GET', '/api/account/usage'),
   usage: () => request<{ quotas: Quotas; usage: Record<string, Usage> }>('GET', '/api/admin/usage'),
 };
@@ -480,4 +494,37 @@ function formWith(file: File, fields: Record<string, string> = {}): FormData {
   form.set('file', file);
   for (const [name, value] of Object.entries(fields)) form.set(name, value);
   return form;
+}
+
+/**
+ * Sends a photo from a guest (M33), saying how far along it is: fetch can't tell an upload's
+ * progress, so this one call goes through XMLHttpRequest.
+ */
+export function uploadGuestPhoto(
+  ref: string,
+  moment: string,
+  file: File,
+  caption: string,
+  onProgress: (share: number) => void,
+): Promise<GuestPost> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/guest-photos/${encodeURIComponent(ref)}/${encodeURIComponent(moment)}`);
+    xhr.withCredentials = true;
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      let body: unknown;
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        body = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body as GuestPost);
+      else reject(errorFrom(xhr.status, body));
+    };
+    xhr.onerror = () => reject(new ApiError(0, 'Couldn’t reach Daymark. Check your connection.'));
+    xhr.send(formWith(file, caption ? { caption } : {}));
+  });
 }

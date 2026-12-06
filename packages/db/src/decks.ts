@@ -1,4 +1,4 @@
-import { afterDayShow, momentYear } from '@daymark/core';
+import { MAX_ALBUM, MAX_IMAGES, afterDayShow, momentYear } from '@daymark/core';
 import type {
   AfterDay,
   Deck,
@@ -18,7 +18,7 @@ import { and, asc, eq, inArray, isNull, max, or, sql } from 'drizzle-orm';
 
 import type { Db } from './client';
 import { deckRole, insertMember, memberDeckIds, memberships, reachDeck } from './members';
-import { deckMembers, decks, events, images, users } from './schema';
+import { deckMembers, decks, events, guestPosts, images, users } from './schema';
 
 type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type DeckRow = typeof decks.$inferSelect;
@@ -103,6 +103,7 @@ function toDeck(row: DeckRow, eventRows: EventRow[], imageRows: ImageRow[]): Dec
     kioskSeconds: row.kioskSeconds,
     ...(row.moderation === null ? {} : { moderation: row.moderation }),
     ...(row.guestBook === null ? {} : { guestBook: row.guestBook }),
+    ...(row.guestPhotos === null ? {} : { guestPhotos: row.guestPhotos }),
     theme: row.theme,
     events: eventRows.map((e) =>
       toEvent(
@@ -651,6 +652,71 @@ export function updateEvent(
   });
 }
 
+/**
+ * Adds an approved photograph from a guest (M33) after a moment's own photographs, or after its
+ * memory's album (making the moment a memory if it wasn't). `full` when there is no room.
+ */
+export function addGuestImage(
+  db: Db,
+  deckId: string,
+  eventId: string,
+  key: string,
+  alt: string | null,
+  album: boolean,
+): 'added' | 'full' | null {
+  return db.transaction((tx) => {
+    const event = getEvent(tx, deckId, eventId);
+    if (!event) return null;
+    const list = album ? (event.memory?.images ?? []) : event.images;
+    if (list.length >= (album ? MAX_ALBUM : MAX_IMAGES)) return 'full';
+    tx.insert(images)
+      .values({
+        id: newId(),
+        eventId,
+        position: list.length,
+        source: { kind: 'upload', key },
+        alt,
+        album,
+      })
+      .run();
+    tx.update(events)
+      .set({
+        version: sql`${events.version} + 1`,
+        ...(album && !event.memory ? { memory: {} } : {}),
+      })
+      .where(eq(events.id, eventId))
+      .run();
+    touch(tx, deckId);
+    return 'added';
+  });
+}
+
+/** Takes a guest's photograph (M33) out of every moment of the deck that shows it. */
+export function removeGuestImage(db: Db, deckId: string, key: string): void {
+  db.transaction((tx) => {
+    const removed = tx
+      .delete(images)
+      .where(
+        and(
+          sql`json_extract(${images.source}, '$.key') = ${key}`,
+          inArray(
+            images.eventId,
+            tx.select({ id: events.id }).from(events).where(eq(events.deckId, deckId)),
+          ),
+        ),
+      )
+      .returning({ eventId: images.eventId })
+      .all();
+    for (const eventId of new Set(removed.map((r) => r.eventId))) {
+      tx.update(events)
+        .set({ version: sql`${events.version} + 1` })
+        .where(eq(events.id, eventId))
+        .run();
+    }
+    if (removed.length > 0) touch(tx, deckId);
+  });
+}
+
 export function deleteEvent(db: Db, userId: string, deckId: string, eventId: string): boolean {
   return db.transaction((tx) => {
     if (!reachDeck(tx, userId, deckId, 'editor')) return false;
@@ -733,7 +799,13 @@ export function uploadsInUse(db: Db, folder: string): Set<string> {
       ),
     )
     .all();
-  return new Set(rows.map((r) => r.key));
+  // Photos from guests (M33) still waiting on a deck are kept in its maker's folder too.
+  const waiting = db
+    .select({ key: sql<string>`json_extract(${guestPosts.photo}, '$.key')` })
+    .from(guestPosts)
+    .where(sql`json_extract(${guestPosts.photo}, '$.key') LIKE ${`${folder}/%`}`)
+    .all();
+  return new Set([...rows, ...waiting].map((r) => r.key));
 }
 
 /** A year in review's name: `2026 in memories`. */

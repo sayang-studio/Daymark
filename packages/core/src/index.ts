@@ -172,6 +172,9 @@ export {
 export type {
   DeckGuestBook,
   GuestBook,
+  GuestPhoto,
+  GuestPhotoPage,
+  GuestPhotos,
   GuestPost,
   GuestPostKind,
   GuestPostStatus,
@@ -182,11 +185,14 @@ export type {
 } from './guestbook';
 export {
   GREETING_MAX,
+  GUEST_PHOTO_CAPTION_MAX,
   GUEST_POST_KINDS,
   GUEST_POST_STATUSES,
   REACTIONS,
   REACTION_LABELS,
   guestBookOpen,
+  guestPhotosFor,
+  guestPhotosOpen,
   noReactions,
 } from './guestbook';
 

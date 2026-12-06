@@ -1,6 +1,6 @@
 // The script public deck pages load.
 import { mountAll } from './browser';
-import { setUpGuestBook } from './guestbook-browser';
+import { setUpGuestBook, setUpGuestPhotoLink } from './guestbook-browser';
 import { registerOffline, setUpInstallHint } from './install';
 import { setUpReminders } from './remind-browser';
 
@@ -9,3 +9,4 @@ setUpInstallHint();
 registerOffline();
 setUpReminders();
 setUpGuestBook();
+setUpGuestPhotoLink();

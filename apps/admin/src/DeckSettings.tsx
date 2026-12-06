@@ -7,6 +7,7 @@ import {
   canArchive,
   type AfterDay,
   type CountdownLayout,
+  type GuestPhotos,
   type MemberDeck,
   type ThemeId,
 } from '@daymark/core';
@@ -24,6 +25,7 @@ export function DeckSettings({
   instanceLayout,
   instanceTheme = 'classic',
   guestBooks = false,
+  guestPhotos: photosAllowed = false,
   onClose,
   onSaved,
   onDelete,
@@ -35,6 +37,8 @@ export function DeckSettings({
   instanceTheme?: ThemeId;
   /** Whether this Daymark lets owners open guest books (M32). */
   guestBooks?: boolean;
+  /** Whether this Daymark lets owners take photos from guests (M33). */
+  guestPhotos?: boolean;
   onClose: () => void;
   onSaved: (deck: MemberDeck) => void;
   onDelete: () => void;
@@ -48,6 +52,9 @@ export function DeckSettings({
   const [afterDay, setAfterDay] = useState<AfterDay>(deck.afterDay ?? 'keep');
   const [keepLink, setKeepLink] = useState(true);
   const [guestBook, setGuestBook] = useState(deck.guestBook ?? { on: false, autoApprove: false });
+  const [guestPhotos, setGuestPhotos] = useState<GuestPhotos>(
+    deck.guestPhotos ?? { on: false, moments: null },
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -73,6 +80,10 @@ export function DeckSettings({
       ...(guestBook.on !== (deck.guestBook?.on ?? false) ||
       guestBook.autoApprove !== (deck.guestBook?.autoApprove ?? false)
         ? { guestBook }
+        : {}),
+      ...(JSON.stringify(guestPhotos) !==
+      JSON.stringify(deck.guestPhotos ?? { on: false, moments: null })
+        ? { guestPhotos }
         : {}),
     };
     const parsed = DeckPatchSchema.safeParse(patch);
@@ -231,6 +242,78 @@ export function DeckSettings({
                 onChange={(autoApprove) => setGuestBook({ ...guestBook, autoApprove })}
               />
             </div>
+          </section>
+        )}
+        {/* Photos from guests (M33): the owners' to ask for, while this Daymark allows it. */}
+        {owner && (photosAllowed || deck.guestPhotos?.on) && (
+          <section className="field-group" aria-labelledby="deck-guest-photos">
+            <h3 className="lbl" id="deck-guest-photos" style={{ margin: 0 }}>
+              Photos from guests
+            </h3>
+            <div className="setting">
+              <div>
+                <span className="setting-title">Guests may add photos</span>
+                <span className="hint">
+                  People signed in here add photos to a moment; you or an editor approve each in the
+                  editor before it shows. They count against your storage.
+                </span>
+              </div>
+              <Switch
+                on={guestPhotos.on}
+                label="Guests may add photos"
+                disabled={!photosAllowed && !guestPhotos.on}
+                onChange={(on) => setGuestPhotos({ ...guestPhotos, on })}
+              />
+            </div>
+            {guestPhotos.on && deck.events.length > 0 && (
+              <fieldset className="field-group" style={{ border: 0, padding: 0, margin: 0 }}>
+                <legend className="hint">For</legend>
+                <label className="radio">
+                  <input
+                    type="radio"
+                    name="guest-photo-moments"
+                    checked={guestPhotos.moments === null}
+                    onChange={() => setGuestPhotos({ ...guestPhotos, moments: null })}
+                  />
+                  <span>Every moment</span>
+                </label>
+                <label className="radio">
+                  <input
+                    type="radio"
+                    name="guest-photo-moments"
+                    checked={guestPhotos.moments !== null}
+                    onChange={() => setGuestPhotos({ ...guestPhotos, moments: [] })}
+                  />
+                  <span>Only these moments</span>
+                </label>
+                {guestPhotos.moments !== null && (
+                  <ul className="guest-photo-moments">
+                    {deck.events.map((event) => {
+                      const chosen = guestPhotos.moments ?? [];
+                      return (
+                        <li key={event.id}>
+                          <label className="check">
+                            <input
+                              type="checkbox"
+                              checked={chosen.includes(event.id)}
+                              onChange={(e) =>
+                                setGuestPhotos({
+                                  ...guestPhotos,
+                                  moments: e.target.checked
+                                    ? [...chosen, event.id]
+                                    : chosen.filter((id) => id !== event.id),
+                                })
+                              }
+                            />
+                            <span>{event.headline}</span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </fieldset>
+            )}
           </section>
         )}
         {owner && (

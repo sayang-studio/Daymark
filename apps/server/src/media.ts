@@ -563,3 +563,11 @@ export function byteRange(
   if (start >= length || start > end || length === 0) return 'unsatisfiable';
   return { start, end };
 }
+
+/** Deletes the stored sizes of guests' photographs; a failure is logged, the rows are gone. */
+export async function removeFiles(store: ObjectStore | null, keys: readonly string[]) {
+  if (!store || keys.length === 0) return;
+  await store.delete(keys.flatMap(storedKeys)).catch((error: unknown) => {
+    console.error(`Couldn’t delete photos from guests: ${String(error)}`);
+  });
+}

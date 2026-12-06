@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 
 import { ApiError, api, type Instance, type Me } from './api';
 import { Dashboard } from './pages/Dashboard';
-import { GUESTBOOK_SIGN_IN, REPORT_SIGN_IN } from './pages/report-words';
+import { GUESTBOOK_SIGN_IN, GUEST_PHOTOS_SIGN_IN, REPORT_SIGN_IN } from './pages/report-words';
 import { SignIn } from './pages/SignIn';
 import { navigate, usePath } from './router';
 
@@ -12,6 +12,9 @@ const Account = lazy(() => import('./pages/Account').then((m) => ({ default: m.A
 const Editor = lazy(() => import('./pages/Editor').then((m) => ({ default: m.Editor })));
 const FirstDeck = lazy(() => import('./pages/FirstDeck').then((m) => ({ default: m.FirstDeck })));
 const Library = lazy(() => import('./pages/Library').then((m) => ({ default: m.Library })));
+const GuestPhotos = lazy(() =>
+  import('./pages/GuestPhotos').then((m) => ({ default: m.GuestPhotos })),
+);
 const Report = lazy(() => import('./pages/Report').then((m) => ({ default: m.Report })));
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
 const AddSecondStep = lazy(() =>
@@ -107,6 +110,8 @@ export function App() {
     location.replace(`/d/${greeting}`);
     return loading;
   }
+  // Adding photos to a moment (M33): signed in, on the management app's own page.
+  const adding = /^\/guest-photos\/([^/]+)\/([^/]+)$/.exec(path);
   if (state.kind === 'signed-out') {
     if (path === '/forgot-password' && state.instance.mail) {
       return (
@@ -119,7 +124,15 @@ export function App() {
       <SignIn
         instance={state.instance}
         notice={notice}
-        heading={reporting ? REPORT_SIGN_IN : greeting ? GUESTBOOK_SIGN_IN : null}
+        heading={
+          reporting
+            ? REPORT_SIGN_IN
+            : greeting
+              ? GUESTBOOK_SIGN_IN
+              : adding
+                ? GUEST_PHOTOS_SIGN_IN
+                : null
+        }
         onSignedIn={() => void load()}
       />
     );
@@ -154,6 +167,11 @@ export function App() {
             video={state.instance.video}
             key={editing[1]}
           />
+        ) : adding?.[1] && adding[2] ? (
+          <GuestPhotos
+            deckRef={decodeURIComponent(adding[1])}
+            momentId={decodeURIComponent(adding[2])}
+          />
         ) : reporting ? (
           <Report
             deckRef={decodeURIComponent(reporting)}
@@ -180,6 +198,7 @@ export function App() {
             single={state.instance.mode === 'single-owner'}
             archive={path === '/archive'}
             guestBooks={state.instance.guestBooks}
+            guestPhotos={state.instance.guestPhotos}
             onSignOut={() => void signOut()}
           />
         )}

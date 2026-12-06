@@ -11,3 +11,10 @@ export const GUESTBOOK_SIGN_IN = {
   subtitle:
     'Greetings and reactions come from people with an account here. Once you’re signed in, you go straight back to the deck.',
 };
+
+/** What the sign-in screen says on the way to adding photos to a moment (M33). */
+export const GUEST_PHOTOS_SIGN_IN = {
+  title: 'Sign in to add photos',
+  subtitle:
+    'Photos come from people with an account here, and the deck’s owner sees them before anyone else does.',
+};

@@ -56,6 +56,7 @@ import {
   type Db,
   type User,
   forgetUnconfirmed,
+  guestPhotoKeys,
 } from '@daymark/db';
 import {
   calendarEvent,
@@ -68,6 +69,8 @@ import {
   embedOptions,
   googleCalendarUrl,
   guestBookOpen,
+  guestPhotosFor as guestPhotosAllow,
+  guestPhotosOpen,
   KIOSK_DEFAULT,
   kioskVersionPath,
   longDate,
@@ -127,12 +130,13 @@ import { embedScript } from './embed-script';
 import type { UpdateStatus } from './update';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
 import { memberApi, requireRole } from './members';
-import { checkImageSources, imageApi, imageSaver, mediaRoute } from './media';
+import { checkImageSources, imageApi, imageSaver, mediaRoute, removeFiles } from './media';
 import { heldChange, moderationApi, quotaGuard, reportApi, usageApi } from './moderation';
 import { deckEventsLd } from './discover';
 import { deckVersion } from './kiosk';
 import { landingPage } from './landing';
-import { guestBookApi } from './guestbook';
+import { guestBookApi, openMoments } from './guestbook';
+import { guestPhotoApi } from './guestphotos';
 import { mcpApi } from './mcp';
 import { nextApi, type Asker } from './next';
 import { apiDocsPage, openApiDocument } from './openapi';
@@ -740,6 +744,24 @@ export function createApp({
     return { source: `/d/${ref}/guestbook.json`, action: `/api/guestbook/${ref}` };
   };
 
+  // “Add photos” (M33) on the moments that take them: open (not covered), and chosen if the deck
+  // chose. The upload page itself is in the management app, behind a session.
+  const guestPhotosFor = (
+    c: Context,
+    deck: Deck,
+    events: readonly { id: string }[],
+    settings: InstanceSettings,
+  ) => {
+    if (!guestPhotosOpen(deck, settings)) return null;
+    const open = new Set(openMoments(db, deck, now()));
+    const ids = events.map((e) =>
+      open.has(e.id) && guestPhotosAllow(deck, settings, e.id) ? e.id : '',
+    );
+    if (!ids.some(Boolean)) return null;
+    const ref = encodeURIComponent(c.req.param('ref') ?? '');
+    return { base: `/app/guest-photos/${ref}/`, ids };
+  };
+
   app.get('/d/:ref', async (c) => {
     pageHeaders(c);
     const { found, isMember, gate: gated } = await deckAccess(c);
@@ -785,6 +807,7 @@ export function createApp({
       // Visitors of a deck anyone with the link opens may report it (M38); members change it.
       reportHref: kiosk ? null : reportFor(c, deck, isMember),
       guestBook: kiosk ? null : guestBookFor(c, deck, settings),
+      guestPhotos: kiosk ? null : guestPhotosFor(c, deck, presented.events, settings),
       share: {
         title: deck.name,
         description:
@@ -848,16 +871,19 @@ export function createApp({
   };
   app.get('/d/:ref/card.jpg', (c) => card(c, null));
 
+  // The guest book (M32) and photos from guests (M33) open behind the deck's own access.
+  const guestBookAccess = async (c: Context) => {
+    const seen = await deckAccess(c);
+    return seen.found && !seen.gate ? { deck: seen.found.deck, isMember: seen.isMember } : null;
+  };
   // The guest book (M32): the deck page reads it here; people signed in write through /api.
   const guestBook = guestBookApi({
     db,
     now,
     body,
-    access: async (c) => {
-      const seen = await deckAccess(c);
-      return seen.found && !seen.gate ? { deck: seen.found.deck, isMember: seen.isMember } : null;
-    },
+    access: guestBookAccess,
     viewer: (c) => sessionUser(auth, db, c.req.raw),
+    store,
   });
   app.route('/d', guestBook.page);
 
@@ -998,6 +1024,7 @@ export function createApp({
       reminders: remindersFor(c, deck),
       reportHref: reportFor(c, deck, isMember),
       guestBook: guestBookFor(c, deck, settings),
+      guestPhotos: guestPhotosFor(c, deck, alone ? [event] : presented.events, settings),
       share: {
         title: momentTitle(event, t),
         description: `${longDate(event.instant, event.timeZone)} · ${deck.name}`,
@@ -1095,13 +1122,17 @@ export function createApp({
       return gate(c, found, 'That isn’t the password. Check it with whoever shared the deck.', 401);
     }
     attempts.clear(who);
-    setCookie(c, unlockCookieName(deck.id), unlockToken(secret, deck.id, found.passwordHash), {
-      path: '/d/',
-      httpOnly: true,
-      sameSite: 'Lax',
-      secure: baseUrl.protocol === 'https:',
-      maxAge: UNLOCK_SECONDS,
-    });
+    // The guest book (M32) and photos from guests (M33) are reached under /api, behind the same
+    // gate: the cookie goes there too, and nowhere else.
+    for (const path of ['/d/', '/api/guestbook/', '/api/guest-photos/']) {
+      setCookie(c, unlockCookieName(deck.id), unlockToken(secret, deck.id, found.passwordHash), {
+        path,
+        httpOnly: true,
+        sameSite: 'Lax',
+        secure: baseUrl.protocol === 'https:',
+        maxAge: UNLOCK_SECONDS,
+      });
+    }
     return c.redirect(here(c), 303);
   };
   app.post('/d/:ref', unlock);
@@ -1166,6 +1197,8 @@ export function createApp({
       mcp: getSettings(db).mcp,
       // Whether owners may open a guest book on their decks (M32).
       guestBooks: getSettings(db).guestBooks,
+      // Whether owners may take photos from guests on their decks (M33).
+      guestPhotos: getSettings(db).guestPhotos,
     }),
   );
 
@@ -1512,6 +1545,9 @@ export function createApp({
     if (patch.guestBook?.on && !getSettings(db).guestBooks) {
       throw new HTTPException(400, { message: 'This Daymark doesn’t allow guest books' });
     }
+    if (patch.guestPhotos?.on && !getSettings(db).guestPhotos) {
+      throw new HTTPException(400, { message: 'This Daymark doesn’t allow photos from guests' });
+    }
     const update: DeckUpdate = { ...patch };
     if (password !== undefined) {
       update.passwordHash = password === null ? null : await hashPassword(password);
@@ -1522,9 +1558,12 @@ export function createApp({
     if (!deck.enabled || deck.access !== 'link' || deck.archived) forgetVisitors(db, deck.id);
     return c.json(deck);
   });
-  api.delete('/decks/:deck', (c) => {
+  api.delete('/decks/:deck', async (c) => {
     role(c, 'owner');
+    // Photos from guests (M33) go with the deck: their files are gone once their rows are.
+    const guestFiles = guestPhotoKeys(db, { deckId: c.req.param('deck') });
     if (!deleteDeck(db, c.get('user').id, c.req.param('deck'))) throw notFound();
+    await removeFiles(store, guestFiles);
     return c.body(null, 204);
   });
   api.post('/decks/:deck/duplicate', async (c) => {
@@ -1584,11 +1623,13 @@ export function createApp({
     if (!event) throw notFound();
     return c.json(event);
   });
-  api.delete('/decks/:deck/events/:event', (c) => {
+  api.delete('/decks/:deck/events/:event', async (c) => {
     role(c, 'editor');
+    const guestFiles = guestPhotoKeys(db, { eventId: c.req.param('event') });
     if (!deleteEvent(db, c.get('user').id, c.req.param('deck'), c.req.param('event'))) {
       throw notFound();
     }
+    await removeFiles(store, guestFiles);
     return c.body(null, 204);
   });
   api.post('/decks/:deck/events/:event/duplicate', (c) => {
@@ -1646,6 +1687,10 @@ export function createApp({
   if (vapid) api.route('/', memberReminderApi({ db, baseUrl, now, mailer, vapid, secret, body }));
   api.route('/', photoApi({ keys: photoKeys, fetcher }));
   api.route('/', guestBook.api);
+  api.route(
+    '/',
+    guestPhotoApi({ db, now, access: guestBookAccess, save: images.save, store, quotas }),
+  );
   api.route('/admin', adminApi(people));
   app.route('/api', api);
   return app;

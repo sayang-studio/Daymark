@@ -30,6 +30,7 @@ import {
   withdrawInvite,
   type Db,
   type User,
+  guestPhotoKeys,
 } from '@daymark/db';
 import type { ObjectStore } from '@daymark/storage';
 import { Hono, type Context } from 'hono';
@@ -47,7 +48,7 @@ import {
 } from './auth';
 import type { Mode } from './config';
 import type { Mailer } from './mail';
-import { uploadFolder } from './media';
+import { removeFiles, uploadFolder } from './media';
 
 type Env = { Variables: { user: User } };
 
@@ -306,6 +307,8 @@ export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions
   });
   api.delete('/users/:id', async (c) => {
     const user = target(c, { notSelf: true });
+    // Photos they added to others' decks (M33) and that wait there go too; approved ones stay.
+    const guestFiles = guestPhotoKeys(db, { userId: user.id });
     await oneAtATime(async () => {
       keepAnAdmin(user.id);
       handOverDecks(db, user.id);
@@ -317,6 +320,7 @@ export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions
     await store?.delete(files).catch((error: unknown) => {
       console.error(`Couldn’t delete the uploads of a deleted account: ${String(error)}`);
     });
+    await removeFiles(store, guestFiles);
     return c.body(null, 204);
   });
 

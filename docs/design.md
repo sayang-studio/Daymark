@@ -48,7 +48,10 @@ It has two pages:
   the daily summary switch), Quotas, People's Decks and Storage columns and the “Disable the
   account” dialog, the account's “Your storage”, the over-quota error in the editor and the
   held-deck notice in share and access; from M32, Settings → Guests, deck settings' Guest book
-  section and the editor's guest book panel with its waiting count;
+  section and the editor's guest book panel with its waiting count; from M33, the upload page on
+  a phone (`GuestPhotosUpload`: choose photos, a line, progress, waiting, shown, couldn't add it)
+  and `GuestPhotosManage` (Settings → Guests' photos switch, deck settings' “Guests may add photos”
+  with its moments, “Add photos” in the deck's header, the editor's photos from guests);
   and, from M35, sign-in with Google, Facebook and GitHub, “Email me a sign-in link”, joining and
   “Check your mail”, the sign-in errors (confirm first, waiting for an admin, invitation only,
   domain, sign in another way first), the account's connected accounts (with and without a

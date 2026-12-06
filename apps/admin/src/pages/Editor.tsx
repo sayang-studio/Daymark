@@ -3,6 +3,7 @@ import {
   EventPatchSchema,
   ImageUrlSchema,
   RouteSchema,
+  guestPhotosFor,
   byTime,
   isPast,
   occurrence,
@@ -1167,6 +1168,24 @@ export function Editor({
       save.queue(id, found.mine);
     }
   };
+  // A guest's photo (M33) joined or left a moment on the server: take its new photographs and
+  // version, so the next save isn't refused as stale.
+  const refreshMoment = (id: string) => {
+    api.deck(deckId).then(
+      (d) => {
+        const fresh = d.events.find((e) => e.id === id);
+        if (!fresh) return;
+        save.rebase(id, fresh.version);
+        setDeck((current) =>
+          current
+            ? { ...current, events: current.events.map((e) => (e.id === id ? fresh : e)) }
+            : current,
+        );
+        setFormRev((n) => n + 1);
+      },
+      () => setError('Couldn’t load the moment’s photographs. Reload the page.'),
+    );
+  };
   const orderChain = useRef<Promise<void>>(Promise.resolve());
 
   const editEvent = (id: string, patch: EventPatch) => {
@@ -1621,7 +1640,9 @@ export function Editor({
                   eventId={selected.id}
                   book={guestBook}
                   open={settings.guestBooks && !!deck.guestBook?.on}
+                  photosOpen={guestPhotosFor(deck, settings, selected.id)}
                   onChanged={setGuestBook}
+                  onMomentChanged={() => refreshMoment(selected.id)}
                 />
               )
             }
@@ -1722,6 +1743,7 @@ export function Editor({
           instanceLayout={resolveTheme(settings.defaultTheme).countdown}
           instanceTheme={resolveTheme(settings.defaultTheme).preset}
           guestBooks={settings.guestBooks}
+          guestPhotos={settings.guestPhotos}
           onClose={() => setEditingSettings(false)}
           onSaved={(d) => {
             setDeck((current) => ({ ...d, events: current?.events ?? d.events }));

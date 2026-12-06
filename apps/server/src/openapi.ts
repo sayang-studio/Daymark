@@ -561,7 +561,8 @@ const ROUTES: Route[] = [
     path: '/api/decks/{deck}/guestbook/{id}',
     tag: 'Decks',
     access: 'write',
-    summary: 'Approve or hide a greeting (M32): `{ "status": "approved" }` or `"hidden"`.',
+    summary:
+      'Approve or hide a greeting (M32): `{ "status": "approved" }` or `"hidden"`. Approving a photo from a guest (M33) adds it to the moment’s photographs, or its memory’s album once the day is over (409 `full` when there is no room); a photo is never hidden, only deleted.',
     body: 'GuestPostDecision',
   },
   {
@@ -569,7 +570,8 @@ const ROUTES: Route[] = [
     path: '/api/decks/{deck}/guestbook/{id}',
     tag: 'Decks',
     access: 'write',
-    summary: 'Delete a greeting from the deck’s guest book (M32).',
+    summary:
+      'Delete a greeting (M32), or reject a photo from a guest (M33): it leaves the moment and its files are deleted.',
     ok: noContent,
   },
   {
@@ -580,6 +582,31 @@ const ROUTES: Route[] = [
     summary:
       'Leave a greeting on a moment of a deck whose guest book is open (M32), signed in: it waits for an owner unless the deck shows greetings at once. 429 beyond 10 in ten minutes or 10 waiting, 409 `full` at 500 on a moment.',
     body: 'GreetingCreate',
+  },
+  {
+    method: 'get',
+    path: '/api/guest-photos/{ref}/{moment}',
+    tag: 'Decks',
+    access: 'session',
+    summary:
+      'The upload page for photos from guests (M33): the deck and moment, your own photos on it and how many more you may add. 404 unless the instance and the deck take photos on this moment and it isn’t covered.',
+  },
+  {
+    method: 'post',
+    path: '/api/guest-photos/{ref}/{moment}',
+    tag: 'Decks',
+    access: 'session',
+    summary:
+      'Add a photo to a moment (M33), signed in (`multipart/form-data`: `file`, and an optional `caption` of up to 200 characters). It is resized and stored without its metadata, counts against the deck maker’s storage, and waits for an owner. 429 beyond 20 in ten minutes or 10 waiting, 409 `full` at 30 on a deck, 403 `quota` when the deck has no room.',
+  },
+  {
+    method: 'delete',
+    path: '/api/guest-photos/{ref}/photos/{id}',
+    tag: 'Decks',
+    access: 'session',
+    summary:
+      'Take back a photo you added (M33) and its files, until an owner has approved it (409 `approved` after).',
+    ok: noContent,
   },
   {
     method: 'put',
