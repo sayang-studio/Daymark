@@ -62,7 +62,7 @@ function limiter(limit: number, windowMs: number) {
 }
 
 /** The moments of a deck that have a guest book now: shown to visitors and not covered. */
-function openMoments(db: Db, deck: Deck, t: number): string[] {
+export function openMoments(db: Db, deck: Deck, t: number): string[] {
   return presentDeck(deck, getSettings(db), t)
     .events.filter((e) => !e.covered)
     .map((e) => e.id);

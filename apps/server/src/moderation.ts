@@ -52,6 +52,7 @@ import type { z } from 'zod';
 
 import { isLastAdmin, serially, type Auth } from './auth';
 import type { Mail, Mailer } from './mail';
+import { openMoments } from './guestbook';
 import { uploadFolder } from './media';
 
 type Env = { Variables: { user: User } };
@@ -74,13 +75,17 @@ function reportableDeck(db: Db, ref: string): Deck | null {
  * The greeting a visitor may report (M32): an approved one, in an open guest book on a deck they
  * may report. Anything else answers like a missing greeting.
  */
-function reportableGuestGreeting(db: Db, id: string) {
+function reportableGuestGreeting(db: Db, id: string, t: number) {
   const greeting = reportableGreeting(db, id);
   const owner = greeting && deckById(db, greeting.deckId);
   const deck = owner && reportableDeck(db, owner.slug ?? owner.id);
   if (!greeting || !deck || !guestBookOpen(deck, getSettings(db))) return null;
+  // Only a greeting the deck page shows: on a moment that isn't covered or hidden, by a writer
+  // whose account isn't disabled.
+  if (!openMoments(db, deck, t).includes(greeting.eventId)) return null;
   const post = guestPostById(db, id);
-  return post ? { deck, post } : null;
+  if (!post || getUser(db, post.author.id)?.disabled) return null;
+  return { deck, post };
 }
 
 /** `/api/reports`: a signed-in person's report of a deck or a greeting (never a token: tokens.ts). */
@@ -102,7 +107,7 @@ export function reportApi({ db, body, now }: { db: Db; body: Body; now: () => nu
 
   // A greeting's report form (M32): the greeting's words and writer, and its deck's name.
   api.get('/reports/greeting/:id', (c) => {
-    const found = reportableGuestGreeting(db, c.req.param('id'));
+    const found = reportableGuestGreeting(db, c.req.param('id'), now());
     if (!found) throw notFound();
     const me = c.get('user').id;
     return c.json({
@@ -149,7 +154,7 @@ export function reportApi({ db, body, now }: { db: Db; body: Body; now: () => nu
 
   // Members approve and hide greetings in the editor; only visitors report them.
   const reportGreeting = (c: Context<Env>, input: z.infer<typeof ReportCreateSchema>) => {
-    const found = reportableGuestGreeting(db, input.target);
+    const found = reportableGuestGreeting(db, input.target, now());
     if (!found) throw notFound();
     const me = c.get('user').id;
     if (deckRole(db, me, found.deck.id) !== null) {
