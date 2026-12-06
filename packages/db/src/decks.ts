@@ -1,4 +1,4 @@
-import { MAX_ALBUM, MAX_IMAGES, afterDayShow, momentYear } from '@daymark/core';
+import { MAX_ALBUM, MAX_DECK_IMAGES, MAX_IMAGES, afterDayShow, momentYear } from '@daymark/core';
 import type {
   AfterDay,
   Deck,
@@ -456,7 +456,7 @@ export function importDeck(db: Db, ownerId: string, input: DeckImport): MemberDe
       })
       .run();
     insertMember(tx, id, ownerId, 'owner');
-    insertDeckImages(tx, id, (input.images ?? []).slice(0, MAX_IMAGES));
+    insertDeckImages(tx, id, (input.images ?? []).slice(0, MAX_DECK_IMAGES));
     input.events
       .slice(0, MAX_EVENTS)
       .forEach((event, position) => insertEvent(tx, id, position, event));

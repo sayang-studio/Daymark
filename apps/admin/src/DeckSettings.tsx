@@ -4,7 +4,7 @@
 import {
   COUNTDOWN_LAYOUTS,
   DeckPatchSchema,
-  MAX_IMAGES,
+  MAX_DECK_IMAGES,
   canArchive,
   type AfterDay,
   type CountdownLayout,
@@ -239,13 +239,13 @@ export function DeckSettings({
               onAdd={(added) => {
                 setPhotos((list) => {
                   const next = [...list, ...added];
-                  if (next.length > MAX_IMAGES) {
+                  if (next.length > MAX_DECK_IMAGES) {
                     setErrors((e) => ({
                       ...e,
-                      images: `A deck holds at most ${String(MAX_IMAGES)} photographs of its own.`,
+                      images: `A deck holds at most ${String(MAX_DECK_IMAGES)} photographs of its own.`,
                     }));
                   }
-                  return next.slice(0, MAX_IMAGES);
+                  return next.slice(0, MAX_DECK_IMAGES);
                 });
               }}
             />

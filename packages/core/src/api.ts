@@ -21,6 +21,7 @@ import {
   LocalDateTimeSchema,
   ProgrammeSchema,
   MAX_ALBUM,
+  MAX_DECK_IMAGES,
   MAX_IMAGES,
   RepeatSchema,
   RevealSchema,
@@ -87,7 +88,7 @@ export const DeckPatchSchema = z
      * The deck's own photographs (M44), whole and in order: one slideshow behind every moment
      * without photographs of its own.
      */
-    images: z.array(ImageInputSchema).max(MAX_IMAGES),
+    images: z.array(ImageInputSchema).max(MAX_DECK_IMAGES),
   })
   .partial()
   .strict();

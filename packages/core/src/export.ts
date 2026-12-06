@@ -9,7 +9,7 @@ import {
   KioskSecondsSchema,
   ProgrammeSchema,
   MAX_ALBUM,
-  MAX_IMAGES,
+  MAX_DECK_IMAGES,
   LocalDateTimeSchema,
   RepeatSchema,
   RevealSchema,
@@ -175,7 +175,7 @@ export const DeckExportV7Schema = DeckExportV6Schema.extend({
 export const DeckExportV8Schema = DeckExportV7Schema.extend({
   version: z.literal(8),
   deck: DeckExportV7Schema.shape.deck.extend({
-    images: z.array(ExportImageV6Schema).max(MAX_IMAGES).optional(),
+    images: z.array(ExportImageV6Schema).max(MAX_DECK_IMAGES).optional(),
   }),
 });
 

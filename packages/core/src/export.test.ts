@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { EXPORT_FORMAT, EXPORT_VERSION, exportDeck, parseDeckExport } from './export';
 import { sampleDeck, sampleEvent } from './fixtures';
+import { MAX_DECK_IMAGES } from './schema';
 
 const at = '2026-12-04T12:00:00.000Z';
 const fileFor = (image: { id: string }) => `images/${image.id}.jpg`;
@@ -312,7 +313,10 @@ describe('parseDeckExport', () => {
       expect(v7.value.version).toBe(EXPORT_VERSION);
       expect(v7.value.deck.images).toBeUndefined();
     }
-    const tooMany = { ...doc, deck: { ...doc.deck, images: Array(21).fill(doc.deck.images?.[1]) } };
+    const tooMany = {
+      ...doc,
+      deck: { ...doc.deck, images: Array(MAX_DECK_IMAGES + 1).fill(doc.deck.images?.[1]) },
+    };
     expect(parseDeckExport(JSON.parse(JSON.stringify(tooMany))).ok).toBe(false);
   });
 
