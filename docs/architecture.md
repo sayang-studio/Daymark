@@ -71,7 +71,7 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   recovery codes (HMAC-SHA-256 hashes); `passkeys` holds each passkey's public key, credential id,
   name and counter; `sessions.second_step` marks a session that signed in with a passkey or was
   open when an admin started requiring a second step.
-- **Invite**: a one-time link an admin made: the SHA-256 of its token, an optional email, the
+- **Invite**: a one-time link an admin made: the peppered hash of its token (M42), an optional email, the
   role it gives, who made it, when it runs out (seven days) and when it was used. A deck's
   owner makes one too (M23): then it also names the deck and the deck role it gives.
 - **Deck member** (`deck_members`, M23): deck, user, role (`owner` | `editor` | `viewer`), the
@@ -109,14 +109,14 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   number and nothing about who (`deck_views`, M22). `/d/<ref>` adds one when the viewer isn't the
   member, got past any gate and doesn't name itself a crawler or link preview; the views go with a
   deleted deck and a copy starts at none.
-- **Access token** (`api_tokens`, M29): owner, name, scope (`read` | `write`), the SHA-256 of
-  the token, its first characters to recognise it by, when it runs out and when it was last used.
-- **Webhook** (`webhooks`, M29): one per deck: its address, signing secret, the time up to which
+- **Access token** (`api_tokens`, M29): owner, name, scope (`read` | `write`), the peppered hash
+  of the token (M42), its first characters to recognise it by, when it runs out and when it was last used.
+- **Webhook** (`webhooks`, M29): one per deck: its address, signing secret (sealed, M42), the time up to which
   arrived moments were sent (`checkedAt`), who set it (`setBy`: its calls keep that person's
   admin rights only while they are an owner of the deck) and the last call's time, status and error.
 - **Reminder** (`reminders`, M24): a deck, optionally one moment, and either a member (`userId`:
   their choice for the deck, or for one moment, overriding it) or a visitor (an email address, or a
-  push address with its two keys, and whether a mailed one is confirmed); the offsets, the local time
+  push address with its two keys, the auth secret sealed (M42), and whether a mailed one is confirmed); the offsets, the local time
   and, for members, mail and push; and the time up to which reminders were sent (`checkedAt`).
 - **Guest post** (`guest_posts`, M32): something a signed-in guest left on a moment (`kind`:
   `greeting`, or `photo` from M33 with its stored `photo` key and size), its deck, moment and
@@ -132,7 +132,7 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   A deck an admin acted on carries `moderation` (`unlisted` | `disabled`, when and the reasons);
   an admin's `report_summary_at` is null without the daily summary, or how far it has mailed.
 - **Push device** (`push_devices`, M24): a member's browser that takes notifications: its push
-  address and keys.
+  address and keys, the auth secret sealed (M42).
 - **Instance settings**: registration (`open` | `approval` | `closed`) and the email domains that
   may join (M35), which image sources are on, default
   theme choices, whether `/` shows the landing page, whether search engines may index it, and
@@ -201,7 +201,7 @@ Deployment configuration comes from environment variables, validated with zod at
 `apps/server`; runtime settings live in the database and are edited in the management app. Hosts
 are never hard-coded: `DAYMARK_BASE_URL` names the public origin. The variables are in
 `apps/server/src/config.ts`: `DAYMARK_BASE_URL`, `DAYMARK_DATA_DIR`, `PORT`, `HOST`,
-`DAYMARK_MODE`, `DAYMARK_SECRET`, `DAYMARK_TRUST_PROXY`, the optional first owner
+`DAYMARK_MODE`, `DAYMARK_SECRET` (and `DAYMARK_OLD_SECRETS`, M42), `DAYMARK_TRUST_PROXY`, the optional first owner
 (`DAYMARK_OWNER_EMAIL`, `DAYMARK_OWNER_PASSWORD`, `DAYMARK_OWNER_NAME`) and image storage:
 `DAYMARK_STORAGE` (`folder`, the default, keeps images in `<data dir>/media`; `s3` uses a bucket)
 with `DAYMARK_S3_ENDPOINT`, `DAYMARK_S3_BUCKET`, `DAYMARK_S3_REGION`, `DAYMARK_S3_ACCESS_KEY_ID`,
@@ -324,6 +324,92 @@ summary marks. `apps/server/src/moderation.ts` has the signed-in report routes (
 never a token), the admins' queue under `/api/admin/reports`, `quotaGuard` (usage from the
 store's `sizes` of `uploads/<user>/` and the decks a person made, checked before a deck, upload or
 import) and `sendReportSummaries`, which runs after the reminders on the same timer and alarm.
+
+## Security
+
+The rules every milestone keeps (M42). How to report a vulnerability is in
+[`SECURITY.md`](../SECURITY.md).
+
+**Kept as a hash: what Daymark only compares.** It can't be turned back, even with the server's
+key.
+
+| What                                | How                                                                      | Where                        |
+| ----------------------------------- | ------------------------------------------------------------------------ | ---------------------------- |
+| Account passwords                   | scrypt (Better Auth's default)                                           | `accounts.password`          |
+| Deck passwords                      | scrypt, 16-byte salt, compared in constant time                          | `access.ts`                  |
+| Access tokens, invitation links     | HMAC-SHA-256 with a pepper derived from `DAYMARK_SECRET`, `h1:` in front | `secrets.ts` (`tokenHasher`) |
+| Recovery codes (M31)                | HMAC-SHA-256 with a key derived from `DAYMARK_SECRET`                    | `auth.ts`                    |
+| Password, sign-in and confirm links | SHA-256 (Better Auth's `storeIdentifier: 'hashed'`)                      | `verifications.identifier`   |
+
+The tokens are 192 bits or more of randomness, so a fast keyed hash is enough; the pepper means a
+copy of the database alone can't even test a guess. Hashes stored before M42 (plain SHA-256) and
+under an older secret still match, and a token found by one is stored under the current pepper.
+
+**Sealed: what Daymark must read back.** AES-256-GCM, a random 96-bit nonce per value, a key per
+purpose derived from `DAYMARK_SECRET` with HKDF-SHA-256 (the purpose is also the associated data,
+so a value can't be opened as another), stored as `dmk1.<key id>.<nonce>.<ciphertext>`. The key id
+is eight hex characters derived from the secret. `secrets.ts` does it with WebCrypto, the same on
+Node and Workers; `packages/db` only stores the strings.
+
+| What                                | Purpose          | Where                                    |
+| ----------------------------------- | ---------------- | ---------------------------------------- |
+| A webhook's signing secret          | `webhook-secret` | `webhooks.secret`                        |
+| A browser's push auth secret        | `push-auth`      | `push_devices.auth`, `reminders.auth`    |
+| An authenticator app's secret (M31) | Better Auth's    | `two_factors.secret`, XChaCha20-Poly1305 |
+
+Every start (`main.ts`, and `start()` in `worker.ts`) runs `sealStoredSecrets` after the
+migrations: it seals values stored as they are (from before M42) and seals again those under an
+older key; a value no key opens is counted and left alone. The columns stay text, so no SQL
+migration was needed. A new secret goes into `DAYMARK_SECRET` with the old one in
+`DAYMARK_OLD_SECRETS` (comma-separated, newest first) until the next start has sealed everything
+again. On Workers, a secret the Durable Object made before `DAYMARK_SECRET` was set counts as an
+older one by itself. Not sealed: a push address (a capability URL with a unique index, useless
+without the keys) and the p256dh public key. Export files carry none of these.
+
+**Sessions and cookies.** Better Auth's session cookie (`daymark.session_token`) is HTTP-only,
+`SameSite=Lax`, `Secure` with a `__Secure-` prefix over HTTPS, and signed with `DAYMARK_SECRET`;
+sessions last seven days, are refreshed daily and end on a password reset (and on a change, when
+the person asks). A deck's unlock cookie is HTTP-only, `Lax`, `Secure` over HTTPS and scoped to
+the deck's path.
+
+**Headers.** Every answer has `X-Content-Type-Options`, `Referrer-Policy: same-origin`, HSTS,
+`X-Frame-Options: SAMEORIGIN` (not on an embed) and a `Permissions-Policy` turning off the camera,
+microphone, location, payment and device access. Every HTML page has a content policy: the
+public pages' `PAGE_CSP` (own scripts only, `frame-ancestors 'self'`), the embed's `EMBED_CSP`
+(framed by any site), the management app's `ADMIN_CSP` (also `blob:` previews and the push
+worker) and for JSON `default-src 'none'; frame-ancestors 'none'`. No route sends CORS headers.
+Changes through `/api` with a cookie must come from Daymark's own origin.
+
+**Rate limits.** Better Auth limits sign-in, sign-up, password links, magic links, confirmation
+mail and the second step per address. `limits.ts` limits `/api` per address before sign-in (all
+requests; invitation links tighter) and per person or token after (all requests; uploads and
+imports, webhook tests, photo search, reports, invitations, joining and new tokens tighter).
+Routes keep their own narrower limits: a deck's password, greetings, guests' photos, visitors'
+reminders, the MCP endpoint. All are fixed windows in memory: one server's, or the one Durable
+Object's on Workers.
+
+**Fetching addresses.** The server fetches an address someone gave only for a webhook and a
+calendar link: `http(s)` only, no credentials, no names or addresses on a private network
+(checked again on each redirect, at most three for a calendar, none for a webhook), and on Node
+`webhook-node.ts` connects to the address it checked. Push goes only to known push services,
+photo search only to Unsplash's and Pexels' APIs, the update check only to GitHub; cards and
+prints never fetch.
+
+**Logs and errors.** An unexpected error is logged as its kind, message and stack, without a
+failed query's parameters (`log.ts`); a mail failure as its kind only, as the error may hold the
+address. Visitors are told only that something went wrong. Secrets, tokens and passwords are
+never logged or answered after they are first shown.
+
+**Post-quantum, said plainly.** Everything Daymark does itself is symmetric with 256-bit keys:
+AES-256-GCM, HMAC-SHA-256, HKDF-SHA-256, SHA-256 and scrypt, which a quantum computer weakens
+(Grover) but doesn't break. Nothing weaker is used: no MD5, SHA-1 or short keys. Two exceptions
+are fixed by their protocols: Web Push encrypts with `aes128gcm` and an ECDH P-256 key (RFC 8291),
+and signs with ES256 (VAPID, RFC 8292); those change when the browsers' push services do.
+Public-key cryptography otherwise sits outside Daymark: TLS belongs to the reverse proxy or
+Cloudflare, which can negotiate hybrid X25519 with ML-KEM (see the self-hosting guide), and
+passkeys use the signature algorithms browsers and authenticators support (ES256, RS256), which
+aren't post-quantum yet; Daymark accepts what Better Auth's passkey plugin accepts and will take
+ML-DSA when WebAuthn does.
 
 ## Deployment targets
 
