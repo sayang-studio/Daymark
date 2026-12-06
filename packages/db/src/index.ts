@@ -178,6 +178,7 @@ export {
   deleteGuestPost,
   guestPhotoCounts,
   guestPhotoKeys,
+  uploadKeysInUse,
   guestPostById,
   guestPostCounts,
   hideGuestPost,

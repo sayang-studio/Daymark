@@ -320,7 +320,7 @@ export function adminApi({ db, auth, baseUrl, mode, store, body }: PeopleOptions
     await store?.delete(files).catch((error: unknown) => {
       console.error(`Couldn’t delete the uploads of a deleted account: ${String(error)}`);
     });
-    await removeFiles(store, guestFiles);
+    await removeFiles(db, store, guestFiles);
     return c.body(null, 204);
   });
 

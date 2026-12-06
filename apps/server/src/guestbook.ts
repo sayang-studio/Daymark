@@ -241,7 +241,7 @@ export function guestBookApi({
     // A photograph (M33) leaves the moment it joined, and its files go.
     if (found.photo) {
       removeGuestImage(db, deckId, found.photo.key);
-      await removeFiles(store, [found.photo.key]);
+      await removeFiles(db, store, [found.photo.key]);
     }
     return c.body(null, 204);
   });

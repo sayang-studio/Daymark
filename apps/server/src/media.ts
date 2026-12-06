@@ -35,6 +35,7 @@ import {
   updateCollection,
   updateLibraryImage,
   type Db,
+  uploadKeysInUse,
   type User,
 } from '@daymark/db';
 import {
@@ -565,9 +566,12 @@ export function byteRange(
 }
 
 /** Deletes the stored sizes of guests' photographs; a failure is logged, the rows are gone. */
-export async function removeFiles(store: ObjectStore | null, keys: readonly string[]) {
-  if (!store || keys.length === 0) return;
-  await store.delete(keys.flatMap(storedKeys)).catch((error: unknown) => {
+export async function removeFiles(db: Db, store: ObjectStore | null, keys: readonly string[]) {
+  // Called once the rows are gone; a copy of the deck or moment may still show the same files.
+  const used = uploadKeysInUse(db, keys);
+  const gone = keys.filter((key) => !used.has(key));
+  if (!store || gone.length === 0) return;
+  await store.delete(gone.flatMap(storedKeys)).catch((error: unknown) => {
     console.error(`Couldn’t delete photos from guests: ${String(error)}`);
   });
 }

@@ -387,6 +387,25 @@ describe('approval', () => {
     expect((await deck()).events.find((e) => e.id === lakeId)?.images).toEqual([]);
   });
 
+  it('keeps the files a copy of the deck still shows', async () => {
+    await openPhotos();
+    const made = (await add(ben)).body;
+    await decide(ana, made.id, 'approved');
+    const copy = await call<MemberDeck>(`/api/decks/${deckId}/duplicate`, {
+      method: 'POST',
+      cookie: ana.cookie,
+    });
+    expect(copy.status).toBe(201);
+    await call(`/api/decks/${deckId}/guestbook/${made.id}`, {
+      method: 'DELETE',
+      cookie: ana.cookie,
+    });
+    expect(
+      (await call(`/api/decks/${deckId}`, { method: 'DELETE', cookie: ana.cookie })).status,
+    ).toBe(204);
+    expect((await files(made.photo?.key ?? '')).length).toBeGreaterThan(0);
+  });
+
   it('deletes guests’ photos with the deck', async () => {
     await openPhotos();
     const made = (await add(ben)).body;

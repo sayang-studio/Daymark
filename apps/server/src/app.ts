@@ -1563,7 +1563,7 @@ export function createApp({
     // Photos from guests (M33) go with the deck: their files are gone once their rows are.
     const guestFiles = guestPhotoKeys(db, { deckId: c.req.param('deck') });
     if (!deleteDeck(db, c.get('user').id, c.req.param('deck'))) throw notFound();
-    await removeFiles(store, guestFiles);
+    await removeFiles(db, store, guestFiles);
     return c.body(null, 204);
   });
   api.post('/decks/:deck/duplicate', async (c) => {
@@ -1629,7 +1629,7 @@ export function createApp({
     if (!deleteEvent(db, c.get('user').id, c.req.param('deck'), c.req.param('event'))) {
       throw notFound();
     }
-    await removeFiles(store, guestFiles);
+    await removeFiles(db, store, guestFiles);
     return c.body(null, 204);
   });
   api.post('/decks/:deck/events/:event/duplicate', (c) => {

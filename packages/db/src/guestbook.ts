@@ -13,10 +13,10 @@ import {
   type PublicMomentBook,
   type Reaction,
 } from '@daymark/core';
-import { and, asc, count, eq, inArray, isNull, ne, or } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm';
 
 import type { Db } from './client';
-import { guestPosts, reactions, users } from './schema';
+import { guestPosts, images, reactions, users } from './schema';
 
 type PostRow = typeof guestPosts.$inferSelect;
 
@@ -359,4 +359,23 @@ export function guestPhotoKeys(
     .where(and(where, eq(guestPosts.kind, 'photo')))
     .all()
     .flatMap((r) => (r.photo ? [r.photo.key] : []));
+}
+
+/**
+ * Of these upload keys, those an image or a guest's post still uses: a duplicated deck or moment
+ * shares its photographs' files (M33), so they stay until nothing shows them.
+ */
+export function uploadKeysInUse(db: Db, keys: readonly string[]): Set<string> {
+  if (keys.length === 0) return new Set();
+  const shown = db
+    .select({ key: sql<string>`json_extract(${images.source}, '$.key')` })
+    .from(images)
+    .where(inArray(sql`json_extract(${images.source}, '$.key')`, [...keys]))
+    .all();
+  const posted = db
+    .select({ key: sql<string>`json_extract(${guestPosts.photo}, '$.key')` })
+    .from(guestPosts)
+    .where(inArray(sql`json_extract(${guestPosts.photo}, '$.key')`, [...keys]))
+    .all();
+  return new Set([...shown, ...posted].map((r) => r.key));
 }

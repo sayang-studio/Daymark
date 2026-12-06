@@ -93,10 +93,6 @@ export function guestPhotoApi({
         429,
       );
     }
-    if (!uploads(me.id, now())) {
-      c.header('Retry-After', '600');
-      return c.json({ error: 'Too many photos at once. Wait a little.' }, 429);
-    }
     if (!c.req.header('content-type')?.toLowerCase().startsWith('multipart/form-data')) {
       throw new HTTPException(415, { message: 'Send the photo as multipart/form-data' });
     }
@@ -111,6 +107,11 @@ export function guestPhotoApi({
       throw new HTTPException(400, {
         message: `Use at most ${String(GUEST_PHOTO_CAPTION_MAX)} characters`,
       });
+    }
+    // Counted once the request is sound, so a refused file doesn't use up someone's turns.
+    if (!uploads(me.id, now())) {
+      c.header('Retry-After', '600');
+      return c.json({ error: 'Too many photos at once. Wait a little.' }, 429);
     }
     // The deck's maker keeps the files, so they count against the maker's quota (M38).
     const maker = getUser(db, listMembers(db, deck.id).find((m) => m.maker)?.id ?? '');
@@ -158,7 +159,7 @@ export function guestPhotoApi({
       return c.json({ error: 'The owner has added this photo to the deck', code: 'approved' }, 409);
     }
     if (!deleteGuestPost(db, post.id, { userId: me.id })) throw notFound();
-    if (post.photo) await removeFiles(store, [post.photo.key]);
+    if (post.photo) await removeFiles(db, store, [post.photo.key]);
     return c.body(null, 204);
   });
 
