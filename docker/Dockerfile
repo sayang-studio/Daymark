@@ -1,9 +1,8 @@
 # Daymark in one image: the server, the management app and the deck renderer.
 # Build from the repository root: docker build -f docker/Dockerfile .
 
-ARG NODE_IMAGE=node:24.22.3-bookworm-slim
-
-FROM ${NODE_IMAGE} AS build
+# Pinned by tag and digest; Dependabot moves both (it doesn't follow an ARG in FROM).
+FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 AS build
 # better-sqlite3 downloads a prebuilt binary; the compilers are its fallback when there is none.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends python3 make g++ \
@@ -25,7 +24,7 @@ RUN pnpm build
 # Only the bundle and the two native modules it leaves out (better-sqlite3, sharp).
 RUN pnpm --filter @daymark/server deploy --prod /out
 
-FROM ${NODE_IMAGE}
+FROM node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
 # Video backgrounds (M27) need ffmpeg, with libx264 and libvpx, from Debian's own signed packages.
 # `--build-arg DAYMARK_VIDEO=off` makes an image without it, smaller; video uploads are then off.
 ARG DAYMARK_VIDEO=on

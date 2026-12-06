@@ -7,6 +7,8 @@ on:
     paths-ignore: ['docs/**', '**/*.md', '.claude/agents/**', '.claude/skills/**']
   # By hand: `gh workflow run CI --ref <branch>`.
   workflow_dispatch:
+  # The release workflow runs it on the tagged commit before publishing anything (M46).
+  workflow_call:
 
 permissions:
   contents: read

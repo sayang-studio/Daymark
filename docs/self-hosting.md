@@ -3,7 +3,9 @@
 Daymark runs as one container. The image holds the server, the management app and the deck
 renderer; it keeps its SQLite database and secret in `/data` and its images either there or in an
 S3-compatible bucket. The image is `ghcr.io/kristofferk/daymark`, published for `linux/amd64`
-and `linux/arm64` from every release tag.
+and `linux/arm64` from every release tag on `main`, once CI has passed on that commit and the
+arm64 image has answered a smoke test. The Node base image and RustFS are pinned by tag and
+digest, and Dependabot proposes their updates.
 
 ## Install with Docker Compose
 
