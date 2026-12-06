@@ -67,6 +67,8 @@ const SESSION_ONLY = [
   /^\/api\/join(\/|$)/,
   // Reports (M38) come from a person signed in, one each.
   /^\/api\/reports(\/|$)/,
+  // Import (M39) reads links on the server; a script adds moments through the events API.
+  /^\/api\/import(\/|$)/,
 ];
 
 /** Whether a token of `scope` may make this request; `read` only looks. */

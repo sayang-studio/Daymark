@@ -51,7 +51,8 @@ It has two pages:
   “Check your mail”, the sign-in errors (confirm first, waiting for an admin, invitation only,
   domain, sign in another way first), the account's connected accounts (with and without a
   password, an address to confirm) and Settings' registration with its domains and People's
-  approval.
+  approval; and, from M39, the Import dialog: a file or a calendar link, then the moments found
+  with a checkbox each, their time and zone, “Already in this deck” and “Past”.
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).
