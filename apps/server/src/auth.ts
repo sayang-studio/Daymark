@@ -73,6 +73,9 @@ export const JOIN_ERRORS = {
 /** The paths Better Auth makes accounts on for people who join on their own (M35). */
 const ADMIN_CREATE = '/admin/create-user';
 
+/** How long a session lasts unused (M46); see docs/brief.md. */
+export const SESSION_IDLE_SECONDS = 3 * 24 * 3600;
+
 /** How long a password link works, whether an admin made it or it came by mail. */
 export const PASSWORD_LINK_HOURS = 24;
 
@@ -363,6 +366,10 @@ export function createAuth({
     // Password links and other one-time tokens are kept as hashes, never as they are sent.
     verification: { storeIdentifier: 'hashed' },
     session: {
+      // Better Auth keeps session tokens as they are, so a copy of the database holds live ones
+      // (M42): a session left alone ends after three days; one in use moves on twice a day.
+      expiresIn: SESSION_IDLE_SECONDS,
+      updateAge: 12 * 3600,
       additionalFields: {
         secondStep: { type: 'boolean', required: false, defaultValue: false, input: false },
       },

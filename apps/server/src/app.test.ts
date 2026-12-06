@@ -27,7 +27,7 @@ import { prepareImage } from '@daymark/storage/sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
-import { createAuth, ensureOwner, loadSecret, type Auth } from './auth';
+import { SESSION_IDLE_SECONDS, createAuth, ensureOwner, loadSecret, type Auth } from './auth';
 import { joining } from './test-accounts';
 import type { Mode } from './config';
 
@@ -486,6 +486,16 @@ describe('accounts', () => {
         .status,
     ).toBe(200);
     const [ana] = passwords();
+    // Sessions end after three days unused (M46).
+    const [session] = db.all<{ expires_at: number }>(
+      sql`select expires_at from sessions order by created_at desc limit 1`,
+    );
+    expect((session?.expires_at ?? 0) - Date.now()).toBeGreaterThan(
+      SESSION_IDLE_SECONDS * 1000 - 60_000,
+    );
+    expect((session?.expires_at ?? 0) - Date.now()).toBeLessThanOrEqual(
+      SESSION_IDLE_SECONDS * 1000,
+    );
     expect(ana?.password.split('$').slice(0, 2)).toEqual(['scrypt', '32768.8.3']);
     // And the new hash signs in too; a wrong password still doesn't.
     expect(
