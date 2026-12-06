@@ -92,6 +92,10 @@ test('a visitor greets a moment and the owner approves it', async ({
   await sheet.getByRole('button', { name: 'Send' }).click();
   await expect(sheet.getByRole('status')).toHaveText('Thank you. The owner sees it first.');
   await expect(sheet.getByText('Waiting for the owner')).toBeVisible();
+  // “Delete” is a short word: its target still has to be 44 px each way.
+  const remove = await sheet.getByRole('button', { name: 'Delete your greeting' }).boundingBox();
+  expect(remove?.width).toBeGreaterThanOrEqual(44);
+  expect(remove?.height).toBeGreaterThanOrEqual(44);
   await expectNoSeriousA11yIssues(mia);
 
   // Someone who isn't signed in sees the reaction, and no greeting yet.

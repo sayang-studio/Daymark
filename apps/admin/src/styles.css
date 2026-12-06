@@ -3319,6 +3319,10 @@ textarea.field {
 .guest-photos-head .eyebrow {
   margin: 8px 0 0;
 }
+/* In the sign-in card's column, .form-col's 520 px basis would become a tall empty gap. */
+.guest-photos-form {
+  flex: none;
+}
 .guest-photos-mine h2 {
   margin: 0 0 4px;
 }

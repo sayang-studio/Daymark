@@ -80,7 +80,10 @@ export function ThemePicker({
     <fieldset className="radios">
       <legend>
         {compact ? <span className="lbl">{legend}</span> : <h2 style={{ margin: 0 }}>{legend}</h2>}
-        <span className="hint">{hint}</span>
+        {/* Its own line: after the short label it would otherwise run on as “ThemeColours…”. */}
+        <span className="hint" style={{ display: 'block' }}>
+          {hint}
+        </span>
       </legend>
       <div className="theme-tiles">
         {options.map((o) => {

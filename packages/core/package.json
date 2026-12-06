@@ -5,7 +5,9 @@
   "description": "Domain model and logic shared by the server, the management app and the presentation.",
   "license": "MIT",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./src/no-eval.ts"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./time": "./src/time.ts",
@@ -16,7 +18,8 @@
     "./share": "./src/share.ts",
     "./reveal": "./src/reveal.ts",
     "./programme": "./src/programme.ts",
-    "./guestbook": "./src/guestbook.ts"
+    "./guestbook": "./src/guestbook.ts",
+    "./no-eval": "./src/no-eval.ts"
   },
   "scripts": {
     "check": "tsc --noEmit",

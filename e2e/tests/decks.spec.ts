@@ -134,3 +134,24 @@ test('typing right after “Add a moment” never lands in the last moment', asy
     'Something to look forward to',
   ]);
 });
+
+test('the management app keeps to its content policy', async ({ page, owner }) => {
+  const deck = await owner.createDeck({
+    name: unique('Policy'),
+    moments: [{ headline: 'Picnic', localDateTime: '2031-06-01T12:00' }],
+  });
+  const refused: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().startsWith('CSP:')) refused.push(message.text());
+  });
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => {
+      console.log(`CSP: ${e.violatedDirective} ${e.blockedURI}`);
+    });
+  });
+  for (const path of ['/app/', `/app/decks/${deck.id}`, '/app/account', '/app/settings']) {
+    await page.goto(path);
+    await page.waitForLoadState('networkidle');
+  }
+  expect(refused).toEqual([]);
+});

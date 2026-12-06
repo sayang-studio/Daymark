@@ -132,3 +132,35 @@ test('an embed shows nothing of a password deck, and reads well', async ({
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await animation()).toBe('none');
 });
+
+test('a light embed with a long headline keeps its link inside the frame', async ({
+  page,
+  owner,
+  daymark,
+}) => {
+  const deck = await owner.createDeck({
+    name: unique('Reunion'),
+    access: 'link',
+    moments: [
+      {
+        headline: 'A very long headline for the big family reunion by the sea in the summer house',
+        eyebrow: 'The whole family',
+        localDateTime: '2031-07-01T18:00',
+      },
+    ],
+  });
+  const source = await owner.uploadImage('lake.png', 'image/png', await landscapePng());
+  await owner.updateEvent(deck.id, deck.events[0]?.id ?? '', { images: [{ source }] });
+  for (const [size, width, height] of [
+    ['card', 400, 300],
+    ['square', 320, 320],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(
+      `${daymark.url}/e/${deck.id}/${deck.events[0]?.id ?? ''}?size=${size}&style=light`,
+    );
+    const link = page.getByRole('link', { name: /Open the countdown/ });
+    await expect(link).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.dm-embed-photo img')).toBeVisible();
+  }
+});

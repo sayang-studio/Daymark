@@ -220,14 +220,17 @@ html,body{margin:0;height:100%;background:transparent}
 /* Light: the photograph beside the words on the theme's light colour. */
 .dm-embed-light{background:var(--dm-text);color:rgb(var(--dm-ink));--dm-label:rgb(var(--dm-ink) / .78)}
 .dm-embed-light .dm-embed-scrim{display:none}
-.dm-embed-light .dm-embed-photo{inset:0 0 auto 0;height:48%}
-.dm-embed-light .dm-embed-body{top:48%;justify-content:space-between;padding-top:.9em}
+/* The words take the height they need (at least 52%) and the photograph the rest, so a long
+   headline shrinks the photograph instead of pushing “Open the countdown” out of the frame. */
+.dm-embed-light:not(.dm-embed-banner){display:flex;flex-direction:column}
+.dm-embed-light .dm-embed-photo{position:relative;inset:auto;flex:1 1 auto;min-height:0}
+.dm-embed-light .dm-embed-body{position:relative;inset:auto;flex:0 0 auto;min-height:52%;justify-content:space-between;padding-top:.9em}
 .dm-embed-light .dm-sep,.dm-embed-light .dm-embed-open::after,.dm-embed-light .dm-clock-rule{color:rgb(var(--dm-ink) / .78);background:none}
 .dm-embed-light .dm-clock-rule{background:rgb(var(--dm-ink) / .5)}
 .dm-embed-light .dm-arrived{color:rgb(var(--dm-ink))}
-.dm-embed-light.dm-embed-banner .dm-embed-photo{inset:0 auto 0 0;width:28%;height:auto}
-.dm-embed-light.dm-embed-banner .dm-embed-body{top:0;left:28%}
-.dm-embed-missing .dm-embed-body{top:0;left:0;justify-content:center;align-items:center;text-align:center}
+.dm-embed-light.dm-embed-banner .dm-embed-photo{position:absolute;inset:0 auto 0 0;width:28%;height:auto}
+.dm-embed-light.dm-embed-banner .dm-embed-body{position:absolute;inset:0 0 0 28%;min-height:0}
+.dm-embed-missing .dm-embed-body{top:0;left:0;flex:1;justify-content:center;align-items:center;text-align:center}
 .dm-embed-quiet{margin:0;font-family:var(--dm-serif);font-style:italic;font-size:1.4em}
 @media (prefers-reduced-motion: reduce){
   .dm-embed-drift .dm-embed-photo img{animation:none}

@@ -114,7 +114,7 @@ export const GUESTBOOK_CSS = `
 .dm-gb-text { margin: 0; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
 .dm-gb-meta { display: flex; align-items: center; gap: 12px; font-size: 13px; color: rgb(251 243 239 / 0.8); }
 .dm-gb-wait { font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dm-gold-soft); }
-.dm-gb-quiet { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: inherit; font: 400 13px var(--dm-sans); text-decoration: underline; cursor: pointer; display: inline-flex; align-items: center; }
+.dm-gb-quiet { min-height: 44px; min-width: 44px; justify-content: center; padding: 0 4px; border: 0; background: transparent; color: inherit; font: 400 13px var(--dm-sans); text-decoration: underline; cursor: pointer; display: inline-flex; align-items: center; }
 .dm-gb-form { display: flex; flex-direction: column; }
 .dm-gb-form textarea { width: 100%; min-height: 96px; border-radius: 16px; border: 1px solid rgb(251 243 239 / 0.32); background: rgb(251 243 239 / 0.06); color: inherit; font: 400 16px var(--dm-sans); padding: 12px 16px; box-sizing: border-box; resize: vertical; }
 .dm-gb-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }

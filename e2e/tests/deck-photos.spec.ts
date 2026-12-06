@@ -17,6 +17,8 @@ test('adds the deck’s own photographs in its settings, shown behind its moment
   await page.goto(`/app/decks/${deck.id}`);
   await page.getByRole('button', { name: 'Deck settings' }).click();
   const dialog = page.getByRole('dialog', { name: 'Deck settings' });
+  // The theme picker's hint sits on its own line, not run on after “Theme”.
+  await expect(dialog.getByText(/^Colours, type and motion/)).toHaveCSS('display', 'block');
   const section = dialog.getByRole('region', { name: 'Photographs' });
   await expect(section.getByText(/^None yet/)).toBeVisible();
 
