@@ -37,6 +37,7 @@ const event = (over: Partial<PresentedEvent>): PresentedEvent => ({
   images: [],
   theme: DEFAULT_THEME,
   memory: null,
+  past: false,
   covered: false,
   revealedAt: null,
   programme: null,
@@ -150,11 +151,32 @@ describe('renderDeck', () => {
     expect(html.match(/class="dm-fallback"/g)).toHaveLength(2);
   });
 
-  it('credits a photograph from a provider with links to the photographer and the provider', () => {
+  it('credits a photograph from a provider behind an info button, with links to both', () => {
     expect(html).toContain(
-      '<p class="dm-credit">Photo by <a href="https://unsplash.com/@olanord?utm_source=daymark&amp;utm_medium=referral" target="_blank" rel="noopener noreferrer">Ola &lt;Nord&gt;</a> on <a href="https://unsplash.com/?utm_source=daymark&amp;utm_medium=referral"',
+      '<details class="dm-credit"><summary aria-label="Photo credits (Photo · Unsplash)"><span aria-hidden="true">Photo · Unsplash</span>',
+    );
+    expect(html).toContain(
+      '<li>Photo by <a href="https://unsplash.com/@olanord?utm_source=daymark&amp;utm_medium=referral" target="_blank" rel="noopener noreferrer">Ola &lt;Nord&gt;</a> on <a href="https://unsplash.com/?utm_source=daymark&amp;utm_medium=referral"',
     );
     expect(html.match(/class="dm-credit"/g)).toHaveLength(1);
+  });
+
+  it('shows a kiosk’s credits open, since nobody is there to press', () => {
+    const kiosk = renderDeck(deck, {
+      now: NOW,
+      imageUrl: (s) => (s.kind === 'url' ? s.url : null),
+      kiosk: { seconds: 20, version: 'v', poll: '/k' },
+    });
+    expect(kiosk).toContain('<details class="dm-credit" open>');
+  });
+
+  it('marks a past moment, so its photographs step back', () => {
+    const past = renderDeck(
+      { ...deck, opening: 0, events: [event({ past: true })] },
+      { now: NOW, imageUrl: () => null },
+    );
+    expect(past).toMatch(/class="dm-moment[^"]*"[^>]* data-past /);
+    expect(html).not.toContain(' data-past ');
   });
 
   it('draws the route with its stop, and applies the theme', () => {

@@ -148,6 +148,8 @@ export type PresentedEvent = {
   theme: Theme;
   /** Set when the moment shows as a memory; null while it counts down or has just arrived. */
   memory: PresentedMemory | null;
+  /** Its day is over (M26): the deck shows its photographs quieter. Never for a repeating one. */
+  past: boolean;
   /**
    * Still covered (M25): the time above is the reveal's, the words are a placeholder, and the
    * moment's own words, pictures, route and time are left out.
@@ -213,6 +215,7 @@ export function presentDeck(
             images: [],
             theme,
             memory: null,
+            past: false,
             covered: true,
             revealedAt: null,
             programme: null,
@@ -231,8 +234,9 @@ export function presentDeck(
       };
       const day = asMemory ? null : eventProgramme(event, now);
       const counts = at.years !== null && Object.values(words).some((w) => w.includes(YEARS_TOKEN));
+      const past = isPast(event, now);
       return {
-        past: isPast(event, now),
+        past,
         event: {
           id: event.id,
           instant: at.instant,
@@ -265,6 +269,7 @@ export function presentDeck(
                   .length,
               }
             : null,
+          past,
           covered: false,
           revealedAt: reveal !== null && reveal <= now ? reveal : null,
           programme: day && {

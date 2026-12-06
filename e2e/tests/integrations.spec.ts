@@ -215,7 +215,9 @@ test('photographs found through a provider go on the moment with the photographe
     .toBe('Rita Moura');
 
   await page.goto(`/d/${deck.id}`);
+  // The credit names the provider on the photo; the ⓘ opens the photographer's (M29).
   const credit = page.locator('.dm-moment.is-active .dm-credit');
+  await credit.locator('summary').click();
   await expect(credit).toContainText('Photo by Rita Moura on Unsplash');
   await expect(credit.getByRole('link', { name: 'Rita Moura' })).toHaveAttribute(
     'href',

@@ -147,6 +147,7 @@ const ICON = {
   list: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
   up: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
   down: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
+  info: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
   pause:
     '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>',
   close:
@@ -295,19 +296,24 @@ const PROVIDERS = {
 
 /**
  * Credit for the moment's photographs from Unsplash or Pexels (M29), as both ask: the
- * photographer, linked, and the provider, linked. One line for all of them, so it needs no script.
+ * photographer, linked, and the provider, linked. The providers stay named on the photo; the full
+ * credits open from its ⓘ, a <details> so it needs no script. A kiosk shows them open (M36).
  */
-function credits(event: PresentedEvent): string {
+function credits(event: PresentedEvent, open: boolean): string {
   const seen = new Set<string>();
+  const providers = new Set<string>();
   const parts = event.images.flatMap(({ credit }) => {
     if (!credit || seen.has(credit.url)) return [];
     seen.add(credit.url);
     const provider = PROVIDERS[credit.provider];
+    providers.add(provider.name);
     return [
-      `Photo by <a href="${esc(credit.url)}" target="_blank" rel="noopener noreferrer">${esc(credit.name)}</a> on <a href="${esc(provider.home)}" target="_blank" rel="noopener noreferrer">${provider.name}</a>`,
+      `<li>Photo by <a href="${esc(credit.url)}" target="_blank" rel="noopener noreferrer">${esc(credit.name)}</a> on <a href="${esc(provider.home)}" target="_blank" rel="noopener noreferrer">${provider.name}</a></li>`,
     ];
   });
-  return parts.length > 0 ? `<p class="dm-credit">${parts.join(' · ')}</p>` : '';
+  if (parts.length === 0) return '';
+  const label = `${parts.length > 1 ? 'Photos' : 'Photo'} · ${[...providers].join(', ')}`;
+  return `<details class="dm-credit"${open ? ' open' : ''}><summary aria-label="${esc(`Photo credits (${label})`)}"><span aria-hidden="true">${esc(label)}</span>${ICON.info}</summary><ul class="dm-credit-list">${parts.join('')}</ul></details>`;
 }
 
 function route(event: PresentedEvent): string {
@@ -461,6 +467,7 @@ function moment(
     videoUrl,
     eager,
     active,
+    kiosk,
   }: {
     now: number;
     imageUrl: RenderOptions['imageUrl'];
@@ -468,6 +475,7 @@ function moment(
     videoUrl: RenderOptions['videoUrl'];
     eager: boolean;
     active: boolean;
+    kiosk: boolean;
   },
 ): string {
   if (event.covered) return coveredMoment(event, index, total, now, active);
@@ -492,7 +500,7 @@ function moment(
         `<span class="dm-spark" style="left:${String(left)}%;bottom:${String(bottom)}px;animation-delay:${String(delay)}s"></span>`,
     )
     .join('');
-  return `<section class="dm-moment dm-cd-${t.countdown} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)}${dayData(event)} data-state="${state}" data-slide-seconds="${String(t.slideSeconds)}"${revealed} aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
+  return `<section class="dm-moment dm-cd-${t.countdown} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)}${dayData(event)} data-state="${state}"${event.past ? ' data-past' : ''} data-slide-seconds="${String(t.slideSeconds)}"${revealed} aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
 <div class="dm-stage">${slides(event, eager, imageUrl, imageSrcset, videoUrl)}</div>
 <div class="dm-scrim"></div>
 ${veil}<div class="dm-sparks" aria-hidden="true">${sparks}</div>
@@ -513,7 +521,7 @@ ${memoryHtml(event, index < total - 1)}
 ${dayHtml(event, now)}
 ${route(event)}
 </div>
-${credits(event)}
+${credits(event, kiosk)}
 </section>`;
 }
 
@@ -562,6 +570,7 @@ ${controls ? `<div class="dm-actions">${guestPhotos && total > 0 ? guestPhotoLin
         videoUrl,
         eager: Math.abs(i - opening) <= 1,
         active: i === opening,
+        kiosk: kiosk !== null,
       }),
     )
     .join('\n');
