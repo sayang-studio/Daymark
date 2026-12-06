@@ -3205,3 +3205,45 @@ textarea.field {
   margin: 0;
   font-size: 16px;
 }
+
+/* The guest book in the editor (M32) */
+.chip.waiting {
+  background: var(--warn-wash);
+  color: var(--warn);
+}
+.guestbook .chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.greetings {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.greeting {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.greeting.hidden .greeting-text {
+  color: var(--muted);
+}
+.greeting-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+.greeting-who {
+  font-weight: 500;
+}
+.greeting-text {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

@@ -14,7 +14,7 @@ import { useState, type FormEvent } from 'react';
 
 import { ApiError, api } from './api';
 import { ThemePicker, withTheme, type ThemeChoice } from './ThemePicker';
-import { Dialog } from './ui';
+import { Dialog, Switch } from './ui';
 import { ViewsChart } from './ViewsChart';
 import { RemindersSection } from './RemindersSection';
 import { WebhookSection } from './WebhookSection';
@@ -23,6 +23,7 @@ export function DeckSettings({
   deck,
   instanceLayout,
   instanceTheme = 'classic',
+  guestBooks = false,
   onClose,
   onSaved,
   onDelete,
@@ -32,6 +33,8 @@ export function DeckSettings({
   instanceLayout?: CountdownLayout;
   /** The theme this Daymark gives decks that choose none. */
   instanceTheme?: ThemeId;
+  /** Whether this Daymark lets owners open guest books (M32). */
+  guestBooks?: boolean;
   onClose: () => void;
   onSaved: (deck: MemberDeck) => void;
   onDelete: () => void;
@@ -44,6 +47,7 @@ export function DeckSettings({
   const [preset, setPreset] = useState<ThemeChoice>(deck.theme.preset ?? 'inherit');
   const [afterDay, setAfterDay] = useState<AfterDay>(deck.afterDay ?? 'keep');
   const [keepLink, setKeepLink] = useState(true);
+  const [guestBook, setGuestBook] = useState(deck.guestBook ?? { on: false, autoApprove: false });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -66,6 +70,10 @@ export function DeckSettings({
       description: description.trim() || null,
       ...(changed ? { theme } : {}),
       ...(afterDay !== (deck.afterDay ?? 'keep') ? { afterDay } : {}),
+      ...(guestBook.on !== (deck.guestBook?.on ?? false) ||
+      guestBook.autoApprove !== (deck.guestBook?.autoApprove ?? false)
+        ? { guestBook }
+        : {}),
     };
     const parsed = DeckPatchSchema.safeParse(patch);
     if (!parsed.success) {
@@ -189,6 +197,42 @@ export function DeckSettings({
             </label>
           ))}
         </fieldset>
+        {/* The guest book (M32) is the owners' to open, while this Daymark allows it. */}
+        {owner && (guestBooks || deck.guestBook?.on) && (
+          <section className="field-group" aria-labelledby="deck-guestbook">
+            <h3 className="lbl" id="deck-guestbook" style={{ margin: 0 }}>
+              Guest book
+            </h3>
+            <div className="setting">
+              <div>
+                <span className="setting-title">Guest book</span>
+                <span className="hint">
+                  People signed in here react to a moment and leave a short greeting. Off: the guest
+                  book is closed to them; nothing is deleted.
+                </span>
+              </div>
+              <Switch
+                on={guestBook.on}
+                label="Guest book"
+                disabled={!guestBooks && !guestBook.on}
+                onChange={(on) => setGuestBook({ ...guestBook, on })}
+              />
+            </div>
+            <div className="setting">
+              <div>
+                <span className="setting-title">Show greetings at once</span>
+                <span className="hint">
+                  Off: you or an editor approve each greeting in the editor before it shows.
+                </span>
+              </div>
+              <Switch
+                on={guestBook.autoApprove}
+                label="Show greetings at once"
+                onChange={(autoApprove) => setGuestBook({ ...guestBook, autoApprove })}
+              />
+            </div>
+          </section>
+        )}
         {owner && (
           <section className="field-group" aria-labelledby="deck-archive">
             <h3 className="lbl" id="deck-archive" style={{ margin: 0 }}>

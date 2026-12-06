@@ -239,11 +239,17 @@ describe('reporting a deck', () => {
     expect((await report(cy, 'cruise')).status).toBe(404);
     expect((await call('/api/reports/deck/cruise', { cookie: cy.cookie })).status).toBe(404);
     expect((await report(cy, 'no-such-deck')).status).toBe(404);
-    // Greetings and photographs come with M32 and M33.
-    const later = await call('/api/reports', {
+    // A deck's id is no greeting (M32, guestbook.test.ts); photographs come with M33.
+    const notAGreeting = await call('/api/reports', {
       method: 'POST',
       cookie: cy.cookie,
       json: { kind: 'greeting', target: deck.id, reason: 'spam' },
+    });
+    expect(notAGreeting.status).toBe(404);
+    const later = await call('/api/reports', {
+      method: 'POST',
+      cookie: cy.cookie,
+      json: { kind: 'photo', target: deck.id, reason: 'spam' },
     });
     expect(later.status).toBe(400);
   });

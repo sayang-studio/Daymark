@@ -13,6 +13,7 @@ import {
   type MemberDeck,
   type CountdownLayout,
   type DeckEvent,
+  type DeckGuestBook,
   type EventPatch,
   type ImageInput,
   type InstanceSettings,
@@ -43,6 +44,7 @@ import { useReorder } from '../reorder';
 import { Link, navigate } from '../router';
 import { Dialog, Grip, Icon, PHONE, Photo, Switch, announce, useMedia } from '../ui';
 import { MomentReminders } from '../RemindersSection';
+import { GuestBookPanel, waitingByMoment } from '../GuestBookPanel';
 
 type Save = 'saved' | 'saving' | 'error';
 /** A save refused because someone else saved the moment first (M23): theirs, and what was mine. */
@@ -267,6 +269,7 @@ function MomentForm({
   onAddImages,
   stale,
   reminders,
+  guestBook,
 }: {
   event: DeckEvent;
   settings: InstanceSettings;
@@ -274,6 +277,8 @@ function MomentForm({
   stale?: ReactNode;
   /** The member's own reminders of this moment (M24). */
   reminders?: ReactNode;
+  /** The moment's guest book (M32), below its other panels. */
+  guestBook?: ReactNode;
   /** Where photographs can be searched (M29): providers the server has keys for. */
   photoProviders: readonly PhotoProvider[];
   /** Whether the server prepares videos (M27); uploads must be on too. */
@@ -988,6 +993,7 @@ function MomentForm({
           />
         </div>
       </div>
+      {guestBook}
     </section>
   );
 }
@@ -1067,6 +1073,8 @@ export function Editor({
   const [stale, setStale] = useState<Record<string, Stale>>({});
   const [formRev, setFormRev] = useState(0);
   const [settings, setSettings] = useState<InstanceSettings | null>(null);
+  // The guest book's queue (M32); null for viewers, who can't see it.
+  const [guestBook, setGuestBook] = useState<DeckGuestBook | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editingSettings, setEditingSettings] = useState(false);
@@ -1104,6 +1112,7 @@ export function Editor({
       },
       (err: unknown) => setError(err instanceof Error ? err.message : 'Couldn’t load the deck.'),
     );
+    api.guestBook(deckId).then(setGuestBook, () => setGuestBook(null));
   }, [deckId]);
 
   // The server's answer only replaces images, which gain ids; text the owner keeps typing stays,
@@ -1372,6 +1381,7 @@ export function Editor({
   const position = selected ? listed.findIndex((e) => e.id === selected.id) : -1;
 
   /** The moments, in the side panel or, on a phone, the sheet (with buttons to move them). */
+  const waiting = waitingByMoment(guestBook);
   const momentList = (inSheet: boolean) => (
     <>
       {deck.events.length > 0 && (
@@ -1407,7 +1417,10 @@ export function Editor({
                   )}
                   <span className="text">
                     <span>{event.headline}</span>
-                    <span>{momentStatus(event, now)}</span>
+                    <span>
+                      {momentStatus(event, now)}
+                      {waiting.get(event.id) ? ` · ${String(waiting.get(event.id))} waiting` : ''}
+                    </span>
                   </span>
                 </button>
                 {inSheet && manual && (
@@ -1573,6 +1586,17 @@ export function Editor({
             onDelete={() => void remove(selected.id)}
             onAddImages={(added) => addImages(selected.id, added)}
             reminders={<MomentReminders deckId={deckId} eventId={selected.id} />}
+            guestBook={
+              guestBook && (
+                <GuestBookPanel
+                  deckId={deckId}
+                  eventId={selected.id}
+                  book={guestBook}
+                  open={settings.guestBooks && !!deck.guestBook?.on}
+                  onChanged={setGuestBook}
+                />
+              )
+            }
           />
         ) : (
           <section className="form-col">
@@ -1649,6 +1673,7 @@ export function Editor({
           deck={deck}
           instanceLayout={resolveTheme(settings.defaultTheme).countdown}
           instanceTheme={resolveTheme(settings.defaultTheme).preset}
+          guestBooks={settings.guestBooks}
           onClose={() => setEditingSettings(false)}
           onSaved={(d) => {
             setDeck((current) => ({ ...d, events: current?.events ?? d.events }));

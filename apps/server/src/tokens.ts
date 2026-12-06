@@ -67,6 +67,8 @@ const SESSION_ONLY = [
   /^\/api\/join(\/|$)/,
   // Reports (M38) come from a person signed in, one each.
   /^\/api\/reports(\/|$)/,
+  // Greetings and reactions (M32) are a person's own words, never a script's.
+  /^\/api\/guestbook(\/|$)/,
 ];
 
 /** Whether a token of `scope` may make this request; `read` only looks. */

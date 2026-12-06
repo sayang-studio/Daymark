@@ -17,3 +17,5 @@ export type { EmbedRenderOptions } from './embed';
 export { EMBED_CSS, renderEmbed, renderEmbedMissing } from './embed';
 export type { ReminderOptions } from './remind';
 export { REMIND_CSS } from './remind';
+export type { GuestBookOptions } from './guestbook';
+export { GUESTBOOK_CSS } from './guestbook';

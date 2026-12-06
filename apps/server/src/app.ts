@@ -66,6 +66,7 @@ import {
   deckPath,
   embedOptions,
   googleCalendarUrl,
+  guestBookOpen,
   KIOSK_DEFAULT,
   kioskVersionPath,
   longDate,
@@ -74,6 +75,7 @@ import {
   outlookCalendarUrl,
   presentDeck,
   type Deck,
+  type InstanceSettings,
   type MemberDeck,
   type PresentedDeck,
   type PresentedEvent,
@@ -128,6 +130,7 @@ import { heldChange, moderationApi, quotaGuard, reportApi, usageApi } from './mo
 import { deckEventsLd } from './discover';
 import { deckVersion } from './kiosk';
 import { landingPage } from './landing';
+import { guestBookApi } from './guestbook';
 import { mcpApi } from './mcp';
 import { nextApi, type Asker } from './next';
 import { apiDocsPage, openApiDocument } from './openapi';
@@ -717,6 +720,13 @@ export function createApp({
     };
   };
 
+  // The guest book (M32) while the instance and the deck allow it; the sheet reads it as JSON.
+  const guestBookFor = (c: Context, deck: Deck, settings: InstanceSettings) => {
+    if (!guestBookOpen(deck, settings)) return null;
+    const ref = encodeURIComponent(c.req.param('ref') ?? '');
+    return { source: `/d/${ref}/guestbook.json`, action: `/api/guestbook/${ref}` };
+  };
+
   app.get('/d/:ref', async (c) => {
     pageHeaders(c);
     const { found, isMember, gate: gated } = await deckAccess(c);
@@ -761,6 +771,7 @@ export function createApp({
       reminders: kiosk ? null : remindersFor(c, deck),
       // Visitors of a deck anyone with the link opens may report it (M38); members change it.
       reportHref: kiosk ? null : reportFor(c, deck, isMember),
+      guestBook: kiosk ? null : guestBookFor(c, deck, settings),
       share: {
         title: deck.name,
         description:
@@ -823,6 +834,19 @@ export function createApp({
     return c.body(bytes as Uint8Array<ArrayBuffer>);
   };
   app.get('/d/:ref/card.jpg', (c) => card(c, null));
+
+  // The guest book (M32): the deck page reads it here; people signed in write through /api.
+  const guestBook = guestBookApi({
+    db,
+    now,
+    body,
+    access: async (c) => {
+      const seen = await deckAccess(c);
+      return seen.found && !seen.gate ? { deck: seen.found.deck, isMember: seen.isMember } : null;
+    },
+    viewer: (c) => sessionUser(auth, db, c.req.raw),
+  });
+  app.route('/d', guestBook.page);
 
   // What a kiosk (M36) asks every few minutes: the version of the deck it may see, or 404 once it
   // may not (made private, a new password, disabled), so it reloads into the gate or the
@@ -938,7 +962,8 @@ export function createApp({
     if (gated) return gate(c, found, null, 200);
     const deck = found.deck;
     const t = now();
-    const presented = presentDeck(deck, getSettings(db), t);
+    const settings = getSettings(db);
+    const presented = presentDeck(deck, settings, t);
     const id = c.req.param('moment');
     const index = presented.events.findIndex((e) => e.id === id);
     const event = presented.events[index];
@@ -959,6 +984,7 @@ export function createApp({
       install: await installFor(c, presented),
       reminders: remindersFor(c, deck),
       reportHref: reportFor(c, deck, isMember),
+      guestBook: guestBookFor(c, deck, settings),
       share: {
         title: momentTitle(event, t),
         description: `${longDate(event.instant, event.timeZone)} · ${deck.name}`,
@@ -1125,6 +1151,8 @@ export function createApp({
       photos: photoProviders(photoKeys),
       video: !!(store && prepareImage && prepareVideo),
       mcp: getSettings(db).mcp,
+      // Whether owners may open a guest book on their decks (M32).
+      guestBooks: getSettings(db).guestBooks,
     }),
   );
 
@@ -1467,6 +1495,10 @@ export function createApp({
         });
       }
     }
+    // A guest book opens only while the instance allows them (M32); switching off always works.
+    if (patch.guestBook?.on && !getSettings(db).guestBooks) {
+      throw new HTTPException(400, { message: 'This Daymark doesn’t allow guest books' });
+    }
     const update: DeckUpdate = { ...patch };
     if (password !== undefined) {
       update.passwordHash = password === null ? null : await hashPassword(password);
@@ -1596,6 +1628,7 @@ export function createApp({
   api.route('/', webhookApi({ db, baseUrl, now, fetcher: webhookFetcher, body }));
   if (vapid) api.route('/', memberReminderApi({ db, baseUrl, now, mailer, vapid, secret, body }));
   api.route('/', photoApi({ keys: photoKeys, fetcher }));
+  api.route('/', guestBook.api);
   api.route('/admin', adminApi(people));
   app.route('/api', api);
   return app;
