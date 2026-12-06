@@ -8,7 +8,7 @@ import { openDatabase } from '@daymark/db/sqlite';
 import { folderStore, type ObjectStore } from '@daymark/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { UPLOAD_GRACE_MS, sweepUploads } from './media';
+import { SWEEP_BATCH, UPLOAD_GRACE_MS, sweepUploads } from './media';
 
 const NOW = Date.parse('2027-01-10T12:00:00Z');
 const DAY = 24 * 3600_000;
@@ -67,6 +67,25 @@ describe('the upload sweep', () => {
     expect(await sweepUploads(db, store, NOW)).toBe(0);
     // The fresh one goes once its week is up.
     expect(await sweepUploads(db, store, NOW + UPLOAD_GRACE_MS)).toBe(1);
+  });
+
+  it('looks uploads up in batches a Durable Object can bind', async () => {
+    const count = SWEEP_BATCH * 2 + 5;
+    for (let i = 0; i < count; i++) await upload(`old-${String(i)}`, 30);
+    const kept = await upload('kept', 30);
+    createDeck(db, owner, {
+      name: 'Spring',
+      events: [
+        {
+          headline: 'Blossom',
+          localDateTime: '2027-04-01T09:00',
+          timeZone: 'Europe/Copenhagen',
+          images: [{ source: { kind: 'upload', key: kept } }],
+        },
+      ],
+    });
+    expect(await sweepUploads(db, store, NOW)).toBe(count);
+    expect(await store.list('uploads')).toHaveLength(2);
   });
 
   it('keeps an upload whose store gives no time', async () => {

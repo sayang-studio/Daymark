@@ -232,10 +232,13 @@ export class Daymark extends DurableObject<Env> {
       });
       const swept = (await this.ctx.storage.get<number>('sweptAt')) ?? 0;
       if (swept + SWEEP_EVERY <= now) {
-        await this.ctx.storage.put('sweptAt', now);
-        await sweepUploads(db, store, now).catch((error: unknown) => {
-          logError('Upload sweep', error);
-        });
+        // Marked only once it worked: a failed sweep tries again at the next alarm.
+        await sweepUploads(db, store, now).then(
+          () => this.ctx.storage.put('sweptAt', now),
+          (error: unknown) => {
+            logError('Upload sweep', error);
+          },
+        );
       }
     } finally {
       await this.#schedule({ db, mailer }, null);

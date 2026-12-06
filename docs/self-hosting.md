@@ -419,6 +419,11 @@ The restore empties both volumes first, so nothing of the fresh installation (su
 `daymark.db-wal`) mixes with the backup; `tar` as root keeps each file's owner. Keep the same storage keys in `.env` as when the backup was taken. With folder storage (the image
 alone), the one `/data` volume is the whole backup.
 
+Uploads that nothing shows any more are deleted a week after they were stored, so restoring a
+database backup older than a week may bring back moments whose photographs are gone: keep the
+images' folder or bucket from the same time if you need those. The sweep counts everything under
+`uploads/` as this Daymark's own, so don't share that prefix with another installation.
+
 ### Scheduled backups
 
 With `DAYMARK_BACKUP_BUCKET` and its endpoint and keys set, Daymark writes a backup every night at

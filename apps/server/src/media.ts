@@ -582,6 +582,9 @@ export async function removeFiles(db: Db, store: ObjectStore | null, keys: reado
   });
 }
 
+/** Keys looked up in one query by the sweep: under a Durable Object's 100 bound values. */
+export const SWEEP_BATCH = 90;
+
 /** How long an upload nothing shows is kept: an undo, a copy or a moment being made may still. */
 export const UPLOAD_GRACE_MS = 7 * 24 * 3600_000;
 
@@ -605,9 +608,9 @@ export async function sweepUploads(db: Db, store: ObjectStore, now: number): Pro
   }
   const old = [...uploads].filter(([, u]) => u.newest < now - UPLOAD_GRACE_MS).map(([id]) => id);
   const gone: string[] = [];
-  // SQLite takes a few hundred values in one `in (…)`.
-  for (let i = 0; i < old.length; i += 200) {
-    const batch = old.slice(i, i + 200);
+  // A Durable Object's SQLite binds at most 100 values a query; each lookup binds one a key.
+  for (let i = 0; i < old.length; i += SWEEP_BATCH) {
+    const batch = old.slice(i, i + SWEEP_BATCH);
     const used = uploadKeysInUse(db, batch);
     gone.push(...batch.filter((id) => !used.has(id)));
   }
