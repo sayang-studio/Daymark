@@ -77,6 +77,40 @@ describe('renderEmbed', () => {
     expect(renderEmbed(event, { ...options, creditHref: null })).not.toContain('dm-embed-credit');
   });
 
+  it('credits a photograph from Unsplash or Pexels, as they ask (M29)', () => {
+    const credited = {
+      ...event,
+      images: [
+        {
+          ...(event.images[0] as PresentedEvent['images'][number]),
+          credit: {
+            provider: 'unsplash' as const,
+            name: 'Ines <Rocha>',
+            url: 'https://unsplash.com/@ines?utm_source=daymark&utm_medium=referral',
+          },
+        },
+      ],
+    };
+    for (const size of ['card', 'banner', 'square'] as const) {
+      const html = renderEmbed(credited, { ...options, size });
+      expect(html).toContain(
+        'class="dm-embed-photo-credit">Photo by <a href="https://unsplash.com/@ines',
+      );
+      expect(html).toContain('Ines &lt;Rocha&gt;');
+      expect(html).toContain('>Unsplash<');
+      // The photographer's credit takes the Daymark link's place.
+      expect(html).not.toContain('class="dm-embed-credit"');
+    }
+    // A narrow banner has no room: the photograph gives way to the gradient.
+    expect(EMBED_CSS).toContain('.dm-embed-banner .dm-embed-credited img{display:none}');
+    // The deck's photograph (M44) brings its own credit.
+    const fallback = renderEmbed(
+      { ...event, images: [] },
+      { ...options, fallbackImage: credited.images[0] ?? null },
+    );
+    expect(fallback).toContain('Photo by <a href="https://unsplash.com/@ines');
+  });
+
   it('takes the moment’s eyebrow over the deck’s name, its theme and its layout', () => {
     const quiet = resolveTheme({ preset: 'winter', countdown: 'quiet', kenBurns: false });
     const html = renderEmbed(

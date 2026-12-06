@@ -16,6 +16,7 @@ import {
   themeStyle,
   words,
   type RenderOptions,
+  PROVIDERS,
 } from './render';
 
 export type EmbedRenderOptions = EmbedOptions & {
@@ -34,14 +35,31 @@ export type EmbedRenderOptions = EmbedOptions & {
 
 const NEW_TAB = '<span class="dm-sr"> (opens in a new tab)</span>';
 
-function photo(event: PresentedEvent, options: EmbedRenderOptions): string {
+/**
+ * The card's photograph and, for one from Unsplash or Pexels (M29), its credit as both ask: the
+ * photographer and the provider, linked. A narrow banner has no room for it, so there the
+ * photograph gives way to the gradient (styles below).
+ */
+function photo(
+  event: PresentedEvent,
+  options: EmbedRenderOptions,
+): { html: string; credit: string } {
   const image = event.images[0] ?? options.fallbackImage ?? undefined;
   const url = image ? options.imageUrl(image.source) : null;
-  if (!image || !url) return '<div class="dm-embed-photo dm-embed-fallback"></div>';
+  if (!image || !url)
+    return { html: '<div class="dm-embed-photo dm-embed-fallback"></div>', credit: '' };
   const srcset = options.imageSrcset?.(image.source) ?? null;
   const fx = `${String(Math.round(image.focus.x * 1000) / 10)}%`;
   const fy = `${String(Math.round(image.focus.y * 1000) / 10)}%`;
-  return `<div class="dm-embed-photo"><img src="${esc(url)}"${srcset ? ` srcset="${esc(srcset)}" sizes="100vw"` : ''} alt="${esc(image.alt)}" decoding="async" style="--fx:${fx};--fy:${fy}"></div>`;
+  const provider = image.credit ? PROVIDERS[image.credit.provider] : null;
+  const credit =
+    image.credit && provider
+      ? `<span class="dm-embed-photo-credit">Photo by <a href="${esc(image.credit.url)}" target="_blank" rel="noopener noreferrer">${esc(image.credit.name)}${NEW_TAB}</a> on <a href="${esc(provider.home)}" target="_blank" rel="noopener noreferrer">${provider.name}${NEW_TAB}</a></span>`
+      : '';
+  return {
+    html: `<div class="dm-embed-photo dm-embed-fallback${credit ? ' dm-embed-credited' : ''}"><img src="${esc(url)}"${srcset ? ` srcset="${esc(srcset)}" sizes="100vw"` : ''} alt="${esc(image.alt)}" decoding="async" style="--fx:${fx};--fy:${fy}"></div>`,
+    credit,
+  };
 }
 
 /** The embed's card, ready for `mountEmbed`. */
@@ -61,12 +79,18 @@ export function renderEmbed(event: PresentedEvent, options: EmbedRenderOptions):
   const headline = event.covered
     ? esc(revealedOn(event.instant, event.timeZone, now))
     : words(event, 'headline');
-  const credit = creditHref
-    ? `<a class="dm-embed-credit" href="${esc(creditHref)}" target="_blank" rel="noopener">Daymark${NEW_TAB}</a>`
-    : '';
+  const picture = event.covered
+    ? { html: '<div class="dm-embed-photo dm-embed-cover"></div>', credit: '' }
+    : photo(event, options);
+  // The photographer's credit takes the Daymark link's place: a provider asks for it, we don't.
+  const credit =
+    picture.credit ||
+    (creditHref
+      ? `<a class="dm-embed-credit" href="${esc(creditHref)}" target="_blank" rel="noopener">Daymark${NEW_TAB}</a>`
+      : '');
   // The theme sits on a wrapper, so the light style can set its own colours over it.
   return `<div class="dm-embed-theme" style="${themeStyle(t)}"><article class="dm-embed dm-embed-${size} dm-embed-${style} dm-cd-${t.countdown}${t.kenBurns ? ' dm-embed-drift' : ''}" data-daymark-embed data-instant="${String(event.instant)}"${repeatData(event)}${dayData(event)} data-state="${state}"${event.covered ? ' data-covered data-label="the reveal"' : ''} aria-label="${esc(event.headline)}">
-${event.covered ? '<div class="dm-embed-photo dm-embed-cover"></div>' : photo(event, options)}
+${picture.html}
 <div class="dm-embed-scrim"></div>
 <div class="dm-embed-body">
 <div class="dm-embed-text">
@@ -161,6 +185,8 @@ html,body{margin:0;height:100%;background:transparent}
 .dm-embed-foot a:focus-visible{outline:2px solid var(--dm-accent);outline-offset:2px;border-radius:2px}
 .dm-embed-open::after{content:' →';color:var(--dm-accent)}
 .dm-embed-credit{opacity:.8;text-transform:uppercase;letter-spacing:.2em;font-size:.9em}
+.dm-embed-photo-credit{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.86em;letter-spacing:.02em;color:var(--dm-label)}
+.dm-embed-photo-credit a{display:inline;min-height:0;text-decoration:underline;text-underline-offset:2px}
 /* Banner: words on the left, the countdown on the right. */
 .dm-embed-banner{font-size:clamp(11px,11cqmin,16px)}
 .dm-embed-banner .dm-embed-body{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1fr auto;align-items:center;column-gap:1.4em;row-gap:.2em;padding:.9em 1.3em .7em}
@@ -172,7 +198,9 @@ html,body{margin:0;height:100%;background:transparent}
 .dm-embed-banner .dm-embed-scrim{background:linear-gradient(90deg,rgb(var(--dm-ink) / var(--dm-scrim)) 0%,rgb(var(--dm-ink) / .55) 55%,rgb(var(--dm-ink) / .8) 100%)}
 @container (max-width:520px){
   .dm-embed-banner .dm-embed-body{grid-template-columns:minmax(0,1fr) auto}
-  .dm-embed-banner .dm-embed-eyebrow,.dm-embed-banner .dm-when,.dm-embed-banner .dm-sep,.dm-embed-banner .dm-embed-credit{display:none}
+  .dm-embed-banner .dm-embed-eyebrow,.dm-embed-banner .dm-when,.dm-embed-banner .dm-sep,.dm-embed-banner .dm-embed-credit,.dm-embed-banner .dm-embed-photo-credit{display:none}
+  /* No room for a photographer's credit: the gradient instead of their photograph. */
+  .dm-embed-banner .dm-embed-credited img{display:none}
   .dm-embed-banner .dm-headline{font-size:1.3em}
   .dm-embed-banner .dm-num{font-size:1.5em}
   .dm-embed-banner .dm-unit{min-width:0}

@@ -472,6 +472,10 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     if (rest.length === 0 && own !== undefined) {
       ownLayers.delete(Number(own));
       stage.remove();
+      // Its credits give way to the deck's, which name the photographs now showing.
+      const moment = moments[Number(own)];
+      moment?.querySelector('[data-credits="own"]')?.remove();
+      moment?.querySelector<HTMLElement>('[data-credits="deck"]')?.removeAttribute('hidden');
     } else if (rest.length === 0) stage.innerHTML = '<div class="dm-fallback"></div>';
     else if (wasActive) rest[0]?.classList.add('is-active');
     runSlideshow();

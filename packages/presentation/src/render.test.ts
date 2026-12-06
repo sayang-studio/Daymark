@@ -668,6 +668,37 @@ describe('the deck’s own photographs (M44)', () => {
     expect(html).toContain('dm-stage dm-cover');
   });
 
+  it('keeps the deck’s credits waiting behind a moment’s own, for when those fail (M44)', () => {
+    const by = (name: string) => ({
+      provider: 'pexels' as const,
+      name,
+      url: `https://www.pexels.com/@${name.toLowerCase()}`,
+    });
+    const credited = renderDeck(
+      {
+        ...withBackdrop,
+        backdrop: {
+          theme: resolveTheme({}),
+          images: [{ ...photo('https://example.com/fjord.jpg'), credit: by('Lars') }],
+        },
+        events: [
+          event({
+            id: 'b',
+            images: [{ ...photo('https://example.com/sun.jpg'), credit: by('Sol') }],
+          }),
+          event({ id: 'a' }),
+        ],
+      },
+      { now: NOW, imageUrl: (s) => (s.kind === 'url' ? s.url : null) },
+    );
+    const [first, second] = credited.split('id="moment-2"');
+    expect(first).toMatch(/<details class="dm-credit" data-credits="own">.*Sol/);
+    expect(first).toMatch(/<details class="dm-credit" data-credits="deck" hidden>.*Lars/);
+    // A moment without its own names the deck's alone.
+    expect(second).toMatch(/<details class="dm-credit">.*Lars/);
+    expect(second).not.toContain('data-credits');
+  });
+
   it('leaves a deck without its own photographs as it was', () => {
     const plain = renderDeck(
       { ...withBackdrop, backdrop: null },

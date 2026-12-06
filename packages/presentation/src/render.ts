@@ -295,7 +295,8 @@ function videoHtml(
   return `<video class="dm-video" muted playsinline disablepictureinpicture disableremoteplayback preload="none" aria-hidden="true" tabindex="-1" data-seconds="${String(video.seconds)}" style="--fx:${fx};--fy:${fy}">${sources.join('')}</video>`;
 }
 
-const PROVIDERS = {
+/** Where Unsplash and Pexels ask to be linked from a credit (M29). */
+export const PROVIDERS = {
   unsplash: {
     name: 'Unsplash',
     home: 'https://unsplash.com/?utm_source=daymark&utm_medium=referral',
@@ -308,7 +309,7 @@ const PROVIDERS = {
  * photographer, linked, and the provider, linked. The providers stay named on the photo; the full
  * credits open from its ⓘ, a <details> so it needs no script. A kiosk shows them open (M36).
  */
-function credits(images: readonly PresentedImage[], open: boolean): string {
+function credits(images: readonly PresentedImage[], open: boolean, attrs = ''): string {
   const seen = new Set<string>();
   const providers = new Set<string>();
   const parts = images.flatMap(({ credit }) => {
@@ -322,7 +323,22 @@ function credits(images: readonly PresentedImage[], open: boolean): string {
   });
   if (parts.length === 0) return '';
   const label = `${parts.length > 1 ? 'Photos' : 'Photo'} · ${[...providers].join(', ')}`;
-  return `<details class="dm-credit"${open ? ' open' : ''}><summary aria-label="${esc(`Photo credits (${label})`)}"><span aria-hidden="true">${esc(label)}</span>${ICON.info}</summary><ul class="dm-credit-list">${parts.join('')}</ul></details>`;
+  return `<details class="dm-credit"${attrs}${open ? ' open' : ''}><summary aria-label="${esc(`Photo credits (${label})`)}"><span aria-hidden="true">${esc(label)}</span>${ICON.info}</summary><ul class="dm-credit-list">${parts.join('')}</ul></details>`;
+}
+
+/**
+ * A moment's credits: its own photographs', or the deck's (M44) when it has none. Over the deck's
+ * photographs a moment's own may all fail to load; the deck's credits wait, hidden, to take their
+ * place (`browser.ts`).
+ */
+function momentCredits(
+  event: PresentedEvent,
+  backdrop: PresentedBackdrop | null | undefined,
+  open: boolean,
+): string {
+  if (!backdrop) return credits(event.images, open);
+  if (event.images.length === 0) return credits(backdrop.images, open);
+  return `${credits(event.images, open, ' data-credits="own"')}${credits(backdrop.images, open, ' data-credits="deck" hidden')}`;
 }
 
 function route(event: PresentedEvent): string {
@@ -531,7 +547,7 @@ ${memoryHtml(event, index < total - 1)}
 ${dayHtml(event, now)}
 ${route(event)}
 </div>
-${credits(backdrop && event.images.length === 0 ? backdrop.images : event.images, kiosk)}
+${momentCredits(event, backdrop, kiosk)}
 </section>`;
 }
 
