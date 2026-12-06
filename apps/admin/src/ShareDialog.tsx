@@ -148,7 +148,7 @@ export function ShareDialog({
 
   const level = wantPassword ? 'password' : current.access;
   const shared = current.access !== 'private';
-  const moments = shareableMoments(current);
+  const moments = shareableMoments(current, opened);
   // A moment hidden or deleted since it was picked falls back to the whole deck.
   const chosen = target.moment && moments.some((e) => e.id === target.moment) ? target : WHOLE_DECK;
   const url = shareUrl(origin, current, chosen);
