@@ -1876,6 +1876,11 @@ describe('decks on the Home Screen and offline', () => {
     const moment = moments.events[0]?.id ?? '';
     expect((await get(`/d/kept/${moment}?alone`)).headers.get('x-daymark-offline')).toBe('keep');
     expect((await get('/d/kept')).text).toContain('<meta name="daymark-offline" content="on">');
+    // A mistyped moment link is told apart from a deck that is gone (M19).
+    const typo = await get('/d/kept/typo');
+    expect(typo.status).toBe(404);
+    expect(typo.headers.get('x-daymark-offline')).toBe('no-moment');
+    expect((await get('/d/gone/typo')).headers.get('x-daymark-offline')).toBeNull();
 
     // Private, disabled and password decks are never marked, for visitors or their owner.
     for (const patch of [
@@ -1887,6 +1892,7 @@ describe('decks on the Home Screen and offline', () => {
       for (const headers of [{}, { cookie: ana.cookie }]) {
         const page = await get('/d/kept', headers);
         expect(page.headers.get('x-daymark-offline')).toBeNull();
+        expect((await get('/d/kept/typo', headers)).headers.get('x-daymark-offline')).toBeNull();
         expect(page.status === 200 || page.status === 404).toBe(true);
       }
     }
