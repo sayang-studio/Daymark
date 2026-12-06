@@ -15,7 +15,9 @@ It has two pages:
   from M38, the report link (a quiet flag icon in the deck's header for visitors who aren't
   members; the artboard still draws it as a word at the foot); and, from M32, the guest book sheet
   signed in (reactions, greetings, your own waiting greeting, the form) and signed out.
-- **Management**: landing page and its FAQ section, the content pages (a use-case page, shown
+- **Management**: landing page, its FAQ section and, from M40, its “What a deck can do” section
+  (five rows of screenshots beside their words, sides alternating only in two columns, and four
+  “And besides” cards; lines an admin can switch off drawn with a dashed outline), the content pages (a use-case page, shown
   for the birthday, and the self-hosting page, M13), sign in (with single-owner and
   closed-registration variants), dashboard, deck editor and share and access; and, from M21, the
   settings screen's People panel (with its row menu, invite and delete dialogs), the account
@@ -76,6 +78,10 @@ gate's and the dialog's existing parts; and the embedded countdown (card, banner
 and light) with the share dialog's “Embed on a website” choice, its size, style and code and the
 live preview (M14), built from the deck's countdown layouts, the themes and the dialog's
 segmented buttons. Add them to the canvas before changing them much.
+
+The landing page's screenshots (M40) are not drawn: they are taken from a local Daymark seeded with
+fictional decks by `e2e/tests/screens.spec.ts` (`DAYMARK_SCREENS=1`), never from a live one, and
+saved as WebP in `apps/server/landing/screens/`. Take them again when a screen they show changes.
 
 ## Tokens
 

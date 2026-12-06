@@ -7,7 +7,15 @@ import { esc } from '@daymark/presentation';
 import { FAQ } from './content';
 import type { PageAssets } from './pages';
 import { SOCIAL_CARD } from './seo';
-import { SOURCE, fontPreloads, jsonLd, siteFooter, siteHead, siteHeader } from './site';
+import {
+  SOURCE,
+  fontPreloads,
+  jsonLd,
+  siteFooter,
+  siteHead,
+  siteHeader,
+  type SiteFeatures,
+} from './site';
 
 // The landing page's own look; the shared tokens and parts are in site.ts.
 const CSS = `
@@ -74,6 +82,26 @@ h1{font-size:clamp(48px,6vw,84px)}
 .more summary:focus-visible{outline:2px solid var(--rose);outline-offset:3px}
 .more .less,.more[open] .see{display:none}.more[open] .less{display:inline}
 .more .cards{margin-top:48px}
+/* What a deck can do (M40): screenshots of Daymark itself, each beside its words. */
+.features{display:flex;flex-direction:column;gap:104px;padding-top:104px;padding-bottom:104px}
+.feature{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr));gap:40px 64px;align-items:center}
+/* Alternate sides only side by side; stacked, every picture comes before its words. */
+@media (min-width:1000px){.feature-flip .shot{order:2}}
+.shot{margin:0}
+.shot img{display:block;width:100%;height:auto;border-radius:16px;background:var(--ink);box-shadow:0 24px 60px rgba(46,31,36,.22)}
+.shot-phones{display:flex;gap:24px;justify-content:center}
+.shot-phones img{width:min(250px,46%);border-radius:30px;border:6px solid var(--frame)}
+.feature-text{display:flex;flex-direction:column;gap:18px}
+.feature-text>p{margin:0;font-size:17px;line-height:1.7;color:var(--muted)}
+.ticks{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px;font-size:16px;line-height:1.55;color:var(--muted)}
+.ticks li{position:relative;padding-left:28px}
+.ticks li::before{content:'—';position:absolute;left:0;color:var(--rose)}
+.ticks b{font-weight:500;color:var(--ink)}
+.also{display:flex;flex-direction:column;gap:40px}
+.also-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:20px;margin:0;padding:0;list-style:none}
+.also-grid li{display:flex;flex-direction:column;gap:8px;padding:24px 26px;border-radius:18px;background:var(--surface);border:1px solid var(--line)}
+.also-grid h3{font-size:24px}
+.also-grid p{margin:0;font-size:15px;line-height:1.6;color:var(--muted)}
 /* On a phone there is room for one picture: the wide one, full width. */
 @media (max-width:560px){.show{min-height:440px}.screen-wide{inset:0}.screen-wide .moment{padding:0 24px 32px}.screen-phone{display:none}.unit b{font-size:40px}.units{gap:16px}}
 @media (prefers-reduced-motion:reduce){.scene{animation:none}.card-pic{transition:none}.card:hover .card-pic{transform:none}}`;
@@ -87,6 +115,8 @@ export type LandingOptions = {
   baseUrl: URL;
   /** Whether search engines may index the page (the instance setting). */
   indexed: boolean;
+  /** What this instance offers; nothing switched off is promised. */
+  features: SiteFeatures;
 };
 
 const PICTURES = '/assets/landing';
@@ -142,9 +172,133 @@ function cards(moments: Moment[]): string {
   return `<ul class="cards">${items}</ul>`;
 }
 
+const SCREENS = `${PICTURES}/screens`;
+const PROVIDER_NAMES: Record<string, string> = {
+  google: 'Google',
+  facebook: 'Facebook',
+  github: 'GitHub',
+};
+
+/** A screenshot of Daymark itself, sized so the page doesn't shift, loaded only near view. */
+const shot = (name: string, width: number, height: number, alt: string) =>
+  `<img src="${SCREENS}/${name}.webp" width="${String(width)}" height="${String(height)}" alt="${esc(alt)}" loading="lazy" decoding="async">`;
+
+const ticks = (items: (string | false)[]) =>
+  `<ul class="ticks">${items
+    .filter((i): i is string => !!i)
+    .map((i) => `<li>${i}</li>`)
+    .join('')}</ul>`;
+
+const and = (words: string[]) =>
+  words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} or ${words.at(-1) ?? ''}`;
+
+/** The screenshots and what each shows; lines for what this instance has switched off are left out. */
+function features(f: SiteFeatures): string {
+  const remindBy = [f.reminders && 'a notification', f.mail && 'an email'].filter(
+    (w): w is string => !!w,
+  );
+  const guests = f.guestBooks
+    ? `<b>A guest book</b> on each moment, for greetings and reactions${f.guestPhotos ? ', and photographs from the guests themselves' : ''}`
+    : false;
+  const pictures = [
+    f.images.uploads && 'upload photographs',
+    f.images.library && 'pick from the image library',
+    f.images.urls && 'link to a photograph online',
+  ].filter((w): w is string => !!w);
+  const providers = f.providers.map((p) => PROVIDER_NAMES[p] ?? p);
+  const also = [
+    [
+      'Sign in safely',
+      `Passkeys and a second step from an authenticator app${providers.length ? `, or sign in with ${and(providers)}` : ''}. Admins choose who must use a second step.`,
+    ],
+    [
+      'An API of its own',
+      `A versioned API with access tokens, and webhooks when a moment arrives${f.mcp ? '. AI assistants can read and edit decks through its MCP endpoint' : ''}.`,
+    ],
+    [
+      'Bring it all in',
+      'Start from a template or a guided first deck, or import events from a calendar file, birthdays from a list or your contacts, and whole decks from another Daymark.',
+    ],
+    [
+      'Run it for others',
+      'Invite people, keep registration open, by approval or by invitation, set quotas, and act on reports. Owners see how often their decks are opened.',
+    ],
+  ];
+  return `<section class="wrap features" aria-labelledby="features-title">
+<div class="how-head"><p class="eyebrow">What a deck can do</p><h2 id="features-title">More than a number of days.</h2></div>
+<article class="feature">
+<figure class="shot">${shot('deck-desktop', 1200, 750, 'A deck on a desktop: “A week of sun in Lisbon” over a drawn sunset, 72 days to go, with the flight from Aalborg to Lisbon')}</figure>
+<div class="feature-text"><h3>Full screen, wherever it opens</h3>
+<p>Each moment fills the screen with its photographs, its words and a countdown to the minute, in its own time zone.</p>
+${ticks([
+  'On a phone it swipes like an app, can go on the home screen, and keeps counting offline once opened',
+  `Birthdays and anniversaries come back every year, with the new age filled in`,
+  `Five countdown layouts, six themes and fonts to choose from${f.video ? ', and a looping video or Live Photo behind a moment' : ''}`,
+])}</div>
+</article>
+<article class="feature feature-flip">
+<figure class="shot shot-phones">${shot('day-phone', 780, 1688, 'A wedding on its day, on a phone: the programme with the ceremony marked now and dinner next')}${shot('reveal-phone', 780, 1688, 'A covered moment on a phone: door 17, revealed on 17 December, with the days until then')}</figure>
+<div class="feature-text"><h3>Surprises, and the day itself</h3>
+<p>Some things are better kept until their day, and some days need a plan.</p>
+${ticks([
+  '<b>Keep it a surprise:</b> cover a moment until a time you choose, one door a day for an advent calendar',
+  '<b>The day itself:</b> a programme in the countdown’s place, with what is happening now and what is next',
+  '<b>After the day:</b> a note and an album of photographs, an archive, and a year in review',
+])}</div>
+</article>
+<article class="feature">
+<figure class="shot">${shot('share-desktop', 1200, 750, 'Share and access: who can open the deck, its link, a preview card and a QR code')}</figure>
+<div class="feature-text"><h3>Shared with the people waiting with you</h3>
+<p>A new deck is private. Open it to anyone with the link, ask for a password, or share a single moment with its own preview card.</p>
+${ticks([
+  'Others can edit or view it with you, each with their own role',
+  remindBy.length > 0 && `Visitors can ask to be reminded by ${and(remindBy)}`,
+  'Add a moment to a calendar, or subscribe to the whole deck',
+  guests,
+  'Print a poster, place cards or an advent calendar’s doors, with a QR code to the deck',
+])}</div>
+</article>
+<article class="feature feature-flip">
+<figure class="shot">${shot('editor-desktop', 1200, 750, 'The editor: the moments on the left, a moment’s details in the middle and a live preview on a phone')}</figure>
+<div class="feature-text"><h3>Made in minutes, made yours</h3>
+<p>Write a moment on the left and see it on the right, as visitors will. Everything saves as you type.</p>
+${ticks([
+  pictures.length > 0 && `${and(pictures).replace(/^./, (c) => c.toUpperCase())}`,
+  'Choose the words to show when the moment arrives, and give a flight its route',
+  'Put the moments in date order or your own',
+])}</div>
+</article>
+<article class="feature">
+<figure class="shot">${shot('tv', 1200, 675, 'A deck on a TV: “Chasing the aurora” over a drawn northern sky, 102 days to go')}</figure>
+<div class="feature-text"><h3>On a TV, a wall or your own site</h3>
+<p>Kiosk mode shows a deck on a TV or a picture frame with no controls, moving on from moment to moment by itself.</p>
+${ticks([
+  'Embed one countdown on your own website with a single line',
+  'The link and its QR code open straight to the next moment',
+])}</div>
+</article>
+<div class="also"><p class="eyebrow">And besides</p>
+<ul class="also-grid">${also.map(([h, p]) => `<li><h3>${esc(h ?? '')}</h3><p>${esc(p ?? '')}</p></li>`).join('')}</ul></div>
+</section>`;
+}
+
 const TITLE = 'Daymark · Self-hosted countdowns with photographs';
 const DESCRIPTION =
   'Gather the trips, birthdays and reunions you are waiting for into full-screen photo countdowns to share by link or QR code. Free and self-hosted.';
+
+/** What every instance offers, for search engines; nothing an admin can switch off. */
+const FEATURE_LIST = [
+  'Full-screen photo countdowns in their own time zone',
+  'Birthdays and anniversaries that repeat every year',
+  'Moments kept hidden until a chosen day, for advent calendars',
+  'A programme for the day itself',
+  'Sharing by link, password or QR code',
+  'Kiosk mode for a TV or a wall',
+  'Printable posters, place cards and advent sheets',
+  'Import from a calendar file, a birthday list or contacts',
+  'Passkeys and two-step sign-in',
+  'An API, webhooks and deck export',
+];
 
 /** Structured data for search engines: what Daymark is, the site, and the questions below. */
 function structuredData(url: string, image: string): string {
@@ -159,6 +313,7 @@ function structuredData(url: string, image: string): string {
       applicationCategory: 'LifestyleApplication',
       operatingSystem: 'Docker, Cloudflare Workers',
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      featureList: FEATURE_LIST,
       sameAs: SOURCE,
     },
     { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Daymark', url },
@@ -174,7 +329,14 @@ function structuredData(url: string, image: string): string {
   ]);
 }
 
-export function landingPage({ signUp, now, assets, baseUrl, indexed }: LandingOptions): string {
+export function landingPage({
+  signUp,
+  now,
+  assets,
+  baseUrl,
+  indexed,
+  features: offered,
+}: LandingOptions): string {
   const url = new URL('/', baseUrl).href;
   const image = new URL(SOCIAL_CARD.path, baseUrl).href;
   const canJoin = signUp !== 'closed';
@@ -228,15 +390,17 @@ ${cards(MORE_MOMENTS)}
 <div class="step"><span class="step-number" aria-hidden="true">03</span><h3>Share it</h3><p>Send a short link or a QR code, with an optional password. It opens straight to the next moment on any screen.</p></div>
 </div>
 </div></section>
+${features(offered)}
 <section id="self-host" class="wrap host">
 <div class="host-text">
 <p class="eyebrow">Self-hosted from day one</p>
 <h2>Your photographs stay on your server.</h2>
 <p>Daymark runs as one container next to S3-compatible storage. No outside service is required. <a href="/self-hosting">How to run your own</a>.</p>
 <ul>
-<li>Single-owner or multi-user, with registration on or off</li>
+<li>Single-owner or multi-user, with registration open, by approval or closed</li>
 <li>Uploads, a curated image library or external URLs: you choose which</li>
 <li>Export any deck, with its settings, and import it elsewhere</li>
+<li>Runs offline in Docker, or on Cloudflare Workers if you prefer</li>
 </ul>
 </div>
 <div class="terminal"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>

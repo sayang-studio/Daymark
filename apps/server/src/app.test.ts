@@ -942,6 +942,49 @@ describe('the management app', () => {
     expect(root.status).toBe(302);
     expect(root.headers.get('location')).toBe('/app');
   });
+
+  it('shows what a deck can do, promising only what this instance offers', async () => {
+    withMail();
+    const shots = async () => {
+      const html = await (await app.request('/')).text();
+      return {
+        html,
+        // Screenshots of Daymark itself, sized and lazy so they cost nothing before they scroll in.
+        lazy: [...html.matchAll(/<img src="\/assets\/landing\/screens\/[^"]+"[^>]*>/g)].every(
+          ([img]) => /width="\d+" height="\d+" alt="[^"]+" loading="lazy"/.test(img),
+        ),
+      };
+    };
+    const first = await shots();
+    let { html } = first;
+    expect(html).toContain('What a deck can do');
+    expect(html.match(/\/assets\/landing\/screens\//g)).toHaveLength(6);
+    expect(first.lazy).toBe(true);
+    // Mail is set up but push isn't, so there are no reminders at all; guest books and MCP are off
+    // until an admin turns them on.
+    expect(html).not.toContain('reminded by');
+    expect(html).not.toContain('guest book');
+    expect(html).not.toContain('MCP');
+    expect(html).not.toContain('sign in with');
+
+    await call(admin, 'PATCH', '/api/settings', { guestBooks: true, guestPhotos: true, mcp: true });
+    ({ html } = await shots());
+    expect(html).toContain('A guest book</b> on each moment');
+    expect(html).toContain('photographs from the guests themselves');
+    expect(html).toContain('MCP endpoint');
+    await call(admin, 'PATCH', '/api/settings', {
+      guestBooks: false,
+      guestPhotos: true,
+      mcp: false,
+    });
+    ({ html } = await shots());
+    expect(html).not.toContain('guests themselves');
+
+    await call(admin, 'PATCH', '/api/settings', { landingPage: false });
+    const root = await app.request('/');
+    expect(root.status).toBe(302);
+    expect(root.headers.get('location')).toBe('/app');
+  });
 });
 
 describe('search engines', () => {
@@ -1049,9 +1092,9 @@ describe('search engines', () => {
   });
 
   it('keeps the landing page under its size budget', async () => {
-    // About 26.1 KB (6.7 KB gzipped) with M13's FAQ, whose answers FAQPage must repeat; raise
-    // the budget only on purpose: it is the first paint.
-    const BUDGET = 28 * 1024;
+    // About 34.2 KB (8.9 KB gzipped) with M13's FAQ, whose answers FAQPage must repeat, and M40's
+    // features; raise the budget only on purpose: it is the first paint. Screenshots load lazily.
+    const BUDGET = 36 * 1024;
     const bytes = (await (await app.request('/')).arrayBuffer()).byteLength;
     expect(bytes).toBeLessThan(BUDGET);
   });

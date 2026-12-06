@@ -1,0 +1,77 @@
+// M40: the landing page promises only what the instance offers.
+import { describe, expect, it } from 'vitest';
+
+import { landingPage } from './landing';
+import { DEFAULT_ASSETS } from './pages';
+import { ALL_FEATURES, type SiteFeatures } from './site';
+
+const NONE: SiteFeatures = {
+  reminders: false,
+  mail: false,
+  guestBooks: false,
+  guestPhotos: false,
+  mcp: false,
+  providers: [],
+  video: false,
+  images: { uploads: false, library: false, urls: false },
+};
+
+const page = (features: Partial<SiteFeatures>) =>
+  landingPage({
+    signUp: 'closed',
+    now: Date.UTC(2026, 11, 6),
+    assets: DEFAULT_ASSETS,
+    baseUrl: new URL('https://daymark.example'),
+    indexed: false,
+    features: { ...NONE, ...features },
+  });
+
+describe('what a deck can do', () => {
+  it('names every feature an instance has switched on', () => {
+    const html = page(ALL_FEATURES);
+    expect(html).toContain('a looping video or Live Photo');
+    expect(html).toContain('reminded by a notification or an email');
+    expect(html).toContain('A guest book</b> on each moment');
+    expect(html).toContain('photographs from the guests themselves');
+    expect(html).toContain('sign in with Google');
+    expect(html).toContain('MCP endpoint');
+    expect(html).toContain(
+      'Upload photographs, pick from the image library or link to a photograph online',
+    );
+  });
+
+  it('leaves out what an instance has switched off', () => {
+    const html = page({});
+    for (const missing of [
+      'Live Photo',
+      'reminded by',
+      'guest book',
+      'guests themselves',
+      'sign in with',
+      'MCP',
+      'Upload photographs',
+      'Pick from the image library',
+    ]) {
+      expect(html).not.toContain(missing);
+    }
+  });
+
+  it('words each choice from what is there', () => {
+    expect(page({ reminders: true })).toContain('reminded by a notification</li>');
+    expect(page({ providers: ['github', 'facebook'] })).toContain(
+      'sign in with GitHub or Facebook',
+    );
+    expect(page({ images: { uploads: false, library: true, urls: false } })).toContain(
+      '<li>Pick from the image library</li>',
+    );
+    expect(page({ guestBooks: true })).not.toContain('guests themselves');
+  });
+
+  it('sizes every screenshot and loads it lazily', () => {
+    const imgs = [...page(ALL_FEATURES).matchAll(/<img [^>]*>/g)].map(([img]) => img);
+    expect(imgs).toHaveLength(6);
+    for (const img of imgs) {
+      expect(img).toMatch(/width="\d+" height="\d+" alt="[^"]+" loading="lazy" decoding="async"/);
+    }
+  });
+});
