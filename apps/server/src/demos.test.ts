@@ -50,6 +50,7 @@ const settings: InstanceSettings = {
   discoverableDecks: false,
   secondStep: 'off',
   quotas: { storageMb: null, decks: null, photos: null, videos: null },
+  mcp: false,
 };
 
 describe('demo decks', () => {

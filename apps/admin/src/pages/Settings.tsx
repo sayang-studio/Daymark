@@ -395,6 +395,26 @@ export function Settings({
               </Setting>
             </section>
 
+            <section className="panel form-panel" aria-labelledby="assistants">
+              <h2 id="assistants">AI assistants</h2>
+              <Setting
+                title="MCP endpoint"
+                hint={
+                  <>
+                    Lets Claude Code, Claude Desktop and other MCP clients read and edit decks at{' '}
+                    <code>{new URL('/mcp', instance.baseUrl).href}</code>, signed in with an access
+                    token from someone’s account. Off: the address answers nobody.
+                  </>
+                }
+              >
+                <Switch
+                  on={settings.mcp}
+                  label="MCP endpoint for AI assistants"
+                  onChange={(on) => void save({ mcp: on })}
+                />
+              </Setting>
+            </section>
+
             <QuotaSettings quotas={settings.quotas} onSave={(quotas) => save({ quotas })} />
 
             <section className="panel form-panel" aria-labelledby="look">

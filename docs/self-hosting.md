@@ -258,6 +258,28 @@ fails is tried once more, and moments that arrived while Daymark was stopped for
 are skipped. Only admins may use an address on the local network, such as a Home Assistant on
 `192.168.x.x`.
 
+## AI assistants (MCP)
+
+Daymark can speak the Model Context Protocol at `/mcp`, so Claude Code, Claude Desktop and other
+MCP clients can read and edit decks: “what's next?”, “add Mum's birthday on 3 March in
+Copenhagen”, “give me the share link”. It is **off by default**; an admin switches it on under
+**Settings → AI assistants**. While it is off, `/mcp` answers 404.
+
+It signs in only with a personal access token (above), sent as `Authorization: Bearer dmk_…`;
+there is no OAuth sign-in, so clients that only connect through OAuth (such as web connectors)
+can't use it. A read-only token gets the read tools only. Each tool acts as the API does for the
+token's person: their decks and roles, surprises kept covered for viewers, never an admin's
+rights. One person may make 120 calls a minute. Once it is on, **Your account → Access tokens**
+shows the lines to paste, with the address from `DAYMARK_BASE_URL`:
+
+```bash
+claude mcp add --transport http daymark https://days.example.com/mcp --header "Authorization: Bearer dmk_…"
+```
+
+Claude Desktop starts only local servers from its config file, so the panel's snippet bridges with
+`npx mcp-remote` (which needs Node.js on that computer). The endpoint works offline and on
+Cloudflare Workers alike.
+
 ## Photo search
 
 With `DAYMARK_UNSPLASH_KEY` or `DAYMARK_PEXELS_KEY` set, and **Settings → Photographs → Links to photographs** on, the editor offers **Search photographs**. Chosen photographs stay at the provider's
