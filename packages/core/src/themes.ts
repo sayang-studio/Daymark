@@ -175,7 +175,6 @@ const luminance = (rgb: readonly number[]) =>
   0.2126 * linear(rgb[0] ?? 0) + 0.7152 * linear(rgb[1] ?? 0) + 0.0722 * linear(rgb[2] ?? 0);
 const rgbOf = (hex: string) => [0, 1, 2].map((i) => channel(hex, i));
 
-/** The colour `top` at `alpha` laid over `bottom`, as an [r, g, b] triple. */
 /**
  * How dark the deck's scrim is, at least, from where its words begin (M28): the headline and the
  * countdown's numbers (large text, 3:1) from 55% of the moment's height down, the small unit
@@ -187,6 +186,7 @@ export const SCRIM_BANDS = {
   small: { from: 0.8, alpha: 0.78 },
 } as const;
 
+/** The colour `top` at `alpha` laid over `bottom`, as an [r, g, b] triple. */
 export function blend(top: string, alpha: number, bottom: string): number[] {
   const t = rgbOf(top);
   const b = rgbOf(bottom);

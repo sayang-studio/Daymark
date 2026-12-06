@@ -902,8 +902,6 @@ export function Editor({
       save.queue(id, found.mine);
     }
   };
-  // A guest's photo (M33) joined or left a moment on the server: take its new photographs and
-  // version, so the next save isn't refused as stale.
   /**
    * After a guest's photo is approved (M33): the server added it to the moment. Take only the new
    * photographs and version, so an edit typed but not yet saved stays, and saves on that version.

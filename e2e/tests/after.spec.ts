@@ -167,7 +167,9 @@ test('a deck left open across midnight loads again for the new day', async ({ pa
   // Midnight passes; an hour later, with no one touching the deck, the page loads again.
   await page.clock.fastForward(freshUntil - pageNow + 1000);
   await expect.poll(() => page.evaluate(() => 'stale' in window)).toBe(true);
+  const reloaded = page.waitForEvent('load');
   await page.clock.fastForward('01:01:00');
-  await expect.poll(() => page.evaluate(() => 'stale' in window)).toBe(false);
+  await reloaded;
+  expect(await page.evaluate(() => 'stale' in window)).toBe(false);
   await expect(page.getByRole('heading', { name: 'Dawn swim' })).toBeVisible();
 });

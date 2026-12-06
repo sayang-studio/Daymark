@@ -369,8 +369,13 @@ export const api = {
       'DELETE',
       `/api/library/collections/${id}${moveTo ? `?moveTo=${encodeURIComponent(moveTo)}` : ''}`,
     ),
-  addToLibrary: (file: File, collectionId: string, alt: string) =>
-    request<LibraryImage>('POST', '/api/library', undefined, formWith(file, { collectionId, alt })),
+  addToLibrary: async (file: File, collectionId: string, alt: string) =>
+    request<LibraryImage>(
+      'POST',
+      '/api/library',
+      undefined,
+      formWith(await uploadable(file), { collectionId, alt }),
+    ),
   updateLibraryImage: (id: string, patch: LibraryPatch) =>
     request<LibraryImage>('PATCH', `/api/library/${id}`, patch),
   moveLibraryImages: (ids: string[], collectionId: string) =>
