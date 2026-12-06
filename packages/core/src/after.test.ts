@@ -90,8 +90,8 @@ describe('after the day in a deck', () => {
   });
   const ids = (d: typeof deck) => displayOrder(d, now).map((e) => e.id);
 
-  it('keeps past moments after the upcoming ones, oldest first', () => {
-    expect(ids(deck)).toEqual(['ev-today', 'ev-next', 'ev-old', 'ev-flat']);
+  it('keeps past moments after the upcoming ones, newest first', () => {
+    expect(ids(deck)).toEqual(['ev-today', 'ev-next', 'ev-flat', 'ev-old']);
   });
 
   it('hides them, but not a moment whose day is still going', () => {

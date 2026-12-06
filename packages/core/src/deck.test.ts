@@ -109,7 +109,11 @@ describe('presentDeck', () => {
 
   it('opens on the most recent event once all have passed', () => {
     const later = Date.parse('2027-06-01T00:00:00Z');
-    expect(presentDeck(sampleDeck(), DEFAULT_SETTINGS, later).opening).toBe(2);
+    // Past moments run newest first, so the most recent one leads.
+    const presented = presentDeck(sampleDeck(), DEFAULT_SETTINGS, later);
+    expect(presented.opening).toBe(0);
+    const instants = presented.events.map((event) => event.instant);
+    expect(instants[0]).toBe(Math.max(...instants));
   });
 
   it('is empty with opening -1 for a deck without visible events', () => {
