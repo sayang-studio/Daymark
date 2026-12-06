@@ -77,7 +77,7 @@ test('when a moment’s own photographs fail, the deck’s show with their own c
   // The moment's own failed: its credits give way to the deck's.
   await expect(moment.locator('[data-credits="own"]')).toHaveCount(0);
   await expect(moment.locator('[data-credits="deck"]')).toBeVisible();
-  await moment.getByRole('group').or(moment.locator('summary')).first().click();
+  await moment.locator('[data-credits="deck"] summary').click();
   await expect(moment.getByRole('link', { name: 'Lars' })).toBeVisible();
   await expect(moment.getByRole('link', { name: 'Sol' })).toHaveCount(0);
 });
