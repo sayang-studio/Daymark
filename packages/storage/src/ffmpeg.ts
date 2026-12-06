@@ -49,11 +49,23 @@ type Probe = {
   streams?: {
     width?: number;
     height?: number;
+    avg_frame_rate?: string;
+    r_frame_rate?: string;
     tags?: { rotate?: string };
     side_data_list?: { rotation?: number }[];
   }[];
   format?: { duration?: string };
 };
+
+/** Stored clips play at no more than this many frames a second: smaller files, same look. */
+export const MAX_VIDEO_FPS = 30;
+
+/** ffprobe's "num/den" rate as a number, or null for "0/0" and the like. */
+export function frameRate(value: string | undefined): number | null {
+  const [num, den] = (value ?? '').split('/').map(Number);
+  const rate = den === undefined ? num : (num ?? NaN) / den;
+  return rate !== undefined && Number.isFinite(rate) && rate > 0 ? rate : null;
+}
 
 const ENCODE: Record<VideoFormat, string[]> = {
   mp4: [
@@ -89,7 +101,10 @@ export function ffmpegPreparer(found: Ffmpeg): VideoPreparer {
         found.ffprobe,
         [
           ...['-v', 'error', '-select_streams', 'v:0'],
-          ...['-show_entries', 'stream=width,height:stream_tags=rotate:stream_side_data=rotation'],
+          ...[
+            '-show_entries',
+            'stream=width,height,avg_frame_rate,r_frame_rate:stream_tags=rotate:stream_side_data=rotation',
+          ],
           ...['-show_entries', 'format=duration', '-of', 'json', ...demuxer, source],
         ],
         30_000,
@@ -110,6 +125,10 @@ export function ffmpegPreparer(found: Ffmpeg): VideoPreparer {
       if (Math.max(width, height) > MAX_VIDEO_EDGE) {
         throw new VideoError('The video is larger than 4K');
       }
+
+      // A slow-motion or 120 Hz clip is encoded at 30 frames a second, not at its own rate.
+      const rate = frameRate(stream.avg_frame_rate) ?? frameRate(stream.r_frame_rate);
+      const fps = rate !== null && rate > MAX_VIDEO_FPS ? `,fps=${String(MAX_VIDEO_FPS)}` : '';
 
       const formats: VideoFormat[] = found.webm ? ['mp4', 'webm'] : ['mp4'];
       const renditions: PreparedVideo['renditions'] = [];
@@ -134,7 +153,7 @@ export function ffmpegPreparer(found: Ffmpeg): VideoPreparer {
                 '-dn',
               ],
               ...['-map_metadata', '-1', '-t', String(Math.min(seconds, 21))],
-              ...['-vf', `scale=${String(scaled.width)}:${String(scaled.height)}`],
+              ...['-vf', `scale=${String(scaled.width)}:${String(scaled.height)}${fps}`],
               ...ENCODE[format],
               out,
             ],

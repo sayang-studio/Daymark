@@ -91,3 +91,19 @@ export function occurrence(
 export function fillYears(text: string, years: number | null): string {
   return years === null || years < 0 ? text : text.split(YEARS_TOKEN).join(String(years));
 }
+
+/**
+ * Why a moment's start year can't be saved, or `null` when it can (M16, M46): a year to count
+ * from may not come after the moment's own first year. Only writes check it; a stored deck or an
+ * older export with one keeps importing.
+ */
+export function startYearProblem(event: {
+  localDateTime: string;
+  repeat?: { startYear?: number | undefined } | null | undefined;
+}): string | null {
+  const start = event.repeat?.startYear;
+  if (start === undefined) return null;
+  return start > Number(event.localDateTime.slice(0, 4))
+    ? 'Use a start year no later than the moment’s date, such as 1996'
+    : null;
+}

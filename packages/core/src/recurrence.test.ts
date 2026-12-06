@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fillYears, nthTime, occurrence } from './recurrence';
+import { fillYears, nthTime, occurrence, startYearProblem } from './recurrence';
 import { RepeatSchema } from './schema';
 import { zonedToInstant } from './time';
 
@@ -201,6 +201,20 @@ describe('occurrence years', () => {
       repeat: { every: 'year' as const, startYear: 2030 },
     };
     expect(occurrence(early, utc('2026-12-05T12:00:00Z')).years).toBeNull();
+  });
+});
+
+describe('startYearProblem (M46)', () => {
+  it('refuses a start year after the moment’s own year, and nothing else', () => {
+    const at = (startYear?: number) => ({
+      localDateTime: '2000-06-14T00:00',
+      repeat: { every: 'year' as const, ...(startYear ? { startYear } : {}) },
+    });
+    expect(startYearProblem(at(2001))).toMatch(/no later than/);
+    expect(startYearProblem(at(2000))).toBeNull();
+    expect(startYearProblem(at(1990))).toBeNull();
+    expect(startYearProblem(at())).toBeNull();
+    expect(startYearProblem({ localDateTime: '2000-06-14T00:00' })).toBeNull();
   });
 });
 

@@ -324,9 +324,8 @@ export function forgetVisitors(db: Db, deckId: string): void {
 }
 
 /**
- * The tidying before each pass: visitors' mail never confirmed within two days, visitors of
- * decks no longer enabled and shared by link, archived (M26) or whose maker is disabled, and members' rows for
- * decks they have left.
+ * The tidying before each pass: visitors' mail never confirmed within two days, then
+ * `forgetLostSubscribers`.
  */
 export function cleanUpReminders(db: Db, now: Date): void {
   const twoDaysAgo = new Date(now.getTime() - 2 * 86_400_000);
@@ -339,6 +338,15 @@ export function cleanUpReminders(db: Db, now: Date): void {
       ),
     )
     .run();
+  forgetLostSubscribers(db);
+}
+
+/**
+ * Visitors of decks no longer enabled and shared by link, archived (M26) or whose maker is
+ * disabled, and members' rows for decks they have left. Also run straight after an admin or a
+ * member changes one of those (M46), so an address isn't kept until the next pass.
+ */
+export function forgetLostSubscribers(db: Db): void {
   db.delete(reminders)
     .where(
       and(

@@ -25,6 +25,7 @@ import {
   deleteLibraryImages,
   ensureCollection,
   getSettings,
+  getUser,
   libraryHasKey,
   listCollections,
   listLibrary,
@@ -487,7 +488,7 @@ export function imageApi(
  * none is). Keys are random, so a file is as private as the link to it. With `f=mp4` or `f=webm`
  * it is the image's video (M27), whose longest side `w` is, in parts as the browser asks.
  */
-export function mediaRoute(store: ObjectStore | null) {
+export function mediaRoute(store: ObjectStore | null, db: Db) {
   return async (c: Context) => {
     let key: string;
     try {
@@ -499,6 +500,9 @@ export function mediaRoute(store: ObjectStore | null) {
       StorageKeySchema.safeParse(key).success &&
       (key.startsWith('uploads/') || key.startsWith('library/'));
     if (!store || !valid) return c.notFound();
+    // A disabled account's photographs go dark at their address too, not only in its decks.
+    const owner = key.startsWith('uploads/') ? key.split('/')[1] : undefined;
+    if (owner !== undefined && getUser(db, owner)?.disabled) return c.notFound();
     const format = c.req.query('f');
     if (format !== undefined) {
       if (format !== 'mp4' && format !== 'webm') return c.notFound();

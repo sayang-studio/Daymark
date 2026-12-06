@@ -371,6 +371,40 @@ describe('reports (M38)', () => {
     expect((await book(ana)).body.canReport).toBe(false);
   });
 
+  it('keeps a password deck’s greetings behind its gate for reporting too (M46)', async () => {
+    await openGuestBook(true);
+    const greeting = (await greet(ben, 'Behind the gate')).body;
+    await deckPatch(ana, { access: 'password', password: 'sesame123' });
+    const form = () =>
+      call(`/api/reports/greeting/${greeting.id}`, { cookie: cy.cookie }).then((r) => r.status);
+    expect(await form()).toBe(404);
+    expect((await report(cy, greeting.id)).status).toBe(404);
+    // Past the gate, the cookie reaches the report form and the report.
+    const unlock = await app.request(`/d/${deckId}`, {
+      method: 'POST',
+      headers: {
+        origin: BASE.origin,
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: 'password=sesame123',
+    });
+    const cookies = unlock.headers.getSetCookie();
+    const gate = cookies.find((c) => c.includes('Path=/api/reports')) ?? '';
+    expect(gate).not.toBe('');
+    const both = `${cy.cookie}; ${gate.split(';')[0] ?? ''}`;
+    const passed = await call(`/api/reports/greeting/${greeting.id}`, { cookie: both });
+    expect(passed.status).toBe(200);
+    expect(
+      (
+        await call('/api/reports', {
+          method: 'POST',
+          cookie: both,
+          json: { kind: 'greeting', target: greeting.id, reason: 'abuse' },
+        })
+      ).status,
+    ).toBe(201);
+  });
+
   it('refuses a report of a greeting that doesn’t show', async () => {
     await openGuestBook();
     const waiting = (await greet(ben, 'Still waiting')).body;

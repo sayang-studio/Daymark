@@ -12,6 +12,7 @@ import {
   YearReviewSchema,
   canArchive,
   canBeDiscoverable,
+  startYearProblem,
   countsAsView,
   domainAllowed,
   indexedDeck,
@@ -50,6 +51,7 @@ import {
   reorderEvents,
   updateDeck,
   updateEvent,
+  upgradePasswordHash,
   updateSettings,
   keepOpenSessions,
   type DeckUpdate,
@@ -120,6 +122,7 @@ import {
   hashPassword,
   unlockCookieName,
   unlockToken,
+  upgradedHash,
   validUnlock,
   verifyPassword,
 } from './access';
@@ -1207,9 +1210,18 @@ export function createApp({
       return gate(c, found, 'That isn’t the password. Check it with whoever shared the deck.', 401);
     }
     attempts.clear(who);
-    // The guest book (M32) and photos from guests (M33) are reached under /api, behind the same
-    // gate: the cookie goes there too, and nowhere else.
-    for (const path of ['/d/', '/api/guestbook/', '/api/guest-photos/']) {
+    // A hash from before 1.0 moves up to today's cost now that the password is known (M46); it
+    // keeps its salt, so cookies signed since 1.0 stay good; older ones (signed over the whole
+    // hash) ask for the password once more. A failed save waits for the next one.
+    try {
+      const upgraded = await upgradedHash(password, found.passwordHash);
+      if (upgraded) upgradePasswordHash(db, deck.id, found.passwordHash, upgraded);
+    } catch (error) {
+      logError('Couldn’t upgrade a deck password', error);
+    }
+    // The guest book (M32), photos from guests (M33) and reporting a greeting (M46) are reached
+    // under /api, behind the same gate: the cookie goes there too, and nowhere else.
+    for (const path of ['/d/', '/api/guestbook/', '/api/guest-photos/', '/api/reports']) {
       setCookie(c, unlockCookieName(deck.id), unlockToken(secret, deck.id, found.passwordHash), {
         path,
         httpOnly: true,
@@ -1224,7 +1236,7 @@ export function createApp({
   // A moment's address has the same gate; the cookie is the deck's.
   app.post('/d/:ref/:moment', unlock);
 
-  app.get('/media/*', mediaRoute(store));
+  app.get('/media/*', mediaRoute(store, db));
 
   // For uptime monitors: 503 only when the database fails, which a restart may fix; storage
   // that doesn't answer leaves Daymark up but `degraded`.
@@ -1568,9 +1580,15 @@ export function createApp({
   // A viewer (M23) gets covered moments (M25) as visitors do; owners and editors get them whole.
   const forMember = <D extends MemberDeck>(deck: D): D => deckForMember(deck, now());
   api.get('/decks', (c) => c.json(listDecks(db, c.get('user').id).map(forMember)));
+  /** A start year after the moment's own year (M46), from any writer: the editor, a token, MCP. */
+  const checkStartYear = (event: Parameters<typeof startYearProblem>[0]) => {
+    const problem = startYearProblem(event);
+    if (problem) throw new HTTPException(400, { message: problem });
+  };
   api.post('/decks', async (c) => {
     const input = await body(c, DeckCreateSchema);
     for (const event of input.events ?? []) {
+      checkStartYear(event);
       checkImageSources(db, c.get('user'), event.images);
       checkImageSources(db, c.get('user'), event.memory?.images);
     }
@@ -1691,6 +1709,7 @@ export function createApp({
   api.post('/decks/:deck/events', async (c) => {
     const input = await body(c, EventCreateSchema);
     role(c, 'editor');
+    checkStartYear(input);
     checkImageSources(db, c.get('user'), input.images, c.req.param('deck'));
     checkImageSources(db, c.get('user'), input.memory?.images, c.req.param('deck'));
     const event = createEvent(db, c.get('user').id, c.req.param('deck'), input);
@@ -1710,6 +1729,17 @@ export function createApp({
   api.patch('/decks/:deck/events/:event', async (c) => {
     const patch = await body(c, EventPatchSchema);
     role(c, 'editor');
+    if (patch.repeat !== undefined || patch.localDateTime !== undefined) {
+      const current = getDeck(db, c.get('user').id, c.req.param('deck'))?.events.find(
+        (e) => e.id === c.req.param('event'),
+      );
+      if (current) {
+        checkStartYear({
+          localDateTime: patch.localDateTime ?? current.localDateTime,
+          repeat: patch.repeat === undefined ? current.repeat : patch.repeat,
+        });
+      }
+    }
     checkImageSources(db, c.get('user'), patch.images, c.req.param('deck'));
     checkImageSources(db, c.get('user'), patch.memory?.images, c.req.param('deck'));
     const event = updateEvent(
@@ -1773,7 +1803,22 @@ export function createApp({
   api.route('/', imageApi(db, store, images.save, images.video, quotas));
   api.route('/', transferApi(db, store, images.bulk, quotas));
   api.route('/', printApi({ db, baseUrl, now, store, faces, cutPhoto }));
-  api.route('/', reportApi({ db, body, now }));
+  api.route(
+    '/',
+    reportApi({
+      db,
+      body,
+      now,
+      // Past the gate as the deck page is: a member, or the deck's unlock cookie (M46).
+      passes: (c) => (deck) => {
+        if (deck.access !== 'password' || deckRole(db, c.get('user').id, deck.id) !== null) {
+          return true;
+        }
+        const hash = findDeckByRef(db, deck.id)?.passwordHash;
+        return !!hash && unlocked(c, deck.id, hash);
+      },
+    }),
+  );
   api.route('/', usageApi(db, quotas));
   api.route('/admin', moderationApi({ db, auth, baseUrl, mailer, body, now }));
   api.route('/', accountApi(people));

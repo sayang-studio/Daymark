@@ -2,7 +2,7 @@ export type { Countdown, LocalDateTime } from './time';
 export { countdown, isLocalDateTime, isTimeZone, openingIndex, zonedToInstant } from './time';
 
 export type { Occurrence, Repeat } from './recurrence';
-export { fillYears, nthTime, occurrence, YEARS_TOKEN } from './recurrence';
+export { fillYears, nthTime, occurrence, startYearProblem, YEARS_TOKEN } from './recurrence';
 
 export * from './schema';
 

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { type Db, type User } from '@daymark/db';
+import { addVisitorReminder, countVisitorReminders, type Db, type User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import { folderStore, type ObjectStore } from '@daymark/storage';
 import { sql } from 'drizzle-orm';
@@ -270,12 +270,22 @@ describe('disabling', () => {
   it('ends their sessions, refuses sign-in and hides their shared decks until enabled', async () => {
     const deck = await sharedDeck(ana);
     expect((await app.request(`/d/${deck}`)).status).toBe(200);
+    await store.put(`uploads/${ana.id}/a/1280.webp`, new Uint8Array([1]), 'image/webp');
+    const photo = `/media/uploads/${ana.id}/a`;
+    expect((await app.request(photo)).status).toBe(200);
+    addVisitorReminder(db, {
+      ...{ deckId: deck, eventId: null, offsets: ['day'], atTime: '09:00' },
+      ...{ target: { email: 'guest@example.com' }, confirmed: true, now: new Date() },
+    });
 
     const off = await call(admin, 'POST', `/api/admin/users/${ana.id}/disable`);
     expect(off.body).toMatchObject({ email: 'ana@example.com', disabled: true });
     expect((await call(ana, 'GET', '/api/me')).status).toBe(401);
     expect((await signIn('ana@example.com')).status).toBe(403);
     expect((await app.request(`/d/${deck}`)).status).toBe(404);
+    // Their photographs go dark at their own address too, and visitors' addresses go now (M46).
+    expect((await app.request(photo)).status).toBe(404);
+    expect(countVisitorReminders(db, deck)).toBe(0);
     // Other people's decks are untouched.
     const bens = await sharedDeck(ben);
     expect((await app.request(`/d/${bens}`)).status).toBe(200);
@@ -284,6 +294,7 @@ describe('disabling', () => {
     expect(on.body).toMatchObject({ disabled: false });
     expect((await signIn('ana@example.com')).status).toBe(200);
     expect((await app.request(`/d/${deck}`)).status).toBe(200);
+    expect((await app.request(photo)).status).toBe(200);
   });
 
   it('never disables the admin doing it, or the last admin', async () => {
@@ -489,7 +500,8 @@ describe('your account', () => {
       email: 'ana.new@example.com',
     });
     expect((await signIn('ana.new@example.com')).status).toBe(200);
-  });
+    // A dozen password checks at scrypt's 1.0 cost (M46).
+  }, 20_000);
 
   it('changes the name and password, and signs out other devices', async () => {
     expect((await call(ana, 'POST', '/api/auth/update-user', { name: 'Ana Lund' })).status).toBe(

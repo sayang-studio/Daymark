@@ -22,6 +22,7 @@ export {
   duplicateDeck,
   duplicateEvent,
   findDeckByRef,
+  upgradePasswordHash,
   getDeck,
   importDeck,
   listDecks,
@@ -45,6 +46,7 @@ export {
   getUser,
   soleUserEmail,
   updateSettings,
+  upgradeAccountPassword,
 } from './users';
 export { authSchema } from './schema';
 export {
@@ -144,6 +146,7 @@ export {
   deleteReminder,
   forgetEndpoint,
   forgetVisitors,
+  forgetLostSubscribers,
   getReminder,
   markReminderChecked,
   memberContact,

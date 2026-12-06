@@ -18,6 +18,7 @@ import {
   type Usage,
 } from '@daymark/core';
 import {
+  forgetLostSubscribers,
   addReport,
   decksMadeBy,
   deckById,
@@ -75,11 +76,13 @@ function reportableDeck(db: Db, ref: string): Deck | null {
  * The greeting a visitor may report (M32): an approved one, in an open guest book on a deck they
  * may report. Anything else answers like a missing greeting.
  */
-function reportableGuestGreeting(db: Db, id: string, t: number) {
+function reportableGuestGreeting(db: Db, id: string, t: number, passes: GatePass) {
   const greeting = reportableGreeting(db, id);
   const owner = greeting && deckById(db, greeting.deckId);
   const deck = owner && reportableDeck(db, owner.slug ?? owner.id);
   if (!greeting || !deck || !guestBookOpen(deck, getSettings(db))) return null;
+  // A password deck's greetings are behind its gate, like the deck (M46).
+  if (!passes(deck)) return null;
   // Only a greeting the deck page shows: on a moment that isn't covered or hidden, by a writer
   // whose account isn't disabled.
   if (!openMoments(db, deck, t).includes(greeting.eventId)) return null;
@@ -88,8 +91,21 @@ function reportableGuestGreeting(db: Db, id: string, t: number) {
   return { deck, post };
 }
 
+/** Whether this request has passed a deck's password gate (or the deck has none), as a page does. */
+export type GatePass = (deck: Deck) => boolean;
+
 /** `/api/reports`: a signed-in person's report of a deck or a greeting (never a token: tokens.ts). */
-export function reportApi({ db, body, now }: { db: Db; body: Body; now: () => number }) {
+export function reportApi({
+  db,
+  body,
+  now,
+  passes,
+}: {
+  db: Db;
+  body: Body;
+  now: () => number;
+  passes: (c: Context<Env>) => GatePass;
+}) {
   const api = new Hono<Env>();
 
   // What the report form shows: the deck's name, and whether this person reported it already.
@@ -107,7 +123,7 @@ export function reportApi({ db, body, now }: { db: Db; body: Body; now: () => nu
 
   // A greeting's report form (M32): the greeting's words and writer, and its deck's name.
   api.get('/reports/greeting/:id', (c) => {
-    const found = reportableGuestGreeting(db, c.req.param('id'), now());
+    const found = reportableGuestGreeting(db, c.req.param('id'), now(), passes(c));
     if (!found) throw notFound();
     const me = c.get('user').id;
     return c.json({
@@ -154,7 +170,7 @@ export function reportApi({ db, body, now }: { db: Db; body: Body; now: () => nu
 
   // Members approve and hide greetings in the editor; only visitors report them.
   const reportGreeting = (c: Context<Env>, input: z.infer<typeof ReportCreateSchema>) => {
-    const found = reportableGuestGreeting(db, input.target, now());
+    const found = reportableGuestGreeting(db, input.target, now(), passes(c));
     if (!found) throw notFound();
     const me = c.get('user').id;
     if (deckRole(db, me, found.deck.id) !== null) {
@@ -302,6 +318,7 @@ export function moderationApi({
         }
         await auth.api.banUser({ headers: c.req.raw.headers, body: { userId: writer } });
       });
+      forgetLostSubscribers(db);
     }
     // Disabling the writer hides their greeting too: a banned account's words stay up otherwise.
     hideGuestPost(db, id, me.id, at);
@@ -342,11 +359,13 @@ export function moderationApi({
         }
         await auth.api.banUser({ headers: c.req.raw.headers, body: { userId: maker.id } });
       });
+      forgetLostSubscribers(db);
       resolveReports(db, 'deck', deck.id, 'actioned', me.id, at);
       return c.body(null, 204);
     }
     const hold = action === 'unlist' ? 'unlisted' : 'disabled';
     holdDeck(db, deck.id, hold, reasons, at);
+    forgetLostSubscribers(db);
     resolveReports(db, 'deck', deck.id, 'actioned', me.id, at);
     await tellOwners(db, mailer, baseUrl, deck, hold, reasons);
     return c.body(null, 204);

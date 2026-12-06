@@ -21,6 +21,7 @@ import {
   markSecondStep,
   markSignedIn,
   secondStepOf,
+  upgradeAccountPassword,
   type Db,
   type User,
 } from '@daymark/db';
@@ -29,13 +30,15 @@ import { APIError, betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { deleteSessionCookie } from 'better-auth/cookies';
-import { generateRandomString } from 'better-auth/crypto';
+import { generateRandomString, verifyPassword as verifyLegacyPassword } from 'better-auth/crypto';
 import { admin } from 'better-auth/plugins/admin';
 import { magicLink } from 'better-auth/plugins/magic-link';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 
+import { hashPassword, upgradedHash, verifyPassword } from './access';
 import { PROVIDERS, type Mode, type ProviderKeys } from './config';
 import { confirmEmailMail, magicLinkMail, passwordResetMail, type Mailer } from './mail';
+import { logError } from './log';
 
 export type AuthOptions = {
   db: Db;
@@ -70,6 +73,9 @@ export const JOIN_ERRORS = {
 
 /** The paths Better Auth makes accounts on for people who join on their own (M35). */
 const ADMIN_CREATE = '/admin/create-user';
+
+/** How long a session lasts unused (M46); see docs/brief.md. */
+export const SESSION_IDLE_SECONDS = 3 * 24 * 3600;
 
 /** How long a password link works, whether an admin made it or it came by mail. */
 export const PASSWORD_LINK_HOURS = 24;
@@ -290,6 +296,29 @@ export function createAuth({
       enabled: true,
       minPasswordLength: 10,
       maxPasswordLength: 256,
+      // Hashed as deck passwords are, at OWASP's scrypt cost (M46). A hash Better Auth made
+      // (N=2^14, r=16) still checks, and is hashed again at today's cost once it does.
+      password: {
+        hash: (password) => hashPassword(password),
+        verify: async ({ hash, password }) => {
+          const legacy = !hash.startsWith('scrypt$');
+          const right = legacy
+            ? await verifyLegacyPassword({ hash, password })
+            : await verifyPassword(password, hash);
+          // A failed upgrade never fails the sign-in: the next one tries again.
+          if (right) {
+            try {
+              const upgraded = legacy
+                ? await hashPassword(password)
+                : await upgradedHash(password, hash);
+              if (upgraded) upgradeAccountPassword(db, hash, upgraded);
+            } catch (error) {
+              logError('Couldn’t upgrade an account password', error);
+            }
+          }
+          return right;
+        },
+      },
       resetPasswordTokenExpiresIn: PASSWORD_LINK_HOURS * 3600,
       revokeSessionsOnPasswordReset: true,
       // Signing up never signs in (M35): the address is confirmed first. The very first account
@@ -343,6 +372,10 @@ export function createAuth({
     // Password links and other one-time tokens are kept as hashes, never as they are sent.
     verification: { storeIdentifier: 'hashed' },
     session: {
+      // Better Auth keeps session tokens as they are, so a copy of the database holds live ones
+      // (M42): a session left alone ends after three days; one in use moves on twice a day.
+      expiresIn: SESSION_IDLE_SECONDS,
+      updateAge: 12 * 3600,
       additionalFields: {
         secondStep: { type: 'boolean', required: false, defaultValue: false, input: false },
       },

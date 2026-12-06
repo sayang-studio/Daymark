@@ -1,3 +1,4 @@
+import { scryptSync } from 'node:crypto';
 import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +13,8 @@ import {
 } from '@daymark/core';
 import { fontStack } from '@daymark/core/fonts';
 import { findDeckByRef, type Db, type User } from '@daymark/db';
+import { hashPassword as betterAuthHash } from 'better-auth/crypto';
+import { sql } from 'drizzle-orm';
 import { openDatabase } from '@daymark/db/sqlite';
 import {
   folderStore,
@@ -24,7 +27,7 @@ import { prepareImage } from '@daymark/storage/sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
-import { createAuth, ensureOwner, loadSecret, type Auth } from './auth';
+import { SESSION_IDLE_SECONDS, createAuth, ensureOwner, loadSecret, type Auth } from './auth';
 import { joining } from './test-accounts';
 import type { Mode } from './config';
 
@@ -473,6 +476,38 @@ describe('accounts', () => {
     expect(await res.json()).toMatchObject({ code: 'registration-closed' });
   });
 
+  it('signs in with a password Better Auth hashed, and hashes it again at today’s cost (M46)', async () => {
+    const legacy = await betterAuthHash(PASSWORD);
+    db.run(sql`update accounts set password = ${legacy} where password is not null`);
+    const passwords = () =>
+      db.all<{ password: string }>(sql`select password from accounts where password is not null`);
+    expect(
+      (await post('/api/auth/sign-in/email', { email: 'ana@example.com', password: PASSWORD }))
+        .status,
+    ).toBe(200);
+    const [ana] = passwords();
+    // Sessions end after three days unused (M46).
+    const [session] = db.all<{ expires_at: number }>(
+      sql`select expires_at from sessions order by created_at desc limit 1`,
+    );
+    expect((session?.expires_at ?? 0) - Date.now()).toBeGreaterThan(
+      SESSION_IDLE_SECONDS * 1000 - 60_000,
+    );
+    expect((session?.expires_at ?? 0) - Date.now()).toBeLessThanOrEqual(
+      SESSION_IDLE_SECONDS * 1000,
+    );
+    expect(ana?.password.split('$').slice(0, 2)).toEqual(['scrypt', '32768.8.3']);
+    // And the new hash signs in too; a wrong password still doesn't.
+    expect(
+      (await post('/api/auth/sign-in/email', { email: 'ana@example.com', password: PASSWORD }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await post('/api/auth/sign-in/email', { email: 'ana@example.com', password: 'wrong one!!' }))
+        .status,
+    ).toBe(401);
+  });
+
   it('signs in with the password, refuses a wrong one, and signs out', async () => {
     const wrong = await post('/api/auth/sign-in/email', {
       email: 'ana@example.com',
@@ -702,6 +737,33 @@ describe('public deck pages', () => {
       repeat: { every: 'month', startYear: 1990 },
     });
     expect(bad.status).toBe(400);
+    // A start year after the moment's own is refused from any writer (M46), on its own or with
+    // a new date; one no later than the date is fine.
+    const later = await call(ana, 'POST', `/api/decks/${deck.id}/events`, {
+      ...event,
+      localDateTime: '2000-06-14T00:00',
+      repeat: { every: 'year', startYear: 2001 },
+    });
+    expect(later.status).toBe(400);
+    const id = (created.body as { id: string }).id;
+    const patchMoment = (patch: unknown) =>
+      call(ana, 'PATCH', `/api/decks/${deck.id}/events/${id}`, patch);
+    expect((await patchMoment({ repeat: { every: 'year', startYear: 2005 } })).status).toBe(400);
+    expect((await patchMoment({ localDateTime: '1985-06-14T00:00' })).status).toBe(400);
+    expect(
+      (
+        await call(ana, 'POST', '/api/decks', {
+          name: 'Too late',
+          events: [
+            {
+              ...event,
+              localDateTime: '2000-01-01T00:00',
+              repeat: { every: 'year', startYear: 2002 },
+            },
+          ],
+        })
+      ).status,
+    ).toBe(400);
     await call(ana, 'PATCH', `/api/decks/${deck.id}`, { access: 'link' });
     const res = await page(null, deck.id);
     expect(res.html).toContain('data-every="year" data-start-year="1990"');
@@ -781,6 +843,32 @@ describe('public deck pages', () => {
     await call(ana, 'PATCH', `/api/decks/${deck.id}`, { password: 'new snowfall' });
     const again = await app.request('/d/snow', { headers: { cookie: cookie.split(';')[0] ?? '' } });
     expect(await again.text()).toContain('Enter the password');
+  });
+
+  it('opens a deck whose password was hashed before 1.0, and hashes it again at today’s cost', async () => {
+    const deck = await deckWith({ access: 'password', password: 'snowfall', slug: 'old-snow' });
+    // As stored before M46: scrypt N=2^14, r=8, p=1, in three parts.
+    const salt = Buffer.alloc(16, 3);
+    const legacy = [
+      'scrypt',
+      salt.toString('base64url'),
+      scryptSync('snowfall', salt, 32, { N: 16384, r: 8, p: 1 }).toString('base64url'),
+    ].join('$');
+    db.run(sql`update decks set password_hash = ${legacy} where id = ${deck.id}`);
+    const right = await unlock('old-snow', 'snowfall');
+    expect(right.status).toBe(303);
+    const stored = findDeckByRef(db, 'old-snow')?.passwordHash ?? '';
+    expect(stored.split('$').slice(0, 3)).toEqual([
+      'scrypt',
+      '32768.8.3',
+      salt.toString('base64url'),
+    ]);
+    // The cookie it gave, and the next check, work with the new hash.
+    const cookie = (right.headers.getSetCookie()[0] ?? '').split(';')[0] ?? '';
+    expect(await (await app.request('/d/old-snow', { headers: { cookie } })).text()).toContain(
+      'class="dm-moment',
+    );
+    expect((await unlock('old-snow', 'snowfall')).status).toBe(303);
   });
 
   it('never stores the password, and needs one before access by password', async () => {

@@ -247,6 +247,17 @@ export function findDeckByRef(
 }
 
 /**
+ * Swaps a deck's password hash for the same password at a higher cost (M46), only while the old
+ * one is still stored: a password changed meanwhile wins. Not scoped: the caller just checked it.
+ */
+export function upgradePasswordHash(db: Db, deckId: string, from: string, to: string): void {
+  db.update(decks)
+    .set({ passwordHash: to })
+    .where(and(eq(decks.id, deckId), eq(decks.passwordHash, from)))
+    .run();
+}
+
+/**
  * The decks owners let search engines find (M30) that anyone with the link may open, whose
  * maker's account isn't disabled, for the sitemap. No membership check: these are exactly the
  * decks any visitor opens by their link; what the instance allows is the caller's to check.
