@@ -264,3 +264,15 @@ describe('what prints', () => {
     );
   });
 });
+
+describe('advent doors', () => {
+  it('leave out a moment visitors can’t open', () => {
+    const hidden = {
+      ...deck,
+      events: deck.events.map((e) => (e.reveal ? { ...e, visible: false } : e)),
+    };
+    expect(() =>
+      printInput(hidden, DEFAULT_SETTINGS, { ...DEFAULT_PRINT, kind: 'advent' }, BASE, NOW),
+    ).toThrow(PrintRefused);
+  });
+});

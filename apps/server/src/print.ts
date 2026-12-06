@@ -97,8 +97,12 @@ export function printInput(
   const name = slug(deck.name);
 
   if (options.kind === 'advent') {
+    const presented = presentDeck(deck, settings, now);
+    // Only moments visitors can open get a door (hidden ones and those an after-the-day setting
+    // leaves out don't).
+    const shown = new Set(presented.events.map((e) => e.id));
     const doors = deck.events
-      .filter((e) => e.visible && e.reveal)
+      .filter((e) => shown.has(e.id) && e.reveal)
       .map((e) => ({ e, at: revealInstant(e) ?? 0 }))
       .sort((a, b) => a.at - b.at)
       .map(({ e, at }) => ({
@@ -108,7 +112,6 @@ export function printInput(
     if (!doors.length) {
       throw new PrintRefused(400, 'Advent doors need moments kept as a surprise until a date');
     }
-    const presented = presentDeck(deck, settings, now);
     return {
       spec: {
         kind: 'advent',
@@ -238,6 +241,7 @@ export function printApi({
     return c.body(pageSvg(first), 200, {
       'Content-Type': 'image/svg+xml',
       'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
       // The preview is an image; nothing in it should run.
       'Content-Security-Policy': "default-src 'none'; img-src data:; style-src 'unsafe-inline'",
     });

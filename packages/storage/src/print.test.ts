@@ -174,3 +174,30 @@ describe('pdfDocument', () => {
     expect(svg).toContain('stroke-dasharray');
   });
 });
+
+describe('pdfDocument gradients', () => {
+  it('stretches stops to cover the box, even with only one', async () => {
+    const pdf = await pdfDocument(
+      [
+        {
+          width: 100,
+          height: 100,
+          items: [
+            {
+              kind: 'gradient',
+              x: 0,
+              y: 0,
+              w: 100,
+              h: 100,
+              from: { x: 0, y: 0 },
+              to: { x: 0, y: 1 },
+              stops: [{ at: 0.4, color: '#336699' }],
+            },
+          ],
+        },
+      ],
+      'One stop',
+    );
+    expect(latin1(pdf)).toContain('/C0 [0.2 0.4 0.6] /C1 [0.2 0.4 0.6]');
+  });
+});

@@ -194,7 +194,15 @@ export async function pdfDocument(pages: readonly Page[], title: string): Promis
           'Q',
         );
       } else if (item.kind === 'gradient') {
-        const stops = [...item.stops].sort((a, b) => a.at - b.at);
+        // Stops from 0 to 1, with at least two, so the stitching function covers its domain.
+        const sorted = [...item.stops].sort((a, b) => a.at - b.at);
+        const first = sorted[0] ?? { at: 0, color: '#ffffff' };
+        const last = sorted[sorted.length - 1] ?? first;
+        const stops = [
+          { ...first, at: 0 },
+          ...sorted.filter((s) => s.at > 0 && s.at < 1),
+          { ...last, at: 1 },
+        ];
         const segment = (a: { color: string }, b: { color: string }) =>
           `<< /FunctionType 2 /Domain [0 1] /C0 [${color(a.color)}] /C1 [${color(b.color)}] /N 1 >>`;
         const pairs = stops.slice(1).map((s, i) => segment(stops[i] as { color: string }, s));
