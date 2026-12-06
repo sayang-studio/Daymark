@@ -6,9 +6,9 @@ import { gunzipSync } from 'node:zlib';
 import { createDeck, createUser, getDeck } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import { folderStore, type ObjectStore } from '@daymark/storage';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { backupStamp, runBackup, untilHour } from './backup';
+import { backupStamp, runBackup, scheduleBackups, untilHour } from './backup';
 
 let dir: string;
 let media: ObjectStore;
@@ -97,5 +97,28 @@ describe('untilHour', () => {
     expect(untilHour(Date.parse('2027-01-05T01:30:00Z'), 3)).toBe(90 * 60_000);
     expect(untilHour(Date.parse('2027-01-05T03:00:00Z'), 3)).toBe(DAY);
     expect(untilHour(Date.parse('2027-01-05T23:00:00Z'), 3)).toBe(4 * 3_600_000);
+  });
+});
+
+describe('scheduleBackups', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('makes one backup a night when its timer fires a little early', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse('2027-01-05T02:59:59.990Z'));
+    const quiet = { log: () => undefined, error: () => undefined };
+    // The clock reads just before 03:00 when the backup runs, as a timer that fired early sees it.
+    const backup = vi.fn(() => {
+      vi.setSystemTime(Date.parse('2027-01-05T02:59:59.995Z'));
+      return Promise.resolve({ folder: 'f', files: 0, removed: [] });
+    });
+    const stop = scheduleBackups(backup, 3, quiet);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(backup).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(backup).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(DAY);
+    expect(backup).toHaveBeenCalledTimes(2);
+    stop();
   });
 });

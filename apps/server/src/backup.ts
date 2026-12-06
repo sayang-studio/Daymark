@@ -126,22 +126,25 @@ export function scheduleBackups(
   log: Pick<Console, 'log' | 'error'> = console,
 ): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let due = 0;
   const plan = () => {
-    timer = setTimeout(
-      () => {
-        void backup()
-          .then(
-            (r) =>
-              log.log(
-                `Backup written to ${r.folder} (${String(r.files)} images)` +
-                  (r.removed.length ? `; removed ${r.removed.join(', ')}` : ''),
-              ),
-            (error: unknown) => log.error(`Backup failed: ${String(error)}`),
-          )
-          .finally(plan);
-      },
-      untilHour(Date.now(), hour),
-    );
+    const now = Date.now();
+    // A timer may fire a few milliseconds early; counting on from the hour it was set for keeps
+    // that from looking like an hour still to come, which made two backups a night.
+    const from = Math.max(now, due);
+    due = from + untilHour(from, hour);
+    timer = setTimeout(() => {
+      void backup()
+        .then(
+          (r) =>
+            log.log(
+              `Backup written to ${r.folder} (${String(r.files)} images)` +
+                (r.removed.length ? `; removed ${r.removed.join(', ')}` : ''),
+            ),
+          (error: unknown) => log.error(`Backup failed: ${String(error)}`),
+        )
+        .finally(plan);
+    }, due - now);
     // Never keeps the process alive on its own.
     if (typeof timer === 'object' && 'unref' in timer) timer.unref();
   };
