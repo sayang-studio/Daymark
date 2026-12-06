@@ -31,6 +31,8 @@ import { bearerToken, invalidToken, tokenUser } from './tokens';
 export const MCP_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as const;
 /** Calls one token may make a minute; a client looping on a tool shouldn't hold up the server. */
 export const MCP_CALLS_PER_MINUTE = 120;
+/** The most messages in one JSON-RPC batch (older protocol versions allow batches). */
+export const MCP_MAX_BATCH = 20;
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type RpcId = string | number | null;
@@ -286,6 +288,9 @@ export const TOOLS: Tool[] = [
     writes: false,
     when: (env) => env.photos.length > 0,
     run: async ({ provider, query, page }, env) => {
+      if (!env.photos.includes(provider)) {
+        return failure(`This Daymark searches ${env.photos.join(' and ')} only`);
+      }
       const q = new URLSearchParams({ provider, q: query, page: String(page ?? 1) });
       const got = await json<unknown>(await env.call('GET', `/api/photos/search?${q.toString()}`));
       return got.ok ? text(got.value) : got.error;
@@ -498,7 +503,16 @@ export function mcpApi({
     const handle = (message: unknown) => answer(message, found, env);
 
     if (Array.isArray(body)) {
-      if (body.length === 0) return c.json(rpcError(null, -32600, 'Invalid request'), 400);
+      if (body.length === 0 || body.length > MCP_MAX_BATCH) {
+        return c.json(rpcError(null, -32600, 'Invalid request'), 400);
+      }
+      // Every message in a batch counts against the limit, not just the request carrying them.
+      for (let i = 1; i < body.length; i++) {
+        if (!allowed(found.user.id, t)) {
+          c.header('Retry-After', '60');
+          return c.json({ error: 'Too many calls. Wait a minute.' }, 429);
+        }
+      }
       const answers = (await Promise.all(body.map(handle))).filter((a) => a !== null);
       return answers.length ? c.json(answers) : c.body(null, 202);
     }

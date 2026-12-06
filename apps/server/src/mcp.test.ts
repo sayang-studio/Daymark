@@ -213,6 +213,27 @@ describe('the endpoint', () => {
   });
 });
 
+describe('batches', () => {
+  it('counts every message of a batch against the limit, and caps its size', async () => {
+    const secret = await token(ana, 'read');
+    const batch = (n: number) =>
+      request('/mcp', {
+        method: 'POST',
+        token: secret,
+        json: Array.from({ length: n }, (_, i) => ({ jsonrpc: '2.0', id: i + 1, method: 'ping' })),
+      });
+    const one = await batch(20);
+    expect(one.status).toBe(200);
+    expect(((await one.json()) as unknown[]).length).toBe(20);
+    for (let i = 20; i + 20 <= MCP_CALLS_PER_MINUTE; i += 20) {
+      expect((await batch(20)).status).toBe(200);
+    }
+    expect((await batch(2)).status).toBe(429);
+    clock += 60_000;
+    expect((await batch(21)).status).toBe(400);
+  });
+});
+
 describe('scopes', () => {
   it('offers a read token only the read tools, and refuses it a write tool', async () => {
     const secret = await token(ana, 'read');

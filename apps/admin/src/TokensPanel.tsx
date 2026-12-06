@@ -196,7 +196,7 @@ export function TokensPanel({ instance }: { instance: Pick<Instance, 'baseUrl' |
             {made ? 'Your new token is filled in.' : 'Make a token, then replace dmk_… with it.'}
           </p>
           <span className="lbl">Claude Code: run in a terminal</span>
-          <pre className="mcp-snippet">
+          <pre className="mcp-snippet" tabIndex={0} aria-label="Claude Code command">
             <code>{claudeCodeCommand(instance.baseUrl, secretForSetup)}</code>
           </pre>
           <div>
@@ -213,7 +213,7 @@ export function TokensPanel({ instance }: { instance: Pick<Instance, 'baseUrl' |
           <span className="lbl">
             Claude Desktop: add to claude_desktop_config.json (needs Node.js)
           </span>
-          <pre className="mcp-snippet">
+          <pre className="mcp-snippet" tabIndex={0} aria-label="Claude Desktop settings">
             <code>{claudeDesktopConfig(instance.baseUrl, secretForSetup)}</code>
           </pre>
           <div>
