@@ -1218,9 +1218,9 @@ export function createApp({
     } catch (error) {
       logError('Couldn’t upgrade a deck password', error);
     }
-    // The guest book (M32) and photos from guests (M33) are reached under /api, behind the same
-    // gate: the cookie goes there too, and nowhere else.
-    for (const path of ['/d/', '/api/guestbook/', '/api/guest-photos/']) {
+    // The guest book (M32), photos from guests (M33) and reporting a greeting (M46) are reached
+    // under /api, behind the same gate: the cookie goes there too, and nowhere else.
+    for (const path of ['/d/', '/api/guestbook/', '/api/guest-photos/', '/api/reports']) {
       setCookie(c, unlockCookieName(deck.id), unlockToken(secret, deck.id, found.passwordHash), {
         path,
         httpOnly: true,
@@ -1802,7 +1802,22 @@ export function createApp({
   api.route('/', imageApi(db, store, images.save, images.video, quotas));
   api.route('/', transferApi(db, store, images.bulk, quotas));
   api.route('/', printApi({ db, baseUrl, now, store, faces, cutPhoto }));
-  api.route('/', reportApi({ db, body, now }));
+  api.route(
+    '/',
+    reportApi({
+      db,
+      body,
+      now,
+      // Past the gate as the deck page is: a member, or the deck's unlock cookie (M46).
+      passes: (c) => (deck) => {
+        if (deck.access !== 'password' || deckRole(db, c.get('user').id, deck.id) !== null) {
+          return true;
+        }
+        const hash = findDeckByRef(db, deck.id)?.passwordHash;
+        return !!hash && unlocked(c, deck.id, hash);
+      },
+    }),
+  );
   api.route('/', usageApi(db, quotas));
   api.route('/admin', moderationApi({ db, auth, baseUrl, mailer, body, now }));
   api.route('/', accountApi(people));
