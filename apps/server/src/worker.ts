@@ -20,6 +20,7 @@ import { mediaPreparer, type MediaBinding } from './cf-media';
 import { loadConfig } from './config';
 import { logError } from './log';
 import { DEFAULT_ASSETS } from './pages';
+import { withRange } from './ranges';
 import { sealStoredSecrets, secretBox } from './secrets';
 import { makeVapidKeys, validVapidKeys } from './push';
 import { nextSummaryAt, sendReportSummaries } from './moderation';
@@ -245,7 +246,15 @@ export class Daymark extends DurableObject<Env> {
 }
 
 export default {
-  fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    // The landing page's video, which wrangler.jsonc sends here first: assets ignore `Range`.
+    if (new URL(request.url).pathname.startsWith('/assets/landing/video/')) {
+      return withRange(
+        await env.ASSETS.fetch(request),
+        request.headers.get('Range'),
+        request.method,
+      );
+    }
     return env.DAYMARK.get(env.DAYMARK.idFromName('daymark')).fetch(request);
   },
 };
