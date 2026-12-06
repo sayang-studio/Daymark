@@ -1101,7 +1101,7 @@ describe('search engines', () => {
     expect(await text('/robots.txt')).toEqual({
       status: 200,
       type: 'text/plain; charset=UTF-8',
-      body: 'User-agent: *\nDisallow: /\n',
+      body: 'User-agent: *\nAllow: /privacy$\nDisallow: /\n',
     });
     expect((await app.request('/sitemap.xml')).status).toBe(404);
     const page = await app.request('/');
@@ -1129,7 +1129,7 @@ describe('search engines', () => {
 
     // Without a landing page there is nothing to index.
     await call(admin, 'PATCH', '/api/settings', { landingPage: false });
-    expect((await text('/robots.txt')).body).toBe('User-agent: *\nDisallow: /\n');
+    expect((await text('/robots.txt')).body).toBe('User-agent: *\nAllow: /privacy$\nDisallow: /\n');
     expect((await app.request('/sitemap.xml')).status).toBe(404);
   });
 
