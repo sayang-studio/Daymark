@@ -11,6 +11,7 @@ import { openDatabase } from '@daymark/db/sqlite';
 import { folderStore, type ObjectStore } from '@daymark/storage';
 import { prepareImage } from '@daymark/storage/sharp';
 import sharp from 'sharp';
+import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
@@ -174,6 +175,17 @@ beforeEach(async () => {
 afterEach(() => {
   close();
   rmSync(dir, { recursive: true, force: true });
+});
+
+describe('a photo whose row can’t be saved (M46)', () => {
+  it('leaves no files behind in its maker’s folder', async () => {
+    await openPhotos();
+    db.run(
+      sql`create trigger refuse before insert on guest_posts begin select raise(abort, 'full'); end`,
+    );
+    expect((await add(ben)).status).toBe(500);
+    expect(await files(`uploads/${ana.id}`)).toEqual([]);
+  });
 });
 
 describe('switches', () => {
