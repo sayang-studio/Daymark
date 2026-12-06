@@ -177,6 +177,15 @@ exports the largest stored size of each photograph and imports them as the impor
 a video's files go back in as they are, so importing one needs no ffmpeg. An
 imported deck keeps its short link only when it is free, and a password deck arrives private.
 
+**Import (M39).** `packages/core/src/import.ts` reads an iCalendar file, a CSV of birthdays or
+vCards into moments to choose from (`readImport`) and marks those a deck already holds
+(`markDuplicates`); it caps the text and the entries and never follows a reference in the file.
+`apps/server/src/import.ts` answers `POST /api/import/read` with that preview, keeping nothing, and
+`POST /api/import` adds the ticked moments to a deck (`createEvents`, all or none) or makes a new
+one. A calendar link is read once through the webhooks' fetcher (`webhook-node.ts` on Node), with
+no local addresses, every redirect checked again, ten seconds and 2 MB at most. Tokens can't reach
+`/api/import`.
+
 ## Configuration
 
 Deployment configuration comes from environment variables, validated with zod at start-up in
