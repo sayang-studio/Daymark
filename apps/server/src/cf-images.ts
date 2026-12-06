@@ -15,6 +15,7 @@ import {
   type IconRenderer,
   type ImagePreparer,
   type PhotoCutter,
+  unreadable,
 } from '@daymark/storage';
 
 type Transformer = {
@@ -57,9 +58,7 @@ export function imagesPreparer(images: ImagesBinding): ImagePreparer {
     }
     const info = await images.info(stream(input)).catch(() => null);
     if (!info || !READABLE.has(info.format) || !info.width || !info.height) {
-      throw new ImageError(
-        'This file isn’t an image Daymark can read (use JPEG, PNG, WebP or AVIF)',
-      );
+      throw unreadable(input);
     }
     if (info.width * info.height > 64_000_000) {
       throw new ImageError('This image has too many pixels');

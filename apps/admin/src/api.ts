@@ -41,6 +41,8 @@ import type {
   UserRole,
 } from '@daymark/core';
 
+import { uploadable } from './heic';
+
 export type Me = {
   id: string;
   email: string;
@@ -344,8 +346,8 @@ export const api = {
   reorderEvents: (deck: string, ids: string[]) =>
     request<null>('PUT', `/api/decks/${deck}/events/order`, { ids }),
 
-  uploadImage: (file: File) =>
-    request<UploadedImage>('POST', '/api/images', undefined, formWith(file)),
+  uploadImage: async (file: File) =>
+    request<UploadedImage>('POST', '/api/images', undefined, formWith(await uploadable(file))),
   /** A clip as a moving background (M27); with a still, a Live Photo that plays once. */
   uploadVideo: (file: File, still?: File) => {
     const form = formWith(file);
@@ -507,24 +509,31 @@ export function uploadGuestPhoto(
   caption: string,
   onProgress: (share: number) => void,
 ): Promise<GuestPost> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `/api/guest-photos/${encodeURIComponent(ref)}/${encodeURIComponent(moment)}`);
-    xhr.withCredentials = true;
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(e.loaded / e.total);
-    };
-    xhr.onload = () => {
-      let body: unknown;
-      try {
-        body = JSON.parse(xhr.responseText);
-      } catch {
-        body = null;
-      }
-      if (xhr.status >= 200 && xhr.status < 300) resolve(body as GuestPost);
-      else reject(errorFrom(xhr.status, body));
-    };
-    xhr.onerror = () => reject(new ApiError(0, 'Couldn’t reach Daymark. Check your connection.'));
-    xhr.send(formWith(file, caption ? { caption } : {}));
-  });
+  return uploadable(file).then(
+    (photo) =>
+      new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open(
+          'POST',
+          `/api/guest-photos/${encodeURIComponent(ref)}/${encodeURIComponent(moment)}`,
+        );
+        xhr.withCredentials = true;
+        xhr.upload.onprogress = (e) => {
+          if (e.lengthComputable) onProgress(e.loaded / e.total);
+        };
+        xhr.onload = () => {
+          let body: unknown;
+          try {
+            body = JSON.parse(xhr.responseText);
+          } catch {
+            body = null;
+          }
+          if (xhr.status >= 200 && xhr.status < 300) resolve(body as GuestPost);
+          else reject(errorFrom(xhr.status, body));
+        };
+        xhr.onerror = () =>
+          reject(new ApiError(0, 'Couldn’t reach Daymark. Check your connection.'));
+        xhr.send(formWith(photo, caption ? { caption } : {}));
+      }),
+  );
 }
