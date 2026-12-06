@@ -43,7 +43,7 @@ export function byTime<T extends Pick<DeckEvent, 'localDateTime' | 'timeZone' | 
  * The events a visitor sees at `now`, in the order they see them: hidden ones left out, and
  * sorted by the time each shows when the deck is chronological (ties keep the owner's order).
  * Moments whose day is over follow the deck's `afterDay` (M26): left out for `hide`; otherwise a
- * chronological deck shows them after the upcoming ones, oldest first, and a manual deck keeps
+ * chronological deck shows them after the upcoming ones, newest first, and a manual deck keeps
  * them where its owner put them.
  */
 export function displayOrder(
@@ -55,10 +55,18 @@ export function displayOrder(
     (event) => event.visible && afterDayShow(event, mode, now) !== 'hidden',
   );
   if (deck.order === 'manual') return visible;
-  const sorted = byTime(visible, now);
+  const past = visible.filter((event) => isPast(event, now));
+  // Newest first by time, ties still in the owner's order.
+  const pastNewestFirst = past
+    .map((event, i) => ({ event, i, at: eventInstant(event, now) }))
+    .sort((x, y) => y.at - x.at || x.i - y.i)
+    .map(({ event }) => event);
   return [
-    ...sorted.filter((event) => !isPast(event, now)),
-    ...sorted.filter((event) => isPast(event, now)),
+    ...byTime(
+      visible.filter((event) => !isPast(event, now)),
+      now,
+    ),
+    ...pastNewestFirst,
   ];
 }
 
@@ -277,7 +285,7 @@ export function presentDeck(
     })
     .filter((entry) => entry !== null);
   // A covered moment sorts by its reveal, so its place gives away nothing of its own time; past
-  // moments (M26) come after the upcoming ones.
+  // moments (M26) come after the upcoming ones, newest first, so the one just gone sits nearest.
   const events = (
     deck.order === 'manual'
       ? shown
@@ -285,7 +293,9 @@ export function presentDeck(
           .map((entry, i) => ({ ...entry, i }))
           .sort(
             (a, b) =>
-              Number(a.past) - Number(b.past) || a.event.instant - b.event.instant || a.i - b.i,
+              Number(a.past) - Number(b.past) ||
+              (a.past ? b.event.instant - a.event.instant : a.event.instant - b.event.instant) ||
+              a.i - b.i,
           )
   ).map(({ event }) => event);
   // A moment on its day (M34) is where everyone wants to be, even once its own time has passed.

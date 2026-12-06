@@ -153,7 +153,7 @@ event, resolves themes and drops images from sources an admin switched off; it c
 about access. **After the day** (`packages/core/src/after.ts`, M26): a one-off moment's day is
 over at the next midnight in its zone; then the deck's `afterDay` hides it, keeps it, or shows it
 as a memory (“40 days ago”, its note, its album's photographs first), and chronological decks put
-such moments after the upcoming ones, oldest first. A moment with a memory shows as one unless the
+such moments after the upcoming ones, newest first. A moment with a memory shows as one unless the
 deck hides past moments. An archived deck whose link is closed answers visitors like a disabled
 one (`opensToVisitors`). **Repeating** events (`packages/core/src/recurrence.ts`, free of zod for the
 browser) show each time until the end of that day in their zone, then the next; a day a month
