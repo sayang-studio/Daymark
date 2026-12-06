@@ -3,7 +3,9 @@
 Daymark runs as one container. The image holds the server, the management app and the deck
 renderer; it keeps its SQLite database and secret in `/data` and its images either there or in an
 S3-compatible bucket. The image is `ghcr.io/kristofferk/daymark`, published for `linux/amd64`
-and `linux/arm64` from every release tag.
+and `linux/arm64` from every release tag on `main`, once CI has passed on that commit and the
+arm64 image has answered a smoke test. The Node base image and RustFS are pinned by tag and
+digest, and Dependabot proposes their updates.
 
 ## Install with Docker Compose
 
@@ -137,7 +139,10 @@ choose a new password. Everyone changes their own name, email and password under
 in the account menu.
 
 None of this needs mail. With `DAYMARK_SMTP_HOST` and `DAYMARK_SMTP_FROM` set, the sign-in screen
-also offers **Forgot it?**, which mails such a link, and reminders go by mail as well. To try mail
+also offers **Forgot it?**, which mails such a link, and reminders go by mail as well. A new email
+under **Your account** then takes effect only once the person opens a link sent to it, and someone
+who isn't an admin can only pick an address in the sign-up domains, when the instance sets them.
+To try mail
 on your machine, run a mail catcher such as Mailpit and point `DAYMARK_SMTP_HOST` at it.
 
 ### Joining by oneself
@@ -186,6 +191,23 @@ working if you move Daymark to another hostname, and can't be used on a bare IP 
 old one in `DAYMARK_OLD_SECRETS`; people then need a password link. An admin's own password link leaves their second step alone, so on a
 Daymark with one admin, keep the recovery codes somewhere safe: they are that admin's way back in.
 Personal access tokens made before a second step was required keep working.
+
+### Locked out
+
+Without mail there is no password link, and an admin who lost both their phone and their recovery
+codes has no other admin to clear it. Whoever runs the server can, with a command beside it:
+
+```sh
+docker compose exec daymark node dist/main.js reset-password ana@example.com
+docker compose exec daymark node dist/main.js clear-second-step ana@example.com
+```
+
+`reset-password` prints a new password, once, and ends that person's sessions; they sign in with
+it and change it under **Your account**. It also gives a password to an account made without one.
+`clear-second-step` removes their authenticator app and passkeys, as an admin's password link
+does. Without Docker, run the same from the server's folder (`node dist/main.js …`) with its
+environment. On Cloudflare Workers there is no command line: an admin clears a second step in
+**People**, and a password needs mail.
 
 ### Change the secret
 

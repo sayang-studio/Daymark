@@ -1,7 +1,8 @@
 name: Release
 
 # Pushing a tag such as v1.2.0 publishes ghcr.io/kristofferk/daymark:1.2.0, :1.2 and, unless it is
-# a pre-release, :latest.
+# a pre-release, :latest. Only a tag on main is published, and only once CI has passed on that very
+# commit and the arm64 image has answered a smoke test (M46).
 on:
   push:
     tags: ['v*.*.*']
@@ -10,8 +11,52 @@ permissions:
   contents: read
 
 jobs:
+  main:
+    name: The tag is on main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$GITHUB_REF_NAME isn't on main; release only from main"; exit 1; }
+
+  ci:
+    name: CI on the tagged commit
+    needs: main
+    uses: ./.github/workflows/ci.yml
+
+  arm64:
+    name: Smoke-test the arm64 image
+    needs: main
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          platforms: linux/arm64
+          load: true
+          push: false
+          tags: daymark:arm64
+      # Under QEMU, with its data folder for images: the image starts, signs up and serves a photo.
+      - run: |
+          docker run -d --name daymark --platform linux/arm64 -p 3000:3000 daymark:arm64
+          for _ in $(seq 1 90); do curl -fsS localhost:3000/api/health && break; sleep 2; done
+          EXPECT_VIDEO=1 docker/smoke.sh http://localhost:3000
+      - if: failure()
+        run: docker logs daymark
+
   image:
     name: Publish the Docker image
+    needs: [ci, arm64]
     runs-on: ubuntu-latest
     # Holds a token that can push packages: its own environment, and no caches restored.
     environment: release

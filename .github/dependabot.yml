@@ -11,6 +11,22 @@ updates:
       actions:
         patterns: ['*']
 
+  # The Node base image (by tag and digest), so it gets security updates.
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+
+  # RustFS in Compose, likewise pinned by tag and digest.
+  - package-ecosystem: docker-compose
+    directory: /docker
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+
   - package-ecosystem: npm
     directory: /
     schedule:

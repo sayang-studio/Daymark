@@ -2,7 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { addVisitorReminder, countVisitorReminders, type Db, type User } from '@daymark/db';
+import {
+  addVisitorReminder,
+  countVisitorReminders,
+  secondStepOf,
+  type Db,
+  type User,
+} from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import { folderStore, type ObjectStore } from '@daymark/storage';
 import { sql } from 'drizzle-orm';
@@ -10,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
+import { runCommand } from './cli';
 import { joining } from './test-accounts';
 import type { Mode } from './config';
 import type { Mail } from './mail';
@@ -528,5 +535,129 @@ describe('your account', () => {
     expect((await call(current, 'POST', '/api/auth/revoke-other-sessions', {})).status).toBe(200);
     expect((await call(third, 'GET', '/api/me')).status).toBe(401);
     expect((await call(current, 'GET', '/api/me')).status).toBe(200);
+  });
+});
+
+describe('the server’s commands (M46)', () => {
+  const run = async (...args: string[]) => {
+    const lines: string[] = [];
+    const code = await runCommand(args, db, (line) => lines.push(line), new Date());
+    return { code, out: lines.join('\n') };
+  };
+
+  it('reset a forgotten password from the command line, ending every session', async () => {
+    const { code, out } = await run('reset-password', 'ANA@example.com');
+    expect(code).toBe(0);
+    const password = /is now: (\S+)/.exec(out)?.[1] ?? '';
+    expect(password).toHaveLength(24);
+    expect((await call(ana, 'GET', '/api/me')).status).toBe(401);
+    expect((await signIn('ana@example.com')).status).toBe(401);
+    expect((await signIn('ana@example.com', password)).status).toBe(200);
+    // Ben is untouched.
+    expect((await call(ben, 'GET', '/api/me')).status).toBe(200);
+  });
+
+  it('clear a lost second step, and say when there was none', async () => {
+    db.run(
+      sql`insert into two_factors (id, user_id, secret, backup_codes) values ('tf', ${ana.id}, 's', 'c')`,
+    );
+    db.run(sql`update users set two_factor_enabled = 1 where id = ${ana.id}`);
+    const cleared = await run('clear-second-step', 'ana@example.com');
+    expect(cleared).toMatchObject({ code: 0 });
+    expect(cleared.out).toContain('Cleared the authenticator app from ana@example.com');
+    expect(secondStepOf(db, ana.id)).toEqual({ app: false, passkeys: 0 });
+    expect((await run('clear-second-step', 'ana@example.com')).out).toContain(
+      'had no second step to clear',
+    );
+  });
+
+  it('refuse an unknown address or a mistyped command', async () => {
+    expect((await run('reset-password', 'nobody@example.com')).code).toBe(1);
+    expect((await run('reset-pasword', 'ana@example.com')).code).toBe(2);
+    expect((await run('reset-password')).out).toContain('Usage:');
+    expect((await signIn('ana@example.com')).status).toBe(200);
+  });
+});
+
+describe('changing one’s email with mail (M46)', () => {
+  beforeEach(async () => {
+    close();
+    await people('multi-user', true);
+    sent.length = 0;
+  });
+
+  it('keeps the old address until a link sent to the new one is opened', async () => {
+    // An address never confirmed before is confirmed by the link to the new one.
+    db.run(sql`update users set email_verified = 0 where id = ${ana.id}`);
+    const asked = await call(ana, 'PUT', '/api/account/email', {
+      email: 'ana.new@example.com',
+      password: PASSWORD,
+    });
+    expect(asked.status).toBe(202);
+    expect(asked.body).toMatchObject({
+      email: 'ana@example.com',
+      pendingEmail: 'ana.new@example.com',
+    });
+    expect((await call(ana, 'GET', '/api/me')).body).toMatchObject({ email: 'ana@example.com' });
+    const mail = sent.find((m) => m.to === 'ana.new@example.com');
+    expect(mail?.subject).toBe('Confirm your new email for Daymark');
+    const link = new URL(/https?:\/\/\S+/.exec(mail?.text ?? '')?.[0] ?? '');
+
+    const opened = await app.request(`${link.pathname}${link.search}`, {
+      headers: { cookie: ana.cookie, origin: BASE.origin },
+    });
+    expect(opened.status).toBe(302);
+    expect(opened.headers.get('location')).toBe('/app/account');
+    expect((await signIn('ana.new@example.com')).status).toBe(200);
+    expect((await signIn('ana@example.com')).status).toBe(401);
+    const row = db.get<{ v: number }>(
+      sql`select email_verified as v from users where id = ${ana.id}`,
+    );
+    expect(row?.v).toBe(1);
+  });
+
+  it('mails a new address three times an hour at most', async () => {
+    for (const n of [1, 2, 3]) {
+      const res = await call(ana, 'PUT', '/api/account/email', {
+        email: `ana${String(n)}@example.com`,
+        password: PASSWORD,
+      });
+      expect(res.status).toBe(202);
+    }
+    const fourth = await call(ana, 'PUT', '/api/account/email', {
+      email: 'ana4@example.com',
+      password: PASSWORD,
+    });
+    expect(fourth.status).toBe(429);
+    expect(sent.filter((m) => m.subject.startsWith('Confirm your new email'))).toHaveLength(3);
+  }, 20_000);
+
+  it('never changes it through Better Auth’s own route, which asks for no password', async () => {
+    const res = await app.request('/api/auth/change-email', {
+      method: 'POST',
+      headers: { cookie: ana.cookie, origin: BASE.origin, 'content-type': 'application/json' },
+      body: JSON.stringify({ newEmail: 'mallory@example.com' }),
+    });
+    expect(res.status).toBe(404);
+    expect(sent).toEqual([]);
+  });
+
+  it('holds everyone but admins to the instance’s email domains', async () => {
+    await call(admin, 'PATCH', '/api/settings', { signUpDomains: ['example.com'] });
+    const outside = await call(ana, 'PUT', '/api/account/email', {
+      email: 'ana@elsewhere.test',
+      password: PASSWORD,
+    });
+    expect(outside).toMatchObject({ status: 400, body: { code: 'domain' } });
+    const inside = await call(ana, 'PUT', '/api/account/email', {
+      email: 'ana2@example.com',
+      password: PASSWORD,
+    });
+    expect(inside.status).toBe(202);
+    const mine = await call(admin, 'PUT', '/api/account/email', {
+      email: 'cy@elsewhere.test',
+      password: PASSWORD,
+    });
+    expect(mine.status).toBe(202);
   });
 });
