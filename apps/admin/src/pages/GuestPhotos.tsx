@@ -135,7 +135,7 @@ export function GuestPhotos({ deckRef, momentId }: { deckRef: string; momentId: 
             The owner sees them first. Daymark keeps no location or camera details.
           </p>
         </div>
-        <div className="form-col" style={{ gap: 14 }}>
+        <div className="form-col guest-photos-form" style={{ gap: 14 }}>
           <button
             type="button"
             className="btn btn-primary"

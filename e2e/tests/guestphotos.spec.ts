@@ -94,6 +94,10 @@ test('a visitor adds photos to a moment and the owner approves one', async ({
   await expect(mia.getByRole('status')).toHaveText('Your 2 photos are with the owner.');
   await expect(mine.getByText('Waiting for the owner')).toHaveCount(2);
   await expect(mia.getByText(/2 of 30 used on this deck/)).toBeVisible();
+  // The list follows the form closely, with no empty stretch between them.
+  const hint = await mia.getByText(/2 of 30 used on this deck/).boundingBox();
+  const list = await mine.boundingBox();
+  expect((list?.y ?? 0) - ((hint?.y ?? 0) + (hint?.height ?? 0))).toBeLessThan(100);
   // Axe crashes Firefox's page here, as on Settings (M38's Later); the other two browsers run it.
   if (browserName !== 'firefox') await expectNoSeriousA11yIssues(mia);
 
