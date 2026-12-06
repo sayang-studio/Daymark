@@ -1,6 +1,6 @@
 import { StorageKeySchema } from '@daymark/core';
 
-import type { ObjectStore } from './store';
+import type { ObjectStore, StoredSize } from './store';
 
 /** The part of a Cloudflare R2 bucket binding Daymark uses, so this package needs no Workers types. */
 export type R2BucketLike = {
@@ -15,7 +15,7 @@ export type R2BucketLike = {
   } | null>;
   delete(keys: string | string[]): Promise<void>;
   list(options: { prefix: string; cursor?: string }): Promise<{
-    objects: { key: string; size: number }[];
+    objects: { key: string; size: number; uploaded: Date }[];
     truncated: boolean;
     cursor?: string;
   }>;
@@ -46,14 +46,20 @@ export function r2Store(bucket: R2BucketLike): ObjectStore {
       return (await this.sizes(folder)).map((f) => f.key);
     },
     async sizes(folder) {
-      const files: { key: string; size: number }[] = [];
+      const files: StoredSize[] = [];
       let cursor: string | undefined;
       do {
         const page = await bucket.list({
           prefix: `${checked(folder)}/`,
           ...(cursor ? { cursor } : {}),
         });
-        files.push(...page.objects.map((o) => ({ key: o.key, size: o.size })));
+        files.push(
+          ...page.objects.map((o) => ({
+            key: o.key,
+            size: o.size,
+            modified: o.uploaded.getTime(),
+          })),
+        );
         cursor = page.truncated ? page.cursor : undefined;
       } while (cursor);
       return files;

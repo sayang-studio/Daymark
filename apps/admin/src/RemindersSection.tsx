@@ -202,6 +202,16 @@ export function RemindersSection({ deckId }: { deckId: string }) {
             ))}
         </p>
       </fieldset>
+      {prefs.offsets.length > 0 &&
+        !(prefs.mail && state.email !== null) &&
+        !(prefs.push && state.devices > 0) && (
+          // Chosen reminders with no way to arrive would otherwise pass in silence (M46).
+          <p className="hint reminder-unreachable" role="status">
+            {state.email === null
+              ? 'These reminders can’t reach you yet: this Daymark sends no email, so turn on notifications on a device.'
+              : 'These reminders can’t reach you yet: choose email, or turn on notifications on a device.'}
+          </p>
+        )}
       {state.visitors !== null && (
         <p className="hint reminder-visitors">
           {state.visitors === 0

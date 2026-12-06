@@ -267,7 +267,12 @@ export async function sendDueReminders(options: SendOptions): Promise<number> {
         } catch {
           return false;
         }
-        const result = await sendPush({ fetcher, target, payload, keys: vapid, subject, now });
+        // A push service's hiccup (a 5xx, a timeout) gets one more try before the reminder is
+        // given up as sent (M46).
+        let result = await sendPush({ fetcher, target, payload, keys: vapid, subject, now });
+        if (result === 'failed') {
+          result = await sendPush({ fetcher, target, payload, keys: vapid, subject, now });
+        }
         if (result === 'gone') forgetEndpoint(db, target.endpoint);
         return result === 'sent';
       };

@@ -38,6 +38,8 @@ test('a member chooses their reminders for the deck and for one moment', async (
   await expect(
     section.getByText('No visitors get reminders for this deck by its link.'),
   ).toBeVisible();
+  // No mail on this server and no device yet: nothing would arrive, and it says so (M46).
+  await expect(section.getByRole('status')).toHaveText(/These reminders can’t reach you yet/);
   // Firefox crashes inside axe in deck settings now and then (m29.md, Later).
   if (browserName !== 'firefox') await expectNoSeriousA11yIssues(page);
   await dialog.getByRole('button', { name: 'Cancel' }).click();

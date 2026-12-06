@@ -35,6 +35,8 @@ let ben: Who;
 let mails: Mail[] = [];
 let pushes: Request[] = [];
 let pushStatus = 201;
+/** How many pushes fail with a 503 before the push service answers `pushStatus` again. */
+let pushFailures = 0;
 const mailer: Mailer = {
   send: (mail) => {
     mails.push(mail);
@@ -43,6 +45,10 @@ const mailer: Mailer = {
 };
 const fetcher: Fetcher = (request) => {
   pushes.push(request);
+  if (pushFailures > 0) {
+    pushFailures--;
+    return Promise.resolve(new Response(null, { status: 503 }));
+  }
   return Promise.resolve(new Response(null, { status: pushStatus }));
 };
 
@@ -150,6 +156,7 @@ beforeEach(async () => {
   mails = [];
   pushes = [];
   pushStatus = 201;
+  pushFailures = 0;
   ({ db, close } = openDatabase({ path: ':memory:' }));
   auth = createAuth({ db, baseUrl: BASE, secret: SECRET, mode: 'multi-user', rateLimit: false });
   make();
@@ -457,6 +464,19 @@ describe('the bell', () => {
     expect(count()).toBe(1);
     expect(await send(Date.parse('2027-02-07T08:00:00Z'))).toBe(1);
     expect(count()).toBe(0);
+  });
+
+  it('tries a push once more when its service fails, then gives it up (M46)', async () => {
+    const d = await deck(ana);
+    const subscribe = async () =>
+      call(`/api/public/decks/${d.id}/reminders`, {
+        method: 'POST',
+        json: { by: 'push', subscription: await subscription(), offsets: ['week'], moment: null },
+      });
+    await subscribe();
+    pushFailures = 1;
+    expect(await send(Date.parse('2027-02-07T08:00:00Z'))).toBe(1);
+    expect(pushes).toHaveLength(2);
   });
 
   it('forgets a browser its push service says is gone', async () => {

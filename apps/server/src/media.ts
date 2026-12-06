@@ -581,3 +581,33 @@ export async function removeFiles(db: Db, store: ObjectStore | null, keys: reado
     );
   });
 }
+
+/** How long an upload nothing shows is kept: an undo, a copy or a moment being made may still. */
+export const UPLOAD_GRACE_MS = 7 * 24 * 3600_000;
+
+/**
+ * Deletes the uploads no moment, deck or guest's photo points at any more, once every file of
+ * one is older than `UPLOAD_GRACE_MS` (M46): dropped photographs, deleted decks and a guest's
+ * photo outliving its uploader's account otherwise stay in storage, and in its owner's quota,
+ * for good. A file whose store gives no time is kept. Returns how many uploads went.
+ */
+export async function sweepUploads(db: Db, store: ObjectStore, now: number): Promise<number> {
+  const uploads = new Map<string, { keys: string[]; newest: number }>();
+  for (const file of await store.sizes('uploads')) {
+    // `uploads/<owner>/<id>/<size>.<ext>`: the upload is the first three parts.
+    const parts = file.key.split('/');
+    if (parts.length < 4) continue;
+    const id = parts.slice(0, 3).join('/');
+    const upload = uploads.get(id) ?? { keys: [], newest: 0 };
+    upload.keys.push(file.key);
+    upload.newest = file.modified > 0 ? Math.max(upload.newest, file.modified) : Infinity;
+    uploads.set(id, upload);
+  }
+  const old = [...uploads].filter(([, u]) => u.newest < now - UPLOAD_GRACE_MS).map(([id]) => id);
+  // Looked up a few dozen at a time inside, which a Durable Object's SQLite can bind.
+  const used = uploadKeysInUse(db, old);
+  const gone = old.filter((id) => !used.has(id));
+  if (gone.length === 0) return 0;
+  await store.delete(gone.flatMap((id) => uploads.get(id)?.keys ?? []));
+  return gone.length;
+}

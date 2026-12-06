@@ -23,6 +23,7 @@ import { DEFAULT_ASSETS } from './pages';
 import { withRange } from './ranges';
 import { sealStoredSecrets, secretBox } from './secrets';
 import { makeVapidKeys, validVapidKeys } from './push';
+import { sweepUploads } from './media';
 import { nextSummaryAt, sendReportSummaries } from './moderation';
 import { nextReminderAt, sendDueReminders } from './reminders';
 import { nextWebhookAt, sendDueWebhooks } from './webhooks';
@@ -122,6 +123,7 @@ async function start(ctx: DurableObjectState, env: Env) {
     const res = await env.ASSETS.fetch(new URL(`/fonts/${file}`, config.baseUrl));
     return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
   });
+  const store = r2Store(env.MEDIA);
   const app = createApp({
     db,
     auth,
@@ -129,7 +131,7 @@ async function start(ctx: DurableObjectState, env: Env) {
     mode: config.mode,
     clientIp: (c) => c.req.header('cf-connecting-ip') ?? 'unknown',
     assets: files.assets,
-    store: r2Store(env.MEDIA),
+    store,
     prepareImage: imagesPreparer(env.IMAGES),
     prepareVideo: env.VIDEO && config.ffmpeg ? mediaPreparer(env.VIDEO) : null,
     // Cards are measured with the WOFF files and drawn by the binding with the WOFF2 ones, which
@@ -161,8 +163,12 @@ async function start(ctx: DurableObjectState, env: Env) {
     box,
     subject: config.pushSubject,
     mailer,
+    store,
   };
 }
+
+/** The uploads nothing shows are swept once a day (M46). */
+const SWEEP_EVERY = 24 * 3600_000;
 
 /** A minute: soon after a change, the alarm looks for moments the change made due. */
 const SOON = 60_000;
@@ -198,7 +204,7 @@ export class Daymark extends DurableObject<Env> {
   // Webhooks (M29) and reminders (M24): the alarm wakes the object when the next moment of a
   // deck with a webhook or the next reminder is due, sends them, and sets itself again.
   override async alarm(): Promise<void> {
-    const { db, baseUrl, vapid, secret, box, subject, mailer } = await this.#started();
+    const { db, baseUrl, vapid, secret, box, subject, mailer, store } = await this.#started();
     try {
       // Plain `fetch`: a Worker can't reach a private network, so the name check in
       // `webhookTargetProblem` is all a local address needs here.
@@ -224,6 +230,16 @@ export class Daymark extends DurableObject<Env> {
       await sendReportSummaries({ db, mailer, baseUrl, now }).catch((error: unknown) => {
         logError('Report summaries', error);
       });
+      const swept = (await this.ctx.storage.get<number>('sweptAt')) ?? 0;
+      if (swept + SWEEP_EVERY <= now) {
+        // Marked only once it worked: a failed sweep tries again at the next alarm.
+        await sweepUploads(db, store, now).then(
+          () => this.ctx.storage.put('sweptAt', now),
+          (error: unknown) => {
+            logError('Upload sweep', error);
+          },
+        );
+      }
     } finally {
       await this.#schedule({ db, mailer }, null);
     }
@@ -239,6 +255,8 @@ export class Daymark extends DurableObject<Env> {
       nextReminderAt(db, t) ?? Infinity,
       // The admins' daily summary (M38); with no mail there is none to wake for.
       (mailer ? nextSummaryAt(db) : null) ?? Infinity,
+      // A sweep that failed tries again an hour on, never in a tight loop.
+      Math.max(((await this.ctx.storage.get<number>('sweptAt')) ?? t) + SWEEP_EVERY, t + 3600_000),
     );
     const at = Math.min(next, soon ?? Infinity);
     if (at === Infinity) await this.ctx.storage.deleteAlarm();

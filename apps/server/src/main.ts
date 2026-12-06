@@ -27,6 +27,7 @@ import { DEFAULT_ASSETS } from './pages';
 import { smtpMailer } from './smtp';
 import { updateChecker } from './update';
 import { sendDueReminders } from './reminders';
+import { sweepUploads } from './media';
 import { sendReportSummaries } from './moderation';
 import { loadVapidKeys } from './vapid-node';
 import { pinnedFetcher } from './webhook-node';
@@ -213,10 +214,21 @@ const webhookTimer = setInterval(() => {
     .finally(() => (sending = false));
 }, 30_000);
 
+// Uploads nothing shows any more go once a day, an hour after start (M46).
+const sweep = () => {
+  void sweepUploads(db, store, Date.now()).catch((error: unknown) =>
+    logError('Upload sweep', error),
+  );
+};
+const firstSweep = setTimeout(sweep, 3600_000);
+const sweepTimer = setInterval(sweep, 24 * 3600_000);
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
     stopBackups();
     clearInterval(webhookTimer);
+    clearTimeout(firstSweep);
+    clearInterval(sweepTimer);
     server.close(() => {
       close();
       process.exit(0);

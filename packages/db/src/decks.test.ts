@@ -33,7 +33,7 @@ import {
   updateEvent,
   uploadsInUse,
 } from './decks';
-import { uploadKeysInUse } from './guestbook';
+import { KEYS_PER_QUERY, uploadKeysInUse } from './guestbook';
 import { addMemberByEmail, removeMember } from './members';
 import { settings, users } from './schema';
 import { createUser, getSettings, updateSettings, type User } from './users';
@@ -444,5 +444,16 @@ describe('deck photographs (M44)', () => {
     expect(uploadKeysInUse(db, ['uploads/ana/fjord.webp']).size).toBe(1);
     deleteDeck(db, ana.id, deck.id);
     expect(uploadKeysInUse(db, ['uploads/ana/fjord.webp']).size).toBe(0);
+  });
+
+  it('looks many keys up a few dozen at a time, finding a used one in any batch (M46)', () => {
+    const deck = createDeck(db, ana.id, { name: 'Winter' });
+    updateDeck(db, ana.id, deck.id, { images: photos });
+    const fjord = 'uploads/ana/fjord.webp';
+    const filler = (n: number) =>
+      Array.from({ length: n }, (_, i) => `uploads/ana/none-${String(i)}`);
+    // The used key lands in the third batch, past what one query may bind on a Durable Object.
+    const keys = [...filler(KEYS_PER_QUERY * 2 + 3), fjord, ...filler(4)];
+    expect([...uploadKeysInUse(db, keys)]).toEqual([fjord]);
   });
 });

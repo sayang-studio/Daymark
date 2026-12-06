@@ -137,16 +137,23 @@ export function guestPhotoApi({
     const stored = await save(uploadFolder(maker.id), await file.bytes(), (bytes) =>
       check({ bytes, file: 'photo' }),
     );
-    const post = addGuestPost(db, {
-      kind: 'photo',
-      deckId: deck.id,
-      eventId: event.id,
-      userId: me.id,
-      text: caption,
-      photo: stored,
-      status: 'pending',
-      at: new Date(now()),
-    });
+    let post: ReturnType<typeof addGuestPost>;
+    try {
+      post = addGuestPost(db, {
+        kind: 'photo',
+        deckId: deck.id,
+        eventId: event.id,
+        userId: me.id,
+        text: caption,
+        photo: stored,
+        status: 'pending',
+        at: new Date(now()),
+      });
+    } catch (error) {
+      // Nothing would ever point at the files again: take them back at once (M46).
+      await removeFiles(db, store, [stored.key]).catch(() => undefined);
+      throw error;
+    }
     return c.json(post, 201);
   });
 
