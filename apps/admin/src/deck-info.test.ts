@@ -2,6 +2,7 @@ import type { Deck, DeckEvent } from '@daymark/core';
 import { describe, expect, it } from 'vitest';
 
 import {
+  daysUntil,
   deckChips,
   deckMeta,
   deckPath,
@@ -76,7 +77,7 @@ describe('deck summaries', () => {
         NOW,
       ),
     ).toMatch(/^Covered until 18 Dec · In \d+ days · 14 Feb$/);
-    expect(momentStatus(ev('a', '2026-11-20T15:00'), NOW)).toBe('Arrived 13 days ago');
+    expect(momentStatus(ev('a', '2026-11-20T15:00'), NOW)).toBe('Arrived 14 days ago');
     expect(momentStatus(ev('c', '2027-01-01T00:00'), NOW)).toBe('In 28 days · 1 Jan');
     expect(momentStatus(ev('d', '2027-01-01T00:00', { visible: false }), NOW)).toBe(
       'Hidden from the deck',
@@ -104,6 +105,15 @@ describe('deck summaries', () => {
     expect(nextMoment(deck([today]), NOW)).toBeNull();
     const tomorrow = NOW + 86_400_000;
     expect(momentStatus(today, tomorrow)).toBe('In 30 days · 4 Jan · every month');
+  });
+
+  it("counts calendar days in the moment's zone, like the card and the deck", () => {
+    // 42 days and five hours away: the deck says 42, not 43 whole-or-part days.
+    const later = ev('l', '2027-01-15T18:00');
+    expect(momentStatus(later, NOW)).toBe('In 42 days · 15 Jan');
+    expect(daysUntil(Date.parse('2027-01-15T17:00:00Z'), 'Europe/Copenhagen', NOW)).toBe(42);
+    expect(momentStatus(ev('e', '2026-12-04T22:00'), NOW)).toBe('Today · 4 Dec');
+    expect(momentStatus(ev('y', '2026-12-03T23:30'), NOW)).toBe('Arrived 1 day ago');
   });
 
   it('builds addresses and splits local times', () => {
