@@ -253,6 +253,8 @@ describe('reading a link', () => {
     calls = [];
     expect((await readLink('https://example.com/sneaky.ics')).status).toBe(400);
     expect(calls).toHaveLength(1);
+    answer = () => new Response(null, { status: 302, headers: { location: 'http://[' } });
+    expect((await readLink('https://example.com/broken')).status).toBe(400);
     answer = () => new Response(null, { status: 302, headers: { location: '/again' } });
     expect((await readLink('https://example.com/loop')).body).toMatchObject({
       error: expect.stringMatching(/too many/),

@@ -84,7 +84,11 @@ export async function readCalendarLink(
     const location = res.headers.get('location');
     if (res.status >= 300 && res.status < 400 && location) {
       await res.body?.cancel();
-      next = new URL(location, checked.url).href;
+      try {
+        next = new URL(location, checked.url).href;
+      } catch {
+        return refuse('That link sends Daymark somewhere it can’t go');
+      }
       continue;
     }
     if (!res.ok) {

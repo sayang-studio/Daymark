@@ -245,7 +245,11 @@ function readRule(value: string): Rule {
     freq: parts.get('FREQ') ?? '',
     interval: Number(parts.get('INTERVAL') ?? '1') || 1,
     bounded: parts.has('COUNT') || parts.has('UNTIL'),
-    byDay: parts.has('BYDAY') || parts.has('BYWEEKNO') || parts.has('BYYEARDAY'),
+    // Any of these picks other days than the first one's, which Daymark's repeat can't say.
+    byDay:
+      ['BYDAY', 'BYWEEKNO', 'BYYEARDAY', 'BYMONTHDAY', 'BYSETPOS', 'BYHOUR', 'BYMINUTE'].some((k) =>
+        parts.has(k),
+      ) || (parts.get('BYMONTH') ?? '').includes(','),
   };
 }
 
@@ -352,6 +356,11 @@ export function readIcs(text: string, options: ImportOptions): ImportPreview {
     const { repeat, note: ruleNote } = rruleProp
       ? repeatOf(readRule(rruleProp.value))
       : { repeat: null, note: null };
+    // A UTC start repeats at the same UTC time in the calendar, but here at the same wall clock.
+    const utcNote =
+      repeat && /Z$/i.test(start.value.trim())
+        ? `Repeats at ${time.localDateTime.slice(11, 16)} ${time.timeZone} time, also across daylight saving`
+        : null;
     const summary = oneLine(unescapeText(event.get('SUMMARY')?.value ?? ''));
     const location = oneLine(unescapeText(event.get('LOCATION')?.value ?? '').split('\n')[0] ?? '');
     candidates.push({
@@ -363,7 +372,7 @@ export function readIcs(text: string, options: ImportOptions): ImportPreview {
       repeat,
       past: false,
       duplicate: false,
-      note: [time.note, ruleNote].filter(Boolean).join('. ') || null,
+      note: [time.note, ruleNote, utcNote].filter(Boolean).join('. ') || null,
     });
   }
   return { candidates: finish(candidates, options.now), skipped };
@@ -423,7 +432,7 @@ function readDate(
 }
 
 /** RFC 4180 rows, with the delimiter (comma, semicolon or tab) guessed from the first line. */
-function csvRows(text: string): string[][] {
+function csvRows(text: string): { rows: string[][]; extra: number } {
   const firstLine = text.slice(0, text.search(/\r?\n|$/));
   const counts = [',', ';', '\t'].map((d) => [d, firstLine.split(d).length] as const);
   const delimiter = counts.sort((a, b) => b[1] - a[1])[0]?.[0] ?? ',';
@@ -453,7 +462,16 @@ function csvRows(text: string): string[][] {
       rows.push(row);
       row = [];
       field = '';
-      if (rows.length > MAX_IMPORT_ENTRIES + 1) return rows;
+      // Past the cap, only count the lines left.
+      if (rows.length > MAX_IMPORT_ENTRIES + 1) {
+        return {
+          rows,
+          extra: text
+            .slice(i + 1)
+            .split(/\r?\n/)
+            .filter((l) => l.trim()).length,
+        };
+      }
     } else {
       field += c;
     }
@@ -462,7 +480,7 @@ function csvRows(text: string): string[][] {
     row.push(field);
     rows.push(row);
   }
-  return rows;
+  return { rows, extra: 0 };
 }
 
 const header = (cell: string) =>
@@ -489,7 +507,8 @@ const DATE_COLUMNS = [
  * column, as Google and Outlook contacts exports have; or, without one, the name then the date.
  */
 function csvBirthdays(text: string, dayFirst: boolean): { found: Birthday[]; skipped: number } {
-  const rows = csvRows(text.replace(/^\uFEFF/, '')).filter((r) => r.some((c) => c.trim()));
+  const read = csvRows(text.replace(/^\uFEFF/, ''));
+  const rows = read.rows.filter((r) => r.some((c) => c.trim()));
   const head = (rows[0] ?? []).map(header);
   const at = (names: string[]) => head.findIndex((h) => names.includes(h));
   let nameAt = at(NAME_COLUMNS);
@@ -514,7 +533,7 @@ function csvBirthdays(text: string, dayFirst: boolean): { found: Birthday[]; ski
     if (b) found.push(b);
     else skipped++;
   }
-  skipped += Math.max(0, rows.length - (hasHeader ? 1 : 0) - MAX_IMPORT_ENTRIES);
+  skipped += Math.max(0, rows.length - (hasHeader ? 1 : 0) - MAX_IMPORT_ENTRIES) + read.extra;
   return { found, skipped };
 }
 

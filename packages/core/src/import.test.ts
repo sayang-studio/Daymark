@@ -175,6 +175,43 @@ describe('readImport: iCalendar', () => {
     expect(preview.skipped).toBe(4);
   });
 
+  it('brings in once a rule that picks other days, and notes a repeating UTC start', () => {
+    const preview = readImport(
+      'ics',
+      ics(
+        vevent(
+          'UID:1',
+          'SUMMARY:Last day',
+          'DTSTART;VALUE=DATE:20270131',
+          'RRULE:FREQ=MONTHLY;BYMONTHDAY=-1',
+        ),
+        vevent(
+          'UID:2',
+          'SUMMARY:Twice',
+          'DTSTART;VALUE=DATE:20270101',
+          'RRULE:FREQ=YEARLY;BYMONTH=1,7',
+        ),
+        vevent(
+          'UID:3',
+          'SUMMARY:Yearly',
+          'DTSTART;VALUE=DATE:20270101',
+          'RRULE:FREQ=YEARLY;BYMONTH=1',
+        ),
+        vevent('UID:4', 'SUMMARY:Utc', 'DTSTART:20270701T150000Z', 'RRULE:FREQ=YEARLY'),
+      ),
+      opts,
+    );
+    const byName = Object.fromEntries(preview.candidates.map((c) => [c.headline, c]));
+    expect(byName['Last day']?.repeat).toBeNull();
+    expect(byName.Twice?.repeat).toBeNull();
+    expect(byName.Yearly?.repeat).toEqual({ every: 'year' });
+    expect(byName.Utc).toMatchObject({
+      localDateTime: '2027-07-01T17:00',
+      repeat: { every: 'year' },
+    });
+    expect(byName.Utc?.note).toMatch(/daylight saving/);
+  });
+
   it('refuses what isn’t a calendar and files that are too large', () => {
     expect(() => readImport('ics', 'hello', opts)).toThrow(ImportError);
     expect(() => readImport('ics', 'x'.repeat(2_000_001), opts)).toThrow(/too large/);
@@ -246,6 +283,13 @@ describe('readImport: birthdays', () => {
       '1990-03-04T00:00',
       '1991-04-13T00:00',
     ]);
+  });
+
+  it('counts the lines past the cap as left out', () => {
+    const lines = Array.from({ length: 1010 }, (_, i) => `Person ${String(i)},1990-01-01`);
+    const preview = readImport('csv', lines.join('\n'), opts);
+    expect(preview.candidates).toHaveLength(1000);
+    expect(preview.skipped).toBe(10);
   });
 
   it('puts 29 February without a year on the last leap year', () => {
