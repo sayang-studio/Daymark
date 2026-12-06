@@ -34,6 +34,7 @@ const event = (id: string, headline: string, iso: string): PresentedEvent => ({
 const deck: PresentedDeck = {
   name: 'Northern lights',
   description: '',
+  backdrop: null,
   opening: 0,
   events: [
     event('a', 'Chasing the aurora', '2027-01-22T20:00:00Z'),

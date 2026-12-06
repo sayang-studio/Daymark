@@ -265,7 +265,7 @@ describe('parseDeckExport', () => {
       ],
     };
     const doc = exportDeck(sampleDeck({ events: [sampleEvent({ programme })] }), fileFor, at);
-    expect(doc.version).toBe(7);
+    expect(doc.version).toBe(EXPORT_VERSION);
     expect(doc.deck.events[0]?.programme).toEqual(programme);
     const back = parseDeckExport(JSON.parse(JSON.stringify(doc)));
     expect(back.ok && back.value.deck.events[0]?.programme).toEqual(programme);
@@ -282,6 +282,38 @@ describe('parseDeckExport', () => {
       deck: { ...doc.deck, events: [{ ...doc.deck.events[0], programme: bad }] },
     };
     expect(parseDeckExport(JSON.parse(JSON.stringify(broken))).ok).toBe(false);
+  });
+
+  it('round-trips the deck’s own photographs (version 8); a version 7 file reads without them', () => {
+    const images = [
+      {
+        id: 'd1',
+        source: { kind: 'upload' as const, key: 'uploads/ana/fjord.webp' },
+        alt: 'Fjord',
+      },
+      { id: 'd2', source: { kind: 'url' as const, url: 'https://example.com/dusk.jpg' } },
+    ];
+    const doc = exportDeck(sampleDeck({ images }), fileFor, at);
+    expect(doc.version).toBe(8);
+    expect(doc.deck.images).toEqual([
+      { source: { kind: 'file', file: 'images/d1.jpg' }, alt: 'Fjord' },
+      { source: { kind: 'url', url: 'https://example.com/dusk.jpg' } },
+    ]);
+    const back = parseDeckExport(JSON.parse(JSON.stringify(doc)));
+    expect(back.ok && back.value.deck.images).toEqual(doc.deck.images);
+    // A deck without any writes none.
+    expect(exportDeck(sampleDeck(), fileFor, at).deck.images).toBeUndefined();
+
+    const { images: _dropped, ...deck } = doc.deck;
+    void _dropped;
+    const v7 = parseDeckExport(JSON.parse(JSON.stringify({ ...doc, version: 7, deck })));
+    expect(v7.ok).toBe(true);
+    if (v7.ok) {
+      expect(v7.value.version).toBe(EXPORT_VERSION);
+      expect(v7.value.deck.images).toBeUndefined();
+    }
+    const tooMany = { ...doc, deck: { ...doc.deck, images: Array(21).fill(doc.deck.images?.[1]) } };
+    expect(parseDeckExport(JSON.parse(JSON.stringify(tooMany))).ok).toBe(false);
   });
 
   it('refuses a video file outside images/ or of a size it does not know', () => {

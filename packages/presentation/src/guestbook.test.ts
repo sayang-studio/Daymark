@@ -30,6 +30,7 @@ const event = (id: string, headline: string): PresentedEvent => ({
 const deck: PresentedDeck = {
   name: 'Northern lights',
   description: '',
+  backdrop: null,
   opening: 0,
   events: [event('a', 'Chasing the aurora'), event('b', 'Dogs & <sleds>')],
 };

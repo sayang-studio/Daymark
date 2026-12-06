@@ -31,7 +31,10 @@ import {
   reorderEvents,
   updateDeck,
   updateEvent,
+  uploadsInUse,
 } from './decks';
+import { uploadKeysInUse } from './guestbook';
+import { addMemberByEmail, removeMember } from './members';
 import { settings, users } from './schema';
 import { createUser, getSettings, updateSettings, type User } from './users';
 
@@ -372,5 +375,74 @@ describe('decks search engines may find (M30)', () => {
     if (!deck) throw new Error('no deck');
     const copy = duplicateDeck(db, ana.id, deck.id);
     expect(copy).toMatchObject({ access: 'link', discoverable: false });
+  });
+});
+
+describe('deck photographs (M44)', () => {
+  const photos = [
+    {
+      source: { kind: 'upload' as const, key: 'uploads/ana/fjord.webp' },
+      focus: { x: 0.2, y: 0.4 },
+    },
+    { source: { kind: 'url' as const, url: 'https://example.com/dusk.jpg' }, alt: 'The harbour' },
+  ];
+
+  it('keeps the deck’s photographs in order, replaced whole, valid by the core schema', () => {
+    const deck = createDeck(db, ana.id, { name: 'Winter' });
+    expect(deck.images).toEqual([]);
+    const saved = updateDeck(db, ana.id, deck.id, { images: photos });
+    expect(saved?.images?.map((i) => i.source)).toEqual(photos.map((p) => p.source));
+    expect(saved?.images?.[0]?.focus).toEqual({ x: 0.2, y: 0.4 });
+    expect(saved?.images?.[1]?.alt).toBe('The harbour');
+    expect(DeckSchema.safeParse(saved).success).toBe(true);
+    // A change that doesn't name them leaves them be.
+    expect(updateDeck(db, ana.id, deck.id, { name: 'Winter 2027' })?.images).toHaveLength(2);
+    const reordered = updateDeck(db, ana.id, deck.id, { images: [...photos].reverse() });
+    expect(reordered?.images?.map((i) => i.source.kind)).toEqual(['url', 'upload']);
+    expect(updateDeck(db, ana.id, deck.id, { images: [] })?.images).toEqual([]);
+  });
+
+  it('shows and changes them only for the deck’s members: a stranger and a removed member get nothing', () => {
+    const deck = createDeck(db, ana.id, { name: 'Winter' });
+    updateDeck(db, ana.id, deck.id, { images: photos });
+    expect(getDeck(db, ben.id, deck.id)).toBeNull();
+    expect(updateDeck(db, ben.id, deck.id, { images: [] })).toBeNull();
+    expect(listDecks(db, ben.id)).toEqual([]);
+    addMemberByEmail(db, deck.id, 'ben@example.com', 'viewer');
+    expect(getDeck(db, ben.id, deck.id)?.images).toHaveLength(2);
+    // A viewer sees them but can't change them.
+    expect(updateDeck(db, ben.id, deck.id, { images: [] })).toBeNull();
+    removeMember(db, deck.id, ben.id);
+    expect(getDeck(db, ben.id, deck.id)).toBeNull();
+    expect(getDeck(db, ana.id, deck.id)?.images).toHaveLength(2);
+  });
+
+  it('copies them with a duplicated deck and brings them in with an import', () => {
+    const deck = createDeck(db, ana.id, { name: 'Winter' });
+    updateDeck(db, ana.id, deck.id, { images: photos });
+    const copy = duplicateDeck(db, ana.id, deck.id);
+    expect(copy?.images?.map((i) => i.source)).toEqual(photos.map((p) => p.source));
+    expect(copy?.images?.[0]?.id).not.toBe(getDeck(db, ana.id, deck.id)?.images?.[0]?.id);
+    const imported = importDeck(db, ana.id, {
+      name: 'Brought in',
+      slug: null,
+      enabled: true,
+      showOnDashboard: true,
+      access: 'private',
+      order: 'chronological',
+      theme: {},
+      images: photos,
+      events: [],
+    });
+    expect(imported.images).toHaveLength(2);
+  });
+
+  it('counts its uploads as in use, and lets them go with the deck', () => {
+    const deck = createDeck(db, ana.id, { name: 'Winter' });
+    updateDeck(db, ana.id, deck.id, { images: photos });
+    expect(uploadsInUse(db, 'uploads/ana').has('uploads/ana/fjord.webp')).toBe(true);
+    expect(uploadKeysInUse(db, ['uploads/ana/fjord.webp']).size).toBe(1);
+    deleteDeck(db, ana.id, deck.id);
+    expect(uploadKeysInUse(db, ['uploads/ana/fjord.webp']).size).toBe(0);
   });
 });

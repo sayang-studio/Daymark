@@ -30,7 +30,10 @@ export function cardInput(
   if (deck.access === 'password') return { spec: { kind: 'private' }, photoKey: null, zone: null };
   const theme = event?.theme ?? null;
   const glow = themePreset(theme?.preset ?? 'classic').glow;
-  const photo = event?.images.find((image) => image.source.kind !== 'url');
+  // A moment without a photograph of its own shows the deck's (M44), as the deck itself does.
+  const photo = (event ? [...event.images, ...(presented.backdrop?.images ?? [])] : []).find(
+    (image) => image.source.kind !== 'url',
+  );
   const source = photo?.source;
   const fallback = themePreset('classic').tokens;
   return {

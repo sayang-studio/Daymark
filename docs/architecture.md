@@ -8,22 +8,22 @@ milestone is in [`roadmap.md`](roadmap.md).
 
 ```
               browser
-                 │
-   ┌─────────────┴──────────────────────────────────────────────┐
-   │ apps/server (Hono, one container)                          │
-   │   /            landing page          (server-rendered)     │
-   │   /countdown/*, /self-hosting  content pages (M13)         │
-   │   /d/<slug>    public decks          (server-rendered,     │
-   │                                       packages/presentation)│
-   │   /d/<slug>/calendar.ics and /calendar/<id>.ics  (M17)     │
-   │   /d/<slug>/<moment>, /d/<slug>[/<moment>]/card.jpg  (M15)  │
-   │   /d/<slug>/manifest.webmanifest, icons, /deck-sw.js (M19) │
-   │   /e/<slug>/<moment>, /embed.js  embedded countdowns (M14) │
-   │   /app/*       management app        (apps/admin build)    │
-   │   /api/*       JSON API + auth       (Better Auth)         │
-   │   /robots.txt, /sitemap.xml, /llms.txt, icons, manifest    │
-   └──────┬────────────────────┬────────────────────────────────┘
-          │                    │
+                 â
+   âââââââââââââââ´âââââââââââââââââââââââââââââââââââââââââââââââ
+   â apps/server (Hono, one container)                          â
+   â   /            landing page          (server-rendered)     â
+   â   /countdown/*, /self-hosting  content pages (M13)         â
+   â   /d/<slug>    public decks          (server-rendered,     â
+   â                                       packages/presentation)â
+   â   /d/<slug>/calendar.ics and /calendar/<id>.ics  (M17)     â
+   â   /d/<slug>/<moment>, /d/<slug>[/<moment>]/card.jpg  (M15)  â
+   â   /d/<slug>/manifest.webmanifest, icons, /deck-sw.js (M19) â
+   â   /e/<slug>/<moment>, /embed.js  embedded countdowns (M14) â
+   â   /app/*       management app        (apps/admin build)    â
+   â   /api/*       JSON API + auth       (Better Auth)         â
+   â   /robots.txt, /sitemap.xml, /llms.txt, icons, manifest    â
+   ââââââââ¬âââââââââââââââââââââ¬âââââââââââââââââââââââââââââââââ
+          â                    â
    packages/db            packages/storage
    SQLite (Drizzle)       a folder, or S3-compatible (RustFS, R2, S3)
 ```
@@ -35,12 +35,12 @@ milestone is in [`roadmap.md`](roadmap.md).
 | `packages/core`         | Domain types and zod schemas (decks, events, images, themes, settings), display order, the visitor snapshot, the export format, time-zone-aware countdown math, iCalendar and calendar links (`calendar.ts`), deck templates (`templates.ts`), shared addresses and the words of a link preview (`share.ts`), what search engines are told of a deck its owner opened to them (`discover.ts`)                                                                                                                                                                                                                                                                                                           | everywhere             |
 | `packages/db`           | Drizzle schema, migrations in `drizzle/`, member-scoped queries; SQLite through `better-sqlite3` (`/sqlite`) or a Durable Object (`/durable`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | server                 |
 | `packages/storage`      | object stores (a folder, S3-compatible over signed `fetch`, or an R2 binding), resizing uploads with `sharp` (`/sharp`), video sizes and posters with `ffmpeg` (`/ffmpeg`) and the MP4 header reader (`video.ts`), and link preview cards: text as outlines from WOFF fonts (`font.ts`), the card's layout (`card.ts`), its backdrop as a PNG for Workers (`backdrop.ts`) and sharp's painter; the print kit's pages (`print.ts`) and PDF writer (`pdf.ts`)                                                                                                                                                                                                                                             | server                 |
-| `packages/presentation` | the deck renderer (`renderDeck` on the server, `mountDeck` in the browser): full-screen sections, scroll snapping, Ken Burns slideshow, countdown in five layouts, route arc, arrival state, navigation, “Add to calendar” (`calendar.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                              | browser (and SSR)      |
+| `packages/presentation` | the deck renderer (`renderDeck` on the server, `mountDeck` in the browser): full-screen sections, scroll snapping, Ken Burns slideshow, countdown in five layouts, route arc, arrival state, navigation, âAdd to calendarâ (`calendar.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                              | browser (and SSR)      |
 | `apps/server`           | Hono app on Node: configuration from the environment, the JSON API, auth with Better Auth, public deck pages at `/d/<id or short link>` and their moments at `/d/<deck>/<moment>` with the deck script, their link preview cards (`cards.ts`), their calendar feed and `.ics` files and self-hosted fonts, the admin build, the landing page (its pictures in `landing/`), the content pages and their demo decks (`site.ts`, `content.ts`, `content-pages.ts`, `demos.ts`), its schema.org `Event`s for search engines (`discover.ts`), robots.txt, the sitemap and llms.txt, the icons, manifest and social card (in `icons/`), deck export and import, the MCP endpoint for AI assistants (`mcp.ts`) | Node (Docker), Workers |
 | `apps/admin`            | the management app: React and Vite; sign-in, the guided first deck and templates, dashboard, deck editor with a live preview, share and access, the image library, instance settings with the people on the instance, invitations, password links, everyone's own account, export and import                                                                                                                                                                                                                                                                                                                                                                                                            | browser                |
-| `docker/`               | the Dockerfile, `compose.yml` (Daymark + RustFS), `.env.example` and the smoke test CI runs against the image; install, upgrade and backup are in [`self-hosting.md`](self-hosting.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | —                      |
+| `docker/`               | the Dockerfile, `compose.yml` (Daymark + RustFS), `.env.example` and the smoke test CI runs against the image; install, upgrade and backup are in [`self-hosting.md`](self-hosting.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | â                      |
 | `e2e/`                  | Playwright tests in Chromium, Firefox and WebKit against the built server on a fresh data folder: sign-up, the first deck and templates, decks, real mouse drags, uploads, sharing and the gate, embeds on another origin, export and import, settings, axe, phone viewports and snapshots of the countdown layouts                                                                                                                                                                                                                                                                                                                                                                                     | CI, locally            |
-| `legacy/`               | the old static page, a visual reference only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | —                      |
+| `legacy/`               | the old static page, a visual reference only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | â                      |
 
 ## Boundaries
 
@@ -96,7 +96,7 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   default) and up to 30 items, each `id`, `time` (`HH:mm` on the moment's day, in its zone),
   `title`, optional `place`, `text` and `remind`.
 - **Image**: id, source (`upload` or `library` with a storage key, or `url` with an https
-  address), focus point (0–1 each way, centred by default), alt text, and for a photograph found
+  address), focus point (0â1 each way, centred by default), alt text, and for a photograph found
   through Unsplash or Pexels the photographer's credit (`credit`: provider, name, links).
 - **Library collection** (M43): id, name (unique whatever its letter case), an optional short
   description, position in the library and an optional cover (one of its own images; without one
@@ -124,7 +124,7 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   decided when. Deleting the deck, the moment or the writer's account deletes it (and a photo's
   files, unless approved for a deck that stays). **Reaction** (`reactions`, M32): one per person per moment (the
   moment and the person are its key), with its deck and when. The deck's own `guest_book` holds
-  its switch and “Show greetings at once”; its `guest_photos` (M33) whether guests may add photos
+  its switch and âShow greetings at onceâ; its `guest_photos` (M33) whether guests may add photos
   and on which moments (all when `moments` is null).
 - **Report** (`reports`, M38): what is reported (`kind`: `deck`, `greeting` (M32), later `photo`) and
   its id, the deck it belongs to, who reported it, the reason and an optional note, when, and its
@@ -152,21 +152,21 @@ hidden events, sorts chronological decks by the time each event shows at `now`, 
 event, resolves themes and drops images from sources an admin switched off; it carries nothing
 about access. **After the day** (`packages/core/src/after.ts`, M26): a one-off moment's day is
 over at the next midnight in its zone; then the deck's `afterDay` hides it, keeps it, or shows it
-as a memory (“40 days ago”, its note, its album's photographs first), and chronological decks put
+as a memory (â40 days agoâ, its note, its album's photographs first), and chronological decks put
 such moments after the upcoming ones, newest first. A moment with a memory shows as one unless the
 deck hides past moments. An archived deck whose link is closed answers visitors like a disabled
 one (`opensToVisitors`). **Repeating** events (`packages/core/src/recurrence.ts`, free of zod for the
 browser) show each time until the end of that day in their zone, then the next; a day a month
 lacks falls on its last day, and a start year fills `{years}` in the event's text. **Reveals**
 (`packages/core/src/reveal.ts`, M25): until its reveal a moment is presented covered, with only its
-id, theme and the reveal's time under the placeholder “A surprise”, and it sorts by the reveal;
+id, theme and the reveal's time under the placeholder âA surpriseâ, and it sorts by the reveal;
 everything a visitor reaches (pages, cards, embeds, calendars, manifests, `/api/v1/next`) is built
 from that, and the management API gives viewer-role members the same (`coverDeck`). Owners and
 editors get the moment whole; the editor's preview uncovers it. **The day itself**
 (`packages/core/src/programme.ts`, M34, free of zod): a moment's programme laid on the day it shows
 at `now` (`eventProgramme`), on from its `from` time until the midnight after; the presented event
 carries it with each item's instant (never for a covered moment or a memory), `renderDeck` and the
-embed draw it as `data-state="day"`, and `browser.ts` moves “now” and “next” on by the clock,
+embed draw it as `data-state="day"`, and `browser.ts` moves ânowâ and ânextâ on by the clock,
 laying the items on a repeating moment's next day when it rolls over. **Decks in search results**
 (`packages/core/src/discover.ts`, M30): `isDiscoverable` needs the instance setting, the owner's
 choice, a deck that isn't archived and an enabled deck shared by link; `indexedDeck` takes what the
@@ -180,7 +180,7 @@ URLs. Ids and passwords are never exported. Every older version keeps importing 
 the countdown layout to themes, version 3 an event's repeat rule, version 4 a theme's preset and
 tokens, version 5 memories, the deck's `afterDay`, a moment's reveal and photographs' credits,
 version 6 a photograph's video with its stored sizes as files and the deck's `kioskSeconds`, version 7
-a moment's `programme`; archiving isn't exported). The file is a ZIP
+a moment's `programme`, version 8 the deck's own photographs; archiving isn't exported). The file is a ZIP
 (`packages/core/src/zip.ts`, written stored, read stored or deflated); `apps/server/src/transfer.ts`
 exports the largest stored size of each photograph and imports them as the importer's uploads;
 a video's files go back in as they are, so importing one needs no ffmpeg. An
@@ -260,7 +260,7 @@ password links); its admin plugin's own endpoints (`/api/auth/admin/*`) stay clo
 `daymark.*` cookies on the one origin, so the API refuses unsafe requests whose `Origin` is another
 site, and takes only JSON bodies. Every other `/api` route reads the session and passes the
 user's id to the queries. A request may instead carry a personal access token
-(`Authorization: Bearer dmk_…`, `tokens.ts`): it acts as its user, with their deck memberships and the role `user`, a
+(`Authorization: Bearer dmk_â¦`, `tokens.ts`): it acts as its user, with their deck memberships and the role `user`, a
 read token only GETs, it skips the Origin check (browsers never send it on their own), and it can't
 reach the account, tokens, webhooks or a deck's members and invitations.
 
@@ -305,7 +305,7 @@ Workers Cloudflare Email Sending through the `send_email` binding (`cf-mail.ts`)
 and the shapes the page and the editor read; `packages/db/src/guestbook.ts` the queue, reactions
 and what the deck page shows a viewer. `apps/server/src/guestbook.ts` answers
 `/d/<ref>/guestbook.json` behind the deck's own access, the session-only writes under
-`/api/guestbook/<ref>/…` and the editor's queue under `/api/decks/<deck>/guestbook`.
+`/api/guestbook/<ref>/â¦` and the editor's queue under `/api/decks/<deck>/guestbook`.
 `packages/presentation/src/guestbook.ts` draws the button and an empty sheet;
 `guestbook-browser.ts` fills it, setting what people wrote as text. A reported greeting goes
 through M38's queue (`/api/admin/reports/greeting/<id>`: dismiss, hide, or disable its writer).
@@ -315,7 +315,7 @@ through M38's queue (`/api/admin/reports/greeting/<id>`: dismiss, hide, or disab
 `imageSaver` into the deck maker's `uploads/` folder, checked against the maker's quota, and adds
 a pending `photo` post. The editor's queue routes in `guestbook.ts` approve one into the moment's
 images (`addGuestImage`, the memory's album once the day is over) and delete one with its files
-(`removeFiles` in `media.ts`). `packages/presentation` draws “Add photos” in the header, pointed
+(`removeFiles` in `media.ts`). `packages/presentation` draws âAdd photosâ in the header, pointed
 at the moment in view by `guestbook-browser.ts`; the page itself is `apps/admin/src/pages/GuestPhotos.tsx`.
 
 **Moderation and quotas (M38).** `packages/core/src/moderation.ts` has the report reasons, the
@@ -417,7 +417,7 @@ ML-DSA when WebAuthn does.
   `docker/compose.yml` with RustFS, volumes for the data folder and the images. See
   [`self-hosting.md`](self-hosting.md).
   **Link previews** (`apps/server/src/cards.ts`): a deck page and a moment page carry `og:title`,
-  `og:description` and `og:image` saying what and when (“Fado night, in 42 days”). The image is
+  `og:description` and `og:image` saying what and when (âFado night, in 42 daysâ). The image is
   `/d/<deck>/card.jpg` (the opening moment) or `/d/<deck>/<moment>/card.jpg`, addressed with
   `?v=<version>`, a hash of everything on the card. `cardInput` decides what a card shows (a neutral
   card for a password deck), a `CardRenderer` paints it (`sharpCardRenderer` on Node,

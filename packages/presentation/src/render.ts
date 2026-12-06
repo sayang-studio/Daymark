@@ -1,4 +1,12 @@
-import type { ImageSource, PresentedDeck, PresentedEvent, Theme, Video } from '@daymark/core';
+import type {
+  ImageSource,
+  PresentedBackdrop,
+  PresentedDeck,
+  PresentedEvent,
+  PresentedImage,
+  Theme,
+  Video,
+} from '@daymark/core';
 import { fontStack, hasItalic, type FontId } from '@daymark/core/fonts';
 import { YEARS_TOKEN } from '@daymark/core/recurrence';
 import { programmeState } from '@daymark/core/programme';
@@ -235,13 +243,13 @@ export function repeatData(event: PresentedEvent): string {
 }
 
 function slides(
-  event: PresentedEvent,
+  list: readonly PresentedImage[],
   eager: boolean,
   imageUrl: RenderOptions['imageUrl'],
   imageSrcset: RenderOptions['imageSrcset'],
   videoUrl: RenderOptions['videoUrl'],
 ) {
-  const images = event.images.flatMap((image) => {
+  const images = list.flatMap((image) => {
     const url = imageUrl(image.source);
     return url ? [{ ...image, url, srcset: imageSrcset?.(image.source) ?? null }] : [];
   });
@@ -299,10 +307,10 @@ const PROVIDERS = {
  * photographer, linked, and the provider, linked. The providers stay named on the photo; the full
  * credits open from its ⓘ, a <details> so it needs no script. A kiosk shows them open (M36).
  */
-function credits(event: PresentedEvent, open: boolean): string {
+function credits(images: readonly PresentedImage[], open: boolean): string {
   const seen = new Set<string>();
   const providers = new Set<string>();
-  const parts = event.images.flatMap(({ credit }) => {
+  const parts = images.flatMap(({ credit }) => {
     if (!credit || seen.has(credit.url)) return [];
     seen.add(credit.url);
     const provider = PROVIDERS[credit.provider];
@@ -468,6 +476,7 @@ function moment(
     eager,
     active,
     kiosk,
+    backdrop,
   }: {
     now: number;
     imageUrl: RenderOptions['imageUrl'];
@@ -476,6 +485,8 @@ function moment(
     eager: boolean;
     active: boolean;
     kiosk: boolean;
+    /** The deck's photographs (M44): the moment's own then lie in the backdrop, not here. */
+    backdrop: PresentedBackdrop | null;
   },
 ): string {
   if (event.covered) return coveredMoment(event, index, total, now, active);
@@ -501,9 +512,7 @@ function moment(
     )
     .join('');
   return `<section class="dm-moment dm-cd-${t.countdown} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)}${dayData(event)} data-state="${state}"${event.past ? ' data-past' : ''} data-slide-seconds="${String(t.slideSeconds)}"${revealed} aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
-<div class="dm-stage">${slides(event, eager, imageUrl, imageSrcset, videoUrl)}</div>
-<div class="dm-scrim"></div>
-${veil}<div class="dm-sparks" aria-hidden="true">${sparks}</div>
+${backdrop ? '' : `<div class="dm-stage">${slides(event.images, eager, imageUrl, imageSrcset, videoUrl)}</div>\n<div class="dm-scrim"></div>\n`}${veil}<div class="dm-sparks" aria-hidden="true">${sparks}</div>
 <div class="dm-content">
 ${event.eyebrow ? `<p class="dm-eyebrow">${words(event, 'eyebrow')}</p>` : ''}
 <h2 class="dm-headline dm-h-${t.headline}">${words(event, 'headline')}</h2>
@@ -521,8 +530,42 @@ ${memoryHtml(event, index < total - 1)}
 ${dayHtml(event, now)}
 ${route(event)}
 </div>
-${credits(event, kiosk)}
+${credits(backdrop && event.images.length === 0 ? backdrop.images : event.images, kiosk)}
 </section>`;
+}
+
+/**
+ * The deck's photographs (M44) as one layer behind the track: their slideshow, which the browser
+ * keeps running while visitors move between moments, then each moment's own photographs over it
+ * (shown while that moment is, cross-fading in and out), then one scrim for them all. A covered
+ * moment's own are never here: the presented deck holds none.
+ */
+function backdropHtml(
+  deck: PresentedDeck,
+  backdrop: PresentedBackdrop,
+  opening: number,
+  {
+    imageUrl,
+    imageSrcset,
+    videoUrl,
+  }: {
+    imageUrl: RenderOptions['imageUrl'];
+    imageSrcset: RenderOptions['imageSrcset'];
+    videoUrl: RenderOptions['videoUrl'];
+  },
+): string {
+  const own = deck.events
+    .map((event, i) => {
+      if (event.covered || event.images.length === 0) return '';
+      const near = Math.abs(i - opening) <= 1;
+      return `<div class="dm-stage dm-own ${motionClasses(event.theme)}${i === opening ? ' is-shown' : ''}" data-own="${String(i)}" data-slide-seconds="${String(event.theme.slideSeconds)}"${event.past ? ' data-past' : ''}>${slides(event.images, near, imageUrl, imageSrcset, videoUrl)}</div>`;
+    })
+    .join('');
+  const past = deck.events[opening]?.past ? ' data-past' : '';
+  return `<div class="dm-backdrop" data-backdrop${past}>
+<div class="dm-stage dm-deck-photos ${motionClasses(backdrop.theme)}" data-deck-photos data-slide-seconds="${String(backdrop.theme.slideSeconds)}">${slides(backdrop.images, true, imageUrl, imageSrcset, videoUrl)}</div>${own}
+<div class="dm-scrim"></div>
+</div>`;
 }
 
 /**
@@ -571,6 +614,7 @@ ${controls ? `<div class="dm-actions">${guestPhotos && total > 0 ? guestPhotoLin
         eager: Math.abs(i - opening) <= 1,
         active: i === opening,
         kiosk: kiosk !== null,
+        backdrop: deck.backdrop,
       }),
     )
     .join('\n');
@@ -591,13 +635,13 @@ ${controls ? `<div class="dm-actions">${guestPhotos && total > 0 ? guestPhotoLin
     })
     .join('');
   return `<div class="${deckClass}" data-daymark-deck data-opening="${String(opening)}"${kioskData} style="${chrome}">
-${head}
+${deck.backdrop ? `${backdropHtml(deck, deck.backdrop, opening, { imageUrl, imageSrcset, videoUrl })}\n` : ''}${head}
 <div class="dm-track" data-track tabindex="0" role="group" aria-label="Moments">
 ${sections}
 </div>
 ${controls && total > 1 ? `<nav class="dm-dots" aria-label="Moments in this deck">${dots}</nav>` : ''}
 ${controls && total > 1 ? `<div class="dm-arrows"><button type="button" class="dm-icon" data-go="prev" aria-label="Previous moment">${ICON.up}</button><button type="button" class="dm-icon" data-go="next" aria-label="Next moment">${ICON.down}</button></div>` : ''}
-${controls && videoUrl && deck.events.some((e) => e.images.some((i) => i.video)) ? `<button type="button" class="dm-icon dm-pausevideo" data-pause-video aria-pressed="false" aria-label="Pause the background video" hidden>${ICON.pause}</button>` : ''}
+${controls && videoUrl && [...deck.events.flatMap((e) => e.images), ...(deck.backdrop?.images ?? [])].some((i) => i.video) ? `<button type="button" class="dm-icon dm-pausevideo" data-pause-video aria-pressed="false" aria-label="Pause the background video" hidden>${ICON.pause}</button>` : ''}
 ${!controls || homeHref === null ? '' : `<a class="dm-made" href="${esc(homeHref)}">Made with Daymark</a>`}
 ${controls && total > 1 ? `<dialog class="dm-sheet" aria-label="All moments" data-sheet><div class="dm-sheet-body"><div class="dm-sheet-head"><h2>All moments</h2><button type="button" class="dm-icon" data-close aria-label="Close">${ICON.close}</button></div><ul class="dm-rows">${rows}</ul></div></dialog>` : ''}
 ${controls && calendar ? calendarSheet(deck.events, opening, calendar, esc) : ''}

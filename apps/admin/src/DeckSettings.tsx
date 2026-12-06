@@ -1,19 +1,24 @@
-// Deck settings: its name and words, the member's own reminders (M24), what happens after a
+// Deck settings: its name and words, its own photographs (M44), the member's own reminders (M24), what happens after a
 // moment's day and archiving (M26), its webhook (M29), and deleting it; archiving, the webhook and
 // deleting for owners only (M23). Sharing lives in the share dialog.
 import {
   COUNTDOWN_LAYOUTS,
   DeckPatchSchema,
+  MAX_IMAGES,
   canArchive,
   type AfterDay,
   type CountdownLayout,
   type GuestPhotos,
+  type ImageInput,
+  type InstanceSettings,
   type MemberDeck,
+  type PhotoProvider,
   type ThemeId,
 } from '@daymark/core';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
 import { ApiError, api } from './api';
+import { PhotoEditor, toInputs } from './PhotoEditor';
 import { ThemePicker, withTheme, type ThemeChoice } from './ThemePicker';
 import { Dialog, Switch } from './ui';
 import { ViewsChart } from './ViewsChart';
@@ -26,6 +31,9 @@ export function DeckSettings({
   instanceTheme = 'classic',
   guestBooks = false,
   guestPhotos: photosAllowed = false,
+  settings: given,
+  photoProviders = [],
+  videoOn = false,
   onClose,
   onSaved,
   onDelete,
@@ -39,6 +47,12 @@ export function DeckSettings({
   guestBooks?: boolean;
   /** Whether this Daymark lets owners take photos from guests (M33). */
   guestPhotos?: boolean;
+  /** This Daymark's settings, for where photographs may come from; loaded here when left out. */
+  settings?: InstanceSettings | null;
+  /** Where photographs can be searched (M29). */
+  photoProviders?: readonly PhotoProvider[];
+  /** Whether the server prepares videos (M27). */
+  videoOn?: boolean;
   onClose: () => void;
   onSaved: (deck: MemberDeck) => void;
   onDelete: () => void;
@@ -55,6 +69,20 @@ export function DeckSettings({
   const [guestPhotos, setGuestPhotos] = useState<GuestPhotos>(
     deck.guestPhotos ?? { on: false, moments: null },
   );
+  // The deck's own photographs (M44), saved with the rest of the form.
+  const [photos, setPhotos] = useState<ImageInput[]>(() => toInputs(deck.images ?? []));
+  const [settings, setSettings] = useState<InstanceSettings | null>(given ?? null);
+  useEffect(() => {
+    if (given) return;
+    let live = true;
+    api.settings().then(
+      (s) => live && setSettings(s),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [given]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -62,6 +90,8 @@ export function DeckSettings({
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    // A form inside a photograph's dialogs (search) bubbles its submit through React to here.
+    if (e.target !== e.currentTarget) return;
     const { countdown, preset: saved, ...rest } = deck.theme;
     // Only a changed choice sends the theme, so an older tab can't undo other theme changes.
     const themeChanged = preset !== (saved ?? 'inherit');
@@ -72,7 +102,9 @@ export function DeckSettings({
         : { ...rest, ...(saved ? { preset: saved } : {}) }),
       ...(layout === 'inherit' ? {} : { countdown: layout }),
     };
+    const photosChanged = JSON.stringify(photos) !== JSON.stringify(toInputs(deck.images ?? []));
     const patch = {
+      ...(photosChanged ? { images: photos } : {}),
       name: name.trim(),
       description: description.trim() || null,
       ...(changed ? { theme } : {}),
@@ -185,6 +217,44 @@ export function DeckSettings({
             onChange={setPreset}
           />
         </div>
+        <section className="field-group" aria-labelledby="deck-photos">
+          <h3 className="lbl" id="deck-photos" style={{ margin: 0 }}>
+            Photographs
+          </h3>
+          <p className="hint" style={{ margin: 0 }}>
+            One slideshow behind every moment without photographs of its own. It keeps running as
+            visitors move between moments; a moment’s own photographs cover it while that moment
+            shows. Drag to reorder.
+          </p>
+          {settings ? (
+            <PhotoEditor
+              images={photos.map((p, i) => ({ ...p, id: `deck-photo-${String(i)}` }))}
+              settings={settings}
+              photoProviders={photoProviders}
+              videoOn={videoOn}
+              idPrefix="deck-"
+              empty="None yet: moments without photographs of their own show a warm gradient."
+              listError={errors.images}
+              onChange={setPhotos}
+              onAdd={(added) => {
+                setPhotos((list) => {
+                  const next = [...list, ...added];
+                  if (next.length > MAX_IMAGES) {
+                    setErrors((e) => ({
+                      ...e,
+                      images: `A deck holds at most ${String(MAX_IMAGES)} photographs of its own.`,
+                    }));
+                  }
+                  return next.slice(0, MAX_IMAGES);
+                });
+              }}
+            />
+          ) : (
+            <p className="hint" style={{ margin: 0 }}>
+              Loading…
+            </p>
+          )}
+        </section>
         <fieldset className="after-day">
           <legend className="lbl">After the day</legend>
           <p className="hint" style={{ margin: 0 }}>

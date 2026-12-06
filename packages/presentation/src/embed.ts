@@ -1,7 +1,7 @@
 // One moment as a small card for other websites (M14): its photograph, headline and live
 // countdown in the moment's own layout and theme, with a link back to the deck. Rendered on the
 // server into a page made for an iframe; `mountEmbed` in browser.ts keeps the countdown running.
-import type { EmbedOptions, PresentedEvent } from '@daymark/core';
+import type { EmbedOptions, PresentedEvent, PresentedImage } from '@daymark/core';
 import { revealedOn } from '@daymark/core/reveal';
 import { countdown } from '@daymark/core/time';
 
@@ -28,12 +28,14 @@ export type EmbedRenderOptions = EmbedOptions & {
   href: string;
   /** Where the small “Daymark” link points; left out when `null`. */
   creditHref: string | null;
+  /** The deck's first photograph (M44), for a moment without one of its own. */
+  fallbackImage?: PresentedImage | null;
 };
 
 const NEW_TAB = '<span class="dm-sr"> (opens in a new tab)</span>';
 
 function photo(event: PresentedEvent, options: EmbedRenderOptions): string {
-  const image = event.images[0];
+  const image = event.images[0] ?? options.fallbackImage ?? undefined;
   const url = image ? options.imageUrl(image.source) : null;
   if (!image || !url) return '<div class="dm-embed-photo dm-embed-fallback"></div>';
   const srcset = options.imageSrcset?.(image.source) ?? null;

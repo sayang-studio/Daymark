@@ -1,7 +1,6 @@
 import {
   COUNTDOWN_LAYOUTS,
   EventPatchSchema,
-  ImageUrlSchema,
   RouteSchema,
   guestPhotosFor,
   byTime,
@@ -38,16 +37,14 @@ import {
   DeckSettings,
   ImportDialog,
   MembersDialog,
-  PhotoSearch,
   Preview,
   PrintDialog,
   ShareDialog,
 } from '../lazy';
-import { LibraryPicker } from '../LibraryPicker';
 import { MemoryPanel } from '../MemoryPanel';
 import { ProgrammePanel } from '../ProgrammePanel';
-import { mediaUrl, videoPick } from '../media';
-import { PhotoDialog } from '../PhotoDialog';
+import { mediaUrl } from '../media';
+import { PhotoEditor, toInputs } from '../PhotoEditor';
 import { ThemePicker, withTheme } from '../ThemePicker';
 import { useReorder } from '../reorder';
 import { Link, navigate } from '../router';
@@ -100,22 +97,7 @@ function orderLike(events: DeckEvent[], order: string[] | Deck): DeckEvent[] {
 
 const MAX_IMAGES = 20;
 
-const imagesInput = (event: DeckEvent) =>
-  event.images.map(({ source, focus, alt, credit, video }) => ({
-    source,
-    ...(focus ? { focus } : {}),
-    ...(alt ? { alt } : {}),
-    ...(credit ? { credit } : {}),
-    ...(video ? { video } : {}),
-  }));
-
-/** The badge on a video's tile (M27): how it plays, and for a loop how long. */
-const videoBadge = (video: { kind: string; seconds: number }) =>
-  video.kind === 'loop' ? `Loop · ${String(Math.round(video.seconds))} s` : 'Live';
-
-/** What a moment's image is called: a photograph, a video, or a Live Photo (M27). */
-const imageLabel = (image: { video?: { kind: string } | undefined }) =>
-  !image.video ? 'Photograph' : image.video.kind === 'live' ? 'Live Photo' : 'Video';
+const imagesInput = (event: DeckEvent) => toInputs(event.images);
 
 /**
  * Saves edits a moment after the owner pauses. Requests run one at a time, in order; a patch
@@ -270,6 +252,7 @@ function MomentForm({
   settings,
   photoProviders,
   videoOn,
+  deckPhotos = false,
   inherited,
   inheritedTheme,
   onChange,
@@ -292,6 +275,8 @@ function MomentForm({
   photoProviders: readonly PhotoProvider[];
   /** Whether the server prepares videos (M27); uploads must be on too. */
   videoOn: boolean;
+  /** Whether the deck has photographs of its own (M44), shown behind a moment without any. */
+  deckPhotos?: boolean;
   /** The countdown layout the moment gets from its deck (or the instance) when it picks none. */
   inherited: CountdownLayout;
   /** The theme the moment gets from its deck (or the instance) when it picks none. */
@@ -316,7 +301,6 @@ function MomentForm({
     on: !!event.reveal,
     ...splitLocal(event.reveal?.localDateTime ?? event.localDateTime),
   }));
-  const [url, setUrl] = useState('');
   const [startYear, setStartYear] = useState(String(event.repeat?.startYear ?? ''));
 
   /** Sends the fields that are valid; marks the rest. */
@@ -389,81 +373,6 @@ function MomentForm({
     else setErrors({ ...errors, route: 'Fill in where it starts and ends, such as AAL and LIS' });
   };
 
-  const addImage = () => {
-    const parsed = ImageUrlSchema.safeParse(url.trim());
-    if (!parsed.success) {
-      setErrors({ ...errors, imageUrl: 'Use an address that starts with https://' });
-      return;
-    }
-    setErrors({ ...errors, imageUrl: undefined });
-    setUrl('');
-    onAddImages([{ source: { kind: 'url', url: parsed.data } }]);
-  };
-  const images = imagesInput(event);
-  const [editingImage, setEditingImage] = useState<number | null>(null);
-  const [picking, setPicking] = useState(false);
-  const [searching, setSearching] = useState(false);
-  const [uploading, setUploading] = useState(0);
-  const [preparing, setPreparing] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const videoInput = useRef<HTMLInputElement>(null);
-
-  // A clip, or a Live Photo's still and clip together (M27); the server takes a while over it.
-  const uploadVideo = async (files: File[]) => {
-    setErrors({ ...errors, imageUrl: undefined });
-    const pick = videoPick(files);
-    if (!pick) {
-      setErrors((e) => ({
-        ...e,
-        imageUrl: 'Choose one video, or a Live Photo’s photo and its video together.',
-      }));
-      return;
-    }
-    setPreparing(true);
-    try {
-      const { source, video } = await api.uploadVideo(pick.video, pick.still);
-      onAddImages([{ source, ...(video ? { video } : {}) }]);
-      announce(video?.kind === 'live' ? 'Live Photo added' : 'Video added');
-    } catch (err) {
-      setErrors((e) => ({
-        ...e,
-        imageUrl: `${pick.video.name}: ${err instanceof Error ? err.message : 'couldn’t upload'}`,
-      }));
-    } finally {
-      setPreparing(false);
-    }
-  };
-
-  const upload = async (files: File[]) => {
-    setErrors({ ...errors, imageUrl: undefined });
-    setUploading((n) => n + files.length);
-    const added: ImageInput[] = [];
-    for (const file of files) {
-      try {
-        const { source } = await api.uploadImage(file);
-        added.push({ source });
-      } catch (err) {
-        setErrors((e) => ({
-          ...e,
-          imageUrl: `${file.name}: ${err instanceof Error ? err.message : 'couldn’t upload'}`,
-        }));
-      } finally {
-        setUploading((n) => n - 1);
-      }
-    }
-    if (added.length > 0) {
-      onAddImages(added);
-      announce(
-        added.length === 1 ? 'Photograph added' : `${String(added.length)} photographs added`,
-      );
-    }
-  };
-  const imageIds = event.images.map((i) => i.id);
-  const reorderImages = useReorder(imageIds, (ids) => {
-    const byId = new Map(event.images.map((i, n) => [i.id, images[n]]));
-    change({ images: ids.flatMap((id) => byId.get(id) ?? []) });
-  });
-
   const err = (key: string) =>
     errors[key] ? (
       <p className="field-error" id={`${key}-error`}>
@@ -473,12 +382,6 @@ function MomentForm({
   const invalid = (key: string) =>
     errors[key] ? { 'aria-invalid': true, 'aria-describedby': `${key}-error` } : {};
   const kenBurns = event.theme?.kenBurns ?? true;
-  const urlsOn = settings.imageSources.urls;
-  const uploadsOn = settings.imageSources.uploads;
-  const libraryOn = settings.imageSources.library;
-  // Search results are shown from the provider's own address, so they need URLs on.
-  const searchOn = urlsOn && photoProviders.length > 0;
-  const editing = editingImage === null ? undefined : images[editingImage];
 
   return (
     <section aria-label="Edit moment" className="form-col">
@@ -657,191 +560,20 @@ function MomentForm({
             onChange={(on) => change({ theme: { ...event.theme, kenBurns: on } })}
           />
         </div>
-        {event.images.length > 0 ? (
-          <ul className="images" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-            {event.images.map((image, i) => (
-              <li key={image.id} className="img" {...reorderImages.itemProps(image.id)}>
-                <button
-                  type="button"
-                  className="open"
-                  aria-label={`${imageLabel(image)} ${String(i + 1)}${image.video ? `, ${videoBadge(image.video)}` : ''}${image.alt ? `: ${image.alt}` : ''}. Edit details`}
-                  onClick={() => setEditingImage(i)}
-                >
-                  <Photo src={mediaUrl(image.source, 640)} alt="" />
-                  {image.video && <span className="img-badge">{videoBadge(image.video)}</span>}
-                </button>
-                <button
-                  className="remove"
-                  aria-label={`Remove ${imageLabel(image).toLowerCase()} ${String(i + 1)}`}
-                  onClick={() => change({ images: images.filter((_, n) => n !== i) })}
-                  onKeyDown={(e) => {
-                    if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-                      e.preventDefault();
-                      reorderImages.move(image.id, e.key === 'ArrowLeft' ? -1 : 1);
-                    }
-                  }}
-                >
-                  <Icon name="close" size={12} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="hint" style={{ margin: 0 }}>
-            No photographs yet: the moment shows a warm gradient.
-          </p>
-        )}
-        {(uploadsOn || libraryOn || searchOn) && (
-          <div className="image-sources">
-            {uploadsOn && (
-              <>
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/avif"
-                  multiple
-                  hidden
-                  onChange={(e) => {
-                    const files = [...(e.target.files ?? [])];
-                    e.target.value = '';
-                    if (files.length > 0) void upload(files);
-                  }}
-                />
-                <button
-                  className="btn btn-quiet"
-                  disabled={uploading > 0}
-                  onClick={() => fileInput.current?.click()}
-                >
-                  <Icon name="plus" />
-                  {uploading > 0 ? `Uploading ${String(uploading)}…` : 'Upload photographs'}
-                </button>
-              </>
-            )}
-            {uploadsOn && videoOn && (
-              <>
-                <input
-                  ref={videoInput}
-                  type="file"
-                  accept="video/mp4,video/quicktime,video/webm,.mov,.mp4,.webm,image/jpeg,image/heic,image/heif,image/png"
-                  multiple
-                  hidden
-                  onChange={(e) => {
-                    const files = [...(e.target.files ?? [])];
-                    e.target.value = '';
-                    if (files.length > 0) void uploadVideo(files);
-                  }}
-                />
-                <button
-                  className="btn btn-quiet"
-                  disabled={preparing}
-                  aria-describedby="video-hint"
-                  onClick={() => videoInput.current?.click()}
-                >
-                  <Icon name="video" />
-                  {preparing ? 'Preparing video…' : 'Add a video or Live Photo'}
-                </button>
-              </>
-            )}
-            {libraryOn && (
-              <button className="btn btn-quiet" onClick={() => setPicking(true)}>
-                <Icon name="list" />
-                Choose from the library
-              </button>
-            )}
-            {searchOn && (
-              <button className="btn btn-quiet" onClick={() => setSearching(true)}>
-                <Icon name="image" />
-                Search photographs
-              </button>
-            )}
-          </div>
-        )}
-        {uploadsOn && videoOn && (
-          <p className="hint" id="video-hint" style={{ margin: 0 }}>
-            A video of up to 20 seconds and 50 MB plays muted on a loop, after its first frame. For
-            a Live Photo, choose the photo and its video together: it plays once as the moment comes
-            into view.
-          </p>
-        )}
-        {!urlsOn && err('imageUrl')}
-        {urlsOn ? (
-          <div className="field-group">
-            <label className="lbl" htmlFor="image-url">
-              Add a photograph from a URL
-            </label>
-            <div className="url-row">
-              <input
-                className="field"
-                id="image-url"
-                type="url"
-                inputMode="url"
-                placeholder="https://"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addImage();
-                  }
-                }}
-                {...invalid('imageUrl')}
-              />
-              <button className="btn btn-quiet" onClick={addImage}>
-                <Icon name="plus" />
-                Add
-              </button>
-            </div>
-            {err('imageUrl')}
-            {err('images')}
-          </div>
-        ) : (
-          !uploadsOn &&
-          !libraryOn && (
-            <p className="hint" style={{ margin: 0 }}>
-              Adding photographs is switched off on this server.
-            </p>
-          )
-        )}
-        {editing && (
-          <PhotoDialog
-            image={editing}
-            onClose={() => setEditingImage(null)}
-            onSave={(next) => {
-              change({ images: images.map((img, n) => (n === editingImage ? next : img)) });
-              setEditingImage(null);
-            }}
-          />
-        )}
-        {searching && (
-          <PhotoSearch
-            providers={photoProviders}
-            onClose={() => setSearching(false)}
-            onPick={(picked) => {
-              setSearching(false);
-              onAddImages(picked);
-              announce(
-                picked.length === 1
-                  ? 'Photograph added'
-                  : `${String(picked.length)} photographs added`,
-              );
-            }}
-          />
-        )}
-        {picking && (
-          <LibraryPicker
-            onClose={() => setPicking(false)}
-            onPick={(picked) => {
-              setPicking(false);
-              onAddImages(
-                picked.map((p) => ({
-                  source: { kind: 'library', key: p.key },
-                  ...(p.focus ? { focus: p.focus } : {}),
-                  ...(p.alt ? { alt: p.alt } : {}),
-                })),
-              );
-            }}
-          />
-        )}
+        <PhotoEditor
+          images={event.images}
+          settings={settings}
+          photoProviders={photoProviders}
+          videoOn={videoOn}
+          empty={
+            deckPhotos
+              ? 'None of its own: the deck’s photographs show behind it.'
+              : 'No photographs yet: the moment shows a warm gradient.'
+          }
+          listError={errors.images}
+          onChange={(images) => change({ images })}
+          onAdd={onAddImages}
+        />
       </div>
 
       <div className="panel form-panel">
@@ -1626,6 +1358,7 @@ export function Editor({
             settings={settings}
             photoProviders={photoProviders}
             videoOn={video}
+            deckPhotos={(deck.images ?? []).length > 0}
             inherited={resolveTheme(settings.defaultTheme, deck.theme).countdown}
             inheritedTheme={resolveTheme(settings.defaultTheme, deck.theme).preset}
             onChange={(patch) => editEvent(selected.id, patch)}
@@ -1744,6 +1477,9 @@ export function Editor({
           instanceTheme={resolveTheme(settings.defaultTheme).preset}
           guestBooks={settings.guestBooks}
           guestPhotos={settings.guestPhotos}
+          settings={settings}
+          photoProviders={photoProviders}
+          videoOn={video}
           onClose={() => setEditingSettings(false)}
           onSaved={(d) => {
             setDeck((current) => ({ ...d, events: current?.events ?? d.events }));

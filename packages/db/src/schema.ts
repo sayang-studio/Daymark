@@ -298,6 +298,28 @@ export const images = sqliteTable(
 );
 
 /**
+ * A deck's own photographs (M44): one slideshow behind every moment without photographs of its
+ * own. The same columns as a moment's `images`, but for the deck.
+ */
+export const deckImages = sqliteTable(
+  'deck_images',
+  {
+    id: text('id').primaryKey(),
+    deckId: text('deck_id')
+      .notNull()
+      .references(() => decks.id, { onDelete: 'cascade' }),
+    position: integer('position').notNull(),
+    source: text('source', { mode: 'json' }).$type<ImageSource>().notNull(),
+    focusX: real('focus_x'),
+    focusY: real('focus_y'),
+    alt: text('alt'),
+    credit: text('credit', { mode: 'json' }).$type<ImageCredit>(),
+    video: text('video', { mode: 'json' }).$type<Video>(),
+  },
+  (t) => [index('deck_images_deck').on(t.deckId, t.position)],
+);
+
+/**
  * Who may reach a deck, and how (M23): `owner` everything, including sharing and deleting;
  * `editor` its moments, photographs and words; `viewer` sees it while it is private. `position`
  * is the deck's place on that person's dashboard.

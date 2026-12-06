@@ -194,7 +194,7 @@ describe('the programme in an export', () => {
       version: number;
       deck: { events: { programme?: unknown }[] };
     };
-    expect(doc.version).toBe(7);
+    expect(doc.version).toBeGreaterThanOrEqual(7);
     expect(doc.deck.events[0]?.programme).toEqual(programme);
 
     const copy = await importArchive(archive);

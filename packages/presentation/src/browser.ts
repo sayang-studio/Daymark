@@ -238,9 +238,24 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
 
   let active = -1;
   let slideTimer: number | undefined;
+  let deckTimer: number | undefined;
   let advanceTimer: number | undefined;
   let paused = false;
-  const videos = videoControl(root, () => moments[active], reduced);
+  // The deck's photographs (M44): one slideshow behind the moments, and each moment's own over it.
+  const deckStage = root.querySelector<HTMLElement>('[data-backdrop] [data-deck-photos]');
+  const ownLayers = new Map(
+    [...root.querySelectorAll<HTMLElement>('[data-backdrop] [data-own]')].map((el) => [
+      Number(el.dataset.own),
+      el,
+    ]),
+  );
+  /** Where the photographs in view are: the moment's own, else the deck's, else the moment. */
+  const stageOf = (i: number): HTMLElement | undefined => {
+    const moment = moments[i];
+    if (!deckStage || moment?.hasAttribute('data-covered')) return moment;
+    return ownLayers.get(i) ?? deckStage;
+  };
+  const videos = videoControl(root, () => stageOf(active), reduced);
   cleanups.push(() => videos.stop());
 
   const clamp = (i: number) => Math.min(moments.length - 1, Math.max(0, i));
@@ -260,22 +275,43 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     }, every);
   };
 
+  /** Moves a stage's slideshow on by one photograph. */
+  const nextSlide = (stage: HTMLElement) => {
+    const slides = [...stage.querySelectorAll<HTMLElement>('.dm-slide')];
+    if (slides.length < 2) return;
+    const current = slides.findIndex((s) => s.classList.contains('is-active'));
+    slides[current]?.classList.remove('is-active');
+    const next = slides[(current + 1) % slides.length];
+    next?.classList.add('is-active');
+    next?.querySelector('img')?.setAttribute('loading', 'eager');
+    videos.update();
+  };
+  const every = (stage: HTMLElement, fallback?: HTMLElement) =>
+    (Number(stage.dataset.slideSeconds ?? fallback?.dataset.slideSeconds) || 6) * 1000;
+
+  // A moment's own photographs start again each time it comes into view.
   const runSlideshow = () => {
     window.clearInterval(slideTimer);
     const moment = moments[active];
-    if (!moment || reduced.matches) return;
-    const slides = [...moment.querySelectorAll<HTMLElement>('.dm-slide')];
-    if (slides.length < 2) return;
-    const seconds = Number(moment.dataset.slideSeconds) || 6;
-    slideTimer = window.setInterval(() => {
-      if (document.hidden) return;
-      const current = slides.findIndex((s) => s.classList.contains('is-active'));
-      slides[current]?.classList.remove('is-active');
-      const next = slides[(current + 1) % slides.length];
-      next?.classList.add('is-active');
-      next?.querySelector('img')?.setAttribute('loading', 'eager');
-      videos.update();
-    }, seconds * 1000);
+    const stage = deckStage ? ownLayers.get(active) : moment;
+    if (!moment || !stage || reduced.matches) return;
+    if (stage.querySelectorAll('.dm-slide').length < 2) return;
+    slideTimer = window.setInterval(
+      () => {
+        if (!document.hidden) nextSlide(stage);
+      },
+      every(stage, moment),
+    );
+  };
+
+  // The deck's own keep their pace whatever the visitor does (M44); with less motion wished for,
+  // they change only when the moment does.
+  const runDeckSlideshow = () => {
+    window.clearInterval(deckTimer);
+    if (!deckStage || reduced.matches) return;
+    deckTimer = window.setInterval(() => {
+      if (!document.hidden) nextSlide(deckStage);
+    }, every(deckStage));
   };
 
   // The first time this browser sees a moment that was covered, its doors open (M25).
@@ -288,7 +324,13 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
 
   const setActive = (i: number) => {
     if (i === active) return;
+    if (deckStage && reduced.matches && active !== -1) nextSlide(deckStage);
     active = i;
+    ownLayers.forEach((layer, j) => layer.classList.toggle('is-shown', j === i));
+    deckStage?.parentElement?.toggleAttribute(
+      'data-past',
+      moments[i]?.hasAttribute('data-past') ?? false,
+    );
     moments.forEach((m, j) => m.classList.toggle('is-active', j === i));
     for (const list of [dots, rows]) {
       list.forEach((el, j) => el.setAttribute('aria-current', String(j === i)));
@@ -302,7 +344,9 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     }
     // Neighbours load before they are needed.
     for (const j of [i - 1, i + 1]) {
-      moments[j]?.querySelector('.dm-slide img')?.setAttribute('loading', 'eager');
+      (ownLayers.get(j) ?? moments[j])
+        ?.querySelector('.dm-slide img')
+        ?.setAttribute('loading', 'eager');
     }
     if (useHash) history.replaceState(null, '', `#${String(i + 1)}`);
     runSlideshow();
@@ -401,7 +445,12 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     const wasActive = slide.classList.contains('is-active');
     slide.remove();
     const rest = stage.querySelectorAll('.dm-slide');
-    if (rest.length === 0) stage.innerHTML = '<div class="dm-fallback"></div>';
+    const own = stage.dataset.own;
+    // A moment's own that all failed leave the deck's photographs (M44) showing instead.
+    if (rest.length === 0 && own !== undefined) {
+      ownLayers.delete(Number(own));
+      stage.remove();
+    } else if (rest.length === 0) stage.innerHTML = '<div class="dm-fallback"></div>';
     else if (wasActive) rest[0]?.classList.add('is-active');
     runSlideshow();
     videos.update();
@@ -446,7 +495,10 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   };
   document.addEventListener('visibilitychange', onVisible);
   cleanups.push(() => document.removeEventListener('visibilitychange', onVisible));
-  const onMotion = () => runSlideshow();
+  const onMotion = () => {
+    runSlideshow();
+    runDeckSlideshow();
+  };
   reduced.addEventListener('change', onMotion);
   cleanups.push(() => reduced.removeEventListener('change', onMotion));
 
@@ -461,11 +513,13 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   }
   go(start, false);
   setActive(start);
+  runDeckSlideshow();
   tick();
   const ticker = window.setInterval(tick, 1000);
   cleanups.push(() => {
     window.clearInterval(ticker);
     window.clearInterval(slideTimer);
+    window.clearInterval(deckTimer);
     window.clearTimeout(advanceTimer);
   });
 

@@ -62,7 +62,8 @@ It has two pages:
   with a checkbox each, their time and zone, “Already in this deck” and “Past”; and, from M37,
   Print: the share dialog's “Print it” section and the Print dialog (what to print, the moment,
   the paper, the days left and the first page's preview), and the printed poster, place cards and
-  advent doors.
+  advent doors; and, from M44, deck settings' Photographs section and the deck's photographs as
+  one background behind the moments (a moment's own covering them, a covered moment sealed).
 
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).

@@ -341,11 +341,22 @@ export const DeckSchema = z
     /** Photographs from guests (M33), as its owners set them; absent: off. Never in an export. */
     guestPhotos: GuestPhotosSchema.optional(),
     theme: ThemeOverrideSchema,
+    /**
+     * The deck's own photographs (M44): one slideshow behind every moment without photographs of
+     * its own, running on while visitors move between moments. Absent: none.
+     */
+    images: z.array(ImageSchema).max(MAX_IMAGES).optional(),
     /** In the owner's manual order; chronological decks sort when presented. */
     events: z.array(EventSchema).max(100),
   })
   .superRefine((deck, ctx) => {
     const ids = new Set<string>();
+    (deck.images ?? []).forEach((image, i) => {
+      if (ids.has(image.id)) {
+        ctx.addIssue({ code: 'custom', message: `Duplicate id ${image.id}`, path: ['images', i] });
+      }
+      ids.add(image.id);
+    });
     deck.events.forEach((event, i) => {
       const found = [
         event.id,

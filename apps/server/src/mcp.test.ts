@@ -330,6 +330,35 @@ describe('tools', () => {
     expect(photo.raw).not.toMatch(HIDDEN);
   });
 
+  it('adds a photograph to the deck itself when no moment is named (M44)', async () => {
+    const secret = await token(ana, 'write');
+    const first = await tool(secret, 'add_photo', {
+      deck: deckId,
+      url: 'https://images.example.com/fjord.jpg',
+      alt: 'The fjord',
+    });
+    expect(first.body?.result?.isError).toBeUndefined();
+    expect(parsed<{ photos: number }>(first).photos).toBe(1);
+    const second = await tool(secret, 'add_photo', {
+      deck: deckId,
+      url: 'https://images.example.com/dusk.jpg',
+    });
+    expect(parsed<{ photos: number }>(second).photos).toBe(2);
+    const deck = await api(`/api/decks/${deckId}`, { cookie: ana.cookie });
+    expect((deck.body as { images: { alt?: string }[] }).images.map((i) => i.alt)).toEqual([
+      'The fjord',
+      undefined,
+    ]);
+    expect(parsed<{ photos: number }[]>(await tool(secret, 'list_decks'))[0]?.photos).toBe(2);
+    // Read-only tokens aren't offered it, and a stranger's token reaches nothing.
+    const bens = await token(ben, 'write');
+    const refused = await tool(bens, 'add_photo', {
+      deck: deckId,
+      url: 'https://images.example.com/x.jpg',
+    });
+    expect(refused.body?.result?.isError).toBe(true);
+  });
+
   it('makes a deck, adds, edits and deletes a moment in local time', async () => {
     const secret = await token(ana, 'write');
     const deck = parsed<{ id: string; yourRole: string }>(

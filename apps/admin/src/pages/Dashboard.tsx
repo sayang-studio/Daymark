@@ -5,6 +5,7 @@ import {
   template,
   themePreset,
   type MemberDeck,
+  type PhotoProvider,
 } from '@daymark/core';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
@@ -504,6 +505,8 @@ export function Dashboard({
   archive = false,
   guestBooks = false,
   guestPhotos = false,
+  photoProviders = [],
+  video = false,
   onSignOut,
 }: {
   me: Me;
@@ -517,6 +520,10 @@ export function Dashboard({
   guestBooks?: boolean;
   /** Whether this Daymark lets owners take photos from guests (M33). */
   guestPhotos?: boolean;
+  /** Where photographs can be searched (M29), for the deck's own (M44). */
+  photoProviders?: readonly PhotoProvider[];
+  /** Whether the server prepares videos (M27). */
+  video?: boolean;
   onSignOut: () => void;
 }) {
   const [decks, setDecks] = useState<MemberDeck[] | null>(null);
@@ -805,6 +812,8 @@ export function Dashboard({
           deck={settingsFor}
           guestBooks={guestBooks}
           guestPhotos={guestPhotos}
+          photoProviders={photoProviders}
+          videoOn={video}
           onClose={() => setSettingsFor(null)}
           onSaved={(d) => {
             replace(d);

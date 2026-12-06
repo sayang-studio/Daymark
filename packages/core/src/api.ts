@@ -49,6 +49,14 @@ export const DeckPasswordSchema = z
   .min(6, 'Use at least 6 characters')
   .max(128, 'Use at most 128 characters');
 
+export const ImageInputSchema = z.object({
+  source: ImageSourceSchema,
+  focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
+  alt: text(200).optional(),
+  credit: ImageCreditSchema.optional(),
+  video: VideoSchema.optional(),
+});
+
 export const DeckPatchSchema = z
   .object({
     name: text(80).min(1, 'Name the deck'),
@@ -75,17 +83,14 @@ export const DeckPatchSchema = z
     guestBook: GuestBookSchema,
     /** Photographs from guests (M33), for every moment or the chosen ones. Owners only. */
     guestPhotos: GuestPhotosSchema,
+    /**
+     * The deck's own photographs (M44), whole and in order: one slideshow behind every moment
+     * without photographs of its own.
+     */
+    images: z.array(ImageInputSchema).max(MAX_IMAGES),
   })
   .partial()
   .strict();
-
-export const ImageInputSchema = z.object({
-  source: ImageSourceSchema,
-  focus: z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) }).optional(),
-  alt: text(200).optional(),
-  credit: ImageCreditSchema.optional(),
-  video: VideoSchema.optional(),
-});
 
 /** A memory as the editor sends it (M26): the note and the whole album, in order. */
 export const MemoryInputSchema = z

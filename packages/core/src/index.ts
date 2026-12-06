@@ -12,6 +12,7 @@ export type { ThemePreset, ThemeTokens } from './themes';
 export { blend, contrastRatio, LOOK_KEYS, THEMES, themeFonts, themePreset } from './themes';
 
 export type {
+  PresentedBackdrop,
   PresentedDeck,
   PresentedEvent,
   PresentedImage,

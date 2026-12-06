@@ -7,10 +7,9 @@ import { variantKey, type IconRenderer, type IconSize, type ObjectStore } from '
 export type IconSource = { key: string; focus: { x: number; y: number } };
 
 export function iconSource(deck: PresentedDeck): IconSource | null {
-  for (const event of deck.events) {
-    for (const image of event.images) {
-      if (image.source.kind !== 'url') return { key: image.source.key, focus: image.focus };
-    }
+  // The deck's own photographs (M44) come after its moments'.
+  for (const image of [...deck.events.flatMap((e) => e.images), ...(deck.backdrop?.images ?? [])]) {
+    if (image.source.kind !== 'url') return { key: image.source.key, focus: image.focus };
   }
   return null;
 }

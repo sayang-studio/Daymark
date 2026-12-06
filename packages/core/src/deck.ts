@@ -3,6 +3,7 @@ import { DEFAULT_THEME } from './theme-default';
 import type {
   Deck,
   DeckEvent,
+  Image,
   ImageCredit,
   Video,
   ImageSource,
@@ -161,10 +162,21 @@ export type PresentedEvent = {
   programme: PresentedProgramme | null;
 };
 
+/**
+ * The deck's own photographs (M44): one slideshow behind every moment without photographs of its
+ * own, in the deck's look (its pace, cross-fade and Ken Burns). Never anything of a moment.
+ */
+export type PresentedBackdrop = {
+  images: PresentedImage[];
+  theme: Theme;
+};
+
 /** What the presentation renders: only what a visitor may see, nothing about access. */
 export type PresentedDeck = {
   name: string;
   description: string;
+  /** The deck's photographs (M44); null when it has none a visitor may see. */
+  backdrop: PresentedBackdrop | null;
   events: PresentedEvent[];
   /** The index in `events` the deck opens on, -1 when it has none. */
   opening: number;
@@ -176,6 +188,22 @@ const sourceAllowed = (source: ImageSource, allowed: InstanceSettings['imageSour
     : source.kind === 'library'
       ? allowed.library
       : allowed.urls;
+
+/** Images as visitors see them: only from sources the admin allows, every detail filled in. */
+function presentImages(
+  list: readonly Image[],
+  allowed: InstanceSettings['imageSources'],
+): PresentedImage[] {
+  return list
+    .filter((image) => sourceAllowed(image.source, allowed))
+    .map((image) => ({
+      source: image.source,
+      focus: image.focus ?? { x: 0.5, y: 0.5 },
+      alt: image.alt ?? '',
+      credit: image.credit ?? null,
+      video: (image.source.kind === 'upload' && image.video) || null,
+    }));
+}
 
 /**
  * The deck as a visitor sees it at `now`. Images from a source the admin has switched off are
@@ -251,15 +279,10 @@ export function presentDeck(
           arrivalText: fillYears(words.arrivalText, at.years),
           route: event.route ?? null,
           // A memory's photographs from the day lead; without any, the moment's own still show.
-          images: (asMemory && album.length > 0 ? album : event.images)
-            .filter((image) => sourceAllowed(image.source, settings.imageSources))
-            .map((image) => ({
-              source: image.source,
-              focus: image.focus ?? { x: 0.5, y: 0.5 },
-              alt: image.alt ?? '',
-              credit: image.credit ?? null,
-              video: (image.source.kind === 'upload' && image.video) || null,
-            })),
+          images: presentImages(
+            asMemory && album.length > 0 ? album : event.images,
+            settings.imageSources,
+          ),
           theme,
           memory: asMemory
             ? {
@@ -305,9 +328,14 @@ export function presentDeck(
   ).map(({ event }) => event);
   // A moment on its day (M34) is where everyone wants to be, even once its own time has passed.
   const onDay = events.findIndex((e) => e.programme && programmeState(e.programme, now).on);
+  const backdrop = presentImages(deck.images ?? [], settings.imageSources);
   return {
     name: deck.name,
     description: deck.description ?? '',
+    backdrop:
+      backdrop.length > 0
+        ? { images: backdrop, theme: resolveTheme(settings.defaultTheme, deck.theme) }
+        : null,
     events,
     opening:
       onDay >= 0
