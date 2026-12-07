@@ -27,3 +27,5 @@ minimumReleaseAgeExcludePrune: true
 overrides:
   'cross-spawn@>=7.0.0 <7.1.1': 7.1.1
   'ws@>=8.0.0 <8.23.0': 8.23.1
+  # GHSA-67mh-4wv8-2f99: drizzle-kit's @esbuild-kit loader pins esbuild ^0.18 (development only).
+  'esbuild@<0.25.0': 0.25.12
