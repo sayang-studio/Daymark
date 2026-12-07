@@ -58,8 +58,8 @@ jobs:
     name: Publish the Docker image
     needs: [ci, arm64]
     runs-on: ubuntu-latest
-    # Holds a token that can push packages: its own environment, and no caches restored.
-    environment: release
+    # Holds a token that can push packages (only GITHUB_TOKEN, no stored secret): it runs only
+    # after “The tag is on main”, and restores no caches.
     permissions:
       contents: read
       packages: write

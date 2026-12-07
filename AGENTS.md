@@ -168,5 +168,5 @@ Don't swap these without recording the decision in `docs/brief.md` in the same p
 - Default `permissions: contents: read`; widen per job only when needed.
 - Never use `pull_request_target` together with a checkout of pull request code; check out with
   `persist-credentials: false`.
-- Jobs that hold secrets (releases, deploys) restore no caches, run in a GitHub environment and
-  get their own narrowly scoped token.
+- Jobs that hold secrets (releases, deploys) restore no caches, run only from `main` (checked in
+  the job: no GitHub environments on the Free plan) and get their own narrowly scoped token.

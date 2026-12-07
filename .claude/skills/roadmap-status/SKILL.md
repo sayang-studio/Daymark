@@ -34,7 +34,7 @@ build, and decisions the owner was asked for in chat and hasn't answered.
   - questions asked in chat and not answered
   - `(you)` open checks: count, and name the ones that block the next milestone or the launch
   - `## Open questions` in milestone files, and `(you)` items under `## Later`
-  - setup only the owner can do: a domain, a server, secrets, GitHub environments
+  - setup only the owner can do: a domain, a server, repository secrets and variables
 
   Every item here must come from something you checked just now (a command's output, a file, an
   unanswered question in this chat), never from an agent's report or your memory of an earlier
