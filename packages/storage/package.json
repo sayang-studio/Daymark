@@ -17,7 +17,7 @@
   "dependencies": {
     "@daymark/core": "workspace:*",
     "aws4fetch": "^1.0.20",
-    "sharp": "^0.35.5",
+    "sharp": "^0.35.6",
     "uqr": "0.1.3"
   },
   "devDependencies": {
