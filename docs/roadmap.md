@@ -65,5 +65,6 @@ agent can run, `--you` for the ones that need the owner).
 | [M45 MCP tools, round two](milestones/m45.md) | Done | 1 | MCP tools to finish a deck from an assistant — remove, order and edit photographs, the library, edit_deck and moment order |
 | [M46 1.0 polish](milestones/m46.md) | Done | 6 | The bugs, gaps and security findings an owner or visitor would notice, gathered from every milestone's Later before the first release |
 | [M47 After 1.0](milestones/m47.md) | Planned |  | Ideas and scale work for after the first release, gathered from every milestone's Later |
+| [M48 Sayang touches](milestones/m48.md) | Done | 2 | Mochi on the missing-deck page and in the site footer, and a softer, rounder app icon |
 
 <!-- milestones:end -->

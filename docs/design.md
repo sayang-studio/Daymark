@@ -145,3 +145,7 @@ A moment without photos shows a gradient in its theme's three glow colours. The 
 
 Radii: 10–12 px for fields and buttons, 18 px for cards and panels, pill for public-facing
 buttons. Hit targets are at least 44 px.
+
+## Studio touches
+
+Mochi, Sayang Studio's mascot, is drawn in the studio's own colours (`apps/server/landing/sayang*.svg`), not Daymark's tokens: she is the studio's, a guest on Daymark's pages. She appears only on the missing-deck page (holding Daymark's mark, 112 px wide) and in the public site's footer (her head, 36 px, beside “Made with love by Sayang Studio”), always as decoration with an empty `alt` beside text that says the same. The app icon is the soft ring, rounded cross and glinting dot in `apps/server/icons/icon.svg`.
