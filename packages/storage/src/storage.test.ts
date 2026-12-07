@@ -23,6 +23,12 @@ describe('folderStore', () => {
     expect(await store.get('uploads/u1/a/640.webp')).toBeNull();
   });
 
+  it('finds nothing at a key that runs on past a stored file', async () => {
+    const store = folderStore(mkdtempSync(join(tmpdir(), 'daymark-store-')));
+    await store.put('uploads/u1/a/640.webp', bytes('hi'), 'image/webp');
+    expect(await store.get('uploads/u1/a/640.webp/1280.webp')).toBeNull();
+  });
+
   it('lists the keys under a folder, and none for a folder that isn’t there', async () => {
     const store = folderStore(mkdtempSync(join(tmpdir(), 'daymark-store-')));
     await store.put('uploads/u1/a/640.webp', bytes('a'), 'image/webp');

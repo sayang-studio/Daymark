@@ -103,6 +103,8 @@ describe('renderEmbed', () => {
     }
     // A narrow banner has no room: the photograph gives way to the gradient.
     expect(EMBED_CSS).toContain('.dm-embed-banner .dm-embed-credited img{display:none}');
+    // A long name wraps rather than running off a square's edge (the foot's links don't wrap).
+    expect(EMBED_CSS).toMatch(/\.dm-embed-photo-credit a\{[^}]*white-space:normal/);
     // The deck's photograph (M44) brings its own credit.
     const fallback = renderEmbed(
       { ...event, images: [] },
