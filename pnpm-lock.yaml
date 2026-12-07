@@ -330,8 +330,8 @@ importers:
         specifier: ^4.13.21
         version: 4.13.23
       nodemailer:
-        specifier: ^10.6.1
-        version: 10.6.1
+        specifier: ^10.6.2
+        version: 10.6.2
       typescript:
         specifier: ~6.0.3
         version: 6.0.3
@@ -2393,8 +2393,8 @@ packages:
       encoding:
         optional: true
 
-  nodemailer@10.6.1:
-    resolution: {integrity: sha512-d7kfFfS/tR4Aca+SBvRaQ+MXKNv7d2JiRe5TxaRcFT/kYMh4GGPnW9aKksTIEvyEbA7d/7HYWE4YPDEHxzJj/g==}
+  nodemailer@10.6.2:
+    resolution: {integrity: sha512-YZFYjE+wUnu1/lCmB/maoHrU2S1WEsHX+1+91CBX4YCEuvr+Gh/ZJ0GWlaaUJ0iMfzKwYEBXfOK4YO5QLEbRMw==}
     engines: {node: '>=20.0.0'}
 
   obug@3.0.0:
@@ -4301,7 +4301,7 @@ snapshots:
     dependencies:
       whatwg-url: 5.0.0
 
-  nodemailer@10.6.1: {}
+  nodemailer@10.6.2: {}
 
   obug@3.0.0: {}
 
