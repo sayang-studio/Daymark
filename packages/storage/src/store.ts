@@ -63,7 +63,9 @@ export function folderStore(root: string): ObjectStore {
       try {
         return { body: new Uint8Array(await readFile(path(key))), contentType: typeOf(key) };
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+        // ENOTDIR: a key that runs on past a stored file (`…/640.webp/1280.webp`) is missing too.
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT' || code === 'ENOTDIR') return null;
         throw err;
       }
     },

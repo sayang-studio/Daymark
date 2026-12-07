@@ -186,7 +186,7 @@ html,body{margin:0;height:100%;background:transparent}
 .dm-embed-open::after{content:' →';color:var(--dm-accent)}
 .dm-embed-credit{opacity:.8;text-transform:uppercase;letter-spacing:.2em;font-size:.9em}
 .dm-embed-photo-credit{min-width:0;text-align:right;font-size:max(.86em,11px);line-height:1.3;letter-spacing:.02em;color:var(--dm-label)}
-.dm-embed-photo-credit a{display:inline;min-height:0;text-decoration:underline;text-underline-offset:2px}
+.dm-embed-photo-credit a{display:inline;min-height:0;white-space:normal;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:2px}
 /* Banner: words on the left, the countdown on the right. */
 .dm-embed-banner{font-size:clamp(11px,11cqmin,16px)}
 .dm-embed-banner .dm-embed-body{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1fr auto;align-items:center;column-gap:1.4em;row-gap:.2em;padding:.9em 1.3em .7em}
