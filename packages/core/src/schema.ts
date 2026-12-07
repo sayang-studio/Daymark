@@ -348,6 +348,8 @@ export const DeckSchema = z
      * its own, running on while visitors move between moments. Absent: none.
      */
     images: z.array(ImageSchema).max(MAX_DECK_IMAGES).optional(),
+    /** Raised by every change to the deck itself on the server (M45); a save may name it. */
+    version: z.number().int().min(1).optional(),
     /** In the owner's manual order; chronological decks sort when presented. */
     events: z.array(EventSchema).max(100),
   })

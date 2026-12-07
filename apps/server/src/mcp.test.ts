@@ -2,13 +2,13 @@
 // member-scoped like the API, read tokens offered and allowed only the read tools, and a covered
 // moment (M25) never shown to a viewer through it.
 import type { ApiToken, MemberDeck } from '@daymark/core';
-import type { Db, User } from '@daymark/db';
+import { addLibraryImage, createCollection, type Db, type User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
-import { MCP_CALLS_PER_MINUTE, qrPng } from './mcp';
+import { MCP_CALLS_PER_MINUTE, changePhotos, qrPng } from './mcp';
 import { joining } from './test-accounts';
 
 const BASE = new URL('http://localhost:3000');
@@ -239,7 +239,7 @@ describe('scopes', () => {
     const secret = await token(ana, 'read');
     const tools = (await rpc(secret, 'tools/list')).body?.result?.tools ?? [];
     const names = tools.map((t) => t.name);
-    expect(names).toEqual(['list_decks', 'get_deck', 'whats_next', 'share_link']);
+    expect(names).toEqual(['list_decks', 'get_deck', 'whats_next', 'share_link', 'list_library']);
     expect(tools.every((t) => t.annotations.readOnlyHint)).toBe(true);
     const refused = await tool(secret, 'add_moment', {
       deck: deckId,
@@ -252,11 +252,44 @@ describe('scopes', () => {
     expect(deck.body.events.some((e) => e.headline === 'Sneaky')).toBe(false);
   });
 
+  it('refuses a read token every M45 write tool, changing nothing', async () => {
+    const secret = await token(ana, 'read');
+    const names = ((await rpc(secret, 'tools/list')).body?.result?.tools ?? []).map((t) => t.name);
+    const writes = ['remove_photo', 'move_photo', 'edit_photo', 'edit_deck', 'move_moment'];
+    for (const name of writes) expect(names).not.toContain(name);
+    const before = await api<MemberDeck>(`/api/decks/${deckId}`, { cookie: ana.cookie });
+    const calls: [string, unknown][] = [
+      ['remove_photo', { deck: deckId, photo: 1 }],
+      ['move_photo', { deck: deckId, photo: 1, to: 1 }],
+      ['edit_photo', { deck: deckId, photo: 1, alt: 'x' }],
+      ['edit_deck', { deck: deckId, name: 'Taken over' }],
+      ['move_moment', { deck: deckId, moment: surpriseId, to: 1 }],
+    ];
+    for (const [name, args] of calls) {
+      const r = await tool(secret, name, args);
+      expect(r.body?.result?.isError).toBe(true);
+      expect(textOf(r)).toMatch(/read only/);
+    }
+    const after = await api<MemberDeck>(`/api/decks/${deckId}`, { cookie: ana.cookie });
+    expect(after.body.name).toBe(before.body.name);
+    expect(after.body.events.map((e) => e.id)).toEqual(before.body.events.map((e) => e.id));
+  });
+
   it('offers a write token the write tools too', async () => {
     const secret = await token(ana, 'write');
     const names = ((await rpc(secret, 'tools/list')).body?.result?.tools ?? []).map((t) => t.name);
     expect(names).toEqual(
-      expect.arrayContaining(['create_deck', 'add_moment', 'edit_moment', 'add_photo']),
+      expect.arrayContaining([
+        'create_deck',
+        'add_moment',
+        'edit_moment',
+        'add_photo',
+        'remove_photo',
+        'move_photo',
+        'edit_photo',
+        'edit_deck',
+        'move_moment',
+      ]),
     );
     // Photo search is offered only with a provider's key.
     expect(names).not.toContain('search_photos');
@@ -338,12 +371,12 @@ describe('tools', () => {
       alt: 'The fjord',
     });
     expect(first.body?.result?.isError).toBeUndefined();
-    expect(parsed<{ photos: number }>(first).photos).toBe(1);
+    expect(parsed<{ photos: unknown[] }>(first).photos).toHaveLength(1);
     const second = await tool(secret, 'add_photo', {
       deck: deckId,
       url: 'https://images.example.com/dusk.jpg',
     });
-    expect(parsed<{ photos: number }>(second).photos).toBe(2);
+    expect(parsed<{ photos: unknown[] }>(second).photos).toHaveLength(2);
     const deck = await api(`/api/decks/${deckId}`, { cookie: ana.cookie });
     expect((deck.body as { images: { alt?: string }[] }).images.map((i) => i.alt)).toEqual([
       'The fjord',
@@ -449,6 +482,248 @@ describe('tools', () => {
         .subarray(1, 4)
         .toString(),
     ).toBe('PNG');
+  });
+});
+
+describe('tools, round two (M45)', () => {
+  type Photo = { position: number; alt: string | null; from: string; libraryKey?: string };
+  const urls = ['one', 'two', 'three'].map((n) => `https://images.example.com/${n}.jpg`);
+
+  it('adds, moves, removes and describes photographs on a deck and a moment', async () => {
+    const secret = await token(ana, 'write');
+    const lake = (await api<MemberDeck>(`/api/decks/${deckId}`, { cookie: ana.cookie })).body
+      .events[0]?.id;
+    for (const moment of [undefined, lake]) {
+      const where = { deck: deckId, ...(moment ? { moment } : {}) };
+      for (const url of urls) {
+        expect((await tool(secret, 'add_photo', { ...where, url })).body?.result?.isError).toBe(
+          undefined,
+        );
+      }
+      const moved = await tool(secret, 'move_photo', { ...where, photo: 3, to: 1 });
+      expect(parsed<{ photos: Photo[] }>(moved).photos.map((p) => p.position)).toEqual([1, 2, 3]);
+      expect(
+        (await tool(secret, 'remove_photo', { ...where, photo: 2 })).body?.result?.isError,
+      ).toBeUndefined();
+      const alt = await tool(secret, 'edit_photo', {
+        ...where,
+        photo: 2,
+        alt: 'The second one',
+        focus: { x: 0.2, y: 0.8 },
+      });
+      expect(alt.body?.result?.isError).toBeUndefined();
+      const tooFar = await tool(secret, 'remove_photo', { ...where, photo: 9 });
+      expect(textOf(tooFar)).toMatch(/are 2 photographs/);
+    }
+    const read = parsed<{ photos: Photo[]; moments: { id: string; photos: Photo[] }[] }>(
+      await tool(secret, 'get_deck', { deck: deckId }),
+    );
+    const expected = [
+      { position: 1, alt: null, from: 'url' },
+      { position: 2, alt: 'The second one', from: 'url', focus: { x: 0.2, y: 0.8 } },
+    ];
+    expect(read.photos).toEqual(expected);
+    expect(read.moments.find((m) => m.id === lake)?.photos).toEqual(expected);
+    // The editor reads the same: three, the last moved to the front, the middle one gone.
+    const deck = (await api<MemberDeck>(`/api/decks/${deckId}`, { cookie: ana.cookie })).body;
+    for (const list of [deck.images ?? [], deck.events[0]?.images ?? []]) {
+      expect(list.map((i) => (i.source.kind === 'url' ? i.source.url : ''))).toEqual([
+        urls[2],
+        urls[1],
+      ]);
+      expect(list[1]?.alt).toBe('The second one');
+    }
+    // Clearing the alt text and the focus.
+    await tool(secret, 'edit_photo', { deck: deckId, photo: 2, alt: null, focus: null });
+    const cleared = (await api<MemberDeck>(`/api/decks/${deckId}`, { cookie: ana.cookie })).body;
+    expect(cleared.images?.[1]).not.toHaveProperty('alt');
+    expect(cleared.images?.[1]).not.toHaveProperty('focus');
+  });
+
+  it('lists the image library and adds one of its photographs by key', async () => {
+    const secret = await token(ana, 'write');
+    expect(textOf(await tool(secret, 'list_library'))).toMatch(/empty or switched off/);
+    const winter = createCollection(db, { name: 'Winter', description: 'Snow and ice' });
+    if (winter === 'taken') throw new Error('taken');
+    addLibraryImage(db, {
+      key: 'library/snow.jpg',
+      collectionId: winter.id,
+      alt: 'Snow on a pine',
+      width: 1600,
+      height: 1000,
+    });
+    const listed = parsed<{ collection: string; images: { libraryKey: string; alt: string }[] }[]>(
+      await tool(secret, 'list_library', { collection: 'winter' }),
+    );
+    expect(listed).toEqual([
+      {
+        collection: 'Winter',
+        description: 'Snow and ice',
+        images: [{ libraryKey: 'library/snow.jpg', alt: 'Snow on a pine' }],
+      },
+    ]);
+    const added = await tool(secret, 'add_photo', { deck: deckId, libraryKey: 'library/snow.jpg' });
+    expect(parsed<{ photos: Photo[] }>(added).photos).toEqual([
+      { position: 1, alt: 'Snow on a pine', from: 'library', libraryKey: 'library/snow.jpg' },
+    ]);
+    const missing = await tool(secret, 'add_photo', { deck: deckId, libraryKey: 'library/no.jpg' });
+    expect(textOf(missing)).toMatch(/No such image/);
+    const both = await tool(secret, 'add_photo', {
+      deck: deckId,
+      libraryKey: 'library/snow.jpg',
+      url: urls[0],
+    });
+    expect(textOf(both)).toMatch(/either a url or a libraryKey/);
+  });
+
+  it('edits a deck, but never sets a password and leaves sharing to owners', async () => {
+    const secret = await token(ana, 'write');
+    const edited = await tool(secret, 'edit_deck', {
+      deck: deckId,
+      name: 'Our family',
+      description: 'Everything we wait for',
+      theme: 'winter',
+      slideSeconds: 8,
+      afterDay: 'memories',
+      access: 'link',
+    });
+    expect(edited.body?.result?.isError).toBeUndefined();
+    const deck = (await api<MemberDeck>(`/api/decks/${deckId}`, { cookie: ana.cookie })).body;
+    expect(deck).toMatchObject({
+      name: 'Our family',
+      description: 'Everything we wait for',
+      afterDay: 'memories',
+      access: 'link',
+      theme: { preset: 'winter', slideSeconds: 8 },
+    });
+    // No password typed by the assistant: access password needs one the person set.
+    const noPassword = await tool(secret, 'edit_deck', { deck: deckId, access: 'password' });
+    expect(textOf(noPassword)).toMatch(/no password yet/);
+    expect(
+      (
+        await api(`/api/decks/${deckId}`, {
+          method: 'PATCH',
+          cookie: ana.cookie,
+          json: { access: 'password', password: 'a fictional pass' },
+        })
+      ).status,
+    ).toBe(200);
+    const keep = await tool(secret, 'edit_deck', { deck: deckId, removePassword: true });
+    expect(textOf(keep)).toMatch(/needs one/);
+    const off = await tool(secret, 'edit_deck', {
+      deck: deckId,
+      access: 'link',
+      removePassword: true,
+    });
+    expect(parsed<{ hasPassword: boolean; access: string }>(off)).toMatchObject({
+      hasPassword: false,
+      access: 'link',
+    });
+    // The input has no password field at all.
+    const typed = await tool(secret, 'edit_deck', { deck: deckId, password: 'sneaky one' });
+    expect(typed.body?.result?.isError).toBe(true);
+    // An editor may rename, not change who opens it.
+    await api(`/api/decks/${deckId}/members`, {
+      method: 'POST',
+      cookie: ana.cookie,
+      json: { email: ben.email, role: 'editor' },
+    });
+    const bens = await token(ben, 'write');
+    const renamed = await tool(bens, 'edit_deck', { deck: deckId, name: 'Our family, 2027' });
+    expect(renamed.body?.result?.isError).toBeUndefined();
+    const shared = await tool(bens, 'edit_deck', { deck: deckId, access: 'private' });
+    expect(shared.body?.result?.isError).toBe(true);
+    const back = (await api<MemberDeck>(`/api/decks/${deckId}`, { cookie: ana.cookie })).body;
+    expect(back.access).toBe('link');
+  });
+
+  it('moves a moment to a position or next to another', async () => {
+    const secret = await token(ana, 'write');
+    const third = parsed<{ id: string }>(
+      await tool(secret, 'add_moment', {
+        deck: deckId,
+        headline: 'Spring fair',
+        localDateTime: '2027-04-10T10:00',
+        timeZone: 'Europe/Copenhagen',
+      }),
+    ).id;
+    const before = (await api<MemberDeck>(`/api/decks/${deckId}`, { cookie: ana.cookie })).body;
+    const [lake, surprise] = before.events.map((e) => e.id);
+    const first = await tool(secret, 'move_moment', { deck: deckId, moment: third, to: 1 });
+    expect(textOf(first)).toMatch(/order: manual/);
+    const order = async () =>
+      (await api<MemberDeck>(`/api/decks/${deckId}`, { cookie: ana.cookie })).body.events.map(
+        (e) => e.id,
+      );
+    expect(await order()).toEqual([third, lake, surprise]);
+    await tool(secret, 'move_moment', { deck: deckId, moment: third, after: surprise });
+    expect(await order()).toEqual([lake, surprise, third]);
+    await tool(secret, 'move_moment', { deck: deckId, moment: surprise, before: lake });
+    expect(await order()).toEqual([surprise, lake, third]);
+    const two = await tool(secret, 'move_moment', {
+      deck: deckId,
+      moment: lake,
+      to: 1,
+      before: third,
+    });
+    expect(textOf(two)).toMatch(/one of/);
+  });
+
+  it('refuses a deck save based on an older version, so a photograph isn’t lost', async () => {
+    const deck = (await api<MemberDeck>(`/api/decks/${deckId}`, { cookie: ana.cookie })).body;
+    const save = (url: string) =>
+      api<{ code?: string }>(`/api/decks/${deckId}`, {
+        method: 'PATCH',
+        cookie: ana.cookie,
+        json: { images: [{ source: { kind: 'url', url } }], version: deck.version },
+      });
+    expect((await save(urls[0] ?? '')).status).toBe(200);
+    const stale = await save(urls[1] ?? '');
+    expect(stale.status).toBe(409);
+    expect(stale.body.code).toBe('stale');
+  });
+
+  it('reads the photographs again and retries once when someone saved meanwhile', async () => {
+    const deck = { id: 'd1', version: 1, images: [], events: [], membership: { role: 'owner' } };
+    const patches: unknown[] = [];
+    let gets = 0;
+    const call = (method: string, _path: string, body?: unknown) => {
+      if (method === 'GET') {
+        gets += 1;
+        return Promise.resolve(
+          Response.json({
+            ...deck,
+            version: gets,
+            images: gets > 1 ? [{ id: 'x', source: { kind: 'url', url: urls[0] } }] : [],
+          }),
+        );
+      }
+      patches.push(body);
+      return Promise.resolve(
+        patches.length === 1
+          ? Response.json(
+              { error: 'Someone else changed this deck', code: 'stale' },
+              { status: 409 },
+            )
+          : Response.json({ ...deck, images: (body as { images: unknown[] }).images }),
+      );
+    };
+    const saved = await changePhotos(
+      { call, baseUrl: BASE, now: NOW, photos: [] },
+      { deck: 'd1' },
+      (list) => [...list, { source: { kind: 'url', url: urls[1] ?? '' } }],
+    );
+    expect(saved.ok).toBe(true);
+    expect(patches).toEqual([
+      { images: [{ source: { kind: 'url', url: urls[1] } }], version: 1 },
+      {
+        images: [
+          { source: { kind: 'url', url: urls[0] } },
+          { source: { kind: 'url', url: urls[1] } },
+        ],
+        version: 2,
+      },
+    ]);
   });
 });
 

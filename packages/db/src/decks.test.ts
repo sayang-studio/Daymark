@@ -15,6 +15,7 @@ import { openDatabase, type Db } from './client';
 import {
   ConflictError,
   MAX_EVENTS,
+  StaleDeckError,
   createDeck,
   createEvent,
   createEvents,
@@ -117,6 +118,27 @@ describe('decks', () => {
     expect(updated).toMatchObject({ slug: 'winter', access: 'link', order: 'manual' });
     expect(updated).not.toHaveProperty('description');
     expect(updated?.theme).toEqual({ accent: '#111111' });
+  });
+
+  it('refuses a change based on an older version of the deck, keeping the newer photographs', () => {
+    const deck = createDeck(db, ana.id, { name: 'Winter' });
+    const url = (name: string) => ({
+      source: { kind: 'url' as const, url: `https://example.com/${name}.jpg` },
+    });
+    const first = updateDeck(db, ana.id, deck.id, { images: [url('a')], version: deck.version });
+    expect(first?.version).toBe((deck.version ?? 1) + 1);
+    // A second save that began from the first version would drop photograph a.
+    let stale: unknown;
+    try {
+      updateDeck(db, ana.id, deck.id, { images: [url('b')], version: deck.version });
+    } catch (error) {
+      stale = error;
+    }
+    expect(stale).toBeInstanceOf(StaleDeckError);
+    expect((stale as StaleDeckError).deck.images).toHaveLength(1);
+    expect(getDeck(db, ana.id, deck.id)?.images?.map((i) => i.source)).toEqual([url('a').source]);
+    // A change that names no version still saves, as before M45.
+    expect(updateDeck(db, ana.id, deck.id, { name: 'Snow' })?.version).toBe(3);
   });
 
   it('refuses a short link another deck uses, even another owner’s', () => {

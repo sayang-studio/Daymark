@@ -236,6 +236,8 @@ export const decks = sqliteTable(
     /** Photographs from guests (M33): on or off, and the moments that take them. */
     guestPhotos: text('guest_photos', { mode: 'json' }).$type<GuestPhotos>(),
     theme: text('theme', { mode: 'json' }).$type<ThemeOverride>().notNull(),
+    /** Raised by every change to the deck itself (M45), so a save based on an older one is refused. */
+    version: integer('version').notNull().default(1),
     createdAt: createdAt(),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
   },

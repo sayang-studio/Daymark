@@ -5,19 +5,29 @@
 // moments, quotas and a token's scope are decided in one place.
 
 import {
+  AfterDaySchema,
+  DeckAccessSchema,
   DeckCreateSchema,
+  DeckOrderSchema,
   EventCreateSchema,
   IdSchema,
   ImageCreditSchema,
   ImageUrlSchema,
+  LOOK_KEYS,
+  StorageKeySchema,
+  ThemeIdSchema,
   deckPath,
   isCovered,
   momentPath,
   type DeckEvent,
   type Image,
   type ImageCredit,
+  type ImageInput,
+  type LibraryCollection,
+  type LibraryImage,
   type MemberDeck,
   type PhotoProvider,
+  type ThemeOverride,
   type TokenScope,
 } from '@daymark/core';
 import { getSettings, type Db, type User } from '@daymark/db';
@@ -90,6 +100,19 @@ async function json<T>(
 
 const ref = (deck: Pick<MemberDeck, 'id' | 'slug'>) => deck.slug ?? deck.id;
 
+/** Photographs as a tool shows them: by position, which the photo tools take, from 1. */
+function photosOut(list: readonly Image[]) {
+  return list.map((image, i) => ({
+    position: i + 1,
+    alt: image.alt ?? null,
+    ...(image.credit ? { by: image.credit.name } : {}),
+    from: image.source.kind,
+    ...(image.source.kind === 'library' ? { libraryKey: image.source.key } : {}),
+    ...(image.focus ? { focus: image.focus } : {}),
+    ...(image.video ? { video: image.video.kind } : {}),
+  }));
+}
+
 /** A moment as a tool shows it. A covered one (M25) is as the API gave it: covered for a viewer. */
 function momentOut(deck: MemberDeck, event: DeckEvent, env: ToolEnv) {
   return {
@@ -104,10 +127,7 @@ function momentOut(deck: MemberDeck, event: DeckEvent, env: ToolEnv) {
     arrivalText: event.arrivalText ?? null,
     route: event.route ?? null,
     visible: event.visible,
-    photos: event.images.map((image) => ({
-      alt: image.alt ?? null,
-      ...(image.credit ? { by: image.credit.name } : {}),
-    })),
+    photos: photosOut(event.images),
     memory: event.memory
       ? { note: event.memory.note ?? null, photos: event.memory.images.length }
       : null,
@@ -208,6 +228,146 @@ const imageInputs = (list: readonly Image[]) =>
     ...(video ? { video } : {}),
   }));
 
+const PhotoArg = z
+  .number()
+  .int()
+  .min(1)
+  .describe('The photograph’s position, from 1, as get_deck lists it');
+const PhotoTarget = {
+  deck: DeckArg,
+  moment: MomentArg.optional().describe(
+    'The moment’s id; left out, the deck’s own photographs (the slideshow behind every moment without photographs of its own)',
+  ),
+};
+
+type Saved = { ok: true; deck: MemberDeck; images: Image[] } | { ok: false; error: ToolResult };
+
+/**
+ * Changes a moment's or the deck's photographs, sent back whole as the editor does, with the
+ * version they were read at (M45). If someone saved in between, it reads them again and tries
+ * once more, so neither save drops the other's photographs.
+ */
+export async function changePhotos(
+  env: ToolEnv,
+  target: { deck: string; moment?: string | undefined },
+  change: (list: ImageInput[], deck: MemberDeck) => ImageInput[] | string,
+): Promise<Saved> {
+  for (let attempt = 0; ; attempt++) {
+    const got = await json<MemberDeck>(await env.call('GET', `/api/decks/${target.deck}`));
+    if (!got.ok) return got;
+    const deck = got.value;
+    if (deck.membership.role === 'viewer') {
+      return { ok: false, error: failure('Viewers can’t change decks') };
+    }
+    const event =
+      target.moment === undefined ? null : deck.events.find((e) => e.id === target.moment);
+    if (event === undefined) return { ok: false, error: failure('No such moment') };
+    const next = change(imageInputs(event ? event.images : (deck.images ?? [])), deck);
+    if (typeof next === 'string') return { ok: false, error: failure(next) };
+    const version = event ? event.version : deck.version;
+    const body = { images: next, ...(version === undefined ? {} : { version }) };
+    const res = event
+      ? await env.call('PATCH', `/api/decks/${target.deck}/events/${event.id}`, body)
+      : await env.call('PATCH', `/api/decks/${target.deck}`, body);
+    if (res.status === 409 && attempt === 0) {
+      const answer = (await res
+        .clone()
+        .json()
+        .catch(() => null)) as { code?: unknown } | null;
+      if (answer?.code === 'stale') continue;
+    }
+    if (event) {
+      const saved = await json<DeckEvent>(res);
+      return saved.ok ? { ok: true, deck, images: saved.value.images } : saved;
+    }
+    const saved = await json<MemberDeck>(res);
+    return saved.ok ? { ok: true, deck: saved.value, images: saved.value.images ?? [] } : saved;
+  }
+}
+
+const photosSaved = (target: { deck: string; moment?: string | undefined }, images: Image[]) =>
+  text({
+    ...(target.moment === undefined ? { deck: target.deck } : { moment: target.moment }),
+    photos: photosOut(images),
+  });
+
+/** Which photograph `photo` names in `list`, or why it names none. */
+const pick = (list: readonly unknown[], photo: number) =>
+  photo > list.length
+    ? list.length === 0
+      ? 'There are no photographs there'
+      : `There ${list.length === 1 ? 'is 1 photograph' : `are ${String(list.length)} photographs`} there`
+    : null;
+
+/** The image library (M43), as list_library and add_photo read it. */
+async function library(
+  env: ToolEnv,
+): Promise<
+  | { ok: true; images: LibraryImage[]; collections: LibraryCollection[] }
+  | { ok: false; error: ToolResult }
+> {
+  const images = await json<LibraryImage[]>(await env.call('GET', '/api/library'));
+  if (!images.ok) return images;
+  const collections = await json<LibraryCollection[]>(
+    await env.call('GET', '/api/library/collections'),
+  );
+  if (!collections.ok) return collections;
+  return { ok: true, images: images.value, collections: collections.value };
+}
+
+const EditDeckInput = z
+  .object({
+    deck: DeckArg,
+    name: DeckCreateSchema.shape.name.optional().describe('The deck’s name'),
+    description: z
+      .string()
+      .trim()
+      .max(500)
+      .nullable()
+      .optional()
+      .describe('A line about the deck; null clears it'),
+    theme: z
+      .union([ThemeIdSchema, z.literal('inherit')])
+      .optional()
+      .describe(
+        'The look: classic, summer, winter, quiet, party or coast, shown as designed; inherit takes this Daymark’s default',
+      ),
+    slideSeconds: z
+      .number()
+      .int()
+      .min(3)
+      .max(60)
+      .nullable()
+      .optional()
+      .describe('The pace: seconds each photograph shows before the next; null for the theme’s'),
+    order: DeckOrderSchema.optional().describe(
+      'chronological sorts moments by date; manual keeps the order move_moment sets',
+    ),
+    afterDay: AfterDaySchema.optional().describe(
+      'Once a moment’s day is over: keep it counting up, hide it from visitors, or show it as a memory',
+    ),
+    access: DeckAccessSchema.optional().describe(
+      'Who opens the deck: private (members only), link (anyone with it) or password (anyone with the link and the password, which the person sets in Daymark). Owners only.',
+    ),
+    removePassword: z
+      .literal(true)
+      .optional()
+      .describe(
+        'Removes the visitors’ password; choose access private or link with it. A password is only ever set by the person in Daymark’s share dialog. Owners only.',
+      ),
+  })
+  .strict();
+
+const MoveMomentInput = z
+  .object({
+    deck: DeckArg,
+    moment: MomentArg,
+    to: z.number().int().min(1).optional().describe('The position to move it to, from 1'),
+    before: MomentArg.optional().describe('Put it just before this moment'),
+    after: MomentArg.optional().describe('Put it just after this moment'),
+  })
+  .strict();
+
 export const TOOLS: Tool[] = [
   tool({
     name: 'list_decks',
@@ -228,7 +388,7 @@ export const TOOLS: Tool[] = [
     name: 'get_deck',
     title: 'Read a deck',
     description:
-      'One deck with all its moments: headline, local date and time with its IANA zone, how it repeats, and whether it is still covered as a surprise.',
+      'One deck with all its moments: headline, local date and time with its IANA zone, how it repeats, and whether it is still covered as a surprise. The deck’s own photographs and each moment’s are listed by position, as the photo tools take them.',
     input: z.object({ deck: DeckArg }).strict(),
     writes: false,
     run: async ({ deck }, env) => {
@@ -236,6 +396,12 @@ export const TOOLS: Tool[] = [
       if (!got.ok) return got.error;
       return text({
         ...deckOut(got.value, env),
+        order: got.value.order,
+        afterDay: got.value.afterDay ?? 'keep',
+        theme: got.value.theme.preset ?? null,
+        slideSeconds: got.value.theme.slideSeconds ?? null,
+        hasPassword: !!got.value.hasPassword,
+        photos: photosOut(got.value.images ?? []),
         moments: got.value.events.map((e) => momentOut(got.value, e, env)),
       });
     },
@@ -360,54 +526,284 @@ export const TOOLS: Tool[] = [
     name: 'add_photo',
     title: 'Add a photograph',
     description:
-      'Add a photograph by its web address to a moment, after the ones it has; leave out the moment to add it to the deck’s own photographs, the slideshow behind every moment without photographs of its own. From search_photos, pass its url, alt, credit and id.',
+      'Add a photograph to a moment, after the ones it has; leave out the moment to add it to the deck’s own photographs, the slideshow behind every moment without photographs of its own. Give either a web address (from search_photos, pass its url, alt, credit and id) or an image library key from list_library.',
     input: z
       .object({
-        deck: DeckArg,
-        moment: MomentArg.optional().describe(
-          'The moment’s id; left out, the photograph goes to the deck itself',
-        ),
-        url: ImageUrlSchema.describe('An https address of the photograph'),
+        ...PhotoTarget,
+        url: ImageUrlSchema.optional().describe('An https address of the photograph'),
+        libraryKey: StorageKeySchema.optional().describe('An image’s key from list_library'),
         alt: z.string().trim().max(200).optional().describe('What the photograph shows'),
         credit: ImageCreditSchema.optional().describe('The credit from search_photos'),
         id: z.string().max(64).optional().describe('The id from search_photos'),
       })
       .strict(),
     writes: true,
-    run: async ({ deck, moment, url, alt, credit, id }, env) => {
-      const got = await json<MemberDeck>(await env.call('GET', `/api/decks/${deck}`));
-      if (!got.ok) return got.error;
-      if (got.value.membership.role === 'viewer') return failure('Viewers can’t change decks');
-      const image = {
-        source: { kind: 'url' as const, url },
-        ...(alt ? { alt } : {}),
-        ...(credit ? { credit: credit satisfies ImageCredit } : {}),
-      };
+    run: async ({ deck, moment, url, libraryKey, alt, credit, id }, env) => {
+      if ((url === undefined) === (libraryKey === undefined)) {
+        return failure('Give either a url or a libraryKey');
+      }
+      let image: ImageInput;
+      if (libraryKey !== undefined) {
+        const lib = await library(env);
+        if (!lib.ok) return lib.error;
+        const found = lib.images.find((i) => i.key === libraryKey);
+        if (!found) return failure('No such image in the library: see list_library');
+        const text = alt ?? found.alt;
+        image = {
+          source: { kind: 'library', key: libraryKey },
+          ...(text ? { alt: text } : {}),
+          ...(found.focus ? { focus: found.focus } : {}),
+        };
+      } else {
+        image = {
+          source: { kind: 'url', url: url ?? '' },
+          ...(alt ? { alt } : {}),
+          ...(credit ? { credit: credit satisfies ImageCredit } : {}),
+        };
+      }
+      const target = { deck, moment };
+      const saved = await changePhotos(env, target, (list) => [...list, image]);
+      if (!saved.ok) return saved.error;
       // Unsplash asks to hear when one of its photographs is used (as the editor does).
-      const used = async () => {
-        if (credit?.provider === 'unsplash' && id) {
-          await env.call('POST', `/api/photos/unsplash/${encodeURIComponent(id)}/download`);
-        }
-      };
-      if (moment === undefined) {
-        const res = await env.call('PATCH', `/api/decks/${deck}`, {
-          images: [...imageInputs(got.value.images ?? []), image],
+      if (url !== undefined && credit?.provider === 'unsplash' && id) {
+        await env.call('POST', `/api/photos/unsplash/${encodeURIComponent(id)}/download`);
+      }
+      return photosSaved(target, saved.images);
+    },
+  }),
+  tool({
+    name: 'remove_photo',
+    title: 'Remove a photograph',
+    description:
+      'Take a photograph off a moment, or off the deck’s own photographs when the moment is left out. The others close up behind it.',
+    input: z.object({ ...PhotoTarget, photo: PhotoArg }).strict(),
+    writes: true,
+    destructive: true,
+    run: async ({ deck, moment, photo }, env) => {
+      const target = { deck, moment };
+      const saved = await changePhotos(
+        env,
+        target,
+        (list) => pick(list, photo) ?? list.filter((_, i) => i !== photo - 1),
+      );
+      return saved.ok ? photosSaved(target, saved.images) : saved.error;
+    },
+  }),
+  tool({
+    name: 'move_photo',
+    title: 'Move a photograph',
+    description:
+      'Move a photograph to another position among a moment’s photographs, or the deck’s own when the moment is left out. Position 1 shows first.',
+    input: z
+      .object({
+        ...PhotoTarget,
+        photo: PhotoArg,
+        to: z.number().int().min(1).describe('The position to move it to, from 1'),
+      })
+      .strict(),
+    writes: true,
+    run: async ({ deck, moment, photo, to }, env) => {
+      const target = { deck, moment };
+      const saved = await changePhotos(env, target, (list) => {
+        const wrong = pick(list, photo) ?? pick(list, to);
+        if (wrong) return wrong;
+        const next = list.filter((_, i) => i !== photo - 1);
+        next.splice(to - 1, 0, list[photo - 1] as ImageInput);
+        return next;
+      });
+      return saved.ok ? photosSaved(target, saved.images) : saved.error;
+    },
+  }),
+  tool({
+    name: 'edit_photo',
+    title: 'Edit a photograph',
+    description:
+      'Change a photograph’s alt text (what it shows, read aloud to people who can’t see it) or its focus point (kept in view when it is cropped). Null clears either.',
+    input: z
+      .object({
+        ...PhotoTarget,
+        photo: PhotoArg,
+        alt: z.string().trim().max(200).nullable().optional().describe('What the photograph shows'),
+        focus: z
+          .object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })
+          .strict()
+          .nullable()
+          .optional()
+          .describe('The point to keep in view, each from 0 (left, top) to 1; null centres it'),
+      })
+      .strict(),
+    writes: true,
+    run: async ({ deck, moment, photo, alt, focus }, env) => {
+      if (alt === undefined && focus === undefined) return failure('Name something to change');
+      const target = { deck, moment };
+      const saved = await changePhotos(env, target, (list) => {
+        const wrong = pick(list, photo);
+        if (wrong) return wrong;
+        return list.map((image, i) => {
+          if (i !== photo - 1) return image;
+          const { alt: oldAlt, focus: oldFocus, ...rest } = image;
+          const nextAlt = alt === undefined ? oldAlt : (alt ?? undefined);
+          const nextFocus = focus === undefined ? oldFocus : (focus ?? undefined);
+          return {
+            ...rest,
+            ...(nextAlt ? { alt: nextAlt } : {}),
+            ...(nextFocus ? { focus: nextFocus } : {}),
+          };
         });
+      });
+      return saved.ok ? photosSaved(target, saved.images) : saved.error;
+    },
+  }),
+  tool({
+    name: 'list_library',
+    title: 'List the image library',
+    description:
+      'The photographs this Daymark keeps in its image library, by collection, each with its key and alt text; add one to a moment or a deck with add_photo’s libraryKey.',
+    input: z
+      .object({
+        collection: z.string().trim().max(60).optional().describe('Only this collection, by name'),
+      })
+      .strict(),
+    writes: false,
+    run: async ({ collection }, env) => {
+      const lib = await library(env);
+      if (!lib.ok) return lib.error;
+      if (lib.collections.length === 0) {
+        return failure('This Daymark’s image library is empty or switched off');
+      }
+      const wanted = collection?.toLocaleLowerCase();
+      const chosen = lib.collections.filter(
+        (c) => wanted === undefined || c.name.toLocaleLowerCase() === wanted,
+      );
+      if (chosen.length === 0) {
+        return failure(
+          `No collection called ${collection ?? ''}. There are: ${lib.collections.map((c) => c.name).join(', ')}`,
+        );
+      }
+      return text(
+        chosen.map((c) => ({
+          collection: c.name,
+          ...(c.description ? { description: c.description } : {}),
+          images: lib.images
+            .filter((i) => i.collectionId === c.id)
+            .map((i) => ({ libraryKey: i.key, alt: i.alt ?? null })),
+        })),
+      );
+    },
+  }),
+  tool({
+    name: 'edit_deck',
+    title: 'Edit a deck',
+    description:
+      'Change a deck’s name, description, theme and pace, the order of its moments, what visitors see once a moment’s day is over, and who can open it. Name only what changes. Who can open it is for owners only, and a password is only ever set by the person in Daymark: this tool can keep one or remove it.',
+    input: EditDeckInput,
+    writes: true,
+    run: async ({ deck, theme, slideSeconds, removePassword, ...rest }, env) => {
+      if (
+        Object.keys(rest).length === 0 &&
+        theme === undefined &&
+        slideSeconds === undefined &&
+        removePassword === undefined
+      ) {
+        return failure('Name something to change');
+      }
+      for (let attempt = 0; ; attempt++) {
+        const got = await json<MemberDeck>(await env.call('GET', `/api/decks/${deck}`));
+        if (!got.ok) return got.error;
+        const current = got.value;
+        if (current.membership.role === 'viewer') return failure('Viewers can’t change decks');
+        const access = rest.access ?? current.access;
+        if (access === 'password' && (removePassword || !current.hasPassword)) {
+          return failure(
+            removePassword
+              ? 'A deck shared with a password needs one: choose access private or link with removePassword'
+              : 'This deck has no password yet: the person sets one in Daymark’s share dialog',
+          );
+        }
+        const patch: Record<string, unknown> = { ...rest };
+        if (removePassword) patch.password = null;
+        if (theme !== undefined || slideSeconds !== undefined) {
+          let next: ThemeOverride = { ...current.theme };
+          if (theme !== undefined) {
+            // A theme shows as designed: the deck's own colour, font and motion tweaks go, as in
+            // the management app's theme picker.
+            const look = LOOK_KEYS as readonly string[];
+            const { preset: _old, ...kept } = next;
+            void _old;
+            next = Object.fromEntries(
+              Object.entries(kept).filter(([key]) => !look.includes(key)),
+            ) as ThemeOverride;
+            if (theme !== 'inherit') next.preset = theme;
+          }
+          if (slideSeconds === null) delete next.slideSeconds;
+          else if (slideSeconds !== undefined) next.slideSeconds = slideSeconds;
+          patch.theme = next;
+          // The theme goes back whole, so it names the version it was read at (M45): a change
+          // made meanwhile is read again once rather than overwritten.
+          if (current.version !== undefined) patch.version = current.version;
+        }
+        const res = await env.call('PATCH', `/api/decks/${deck}`, patch);
+        if (res.status === 409 && attempt === 0) {
+          const answer = (await res
+            .clone()
+            .json()
+            .catch(() => null)) as { code?: unknown } | null;
+          if (answer?.code === 'stale') continue;
+        }
         const saved = await json<MemberDeck>(res);
         if (!saved.ok) return saved.error;
-        await used();
-        return text({ deck: got.value.id, photos: saved.value.images?.length ?? 0 });
+        const d = saved.value;
+        return text({
+          ...deckOut(d, env),
+          order: d.order,
+          afterDay: d.afterDay ?? 'keep',
+          theme: d.theme.preset ?? null,
+          slideSeconds: d.theme.slideSeconds ?? null,
+          hasPassword: !!d.hasPassword,
+        });
       }
-      const event = got.value.events.find((e) => e.id === moment);
-      if (!event) return failure('No such moment');
-      const res = await env.call('PATCH', `/api/decks/${deck}/events/${moment}`, {
-        images: [...imageInputs(event.images), image],
-        ...(event.version === undefined ? {} : { version: event.version }),
-      });
-      const saved = await json<DeckEvent>(res);
+    },
+  }),
+  tool({
+    name: 'move_moment',
+    title: 'Move a moment',
+    description:
+      'Move a moment within its deck: to a position (from 1), or just before or after another moment. The order shows while the deck’s order is manual (edit_deck order: manual); a chronological deck sorts by date.',
+    input: MoveMomentInput,
+    writes: true,
+    run: async ({ deck, moment, to, before, after }, env) => {
+      if ([to, before, after].filter((x) => x !== undefined).length !== 1) {
+        return failure('Give one of to, before or after');
+      }
+      const got = await json<MemberDeck>(await env.call('GET', `/api/decks/${deck}`));
+      if (!got.ok) return got.error;
+      const ids = got.value.events.map((e) => e.id);
+      if (!ids.includes(moment)) return failure('No such moment');
+      const others = ids.filter((id) => id !== moment);
+      let at: number;
+      if (to !== undefined) {
+        if (to > ids.length) return failure(`The deck has ${String(ids.length)} moments`);
+        at = to - 1;
+      } else {
+        const other = (before ?? after) as string;
+        if (other === moment) return failure('Name another moment');
+        const i = others.indexOf(other);
+        if (i < 0) return failure('No such moment to put it next to');
+        at = before === undefined ? i + 1 : i;
+      }
+      others.splice(at, 0, moment);
+      const res = await env.call('PUT', `/api/decks/${deck}/events/order`, { ids: others });
+      const saved = await json<null>(res);
       if (!saved.ok) return saved.error;
-      await used();
-      return text({ moment, photos: saved.value.images.length });
+      const headline = new Map(got.value.events.map((e) => [e.id, e.headline]));
+      return text({
+        order: others.map((id, i) => ({ position: i + 1, id, headline: headline.get(id) ?? '' })),
+        ...(got.value.order === 'chronological'
+          ? {
+              note: 'This deck sorts its moments by date; set edit_deck order: manual to show this order',
+            }
+          : {}),
+      });
     },
   }),
 ];

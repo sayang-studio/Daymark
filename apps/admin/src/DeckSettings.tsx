@@ -104,7 +104,10 @@ export function DeckSettings({
     };
     const photosChanged = JSON.stringify(photos) !== JSON.stringify(toInputs(deck.images ?? []));
     const patch = {
-      ...(photosChanged ? { images: photos } : {}),
+      // With its version (M45), so photographs added meanwhile (say by an assistant) aren't dropped.
+      ...(photosChanged
+        ? { images: photos, ...(deck.version === undefined ? {} : { version: deck.version }) }
+        : {}),
       name: name.trim(),
       description: description.trim() || null,
       ...(changed ? { theme } : {}),
@@ -127,7 +130,14 @@ export function DeckSettings({
     try {
       onSaved(await api.updateDeck(deck.id, parsed.data));
     } catch (err) {
-      setErrors({ form: err instanceof ApiError ? err.message : 'Couldn’t save.' });
+      const stale = err instanceof ApiError && err.code === 'stale';
+      setErrors({
+        form: stale
+          ? 'Someone else changed this deck meanwhile. Close Deck settings and open it again to see their changes.'
+          : err instanceof ApiError
+            ? err.message
+            : 'Couldn’t save.',
+      });
       setBusy(false);
     }
   };

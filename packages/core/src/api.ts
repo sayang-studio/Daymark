@@ -89,6 +89,11 @@ export const DeckPatchSchema = z
      * without photographs of its own.
      */
     images: z.array(ImageInputSchema).max(MAX_DECK_IMAGES),
+    /**
+     * The deck's version the change started from (M45): a newer one on the server refuses the
+     * change with a 409 `stale`, so two saves of the photographs can't drop one another's.
+     */
+    version: z.number().int().min(1),
   })
   .partial()
   .strict();
