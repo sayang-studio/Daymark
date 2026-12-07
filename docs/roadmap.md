@@ -27,7 +27,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M7 Sharing and access](milestones/m7.md) | Done | 1 | Private, link and password access, short links, QR codes, dashboard visibility and disabling a deck |
 | [M8 Self-hosting](milestones/m8.md) | Done | 4 | Docker image, compose.yml with RustFS, persistent volumes, configuration reference, install, upgrade and backup docs |
 | [M9 Landing page and export](milestones/m9.md) | Done | 1 | The public landing page, deck export and import with images, admin settings screen |
-| [M10 Cloudflare target](milestones/m10.md) | Done | 4 | Optional second deployment on Cloudflare Workers with a Durable Object, R2 and Images |
+| [M10 Cloudflare target](milestones/m10.md) | Done | 3 | Optional second deployment on Cloudflare Workers with a Durable Object, R2 and Images |
 | [M11 Countdown layouts](milestones/m11.md) | Done | 1 | Five ways to show the time left, chosen per moment with a deck and instance default |
 | [M12 SEO foundation](milestones/m12.md) | Done | 4 | robots.txt, sitemap, canonical URLs, icons and manifest, a social card and structured data for the landing page, with indexing an admin setting |
 | [M13 GEO and content](milestones/m13.md) | Done | 2 | llms.txt, an FAQ with direct answers, a page per use case with a live demo deck, and a self-hosting page, so search engines and AI answers can cite Daymark |
@@ -37,7 +37,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M17 Calendar](milestones/m17.md) | Done | 3 | Add to calendar for visitors (.ics, Google, Outlook) and a calendar feed for a deck |
 | [M18 First deck and templates](milestones/m18.md) | Done | 2 | A guided first deck, ready-made templates (trip, birthday, wedding, holidays) and better empty states in the management app |
 | [M19 Phone and app feel](milestones/m19.md) | Done | 6 | Install a deck on the home screen as a full-screen app, a smoother editor on phones, and a lighter management app |
-| [M20 End-to-end tests](milestones/m20.md) | Done | 2 | Playwright tests in CI with real mouse drags, real file choosers, an axe audit and visual snapshots of the deck layouts |
+| [M20 End-to-end tests](milestones/m20.md) | Done | 1 | Playwright tests in CI with real mouse drags, real file choosers, an axe audit and visual snapshots of the deck layouts |
 | [M21 User management](milestones/m21.md) | Done | 4 | Admins invite, disable and delete users and reset passwords; password reset by mail as an optional integration |
 | [M22 Owner insights and backups](milestones/m22.md) | Done | 4 | View counts per deck without tracking, scheduled backups to S3, and a notice in the app when a new version is out |
 | [M23 Shared decks](milestones/m23.md) | Done | 2 | Invite a co-owner or an editor to a deck, so couples, families and friends build it together |
@@ -63,7 +63,7 @@ agent can run, `--you` for the ones that need the owner).
 | [M43 Image library overhaul](milestones/m43.md) | Done | 2 | Collections become real records that are made first, renamed, ordered and given a cover, with images that belong to them by key and a searchable picker instead of a text field |
 | [M44 Deck photographs](milestones/m44.md) | Done | 1 | One set of photographs for the whole deck, shown as a slideshow that keeps running behind every moment without photographs of its own |
 | [M45 MCP tools, round two](milestones/m45.md) | Done | 1 | MCP tools to finish a deck from an assistant — remove, order and edit photographs, the library, edit_deck and moment order |
-| [M46 1.0 polish](milestones/m46.md) | Done | 10 | The bugs, gaps and security findings an owner or visitor would notice, gathered from every milestone's Later before the first release |
+| [M46 1.0 polish](milestones/m46.md) | Done | 6 | The bugs, gaps and security findings an owner or visitor would notice, gathered from every milestone's Later before the first release |
 | [M47 After 1.0](milestones/m47.md) | Planned |  | Ideas and scale work for after the first release, gathered from every milestone's Later |
 
 <!-- milestones:end -->
