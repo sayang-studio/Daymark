@@ -352,6 +352,16 @@ shows the lines to paste, with the address from `DAYMARK_BASE_URL`:
 claude mcp add --transport http daymark https://days.example.com/mcp --header "Authorization: Bearer dmk_…"
 ```
 
+The tools: `list_decks`, `get_deck` (with the deck's photographs and each moment's, by position),
+`whats_next`, `share_link` (with a QR code), `list_library` (the image library's collections and
+keys), `search_photos` (with a photo provider's key) and, for read-and-write tokens, `create_deck`,
+`edit_deck` (name, description, theme and pace, moment order, what visitors see after the day, and
+who opens it; owners only for that, and a password can be removed, never set, from an assistant),
+`add_moment`, `edit_moment`, `move_moment`, `delete_moment`, and `add_photo` (by https address or
+library key), `move_photo`, `edit_photo` (alt text, focus point) and `remove_photo`, on a moment or
+on the deck's own photographs. The photo tools send the version they read, so a Deck settings save
+at the same moment can't drop a photograph: one of the two is refused and tried again.
+
 Claude Desktop starts only local servers from its config file, so the panel's snippet bridges with
 `npx mcp-remote` (which needs Node.js on that computer). The endpoint works offline and on
 Cloudflare Workers alike.

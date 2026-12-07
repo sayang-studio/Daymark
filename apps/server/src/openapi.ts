@@ -216,7 +216,8 @@ const ROUTES: Route[] = [
     path: '/api/decks/{deck}',
     tag: 'Decks',
     access: 'write',
-    summary: 'Change a deck: only the fields sent; `null` clears one.',
+    summary:
+      'Change a deck: only the fields sent; `null` clears one. With `version`, a deck changed since answers 409 `stale` with the newer one.',
     body: 'DeckPatch',
     ok: json('Deck'),
   },

@@ -86,8 +86,9 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
   `showOnDashboard`, `access` (`private` | `link` | `password`), `hasPassword`, `discoverable`
   (M30, search engines may find it), `order` (`chronological` | `manual`), `afterDay` (`keep` | `hide` |
   `memories`, M26), `archived` (when, and whether its link still opens it, M26), `kioskSeconds`
-  (how long a TV shows each moment, M36), theme choices,
-  events. The password hash lives only in the database, never in the shared schema.
+  (how long a TV shows each moment, M36), theme choices, its own photographs (M44), `version`
+  (M45, raised by every change to the deck itself; a change that names an older one is refused
+  with 409 `stale` and the newer deck), events. The password hash lives only in the database, never in the shared schema.
 - **Event**: id, `localDateTime` (`YYYY-MM-DDTHH:mm[:ss]`, its first time), `timeZone` (IANA),
   optional `repeat` (`every`: `year` | `month`, `startYear?`), optional `reveal`
   (`localDateTime` and `timeZone` of the time a covered moment opens, M25), eyebrow, headline, arrival text,

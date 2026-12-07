@@ -25,6 +25,7 @@ import {
 import {
   ConflictError,
   MemberError,
+  StaleDeckError,
   StaleError,
   createDeck,
   deckRole,
@@ -464,6 +465,9 @@ export function createApp({
     // Someone saved the moment since this change began (M23): send theirs back, apply nothing.
     if (error instanceof StaleError) {
       return c.json({ error: error.message, code: 'stale', event: error.event }, 409);
+    }
+    if (error instanceof StaleDeckError) {
+      return c.json({ error: error.message, code: 'stale', deck: forMember(error.deck) }, 409);
     }
     if (error instanceof MemberError) {
       return c.json({ error: error.message, code: error.code }, error.code === 'maker' ? 403 : 409);

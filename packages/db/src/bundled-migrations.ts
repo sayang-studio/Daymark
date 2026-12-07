@@ -133,6 +133,12 @@ export const MIGRATIONS = {
         "when": 1796568545206,
         "tag": "0021_deck_images",
         "breakpoints": true
+      },
+      {
+        "idx": 22,
+        "when": 1796675716136,
+        "tag": "0022_deck_version",
+        "breakpoints": true
       }
     ]
   },
@@ -158,6 +164,7 @@ export const MIGRATIONS = {
     "m0018": "ALTER TABLE `users` ADD `must_confirm_email` integer DEFAULT false NOT NULL;--> statement-breakpoint\nALTER TABLE `users` ADD `awaiting_approval` integer DEFAULT false NOT NULL;--> statement-breakpoint\n-- Everyone already here joined under the old rules (an invitation, the first account, or open\n-- sign-up that asked nobody to confirm): their addresses count as confirmed, so password links\n-- keep reaching them.\nUPDATE `users` SET `email_verified` = 1;\n",
     "m0019": "CREATE TABLE `guest_posts` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`kind` text NOT NULL,\n\t`deck_id` text NOT NULL,\n\t`event_id` text NOT NULL,\n\t`user_id` text NOT NULL,\n\t`text` text NOT NULL,\n\t`status` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\t`decided_at` integer,\n\t`decided_by` text,\n\tFOREIGN KEY (`deck_id`) REFERENCES `decks`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`event_id`) REFERENCES `events`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`decided_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE INDEX `guest_posts_deck` ON `guest_posts` (`deck_id`,`status`);--> statement-breakpoint\nCREATE INDEX `guest_posts_event` ON `guest_posts` (`event_id`,`status`);--> statement-breakpoint\nCREATE INDEX `guest_posts_user` ON `guest_posts` (`user_id`);--> statement-breakpoint\nCREATE TABLE `reactions` (\n\t`event_id` text NOT NULL,\n\t`deck_id` text NOT NULL,\n\t`user_id` text NOT NULL,\n\t`reaction` text NOT NULL,\n\t`created_at` integer NOT NULL,\n\tPRIMARY KEY(`event_id`, `user_id`),\n\tFOREIGN KEY (`event_id`) REFERENCES `events`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`deck_id`) REFERENCES `decks`(`id`) ON UPDATE no action ON DELETE cascade,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `reactions_deck` ON `reactions` (`deck_id`);--> statement-breakpoint\nALTER TABLE `decks` ADD `guest_book` text;",
     "m0020": "ALTER TABLE `decks` ADD `guest_photos` text;--> statement-breakpoint\nALTER TABLE `guest_posts` ADD `photo` text;",
-    "m0021": "CREATE TABLE `deck_images` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`deck_id` text NOT NULL,\n\t`position` integer NOT NULL,\n\t`source` text NOT NULL,\n\t`focus_x` real,\n\t`focus_y` real,\n\t`alt` text,\n\t`credit` text,\n\t`video` text,\n\tFOREIGN KEY (`deck_id`) REFERENCES `decks`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `deck_images_deck` ON `deck_images` (`deck_id`,`position`);"
+    "m0021": "CREATE TABLE `deck_images` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`deck_id` text NOT NULL,\n\t`position` integer NOT NULL,\n\t`source` text NOT NULL,\n\t`focus_x` real,\n\t`focus_y` real,\n\t`alt` text,\n\t`credit` text,\n\t`video` text,\n\tFOREIGN KEY (`deck_id`) REFERENCES `decks`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `deck_images_deck` ON `deck_images` (`deck_id`,`position`);",
+    "m0022": "ALTER TABLE `decks` ADD `version` integer DEFAULT 1 NOT NULL;"
   }
 };

@@ -45,6 +45,13 @@ export class StaleError extends Error {
   }
 }
 
+/** A deck change based on an older version of the deck (M45); the API answers 409 with the newer one. */
+export class StaleDeckError extends Error {
+  constructor(readonly deck: MemberDeck) {
+    super('Someone else changed this deck');
+  }
+}
+
 const newId = () => crypto.randomUUID();
 
 // Every query below takes the asking person's id and reaches only decks they are a member of
@@ -111,6 +118,7 @@ function toDeck(
     ...(row.guestBook === null ? {} : { guestBook: row.guestBook }),
     ...(row.guestPhotos === null ? {} : { guestPhotos: row.guestPhotos }),
     theme: row.theme,
+    version: row.version,
     images: deckImageRows.map(toImage),
     events: eventRows.map((e) =>
       toEvent(
@@ -343,8 +351,13 @@ export function updateDeck(
 ): MemberDeck | null {
   try {
     return db.transaction((tx) => {
-      if (!reachDeck(tx, userId, deckId, 'editor')) return null;
-      const { archive, images: list, ...fields } = patch;
+      const current = reachDeck(tx, userId, deckId, 'editor');
+      if (!current) return null;
+      const { archive, images: list, version: base, ...fields } = patch;
+      if (base !== undefined && base !== current.version) {
+        const newer = memberDeck(tx, userId, current);
+        if (newer) throw new StaleDeckError(newer);
+      }
       // Only a deck shared by link without a password can be found (M30): sharing it any other
       // way switches that off, so sharing it by link again doesn't list it unasked.
       const unlisted = fields.access !== undefined && fields.access !== 'link';
@@ -353,6 +366,7 @@ export function updateDeck(
           ...fields,
           ...archiveColumns(archive),
           ...(unlisted ? { discoverable: false } : {}),
+          version: sql`${decks.version} + 1`,
           updatedAt: new Date(),
         })
         .where(eq(decks.id, deckId))
@@ -400,6 +414,7 @@ export function duplicateDeck(db: Db, userId: string, deckId: string): MemberDec
       .values({
         ...source,
         id: copyId,
+        version: 1,
         ownerId: userId,
         name: source.name.slice(0, 80 - suffix.length) + suffix,
         slug: null,

@@ -8,6 +8,7 @@ export {
   type DeckUpdate,
   type EventValues,
   MAX_EVENTS,
+  StaleDeckError,
   StaleError,
   createDeck,
   createEvent,
