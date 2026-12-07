@@ -350,9 +350,11 @@ export const api = {
   uploadImage: async (file: File) =>
     request<UploadedImage>('POST', '/api/images', undefined, formWith(await uploadable(file))),
   /** A clip as a moving background (M27); with a still, a Live Photo that plays once. */
-  uploadVideo: (file: File, still?: File) => {
+  uploadVideo: async (file: File, still?: File) => {
     const form = formWith(file);
-    if (still) form.set('still', still);
+    // An iPhone's HEIC still goes as a JPEG, as photographs do; if this browser can't convert
+    // it, the server uses a frame of the clip instead.
+    if (still) form.set('still', await uploadable(still).catch(() => still));
     return request<UploadedImage>('POST', '/api/videos', undefined, form);
   },
   library: () => request<LibraryImage[]>('GET', '/api/library'),
