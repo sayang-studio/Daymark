@@ -1,7 +1,7 @@
 name: Deploy to Cloudflare
 
-# The optional Cloudflare Workers target (docs/self-hosting.md#cloudflare-workers), by hand only:
-# `gh workflow run "Deploy to Cloudflare" --ref <tag or branch>`.
+# The optional Cloudflare Workers target (docs/self-hosting.md#cloudflare-workers), by hand only and
+# from the tip of main: `gh workflow run "Deploy to Cloudflare" --ref main`.
 on:
   workflow_dispatch:
 
@@ -12,8 +12,8 @@ jobs:
   deploy:
     name: Build and deploy the Worker
     runs-on: ubuntu-latest
-    # Holds the Cloudflare token: its own environment, and no caches restored.
-    environment: cloudflare
+    # Holds the Cloudflare token (a repository secret; the Free plan has no environments for
+    # private repositories): it runs only on the tip of main, and restores no caches.
     env:
       SKIP_INSTALL_SIMPLE_GIT_HOOKS: '1'
       WRANGLER_SEND_METRICS: 'false'
@@ -21,6 +21,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      # What an environment limited to main would enforce: no other branch, tag or older commit.
+      - name: The run is the tip of main
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] && [ "$GITHUB_SHA" = "$(git rev-parse origin/main)" ] \
+            || { echo "::error::Deploy only from the tip of main ($GITHUB_REF at $GITHUB_SHA)"; exit 1; }
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -28,7 +34,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       # Without it Daymark would fall back to localhost, and cookies and links would be wrong.
-      - run: test -n "$DAYMARK_BASE_URL" || { echo 'Set the DAYMARK_BASE_URL variable in the cloudflare environment.'; exit 1; }
+      - run: test -n "$DAYMARK_BASE_URL" || { echo 'Set the DAYMARK_BASE_URL repository variable.'; exit 1; }
         env:
           DAYMARK_BASE_URL: ${{ vars.DAYMARK_BASE_URL }}
       - run: pnpm --filter @daymark/server exec wrangler deploy --var "DAYMARK_BASE_URL:$DAYMARK_BASE_URL"

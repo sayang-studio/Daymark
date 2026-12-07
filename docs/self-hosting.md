@@ -525,10 +525,11 @@ editor offers no video uploads. Webhooks are sent from the Durable
 Object's alarm, which wakes for the next moment due, and so are reminders and the admins' daily summary of reports; the push
 keys are kept in its storage.
 
-To deploy from GitHub instead, create a `cloudflare` environment in the repository settings with
-the secret `CLOUDFLARE_API_TOKEN` (a token allowed to edit Workers, R2 and Durable Objects) and the
-variables `CLOUDFLARE_ACCOUNT_ID` and `DAYMARK_BASE_URL`, then run the **Deploy to Cloudflare**
-workflow.
+To deploy from GitHub instead, add the repository secret `CLOUDFLARE_API_TOKEN` (a token allowed
+to edit Workers, R2 and Durable Objects) and the repository variables `CLOUDFLARE_ACCOUNT_ID` and
+`DAYMARK_BASE_URL` (Settings → Secrets and variables → Actions), then run the **Deploy to
+Cloudflare** workflow on `main`; it refuses any other branch, a tag, or a commit that isn't the tip
+of `main`.
 
 Link preview cards are painted by the Images binding too: it draws their words in the deck's
 fonts, which Cloudflare fetches from `DAYMARK_BASE_URL` (`/fonts/…woff2`), so that address must
