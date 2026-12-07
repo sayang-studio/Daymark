@@ -32,6 +32,7 @@ import {
 import { WIDTHS } from '@daymark/storage';
 
 import { FAVICON_LINKS, ICON_LINKS } from './seo';
+import { MASCOT_WITH_MARK } from './site';
 
 export type PageAssets = { deckScript: string; fontsCss: string };
 
@@ -136,6 +137,7 @@ html,body{margin:0;height:100%;background:rgb(var(--dm-ink))}body{overflow:hidde
 .dm-missing h1{margin:0;font:italic 500 40px/1.1 var(--dm-serif)}
 .dm-missing p{margin:0;color:color-mix(in srgb,var(--dm-cream) 80%,transparent)}
 .dm-missing a{color:var(--dm-blush)}
+.dm-missing img{width:112px;height:auto;margin-bottom:6px}
 .dm-gate{min-height:100%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:32px 20px;background:linear-gradient(180deg,rgb(var(--dm-ink)) 0%,var(--dm-plum) 38%,var(--dm-rose) 70%,rgb(var(--dm-ink)) 100%);color:var(--dm-cream);font-family:var(--dm-sans);overflow:auto}
 .dm-gate-card{width:100%;max-width:380px;display:flex;flex-direction:column;gap:18px;text-align:center}
 .dm-gate-eyebrow{margin:0;font-size:12px;letter-spacing:.28em;text-transform:uppercase;color:var(--dm-blush)}
@@ -343,7 +345,7 @@ export function deckPage({
 export function missingPage(assets: PageAssets = DEFAULT_ASSETS): string {
   return document(
     { title: 'Not here · Daymark', description: 'This deck isn’t here.' },
-    `<main class="dm-missing"><h1>This deck isn’t here</h1><p>The link may be wrong, or the deck is no longer shared.</p><p><a href="/app">Sign in</a> if it’s yours.</p></main>`,
+    `<main class="dm-missing"><img src="${MASCOT_WITH_MARK}" alt="" width="112" height="138"><h1>This deck isn’t here</h1><p>The link may be wrong, or the deck is no longer shared.</p><p><a href="/app">Sign in</a> if it’s yours.</p></main>`,
     assets,
     false,
   );

@@ -68,7 +68,10 @@ describe('what a deck can do', () => {
   });
 
   it('sizes every screenshot and loads it lazily', () => {
-    const imgs = [...page(ALL_FEATURES).matchAll(/<img [^>]*>/g)].map(([img]) => img);
+    // The footer's mascot is decoration, not a screenshot.
+    const imgs = [...page(ALL_FEATURES).matchAll(/<img [^>]*>/g)]
+      .map(([img]) => img)
+      .filter((img) => !img.includes('sayang'));
     expect(imgs).toHaveLength(6);
     for (const img of imgs) {
       expect(img).toMatch(/width="\d+" height="\d+" alt="[^"]+" loading="lazy" decoding="async"/);

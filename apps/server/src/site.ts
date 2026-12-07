@@ -9,6 +9,11 @@ import { ICON_LINKS, SOCIAL_CARD } from './seo';
 
 export const SOURCE = 'https://github.com/sayang-studio/Daymark';
 export const GUIDE = `${SOURCE}/blob/main/docs/self-hosting.md`;
+/** The studio that makes Daymark, and its mascot, drawn in `landing/sayang.svg`. */
+export const STUDIO = 'https://sayang.fobr.dk/';
+export const MASCOT = '/assets/landing/sayang.svg';
+/** The mascot holding Daymark's mark, for the page that says a deck isn't here. */
+export const MASCOT_WITH_MARK = '/assets/landing/sayang-daymark.svg';
 
 /** The use-case pages, in the order the site lists them. */
 export const USE_CASE_LINKS = [
@@ -95,6 +100,9 @@ h3{margin:0;font-size:21px;font-weight:500}
 footer{display:flex;flex-wrap:wrap;gap:20px;justify-content:space-between;align-items:center;padding-top:36px;padding-bottom:36px;font-size:14px;color:var(--soft)}
 footer nav{display:flex;gap:8px 24px;flex-wrap:wrap}
 footer a{display:inline-flex;align-items:center;min-height:44px}
+footer .by{display:flex;flex-direction:column;gap:2px}
+footer .studio{gap:10px}
+footer .studio img{width:36px;height:34px}
 @media (max-width:560px){.wrap{padding-left:20px;padding-right:20px}h2{font-size:40px}}`;
 
 const MARK = `<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M14 5v18M5 14h18" style="stroke:var(--brass)" stroke-width="1.2"/><circle cx="14" cy="14" r="3" style="fill:var(--rose)"/></svg>`;
@@ -175,7 +183,7 @@ export function siteFooter(): string {
     (u) => `<a href="/countdown/${u.slug}">${u.name} countdown</a>`,
   ).join('');
   return `<footer class="wrap">
-<span>Daymark · self-hosted countdowns</span>
+<div class="by"><span>Daymark · self-hosted countdowns</span><a class="studio" href="${STUDIO}"><img src="${MASCOT}" alt="" width="36" height="34">Made with love by Sayang Studio</a></div>
 <nav aria-label="Footer">${cases}<a href="/self-hosting">Self-hosting</a><a href="${GUIDE}">Documentation</a><a href="${SOURCE}">Source code</a><a href="${SOURCE}/blob/main/LICENSE">MIT license</a><a href="/privacy">Privacy</a></nav>
 </footer>`;
 }
