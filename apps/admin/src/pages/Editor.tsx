@@ -189,7 +189,29 @@ function useAutosave(
     else versions.current.set(id, version);
   }, []);
 
-  return { status, queue, flush, rebase };
+  /**
+   * Runs `work`, which changes a moment on the server (approving a guest's photo, M33), between
+   * saves: what is queued saves first, and nothing saves until `work` has the new version, so an
+   * edit isn't sent on the old one and refused as someone else's change.
+   */
+  const between = useCallback(
+    <T,>(work: () => Promise<T>): Promise<T> => {
+      window.clearTimeout(timer.current);
+      const run = chain.current
+        .catch(() => undefined)
+        .then(send)
+        .catch(() => undefined)
+        .then(work);
+      chain.current = run.then(
+        () => undefined,
+        () => undefined,
+      );
+      return run;
+    },
+    [send],
+  );
+
+  return { status, queue, flush, rebase, between };
 }
 
 /** “Someone else changed this moment” (M23): their version, and the two ways on. */
@@ -906,7 +928,7 @@ export function Editor({
    * After a guest's photo is approved (M33): the server added it to the moment. Take only the new
    * photographs and version, so an edit typed but not yet saved stays, and saves on that version.
    */
-  const refreshMoment = (id: string) => {
+  const refreshMoment = (id: string) =>
     api.deck(deckId).then(
       (d) => {
         const fresh = d.events.find((e) => e.id === id);
@@ -926,7 +948,6 @@ export function Editor({
       },
       () => setError('Couldn’t load the moment’s photographs. Reload the page.'),
     );
-  };
   const orderChain = useRef<Promise<void>>(Promise.resolve());
 
   const editEvent = (id: string, patch: EventPatch) => {
@@ -1395,7 +1416,13 @@ export function Editor({
                   open={settings.guestBooks && !!deck.guestBook?.on}
                   photosOpen={guestPhotosFor(deck, settings, selected.id)}
                   onChanged={setGuestBook}
-                  onMomentChanged={() => refreshMoment(selected.id)}
+                  changeMoment={(work) =>
+                    save.between(async () => {
+                      const done = await work();
+                      await refreshMoment(selected.id);
+                      return done;
+                    })
+                  }
                 />
               )
             }

@@ -111,7 +111,13 @@ test('a visitor adds photos to a moment and the owner approves one', async ({
   await expect(page.getByText('1 waiting').first()).toBeVisible();
   const photos = page.getByRole('region', { name: 'Photos from guests' });
   await expect(photos.getByText('The kite finally flew!')).toBeVisible();
-  // An edit typed just before approving isn't dropped by the photo joining the moment.
+  // An edit typed just before approving isn't dropped by the photo joining the moment, nor sent
+  // on the moment's old version while the editor reloads it: a slow reload (as on a busy CI
+  // runner) once let the autosave go first and be refused as someone else's change.
+  await page.route(`**/api/decks/${deck.id}`, async (route) => {
+    if (route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 1500));
+    await route.continue();
+  });
   await page.getByLabel('Headline').fill('Mira turns 7 at last');
   await photos.getByRole('button', { name: 'Approve the photo from Mia Holm' }).click();
   await expect(photos.getByText('Mia Holm · In the moment')).toBeVisible();

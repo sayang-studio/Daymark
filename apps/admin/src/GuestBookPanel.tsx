@@ -28,7 +28,7 @@ export function GuestBookPanel({
   open,
   photosOpen = false,
   onChanged,
-  onMomentChanged,
+  changeMoment = (work) => work(),
 }: {
   deckId: string;
   eventId: string;
@@ -39,8 +39,11 @@ export function GuestBookPanel({
   photosOpen?: boolean;
   /** The queue after a change, so the moment list's counts follow. */
   onChanged: (book: DeckGuestBook) => void;
-  /** A photo joined or left the moment (M33), so the editor reloads it. */
-  onMomentChanged?: () => void;
+  /**
+   * Runs a change that adds a photo to the moment or takes one out (M33), so the editor holds
+   * its saves around it and reloads the moment after.
+   */
+  changeMoment?: <T>(work: () => Promise<T>) => Promise<T>;
 }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -56,16 +59,20 @@ export function GuestBookPanel({
     setBusy(post.id);
     setError(null);
     try {
+      // Only a photo in the moment, or one joining it, changes the moment itself.
+      const change =
+        post.status === 'approved' || what === 'approved'
+          ? changeMoment
+          : <T,>(work: () => Promise<T>) => work();
       if (what === 'delete') {
-        await api.deleteGuestPost(deckId, post.id);
+        await change(() => api.deleteGuestPost(deckId, post.id));
         onChanged({ ...book, posts: book.posts.filter((p) => p.id !== post.id) });
         announce(post.status === 'approved' ? 'Photo deleted' : 'Photo rejected');
       } else {
-        const saved = await api.decideGuestPost(deckId, post.id, 'approved');
+        const saved = await change(() => api.decideGuestPost(deckId, post.id, 'approved'));
         onChanged({ ...book, posts: book.posts.map((p) => (p.id === saved.id ? saved : p)) });
         announce('Photo added to the moment');
       }
-      if (post.status === 'approved' || what === 'approved') onMomentChanged?.();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Couldn’t change the photo.');
     } finally {
