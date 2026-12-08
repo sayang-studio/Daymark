@@ -5,10 +5,12 @@ What Daymark must do is in the [product specification](spec.md); the decisions a
 milestone ships on its own and in order, unless its file says otherwise.
 
 Each milestone has its own file in [`milestones/`](milestones/): its title, status, summary and
-pull requests in front matter, what is planned or what shipped, and its open checks at the end.
-The table below is generated from those files: change a milestone's file and run `pnpm roadmap`;
-never edit the table by hand. `pnpm checks` lists every open check (`--agent` for the ones an
-agent can run, `--you` for the ones that need the owner).
+pull requests in front matter, what is planned or what shipped, then its open checks and its
+`## Later` follow-ups at the end. Status is `planned`, `in progress`, `blocked` or `done`. The table
+below is generated from those files: change a milestone's file and run `pnpm roadmap`; never edit
+the table by hand. `pnpm checks` lists every open check (`--agent` for the ones an agent can run,
+`--you` for the ones that need the owner), and `pnpm later` every open Later item, newest
+milestone first, with the same tags.
 
 ## Milestones
 
