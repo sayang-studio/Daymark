@@ -59,8 +59,27 @@ export const ALL_FEATURES: SiteFeatures = {
   images: { uploads: true, library: true, urls: true },
 };
 
+// Fallbacks shaped like the web fonts: Georgia and Arial scaled to Cormorant's and Jost's widths
+// and line metrics, so the page doesn't reflow when the fonts swap in. Measured in Chrome on macOS
+// from the same sentence in both faces. Inline on purpose: from fonts.css Chrome lays the first
+// frame out in plain Georgia before it picks them up, and the headline still jumps a line.
+const FALLBACK_FACES = (
+  [
+    ['Cormorant Fallback', 'normal', 'Georgia', '89.36%', '102.95%', '32.45%', 500],
+    ['Cormorant Fallback', 'italic', 'Georgia Italic', '79.4%', '115.87%', '36.52%', 500],
+    ['Jost Fallback', 'normal', 'Arial', '96.04%', '111.41%', '39.57%', 400],
+    ['Jost Fallback', 'normal', 'Arial', '100.06%', '106.94%', '37.98%', 500],
+  ] as const
+)
+  .map(
+    ([family, style, local, size, ascent, descent, weight]) =>
+      `@font-face{font-family:'${family}';font-style:${style};font-weight:${String(weight)};src:local('${local}');size-adjust:${size};ascent-override:${ascent};descent-override:${descent};line-gap-override:0%}`,
+  )
+  .join('');
+
 // The management look, as on the canvas; the admin app defines the same tokens in its own CSS.
 export const SITE_CSS = `
+${FALLBACK_FACES}
 :root{--paper:#f7f1ec;--surface:#fffcf9;--line:#e6d9d2;--line-strong:#d9cbc3;--wash:#efe6e0;--ink:#2e1f24;--muted:#4f3f45;--soft:#6b5960;--rose:#9e4f68;--rose-deep:#7d3a50;--brass:#c48a35;--earth:#8a5a3a;--cream:#fbf3ef;--blush:#f6d9d8;--gold-soft:#f0c896;--code:#f6e9e4;--code-muted:#b9a3a9;--white:#fff;--frame:#1c1216;--serif:'Cormorant Garamond','Cormorant Fallback',Georgia,serif;--sans:'Jost','Jost Fallback',system-ui,sans-serif}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;font-variant-numeric:lining-nums}

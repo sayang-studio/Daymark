@@ -108,19 +108,4 @@ for (const [id, font] of Object.entries(FONTS)) {
   sheets[id] = css.join('\n');
   writeFileSync(`dist/public/fonts/${id}.css`, `${sheets[id]}\n`);
 }
-// Fallbacks shaped like the default fonts: Georgia and Arial scaled to Cormorant's and Jost's
-// widths and line metrics, so a page set in `'Cormorant Garamond','Cormorant Fallback'` doesn't
-// reflow when the web font swaps in. Measured in Chrome on macOS from the same sentence in both.
-const FALLBACKS = [
-  ['Cormorant Fallback', 'normal', 500, 'Georgia', '89.36%', '102.95%', '32.45%'],
-  ['Cormorant Fallback', 'italic', 500, 'Georgia Italic', '79.4%', '115.87%', '36.52%'],
-  ['Jost Fallback', 'normal', 400, 'Arial', '96.04%', '111.41%', '39.57%'],
-  ['Jost Fallback', 'normal', 500, 'Arial', '100.06%', '106.94%', '37.98%'],
-].map(
-  ([family, style, weight, local, size, ascent, descent]) =>
-    `@font-face{font-family:'${family}';font-style:${style};font-weight:${weight};src:local('${local}');size-adjust:${size};ascent-override:${ascent};descent-override:${descent};line-gap-override:0%}`,
-);
-writeFileSync(
-  'dist/public/fonts/fonts.css',
-  `${[...BASE_FONTS.map((id) => sheets[id]), ...FALLBACKS].join('\n')}\n`,
-);
+writeFileSync('dist/public/fonts/fonts.css', `${BASE_FONTS.map((id) => sheets[id]).join('\n')}\n`);
