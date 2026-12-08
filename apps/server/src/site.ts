@@ -65,6 +65,7 @@ export const ALL_FEATURES: SiteFeatures = {
 // frame out in plain Georgia before it picks them up, and the headline still jumps a line.
 const FALLBACK_FACES = (
   [
+    ['Cormorant Fallback', 'normal', 'Georgia', '86.66%', '106.16%', '33.46%', 400],
     ['Cormorant Fallback', 'normal', 'Georgia', '89.36%', '102.95%', '32.45%', 500],
     ['Cormorant Fallback', 'italic', 'Georgia Italic', '79.4%', '115.87%', '36.52%', 500],
     ['Jost Fallback', 'normal', 'Arial', '96.04%', '111.41%', '39.57%', 400],
@@ -207,13 +208,20 @@ export function siteFooter(): string {
 </footer>`;
 }
 
-/** The faces a page's headline uses, preloaded so the h1 doesn't wait for the stylesheet. */
-export function fontPreloads(assets: PageAssets): string {
+/**
+ * The faces above the fold, preloaded so they are ready for the first paint instead of starting
+ * when the stylesheet arrives: the headline's, the text's and the buttons' (Jost 500), plus any a
+ * page adds, such as the landing page's countdown numbers (Cormorant 400). A face that only swaps
+ * in after the first paint changes the letters under the reader's eyes, fallback or not.
+ */
+export function fontPreloads(assets: PageAssets, extra: readonly string[] = []): string {
   const fonts = assets.fontsCss.replace(/[^/]*$/, '');
   return [
     'cormorant-garamond-latin-500-normal',
     'cormorant-garamond-latin-500-italic',
     'jost-latin-400-normal',
+    'jost-latin-500-normal',
+    ...extra,
   ]
     .map(
       (f) =>
