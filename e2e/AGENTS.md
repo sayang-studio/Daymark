@@ -1,6 +1,7 @@
 # e2e
 
-End-to-end tests: Playwright in Chromium, Firefox and WebKit against the built server.
+Rules for agents working here. What it is, its public surface and how to test it are in
+[`README.md`](README.md).
 
 - `pnpm e2e` from the root builds, then runs everything; `pnpm --filter @daymark/e2e e2e`
   runs the tests alone on the last build, and takes Playwright's own arguments

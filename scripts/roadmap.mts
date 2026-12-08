@@ -4,6 +4,8 @@
 //   node scripts/roadmap.mts --check   exits with 1 when the table is out of date
 //   node scripts/roadmap.mts checks    prints every unticked item under “## Open checks”;
 //                                      --agent or --you keeps the checks with that tag
+//   node scripts/roadmap.mts later     prints every unticked item under “## Later”, newest
+//                                      milestone first, whatever its status; --agent or --you too
 //   node scripts/roadmap.mts status    prints every milestone as JSON for the roadmap-status skill
 // Items under “## Open checks” and “## Later” must start with (agent) or (you).
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -16,7 +18,12 @@ const ROADMAP = join(DOCS, 'roadmap.md');
 const MILESTONES = join(DOCS, 'milestones');
 const START = '<!-- milestones:start -->';
 const END = '<!-- milestones:end -->';
-const STATUSES = { planned: 'Planned', 'in progress': 'In progress', done: 'Done' } as const;
+const STATUSES = {
+  planned: 'Planned',
+  'in progress': 'In progress',
+  blocked: 'Blocked',
+  done: 'Done',
+} as const;
 
 type Status = keyof typeof STATUSES;
 type Milestone = {
@@ -156,16 +163,21 @@ function openItems(text: string, name: string): string[] {
   return out;
 }
 
+/** Keeps the items with `tag` (and their `###` headings); every item when `tag` is null. */
+function withTag(items: string[], tag: string | null): string[] {
+  return items.filter((c, i, all) => {
+    if (!tag) return true;
+    if (!c.startsWith('### ')) return c.startsWith(`- [ ] (${tag})`);
+    const next = all.slice(i + 1).find((d) => !d.startsWith('### '));
+    return next?.startsWith(`- [ ] (${tag})`) ?? false;
+  });
+}
+
 /** Prints open checks by milestone; `--agent` or `--you` keeps only checks with that tag. */
 function printChecks(tag: string | null) {
   let total = 0;
   for (const m of readMilestones()) {
-    const kept = m.checks.filter((c, i, all) => {
-      if (!tag) return true;
-      if (!c.startsWith('### ')) return c.startsWith(`- [ ] (${tag})`);
-      const next = all.slice(i + 1).find((d) => !d.startsWith('### '));
-      return next?.startsWith(`- [ ] (${tag})`) ?? false;
-    });
+    const kept = withTag(m.checks, tag);
     const count = countChecks(kept);
     if (!count) continue;
     total += count;
@@ -173,6 +185,20 @@ function printChecks(tag: string | null) {
     for (const c of kept) console.log(c.startsWith('### ') ? `\n${c}\n` : c);
   }
   console.log(`\n${total} open checks${tag ? ` tagged (${tag})` : ''}.`);
+}
+
+/** Prints open Later items by milestone, newest first; `--agent` or `--you` keeps that tag. */
+function printLater(tag: string | null) {
+  let total = 0;
+  for (const m of readMilestones().reverse()) {
+    const kept = withTag(m.later, tag);
+    const count = countChecks(kept);
+    if (!count) continue;
+    total += count;
+    console.log(`\n## M${m.n} ${m.title} (${join(MILESTONES, m.file)}, ${count})\n`);
+    for (const c of kept) console.log(c.startsWith('### ') ? `\n${c}\n` : c);
+  }
+  console.log(`\n${total} open Later items${tag ? ` tagged (${tag})` : ''}.`);
 }
 
 /** The top-level `- ` items of a `## {name}` section. */
@@ -226,14 +252,19 @@ if (process.argv.includes('status')) {
   process.exit(0);
 }
 
-if (process.argv.includes('checks')) {
+const command = process.argv.includes('checks')
+  ? printChecks
+  : process.argv.includes('later')
+    ? printLater
+    : null;
+if (command) {
   const tag = process.argv.includes('--agent')
     ? 'agent'
     : process.argv.includes('--you')
       ? 'you'
       : null;
   try {
-    printChecks(tag);
+    command(tag);
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exit(1);

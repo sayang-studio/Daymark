@@ -20,6 +20,11 @@ You review one change in the Daymark repository. You change no files.
    - Accessibility in UI changes: controls that aren't real buttons or links, missing labels,
      motion that ignores `prefers-reduced-motion`.
    - Workflows: unpinned actions, wider permissions, caches in jobs that hold secrets.
+   - A pull request that adds a `docs/milestones/mN.md`: search `docs/proposals.md` for what the
+     milestone covers. A covered entry must be deleted (or, covered in part, narrowed) in the same
+     pull request, and the milestone's body must open “From the proposal raised YYYY-MM-DD”.
+   - Docs: a decision not in `docs/brief.md`, a plan in `docs/plans/` without its
+     `YYYY-MM-DD-` name, a milestone status outside planned, in progress, blocked and done.
 3. Check each finding before reporting it: read the code that calls it, or run the test.
    Drop what you can't show.
 

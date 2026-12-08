@@ -1,8 +1,7 @@
 # apps/admin
 
-The management app: sign-in, the dashboard, the deck editor with its share dialog, the image
-library and instance settings. React and Vite, served by
-`apps/server` at `/app` (its build lands in the server's `dist/public/app`).
+Rules for agents working here. What it is, its public surface and how to test it are in
+[`README.md`](README.md).
 
 - It talks to the server only through `/api` (`src/api.ts`); it never imports `@daymark/db`.
   Validation uses the same zod schemas as the server, from `@daymark/core`.

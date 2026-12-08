@@ -30,7 +30,8 @@ Milestones are in [`docs/milestones/`](docs/milestones/), one file per milestone
 and pull requests in front matter, then the plan or a short record, then its open checks tagged
 `(agent)` or `(you)`. The table in [`docs/roadmap.md`](docs/roadmap.md) is generated from those
 files: when you start or finish a milestone, change its front matter and run `pnpm roadmap`; never
-edit the table by hand. `pnpm checks` lists every open check. Follow-ups (work left out, a known
+edit the table by hand. `pnpm checks` lists every open check and `pnpm later` every open Later item, whatever the
+milestone's status. Follow-ups (work left out, a known
 limit, a decision for the owner) go into the milestone's `## Later`, tagged the same way, in a
 pull request before the session ends: never only in chat. Ideas that change what Daymark does and
 need the owner's yes go into [`docs/proposals.md`](docs/proposals.md), in the studio's shared format;
@@ -94,8 +95,8 @@ packages/presentation  the deck renderer, framework-free TypeScript → its AGEN
 docker/                Dockerfile, compose.yml with RustFS, .env.example, the image smoke test
 e2e/                   Playwright end-to-end tests against the built server → its AGENTS.md
 legacy/                the old static page, a visual reference only → legacy/AGENTS.md
-scripts/               repository helpers (Node, type stripping): the roadmap table, open checks,
-                       the migration check
+scripts/               repository helpers (Node, type stripping): the roadmap table, open checks
+                       and Later items, the migration check
 docs/                  spec, brief, architecture, design, self-hosting, roadmap (generated), proposals,
                        milestones/, plans/
 ```
@@ -119,6 +120,7 @@ Node 24 (`.nvmrc`) and pnpm via Corepack (`corepack enable`). Run from the root:
 | Roadmap    | `pnpm roadmap` (`--check` in CI)               |
 | Migrations | `pnpm db:check` (fails on a missing migration) |
 | Checks     | `pnpm checks` (`--agent`, `--you`)             |
+| Later      | `pnpm later` (`--agent`, `--you`)              |
 | Smoke      | `node scripts/smoke.mts <base url>`            |
 | Legacy     | open `legacy/index.html` in a browser          |
 
@@ -160,6 +162,12 @@ Don't swap these without recording the decision in `docs/brief.md` in the same p
 - TypeScript strict, no `any`. Named exports. Shared compiler options live in
   `tsconfig.base.json`.
 - Comment the why, only where a reader would otherwise be surprised. One or two lines.
+- Each source file opens with a one- or two-line comment saying what it is for. Each package or
+  app has a `README.md` for people (what it does, its public surface, how to test it); a nested
+  `AGENTS.md` holds only rules for agents working in that folder.
+- Specs and plans, the superpowers skills' included, go in `docs/plans/`, named
+  `YYYY-MM-DD-<topic>-design.md` and `YYYY-MM-DD-<topic>.md`. Dated reviews, playtests and test
+  rounds go in `docs/reviews/`, named `YYYY-MM-DD-<topic>.md`.
 - Keep dependencies few; prefer the platform (`Intl`, `crypto`, `fetch`).
 - Colours, type, radii and spacing come from the design tokens in `docs/design.md`, defined once
   per app, never as hex values in a component.

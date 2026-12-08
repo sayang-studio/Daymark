@@ -1,7 +1,7 @@
 # packages/presentation
 
-The deck as visitors see it, used by public pages, the editor's preview and embeds (`embed.ts`,
-one moment as a small card for other websites).
+Rules for agents working here. What it is, its public surface and how to test it are in
+[`README.md`](README.md).
 
 - Framework-free TypeScript. `render.ts` turns a `PresentedDeck` into HTML on the server (pure:
   it takes `now`, escapes every value); `browser.ts` enhances that HTML in the browser.

@@ -16,7 +16,7 @@ its own `## Open checks` section for a later test round, and what was left for a
 ```markdown
 ---
 title: Sharing and access
-status: in progress # planned | in progress | done
+status: in progress # planned | in progress | blocked | done
 summary: Private, link and password access, short links, QR codes, dashboard visibility
 prs: [12]
 ---
@@ -38,14 +38,25 @@ What it brings (planned), or what shipped and where it lives (done).
 
 - `title` matches the heading after `# MN `. `summary` is one line for the roadmap table; quote it
   with single quotes when it holds `: `.
-- `status`: `planned` (nothing built), `in progress` (code still missing), `done` (code merged;
-  open checks may remain).
+- `status`: `planned` (nothing built), `in progress` (code still missing), `blocked` (waiting on
+  something outside the milestone; the body says what), `done` (code merged; open checks and
+  Later items may remain).
 - `prs`: every pull request that built it, `[]` until one exists.
 - `## Open checks` comes after the body, and `## Later` (when there is any) last. Every item in
-  both starts with `(agent)` or `(you)`; `pnpm checks` lists the open checks, and
-  `pnpm roadmap --check` fails on an untagged item in either.
+  both starts with `(agent)` or `(you)`; `pnpm checks` lists the open checks, `pnpm later` the
+  open Later items of every milestone, and `pnpm roadmap --check` fails on an untagged item in
+  either.
+- Status lives only in the front matter, decisions only in `docs/brief.md` and follow-ups only in
+  `## Later`: no prose status, decided or left-out sections.
 - After any change to the front matter or the open checks, run `pnpm roadmap`; CI runs
   `pnpm roadmap --check`.
+
+## Writing a new milestone file
+
+Before adding a `docs/milestones/mN.md`, search `docs/proposals.md` for what it covers
+(`grep -n -i "<words>" docs/proposals.md`). Delete a covered entry in the same pull request and open
+the milestone's body with “From the proposal raised YYYY-MM-DD”; narrow an entry covered in part to
+what is left.
 
 ## Before you write code
 
@@ -56,7 +67,8 @@ What it brings (planned), or what shipped and where it lives (done).
 3. Branch: `mN/<short-name>` (for example `m7/sharing`). Several milestones in a row: one branch
    and pull request each, each based on the previous milestone's branch.
 4. Set `status: in progress` in the front matter and run `pnpm roadmap`.
-5. For a larger milestone, write a plan in `docs/plans/` first.
+5. For a larger milestone, write a plan in `docs/plans/` first, named
+   `YYYY-MM-DD-<topic>-design.md` (a design or spec) or `YYYY-MM-DD-<topic>.md` (a plan).
 
 ## While building
 
