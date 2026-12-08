@@ -282,23 +282,10 @@ Avoid the typical appearance of generic admin dashboards and basic countdown wid
 
 ## 11. Future Possibilities
 
-The architecture should leave room for future functionality without requiring it in the initial implementation.
-
-Potential additions include:
-
-- Additional presentation layouts.
-- Theme and template libraries.
-- Video backgrounds.
-- Recurring events.
-- Countdown widgets that can be embedded on external websites.
-- Sharing individual events instead of entire decks.
-- Publicly discoverable decks.
-- Deck collaboration and shared ownership.
-- Importing and exporting complete decks.
-- API access.
-- Optional integrations with external image libraries.
-
-These features should not unnecessarily complicate the initial implementation.
+Ideas for what Daymark could do next live in [`proposals.md`](proposals.md). Every addition this
+section first listed (layouts, themes and templates, video backgrounds, recurring events, embeds,
+sharing one event, decks in search results, shared decks, import and export, API access, image
+providers) has shipped; see the milestones.
 
 ## Overall Goal
 

@@ -23,6 +23,7 @@ Fix a fact in its home and link to it from elsewhere; don't keep copies in sync.
 | A milestone's status, summary, pull requests | The front matter of `docs/milestones/mN.md`                             |
 | A milestone's scope or record                | The body of `docs/milestones/mN.md`                                     |
 | Open checks and follow-ups for a milestone   | `## Open checks` and `## Later` in `docs/milestones/mN.md`              |
+| Ideas waiting for the owner, and turned down | `docs/proposals.md`                                                     |
 | Rules for agents and contributors            | `AGENTS.md` and nested `AGENTS.md` files                                |
 | What Daymark is, how to start developing     | `README.md`                                                             |
 

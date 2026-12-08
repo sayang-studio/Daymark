@@ -85,9 +85,10 @@ days of real use). A short group word may follow the tag (`(you) [docker]`).
 
 **Skipped work is not a check.** Work you left out (a deferred review finding, a known limit, a
 follow-up you noticed, a decision for the owner) goes into the milestone's `## Later`, one item
-each, tagged `(agent)` or `(you)`: what to do, where, and why it waited. Work big enough to be a
-milestone of its own gets a new file with the next free number instead, `status: planned`, a
-summary and a short body, and a line in `## Later` pointing to it.
+each, tagged `(agent)` or `(you)`: what to do, where, and why it waited. A new idea that changes
+what Daymark does goes into `docs/proposals.md` under `## Open` (a `### Title`, a dated `From:`
+line, a short body) until the owner says yes; then it becomes a planned milestone, the next free
+number with `status: planned`, and leaves the proposals in the same pull request.
 
 **Follow-ups live in the repo.** Before you end a session, write every follow-up into a milestone
 file in a pull request: not only in chat or a pull request body, which the next agent won't read.
