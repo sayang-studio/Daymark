@@ -1,3 +1,4 @@
+// The sign-in screen: password, providers, sign-in links and the second step.
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 
 import { ApiError, PROVIDER_NAMES, api, type Instance, type Provider } from '../api';

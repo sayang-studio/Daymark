@@ -1,3 +1,4 @@
+// Tests for the countdown math, across zones and daylight saving changes.
 import { describe, expect, it } from 'vitest';
 
 import { countdown, openingIndex, zonedToInstant } from './time';

@@ -1,3 +1,4 @@
+// Tests for shared addresses and the days-left words.
 import { describe, expect, it } from 'vitest';
 
 import {

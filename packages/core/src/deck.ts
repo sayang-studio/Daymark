@@ -1,3 +1,4 @@
+// A deck's order, theme and the visitor snapshot the presentation renders.
 import { themePreset } from './themes';
 import { DEFAULT_THEME } from './theme-default';
 import type {

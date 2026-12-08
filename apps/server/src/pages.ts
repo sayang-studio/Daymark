@@ -1,3 +1,4 @@
+// The HTML pages the server renders around a deck, and their content security policies.
 import {
   BASE_FONTS,
   themeFonts,

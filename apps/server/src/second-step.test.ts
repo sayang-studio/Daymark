@@ -1,3 +1,5 @@
+// Tests for second steps at sign-in: authenticator codes, requiring one, and admins' password
+// links.
 import { createHmac } from 'node:crypto';
 
 import { getUser, secondStepOf, type Db, type User } from '@daymark/db';

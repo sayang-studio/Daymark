@@ -1,3 +1,4 @@
+// Everything @daymark/core offers, in one entry point.
 export type { Countdown, LocalDateTime } from './time';
 export { countdown, isLocalDateTime, isTimeZone, openingIndex, zonedToInstant } from './time';
 

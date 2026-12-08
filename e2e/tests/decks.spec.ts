@@ -1,3 +1,4 @@
+// Making decks and moments in the editor, and reordering them with a real mouse.
 import { expect, test, unique } from '../support/fixtures';
 import { mouseDrag } from '../support/mouse';
 

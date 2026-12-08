@@ -1,3 +1,4 @@
+// Queries for decks and their events, scoped to the signed-in person's membership.
 import { MAX_ALBUM, MAX_DECK_IMAGES, MAX_IMAGES, afterDayShow, momentYear } from '@daymark/core';
 import type {
   AfterDay,

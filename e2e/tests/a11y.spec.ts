@@ -1,3 +1,4 @@
+// Accessibility checks with axe on the public pages and the management app.
 import { expectNoSeriousA11yIssues } from '../support/axe';
 import { expect, test, unique } from '../support/fixtures';
 

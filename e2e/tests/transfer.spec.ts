@@ -1,3 +1,4 @@
+// Exporting a deck and importing it back.
 import { expect, test, unique } from '../support/fixtures';
 import { landscapePng } from '../support/images';
 

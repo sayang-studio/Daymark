@@ -1,3 +1,4 @@
+// Tests for deck icons.
 import { describe, expect, it } from 'vitest';
 
 import { squareCrop } from './icon';

@@ -1,3 +1,4 @@
+// Deck membership and roles: who may see and change which deck.
 import type { DeckInvitation, DeckMember, DeckRole, Membership } from '@daymark/core';
 import { and, asc, count, eq, inArray, isNotNull, isNull, max, ne } from 'drizzle-orm';
 

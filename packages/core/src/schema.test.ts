@@ -1,3 +1,4 @@
+// Tests for the domain schemas.
 import { describe, expect, it } from 'vitest';
 
 import { sampleDeck, sampleEvent } from './fixtures';

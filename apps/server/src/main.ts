@@ -1,3 +1,4 @@
+// Runs Daymark on Node: opens the database and storage, then serves the app.
 import { existsSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';

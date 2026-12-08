@@ -1,3 +1,4 @@
+// Tests for when a second step is required, and recovery codes.
 import { describe, expect, it } from 'vitest';
 
 import { makeRecoveryCodes, normalizeRecoveryCode, secondStepRequired } from './second-step';

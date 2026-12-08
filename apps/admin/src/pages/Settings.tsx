@@ -1,3 +1,4 @@
+// The settings screen for admins: how this Daymark behaves, apart from what the environment sets.
 import {
   COUNTDOWN_LAYOUTS,
   parseDomainList,

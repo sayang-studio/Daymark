@@ -1,3 +1,4 @@
+// Tests for importing iCalendar files and birthday lists.
 import { describe, expect, it } from 'vitest';
 
 import { ImportError, markDuplicates, readImport, type ImportCandidate } from './import';

@@ -1,3 +1,4 @@
+// Tests for loadConfig.
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';

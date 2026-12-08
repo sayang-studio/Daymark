@@ -1,3 +1,4 @@
+// Tests for the sign-up form's bot guard.
 import { describe, expect, it } from 'vitest';
 
 import { MAX_FORM_MS, MIN_FORM_MS, joinForms } from './join';

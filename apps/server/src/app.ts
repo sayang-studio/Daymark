@@ -1,3 +1,5 @@
+// Builds the Hono app from its adapters: every route of the API, the public pages and the
+// management app.
 import { randomBytes } from 'node:crypto';
 
 import {

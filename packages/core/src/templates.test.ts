@@ -1,3 +1,4 @@
+// Tests for the deck templates.
 import { describe, expect, it } from 'vitest';
 
 import { DeckCreateSchema, type EventCreate, type LibraryImage } from './api';

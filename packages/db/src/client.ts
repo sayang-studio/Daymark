@@ -1,3 +1,4 @@
+// Opens a database file on Node with better-sqlite3 and runs the migrations.
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

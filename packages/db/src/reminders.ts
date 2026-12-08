@@ -1,3 +1,4 @@
+// Queries for reminders: members' own, visitors' subscriptions and push devices.
 import {
   DEFAULT_REMINDER_TIME,
   type DeckReminders,

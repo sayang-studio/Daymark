@@ -1,3 +1,4 @@
+// Tests for byte ranges on the landing video.
 import { describe, expect, it } from 'vitest';
 
 import { withRange } from './ranges';

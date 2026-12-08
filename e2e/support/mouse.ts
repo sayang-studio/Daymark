@@ -1,3 +1,4 @@
+// Drag and drop with a real mouse, as a person does it.
 import type { Locator, Page } from '@playwright/test';
 
 /**

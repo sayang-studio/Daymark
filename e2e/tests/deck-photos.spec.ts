@@ -1,3 +1,4 @@
+// A deck's own photographs, shown behind its moments.
 import { expect, test, unique } from '../support/fixtures';
 import { landscapePng } from '../support/images';
 

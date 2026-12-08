@@ -1,3 +1,4 @@
+// Tests for reminders, push devices and visitors' subscriptions.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type Db } from './client';

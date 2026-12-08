@@ -1,3 +1,4 @@
+// Visual snapshots of the deck, one per countdown layout.
 import { FROZEN_NOW, LAYOUT_MOMENTS, openMoment } from '../support/deck';
 import { expect, test } from '../support/fixtures';
 

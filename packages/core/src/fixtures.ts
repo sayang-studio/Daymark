@@ -1,3 +1,4 @@
+// Fictional sample decks and events for tests.
 import type { Deck, DeckEvent } from './schema';
 
 /** Fictional sample data for tests. */

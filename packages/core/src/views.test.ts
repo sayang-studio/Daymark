@@ -1,3 +1,4 @@
+// Tests for counting views.
 import { describe, expect, it } from 'vitest';
 
 import { countsAsView, viewDay, viewDays } from './views';

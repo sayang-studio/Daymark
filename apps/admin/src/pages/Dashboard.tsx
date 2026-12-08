@@ -1,3 +1,4 @@
+// The dashboard: the signed-in person's decks as cards, and the top bar every screen shares.
 import {
   displayOrder,
   fillYears,

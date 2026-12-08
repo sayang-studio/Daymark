@@ -1,3 +1,4 @@
+// Queries for personal access tokens.
 import type { ApiToken, TokenScope } from '@daymark/core';
 import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
 

@@ -1,3 +1,4 @@
+// The deck editor: a deck's moments, photographs and words, with its live preview.
 import {
   COUNTDOWN_LAYOUTS,
   EventPatchSchema,

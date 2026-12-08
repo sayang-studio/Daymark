@@ -1,3 +1,4 @@
+// Tests for the import dialog's choices: the file's kind, the date order and the deck's name.
 import type { ImportCandidate } from '@daymark/core';
 import { describe, expect, it } from 'vitest';
 

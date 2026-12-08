@@ -1,3 +1,4 @@
+// Tests for withTheme, choosing a theme preset or inheriting one.
 import { describe, expect, it } from 'vitest';
 
 import { withTheme } from './ThemePicker';

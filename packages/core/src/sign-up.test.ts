@@ -1,3 +1,4 @@
+// Tests for the sign-up domain list.
 import { describe, expect, it } from 'vitest';
 
 import { EmailDomainSchema, InstanceSettingsSchema, DEFAULT_SETTINGS } from './schema';

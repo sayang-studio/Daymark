@@ -1,3 +1,4 @@
+// Tests for the zip reader and writer.
 import { describe, expect, it } from 'vitest';
 
 import { crc32, unzip, zip, ZipError } from './zip';

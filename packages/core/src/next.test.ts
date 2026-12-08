@@ -1,3 +1,4 @@
+// Tests for the next moment and the ones that arrived.
 import { describe, expect, it } from 'vitest';
 
 import { arrivedBetween, nextMoment } from './next';

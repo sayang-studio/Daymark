@@ -1,3 +1,4 @@
+// Tests for decks, events and settings.
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

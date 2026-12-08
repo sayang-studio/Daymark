@@ -1,3 +1,4 @@
+// Tests for the deck summaries shown on dashboard cards.
 import type { Deck, DeckEvent } from '@daymark/core';
 import { describe, expect, it } from 'vitest';
 

@@ -1,3 +1,4 @@
+// Tests for a moment's programme for the day.
 import { describe, expect, it } from 'vitest';
 
 import { presentDeck } from './deck';

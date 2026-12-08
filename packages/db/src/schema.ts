@@ -1,3 +1,4 @@
+// The Drizzle schema: every table in Daymark's database.
 import type {
   AfterDay,
   GuestBook,

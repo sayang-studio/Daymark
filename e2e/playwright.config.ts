@@ -1,3 +1,4 @@
+// Playwright's configuration: the browsers and how the tests run.
 import { defineConfig, devices } from '@playwright/test';
 
 // Each worker starts its own server from apps/server/dist (see support/server.ts): run

@@ -1,3 +1,4 @@
+// Tests for the offline service worker's rules.
 import { describe, expect, it } from 'vitest';
 
 import {

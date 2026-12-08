@@ -1,3 +1,4 @@
+// Everything @daymark/presentation offers the server, in one entry point.
 export type { KioskOptions, RenderOptions } from './render';
 export {
   countdownDigits,

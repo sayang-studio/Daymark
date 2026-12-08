@@ -1,3 +1,4 @@
+// The sign-in step that asks for a passkey or an authenticator app when this Daymark requires one.
 import { useState } from 'react';
 
 import { addPasskey, passkeysWork } from '../passkeys';

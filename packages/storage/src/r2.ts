@@ -1,3 +1,4 @@
+// An object store on a Cloudflare R2 binding.
 import { StorageKeySchema } from '@daymark/core';
 
 import type { ObjectStore, StoredSize } from './store';

@@ -1,3 +1,4 @@
+// Sharing a deck by link and by password.
 import type { Browser, Page } from '@playwright/test';
 
 import { expect, test, unique } from '../support/fixtures';

@@ -1,3 +1,4 @@
+// Queries for people's accounts.
 import {
   DEFAULT_SETTINGS,
   InstanceSettingsSchema,

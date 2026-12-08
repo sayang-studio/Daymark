@@ -1,3 +1,4 @@
+// Tests for the update check against Daymark's releases.
 import { describe, expect, it } from 'vitest';
 
 import { TAGS_URL, newestRelease, parseVersion, updateChecker } from './update';

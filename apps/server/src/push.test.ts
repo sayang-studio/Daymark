@@ -1,3 +1,4 @@
+// Tests for web push: encryption, VAPID and sending.
 import { webcrypto } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';

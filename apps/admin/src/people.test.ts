@@ -1,3 +1,4 @@
+// Tests for the people screen's words: last seen, second steps and device names.
 import { describe, expect, it } from 'vitest';
 
 import { deviceName } from './passkeys';

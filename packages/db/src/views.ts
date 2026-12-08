@@ -1,3 +1,4 @@
+// Queries for deck view counts.
 import { and, eq, gte, inArray, lte, sql, sum } from 'drizzle-orm';
 
 import type { Db } from './db';

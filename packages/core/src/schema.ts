@@ -1,3 +1,4 @@
+// The zod schemas of Daymark's domain: decks, events, images, themes and settings.
 import { z } from 'zod';
 
 import { FONT_IDS } from './fonts';

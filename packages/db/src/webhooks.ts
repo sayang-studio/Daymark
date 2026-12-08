@@ -1,3 +1,4 @@
+// Queries for decks' webhooks.
 import type { Deck, Webhook } from '@daymark/core';
 import { eq } from 'drizzle-orm';
 

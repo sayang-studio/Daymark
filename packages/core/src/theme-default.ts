@@ -1,3 +1,4 @@
+// The default theme.
 import type { Theme } from './schema';
 import { themePreset } from './themes';
 

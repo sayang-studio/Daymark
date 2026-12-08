@@ -1,3 +1,4 @@
+// The image library screen, where admins keep the collections every owner picks images from.
 import { CollectionSchema, type LibraryCollection, type LibraryImage } from '@daymark/core';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
