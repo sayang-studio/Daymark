@@ -24,8 +24,11 @@ Fix a fact in its home and link to it from elsewhere; don't keep copies in sync.
 | A milestone's scope or record                | The body of `docs/milestones/mN.md`                                     |
 | Open checks and follow-ups for a milestone   | `## Open checks` and `## Later` in `docs/milestones/mN.md`              |
 | Ideas waiting for the owner, and turned down | `docs/proposals.md`                                                     |
+| A dated spec or plan for one piece of work   | `docs/plans/YYYY-MM-DD-<topic>-design.md` and `YYYY-MM-DD-<topic>.md`   |
+| A dated review, playtest or test round       | `docs/reviews/YYYY-MM-DD-<topic>.md`                                    |
 | Rules for agents and contributors            | `AGENTS.md` and nested `AGENTS.md` files                                |
 | What Daymark is, how to start developing     | `README.md`                                                             |
+| What a package or app does, how to test it   | Its own `README.md`                                                     |
 
 ## Steps
 

@@ -34,20 +34,23 @@ build, and decisions the owner was asked for in chat and hasn't answered.
   - questions asked in chat and not answered
   - `(you)` open checks: count, and name the ones that block the next milestone or the launch
   - `## Open questions` in milestone files, and `(you)` items under `## Later`
+    (`node scripts/roadmap.mts later --you` lists them, newest milestone first)
   - setup only the owner can do: a domain, a server, repository secrets and variables
 
   Every item here must come from something you checked just now (a command's output, a file, an
   unanswered question in this chat), never from an agent's report or your memory of an earlier
   state.
 
-- **Blocked:** a PR with failing CI or conflicts, a milestone that needs another one first (the
+- **Blocked:** a milestone with `status: blocked` (its body says on what), a PR with failing CI or
+  conflicts, a milestone that needs another one first (the
   core model before the server, the server before the management app).
 - **Next, at most three, each with one line of why.** Rules, in order:
   1. Finish what's in flight: merge green PRs, fix red ones.
   2. Something the owner asked for and not yet started.
   3. A browser test round, when `(agent)` checks are many and recent work has settled.
   4. Planned milestones in roadmap order, respecting what each needs first.
-  5. `(agent)` items under `## Later` in done milestones, when nothing above is waiting.
+  5. `(agent)` items under `## Later` in done milestones (`node scripts/roadmap.mts later --agent`),
+     when nothing above is waiting.
 
   Don't suggest two at once that touch the same files.
 
@@ -58,7 +61,7 @@ owner is on a phone) and draw one card with `show_widget`, top to bottom:
 
 1. **Headline:** one sentence on where things stand, e.g. “M2 and M8 are in review; nothing waits
    on you.”
-2. **Numbers row:** milestones done / in progress / planned; open checks `agent` / `you`; open PRs.
+2. **Numbers row:** milestones done / in progress / blocked / planned; open checks `agent` / `you`; open PRs.
 3. **Next:** up to three cards, each with a title, the reason, and a button that calls
    `sendPrompt` with the request (“Start M3”, “Merge #4”).
 4. **Waiting on you:** each item with what to do. Empty: say “Nothing waits on you.”
