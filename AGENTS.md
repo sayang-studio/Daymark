@@ -23,6 +23,8 @@ Read before making choices:
   model.
 - [`docs/design.md`](docs/design.md): the approved design canvas and its tokens. UI work follows
   the canvas; a screen that isn't on it gets designed there first.
+- [`docs/proposals.md`](docs/proposals.md): ideas waiting for the owner's yes, and those turned
+  down.
 
 Milestones are in [`docs/milestones/`](docs/milestones/), one file per milestone: status, summary
 and pull requests in front matter, then the plan or a short record, then its open checks tagged
@@ -30,7 +32,9 @@ and pull requests in front matter, then the plan or a short record, then its ope
 files: when you start or finish a milestone, change its front matter and run `pnpm roadmap`; never
 edit the table by hand. `pnpm checks` lists every open check. Follow-ups (work left out, a known
 limit, a decision for the owner) go into the milestone's `## Later`, tagged the same way, in a
-pull request before the session ends: never only in chat.
+pull request before the session ends: never only in chat. Ideas that change what Daymark does and
+need the owner's yes go into [`docs/proposals.md`](docs/proposals.md), in the studio's shared format;
+a yes turns one into a planned milestone.
 
 ## Skills
 
@@ -92,7 +96,8 @@ e2e/                   Playwright end-to-end tests against the built server → 
 legacy/                the old static page, a visual reference only → legacy/AGENTS.md
 scripts/               repository helpers (Node, type stripping): the roadmap table, open checks,
                        the migration check
-docs/                  spec, brief, architecture, design, self-hosting, roadmap (generated), milestones/, plans/
+docs/                  spec, brief, architecture, design, self-hosting, roadmap (generated), proposals,
+                       milestones/, plans/
 ```
 
 A folder marked with a milestone doesn't exist yet. When you add one, update this map, the table
