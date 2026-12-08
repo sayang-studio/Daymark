@@ -381,7 +381,7 @@ export function landingPage({
     indexed,
     assets,
     css: CSS,
-    head: `${fontPreloads(assets)}\n${structuredData(url, image)}`,
+    head: `${fontPreloads(assets, ['cormorant-garamond-latin-400-normal'])}\n${structuredData(url, image)}`,
   })}
 <body>
 ${siteHeader(canJoin, { how: '#how', selfHost: '#self-host' })}
