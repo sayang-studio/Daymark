@@ -1,3 +1,4 @@
+// Tests for moveTo, the list reordering behind drag and drop.
 import { describe, expect, it } from 'vitest';
 
 import { moveTo } from './reorder';

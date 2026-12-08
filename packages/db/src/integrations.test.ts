@@ -1,3 +1,4 @@
+// Tests for personal access tokens, webhooks and photo credits.
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 

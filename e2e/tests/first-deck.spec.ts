@@ -1,3 +1,4 @@
+// A new owner's first deck, the empty states and templates.
 import { test as base, expect, type Page } from '@playwright/test';
 
 import { expectNoSeriousA11yIssues } from '../support/axe';

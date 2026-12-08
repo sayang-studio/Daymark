@@ -1,3 +1,4 @@
+// Tests for telling iOS apart when offering to add a deck to the Home Screen.
 import { describe, expect, it } from 'vitest';
 
 import { isIos } from './install';

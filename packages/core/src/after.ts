@@ -1,3 +1,4 @@
+// What happens after a moment's day: when it is over, and what a deck does with it.
 import type { AfterDay, Deck, DeckEvent } from './schema';
 import { daysUntil, nextDayStart } from './share';
 import { isCovered } from './reveal';

@@ -1,3 +1,4 @@
+// The admins' settings screen.
 import { expect, test, unique } from '../support/fixtures';
 
 test('the settings screen keeps registration closed without mail, lists domains and switches image sources', async ({

@@ -1,3 +1,4 @@
+// The object store interface, and its folder and S3-compatible stores.
 import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 

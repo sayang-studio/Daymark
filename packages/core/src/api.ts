@@ -1,3 +1,4 @@
+// The zod schemas for the API's input, shared by the server and the management app.
 import { z } from 'zod';
 
 import {

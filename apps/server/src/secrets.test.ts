@@ -1,3 +1,4 @@
+// Tests for sealing secrets and hashing tokens, with older secrets still opening.
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';

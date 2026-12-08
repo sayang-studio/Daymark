@@ -1,3 +1,4 @@
+// The image library: admins keep collections, owners pick from them.
 import type { APIRequestContext } from '@playwright/test';
 
 import { expectNoSeriousA11yIssues } from '../support/axe';

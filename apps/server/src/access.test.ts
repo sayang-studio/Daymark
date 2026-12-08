@@ -1,3 +1,4 @@
+// Tests for deck passwords (M46).
 import { scryptSync } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';

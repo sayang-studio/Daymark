@@ -1,3 +1,4 @@
+// Renders a deck to HTML on the server: pure, given `now`, with every value escaped.
 import type {
   ImageSource,
   PresentedBackdrop,

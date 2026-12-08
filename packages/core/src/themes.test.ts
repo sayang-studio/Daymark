@@ -1,3 +1,4 @@
+// Tests for the themes.
 import { describe, expect, it } from 'vitest';
 
 import { FONT_IDS, FONTS } from './fonts';

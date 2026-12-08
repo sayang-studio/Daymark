@@ -1,3 +1,4 @@
+// Tests for rendering a deck.
 import {
   DEFAULT_THEME,
   resolveTheme,

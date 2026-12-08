@@ -1,3 +1,4 @@
+// The people screen for admins: everyone's accounts, invitations and second steps.
 import {
   NO_QUOTAS,
   formatBytes,

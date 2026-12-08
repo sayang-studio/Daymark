@@ -1,3 +1,4 @@
+// A deck for the visual snapshots: a frozen clock, one moment per layout, and opening a moment.
 import { expect, type Page } from '@playwright/test';
 
 import type { Moment } from './api';

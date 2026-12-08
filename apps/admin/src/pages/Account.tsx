@@ -1,3 +1,5 @@
+// The account screen: everyone's own name, email, password, devices, passkeys, providers and
+// tokens.
 import { useEffect, useState, type FormEvent } from 'react';
 
 import { ApiError, api, type Instance, type Me } from '../api';

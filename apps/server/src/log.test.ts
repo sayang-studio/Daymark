@@ -1,3 +1,4 @@
+// Tests for safeError, which keeps secrets out of the log.
 import { describe, expect, it } from 'vitest';
 
 import { safeError } from './log';

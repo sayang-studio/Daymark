@@ -1,3 +1,4 @@
+// Tests for the first-deck guide and the deck it makes.
 import { DEFAULT_SETTINGS, DeckCreateSchema, type LibraryImage } from '@daymark/core';
 import { describe, expect, it } from 'vitest';
 

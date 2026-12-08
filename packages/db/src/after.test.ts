@@ -1,3 +1,4 @@
+// Tests for memories, the archive and a year in review.
 import { DeckSchema, zonedToInstant, type EventCreate } from '@daymark/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 

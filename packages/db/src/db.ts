@@ -1,3 +1,4 @@
+// The Db type every query takes, on any SQLite driver.
 import { sql } from 'drizzle-orm';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 

@@ -1,3 +1,4 @@
+// Screens reached from a link: accepting an invitation, and forgetting or resetting a password.
 import { useEffect, useState, type FormEvent } from 'react';
 
 import type { DeckRole } from '@daymark/core';

@@ -1,3 +1,5 @@
+// A combobox for picking or naming an image library collection, with matches highlighted as you
+// type.
 import type { LibraryCollection } from '@daymark/core';
 import { useId, useRef, useState, type ReactNode } from 'react';
 

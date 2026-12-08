@@ -1,3 +1,4 @@
+// Tests for the print options and printed dates.
 import { describe, expect, it } from 'vitest';
 
 import { doorDay, printDate, printDaysLeft, printOptions, printPath } from './print';

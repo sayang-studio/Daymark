@@ -1,3 +1,4 @@
+// Tests for decks' web app manifests.
 import { describe, expect, it } from 'vitest';
 
 import { deckIcons, deckManifest, iconSource, iconVersion } from './install';

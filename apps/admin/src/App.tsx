@@ -1,3 +1,4 @@
+// The management app's shell: who is signed in, and which screen each address under /app opens.
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 
 import { ApiError, api, type Instance, type Me } from './api';

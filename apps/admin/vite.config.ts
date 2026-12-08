@@ -1,3 +1,4 @@
+// Vite's configuration for the management app.
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 

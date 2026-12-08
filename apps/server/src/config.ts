@@ -1,3 +1,4 @@
+// Reads and checks Daymark's configuration from the environment.
 import { join, resolve } from 'node:path';
 
 import { z } from 'zod';

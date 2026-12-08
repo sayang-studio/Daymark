@@ -1,3 +1,4 @@
+// Visitors' views, the health check and the update check.
 import { expectNoSeriousA11yIssues } from '../support/axe';
 import { expect, test, unique } from '../support/fixtures';
 

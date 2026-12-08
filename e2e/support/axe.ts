@@ -1,3 +1,4 @@
+// Fails a test on serious or critical accessibility findings from axe.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 

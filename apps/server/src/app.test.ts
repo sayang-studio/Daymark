@@ -1,3 +1,4 @@
+// Tests for the app's routes: health, view counts, the update notice and the rest.
 import { scryptSync } from 'node:crypto';
 import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

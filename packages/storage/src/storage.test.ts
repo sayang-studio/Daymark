@@ -1,3 +1,4 @@
+// Tests for the folder and S3 stores and preparing images.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

@@ -1,3 +1,4 @@
+// Reordering a list by drag or keyboard, and the hook that saves the new order.
 import { useState, type DragEvent } from 'react';
 
 /** `ids` with `id` moved to `to`, clamped to the list. */

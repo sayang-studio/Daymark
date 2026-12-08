@@ -1,3 +1,4 @@
+// Tests for the demo decks.
 import { eventInstant, presentDeck, type LibraryImage, type InstanceSettings } from '@daymark/core';
 import { describe, expect, it } from 'vitest';
 

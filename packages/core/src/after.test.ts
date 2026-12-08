@@ -1,3 +1,4 @@
+// Tests for what happens after a moment's day.
 import { describe, expect, it } from 'vitest';
 
 import {

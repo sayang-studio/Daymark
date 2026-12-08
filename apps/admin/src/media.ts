@@ -1,3 +1,4 @@
+// Image addresses for the management app, and sorting picked files into a video and its still.
 import type { ImageSource } from '@daymark/core';
 
 /** Where the app shows an image from: uploads and the library at the size it needs. */

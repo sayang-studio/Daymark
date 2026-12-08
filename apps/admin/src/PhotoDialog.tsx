@@ -1,3 +1,4 @@
+// The dialog for one photograph's details: its focal point and its words for screen readers.
 import type { ImageInput } from '@daymark/core';
 import { useState } from 'react';
 

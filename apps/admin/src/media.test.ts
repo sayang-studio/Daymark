@@ -1,3 +1,4 @@
+// Tests for videoPick: a clip and its still from the picked files (M27).
 import { describe, expect, it } from 'vitest';
 
 import { mediaUrl, videoPick } from './media';

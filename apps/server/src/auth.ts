@@ -1,3 +1,4 @@
+// Sign-in with Better Auth: passwords, providers, sign-in links, second steps and invitations.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';

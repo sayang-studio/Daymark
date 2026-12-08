@@ -1,3 +1,4 @@
+// A deck on the Home Screen and offline, and the editor on a phone.
 import { devices, type Page } from '@playwright/test';
 
 import { expectNoSeriousA11yIssues } from '../support/axe';

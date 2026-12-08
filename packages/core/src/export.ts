@@ -1,3 +1,4 @@
+// The deck export format, every version of it, and reading it back.
 import { z } from 'zod';
 
 import {

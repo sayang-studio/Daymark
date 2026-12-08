@@ -1,3 +1,4 @@
+// Tests for which decks are discoverable and how they are indexed.
 import { describe, expect, it } from 'vitest';
 
 import { presentDeck } from './deck';

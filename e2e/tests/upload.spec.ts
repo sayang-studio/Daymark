@@ -1,3 +1,4 @@
+// Uploading photographs through the file chooser.
 import { expect, test, unique } from '../support/fixtures';
 import { inspect, landscapePng, portraitJpegWithExif } from '../support/images';
 

@@ -1,3 +1,4 @@
+// Tests for backups and their schedule.
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

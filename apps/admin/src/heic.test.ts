@@ -1,3 +1,4 @@
+// Tests for converting HEIC uploads (M6).
 import { describe, expect, it } from 'vitest';
 
 import { HEIC_ADVICE, isHeic, uploadable } from './heic';

@@ -1,3 +1,4 @@
+// Small shared pieces of the management app's interface: icons, the brand mark, switches.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { Link } from './router';

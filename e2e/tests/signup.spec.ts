@@ -1,3 +1,4 @@
+// The first sign-up on an empty instance.
 import { test as base, expect } from '@playwright/test';
 
 import { startDaymark, type Daymark } from '../support/server';

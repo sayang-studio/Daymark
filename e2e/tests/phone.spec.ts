@@ -1,3 +1,4 @@
+// A deck on a phone: every moment fits, and swiping moves between them.
 import type { Page } from '@playwright/test';
 
 import { FROZEN_NOW, LAYOUT_MOMENTS, openMoment } from '../support/deck';

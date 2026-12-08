@@ -1,3 +1,4 @@
+// Tests for reveals: covered moments and when they open.
 import { describe, expect, it } from 'vitest';
 
 import { DeckCreateSchema, EventPatchSchema } from './api';

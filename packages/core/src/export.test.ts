@@ -1,3 +1,4 @@
+// Tests for exporting decks and reading every export version.
 import { describe, expect, it } from 'vitest';
 
 import { EXPORT_FORMAT, EXPORT_VERSION, exportDeck, parseDeckExport } from './export';

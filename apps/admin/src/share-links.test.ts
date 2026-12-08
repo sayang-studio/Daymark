@@ -1,3 +1,4 @@
+// Tests for the share dialog's links and embed code.
 import type { Deck, DeckEvent } from '@daymark/core';
 import { describe, expect, it } from 'vitest';
 

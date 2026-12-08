@@ -1,3 +1,4 @@
+// Tests for the rate limits.
 import { describe, expect, it } from 'vitest';
 
 import { ADDRESS_RULES, PERSON_RULES, rateLimits } from './limits';

@@ -1,3 +1,4 @@
+// Queries for invitations, to the instance and to a deck.
 import type { DeckRole, UserRole } from '@daymark/core';
 import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 

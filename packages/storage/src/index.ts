@@ -1,3 +1,4 @@
+// Everything @daymark/storage offers without native modules, in one entry point.
 export {
   StorageRefused,
   folderStore,

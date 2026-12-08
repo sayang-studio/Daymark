@@ -1,3 +1,4 @@
+// Picking an image from the library, by collection or by searching.
 import type { LibraryCollection, LibraryImage } from '@daymark/core';
 import { useEffect, useState } from 'react';
 

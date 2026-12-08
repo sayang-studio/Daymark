@@ -1,3 +1,4 @@
+// Tests for searching the library: the collection combobox and the library picker.
 import type { LibraryCollection, LibraryImage } from '@daymark/core';
 import { describe, expect, it } from 'vitest';
 

@@ -1,3 +1,4 @@
+// Tests for embeds.
 import {
   DEFAULT_THEME,
   THEMES,

@@ -1,3 +1,4 @@
+// Tests for the mailer that sends through Cloudflare Email Sending.
 import { describe, expect, it } from 'vitest';
 
 import { emailSendingMailer, parseSender, type EmailBinding } from './cf-mail';

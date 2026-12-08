@@ -1,3 +1,4 @@
+// Tests for the iCalendar files.
 import { describe, expect, it } from 'vitest';
 
 import {

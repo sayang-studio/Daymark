@@ -1,3 +1,4 @@
+// Tests for display order, themes and the visitor snapshot.
 import { describe, expect, it } from 'vitest';
 
 import { displayOrder, presentDeck, resolveTheme } from './deck';

@@ -1,3 +1,4 @@
+// Tests for the Cloudflare Images binding: resizing, cards and icons.
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
