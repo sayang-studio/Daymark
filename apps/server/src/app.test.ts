@@ -1199,9 +1199,9 @@ describe('search engines', () => {
 
   it('keeps the landing page under its size budget', async () => {
     // About 36 KB (9 KB gzipped) with M13's FAQ, whose answers FAQPage must repeat, M40's features
-    // and the footer's privacy link; raise the budget only on purpose: it is the first paint.
-    // Screenshots load lazily.
-    const BUDGET = 37 * 1024;
+    // and the footer's privacy link, and the fallback font faces that keep the headline from
+    // jumping; raise the budget only on purpose: it is the first paint. Screenshots load lazily.
+    const BUDGET = 38 * 1024;
     const bytes = (await (await app.request('/')).arrayBuffer()).byteLength;
     expect(bytes).toBeLessThan(BUDGET);
   });
