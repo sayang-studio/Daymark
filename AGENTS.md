@@ -95,6 +95,8 @@ packages/storage       image storage (a folder, S3-compatible or R2), resizing (
 packages/presentation  the deck renderer, framework-free TypeScript → its AGENTS.md
 docker/                Dockerfile, compose.yml with RustFS, .env.example, the image smoke test
 e2e/                   Playwright end-to-end tests against the built server → its AGENTS.md
+integrations/          home-assistant: a HACS integration in Python, to move to a repository of its own;
+                       its README says how to test it
 legacy/                the old static page, a visual reference only → legacy/AGENTS.md
 scripts/               repository helpers (Node, type stripping): the roadmap table, open checks
                        and Later items, the migration check

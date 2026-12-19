@@ -69,5 +69,6 @@ milestone first, with the same tags.
 | [M47 After 1.0](milestones/m47.md) | Planned |  | Ideas and scale work for after the first release, gathered from every milestone's Later |
 | [M48 Sayang touches](milestones/m48.md) | Done | 2 | Mochi on the missing-deck page and in the site footer, and a softer, rounder app icon |
 | [M49 Daymark for Android](milestones/m49.md) | In progress | 13 | An Android app for Google Play to see, make and edit decks, with home screen widgets, for any Daymark server |
+| [M50 Home Assistant integration](milestones/m50.md) | In progress | 4 | A HACS integration with each deck's next moment, days left, calendar and picture in Home Assistant |
 
 <!-- milestones:end -->

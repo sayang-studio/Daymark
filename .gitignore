@@ -39,3 +39,9 @@ playwright-report/
 # Rendered library images (.claude/skills/library-images)
 .claude/skills/library-images/out/
 .claude/skills/video/out/
+
+# Python, for integrations/home-assistant
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
