@@ -56,6 +56,12 @@ const SCREENS: Screen[] = [
     last: /New accounts are by invitation/,
   },
   {
+    name: 'sign-in-password',
+    path: '/app/',
+    open: (page) => page.getByRole('button', { name: 'Use a password instead' }).click(),
+    last: /New accounts are by invitation/,
+  },
+  {
     name: 'sign-in-open',
     path: '/app/',
     instance: { signUp: 'open' },
@@ -109,6 +115,47 @@ const shot = async (page: Page, name: string) => {
 };
 
 test.use({ reducedMotion: 'reduce' });
+
+test('the password waits behind a link where there is another way in', async ({
+  page,
+  daymark,
+}) => {
+  let instance: Partial<typeof INSTANCE> = { providers: ['google'], magicLink: false };
+  await page.route('**/api/instance', (route) =>
+    route.fulfill({ json: { ...INSTANCE, baseUrl: daymark.url, ...instance } }),
+  );
+  const password = page.getByLabel('Password', { exact: true });
+  const open = page.getByRole('button', { name: 'Use a password instead' });
+
+  await page.goto('/app/');
+  await expect(open).toBeVisible();
+  await expect(password).toBeHidden();
+  await expect(page.getByText('Keep me signed in on this device')).toBeHidden();
+  // The link asks for the email first; with it typed, Enter goes straight to the password.
+  await open.click();
+  await expect(page.getByLabel('Email')).toBeFocused();
+  await expect(password).toBeVisible();
+  await page.reload();
+  await page.getByLabel('Email').fill('ada@example.test');
+  await page.getByLabel('Email').press('Enter');
+  await expect(password).toBeFocused();
+
+  // Where mail works, the email's own button sends a link instead.
+  instance = { providers: [], magicLink: true };
+  await page.goto('/app/');
+  await expect(page.getByRole('button', { name: 'Email me a sign-in link' })).toBeVisible();
+  await expect(password).toBeHidden();
+
+  // Someone whose provider failed, or whose address was just confirmed, finds it open.
+  await page.goto('/app/sign-in?confirmed=1');
+  await expect(password).toBeVisible();
+
+  // With only passkeys beside it the password stays: not everyone has made one.
+  instance = { providers: [], magicLink: false };
+  await page.goto('/app/');
+  await expect(password).toBeVisible();
+  await expect(open).toBeHidden();
+});
 
 test('each provider’s button has its logo, and its whole name at every size', async ({
   page,
