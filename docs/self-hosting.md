@@ -321,9 +321,8 @@ breaking change would come as `/api/v2` beside it. `/api/docs` has a REST sensor
 Home Assistant and the code to check a webhook's signature.
 
 **Home Assistant** has an integration of its own, in
-[`integrations/home-assistant`](../integrations/home-assistant/README.md): copy its
-`custom_components/daymark` into Home Assistant's `config/custom_components`, restart, and add
-Daymark with your server's address and a read-only token. Each deck gets its next moment, the days
+[github.com/sayang-studio/daymark-home-assistant](https://github.com/sayang-studio/daymark-home-assistant): add that address in HACS as a
+custom repository of type Integration, download Daymark, restart Home Assistant, and add Daymark with your server's address and a read-only token. Each deck gets its next moment, the days
 left, a calendar and a picture.
 
 To keep a deck on a **TV or a tablet on the wall**, open its kiosk link, `/d/<deck>?kiosk` (Share and
