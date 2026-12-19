@@ -22,6 +22,8 @@ const CSS = `
 .hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:64px;align-items:center;padding-top:56px;padding-bottom:96px}
 .hero-text{display:flex;flex-direction:column;gap:28px}
 h1{font-size:clamp(48px,6vw,84px)}
+/* A laptop's low window: the pictures clear its foot. */
+@media (min-width:1100px) and (max-height:800px){.hero{padding-top:24px}}
 .closing .wrap{padding-top:120px;padding-bottom:120px}.closing h2{font-size:clamp(40px,5vw,64px)}
 .faq{display:flex;flex-direction:column;gap:48px;padding-top:96px;padding-bottom:96px}
 .lead{max-width:520px}
