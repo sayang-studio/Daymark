@@ -507,6 +507,11 @@ textarea.field {
   flex-direction: column;
   gap: 28px;
 }
+.signin-ways {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 .signin h1 {
   margin: 0;
   font-family: var(--serif);
@@ -594,6 +599,94 @@ textarea.field {
   font-weight: 500;
   font-size: 44px;
   line-height: 1.1;
+}
+/* Beside the form, the picture is as high as the window and stays put, so its words always show. */
+@media (min-width: 1112px) {
+  .signin aside {
+    position: sticky;
+    top: 16px;
+    align-self: flex-start;
+    height: calc(100vh - 32px);
+    height: calc(100dvh - 32px);
+    min-height: 0;
+  }
+}
+/* A laptop's window, wide but low: the same screen, set tighter, so it fits without scrolling. */
+@media (min-width: 900px) and (min-height: 600px) and (max-height: 900px) {
+  .signin {
+    flex-wrap: nowrap;
+    min-height: 100dvh;
+  }
+  .signin main {
+    flex: 1 0 448px;
+    padding: 20px 24px;
+  }
+  .signin aside {
+    position: sticky;
+    top: 16px;
+    flex: 1 1 400px;
+    align-self: flex-start;
+    height: calc(100dvh - 32px);
+    min-height: 0;
+  }
+  .signin aside .words {
+    left: 36px;
+    right: 36px;
+    bottom: 36px;
+  }
+  .signin aside .words span:last-child {
+    font-size: 36px;
+  }
+  .signin-body {
+    padding: 12px 0;
+  }
+  .signin-card {
+    gap: 14px;
+  }
+  .signin h1 {
+    font-size: 38px;
+  }
+  .signin form {
+    gap: 10px;
+  }
+  .signin .field-group {
+    gap: 4px;
+  }
+  .signin .field,
+  .signin .btn-primary,
+  .signin .btn-tall {
+    height: 44px;
+    min-height: 44px;
+  }
+  .signin-ways {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .signin-ways .btn {
+    padding: 0 8px;
+    font-size: 15px;
+  }
+  .signin-ways .btn:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .signin .notice {
+    padding: 10px 14px;
+  }
+}
+@media (min-width: 900px) and (min-height: 600px) and (max-height: 780px) {
+  .signin main {
+    padding: 16px 24px 14px;
+  }
+  .signin-body {
+    padding: 6px 0;
+  }
+  .signin-card {
+    gap: 11px;
+  }
+  .signin form {
+    gap: 8px;
+  }
 }
 @keyframes kenburns {
   0% {
