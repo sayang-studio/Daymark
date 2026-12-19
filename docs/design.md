@@ -65,6 +65,11 @@ It has two pages:
   advent doors; and, from M44, deck settings' Photographs section and the deck's photographs as
   one background behind the moments (a moment's own covering them, a covered moment sealed).
 
+The sign-in screens are drawn for a tall window. In one at least 900 px wide and 600 to 900 px high
+the same parts are set tighter, with the other ways to sign in two to a row, so nothing scrolls;
+beside the form the picture is always as high as the window (`.signin` in
+`apps/admin/src/styles.css`).
+
 The five countdown layouts and the editor's choice between them (M11) are on their own canvas:
 [Daymark — countdown layouts](https://claude.ai/artifact/9MtCyGTttk5z7s5WqPxfEs).
 
