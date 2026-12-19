@@ -443,6 +443,8 @@ export const deckViews = sqliteTable(
 /**
  * Personal access tokens (M29): a person's scripts and dashboards use one instead of a session.
  * Only a SHA-256 of the token is kept; `prefix` is its first characters, to tell tokens apart.
+ * The Android app's sign-in (M49) is a row here too, with `kind` `app`: it ends with the person's
+ * sessions, and its expiry moves on while the app is used.
  */
 export const apiTokens = sqliteTable(
   'api_tokens',
@@ -455,6 +457,9 @@ export const apiTokens = sqliteTable(
     scope: text('scope', { enum: ['read', 'write'] }).notNull(),
     tokenHash: text('token_hash').notNull(),
     prefix: text('prefix').notNull(),
+    kind: text('kind', { enum: ['personal', 'app'] })
+      .notNull()
+      .default('personal'),
     createdAt: createdAt(),
     /** Null: until revoked. */
     expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
@@ -465,6 +470,20 @@ export const apiTokens = sqliteTable(
     index('api_tokens_user').on(t.userId),
   ],
 );
+
+/**
+ * One-time codes that carry a sign-in from the browser to the Android app (M49): the code's
+ * peppered hash, whom it signs in and the PKCE challenge only the app that asked can answer.
+ * Deleted as they are used.
+ */
+export const appCodes = sqliteTable('app_codes', {
+  codeHash: text('code_hash').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  challenge: text('challenge').notNull(),
+  expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+});
 
 /**
  * A deck's webhook (M29): Daymark posts to `url` when one of its moments arrives, signed with

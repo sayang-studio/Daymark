@@ -343,6 +343,11 @@ ${siteHeader(options.canJoin, { how: '/#how', selfHost: '/self-hosting' })}
 <dl class="qa">${kept}</dl>
 </div></section>
 ${providers}
+<section class="wrap policy" id="android">
+<h2>The Android app.</h2>
+<p>Daymark for Android talks only to the Daymark you sign in to, this one or your own. It sends your sign-in, the decks and moments you write and the photographs you choose, made smaller and without the place they were taken. It has no analytics, ads or trackers, and reads nothing else on your phone.</p>
+<p>The app keeps a copy of your decks on the phone, so you can read them offline and on your home screen, and a key that signs you in, kept in Android’s secure storage. Signing out removes the key and the app’s copy of your decks; a widget keeps the last moments it showed until you remove it or the app. Android’s backups leave all of it out.</p>
+</section>
 <section class="wrap policy">
 <h2>Who sees it.</h2>
 <p>Your decks are seen by the people you share them with, and a deck you make public by anyone with its link. The admin of this Daymark can see accounts and open any deck, to look after the site and deal with reports. No one else gets your data: Daymark serves its own fonts and pictures. Photographs picked from Unsplash or Pexels load from their servers, as those services ask.</p>

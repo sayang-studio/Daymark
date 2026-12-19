@@ -85,6 +85,7 @@ through. Its tests: `node --test .claude/hooks/`.
 ```
 apps/server            Hono: configuration, the JSON API and /mcp, auth, public decks, the landing page;
                        main.ts runs it on Node, worker.ts on Cloudflare Workers
+apps/mobile            Android app, Expo and React Native, with the home screen widgets (Kotlin)
 apps/admin             management app, React and Vite, served at /app → its AGENTS.md
 packages/core          domain types, zod schemas (also the API's input), countdown math, export
 packages/db            Drizzle schema, migrations (drizzle/) and member-scoped queries on SQLite
@@ -155,6 +156,8 @@ Don't swap these without recording the decision in `docs/brief.md` in the same p
   `sharp` for resizing on Node, the Images binding on Workers; video backgrounds with `ffmpeg` on
   Node (in the Docker image) and the Media Transformations binding on Workers.
 - **Management app:** React and Vite.
+- **Android app:** Expo and React Native (`apps/mobile`), Google Play only, over the JSON API with
+  its own sign-in; the native project is made by `expo prebuild` and never committed.
 - **Presentation:** framework-free TypeScript in `packages/presentation`, rendered on the server
   and enhanced in the browser.
 - **Monorepo:** pnpm workspaces, TypeScript strict, Vitest, ESLint, Prettier.

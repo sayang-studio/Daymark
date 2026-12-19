@@ -45,6 +45,14 @@ export const PERSON_RULES: readonly Rule[] = [
   },
   { name: 'join', method: 'POST', path: /^\/api\/join\//, limit: 20, windowMs: 15 * MINUTE },
   { name: 'token', method: 'POST', path: /^\/api\/tokens$/, limit: 20, windowMs: 60 * MINUTE },
+  // Codes for signing in to the Android app (M49).
+  {
+    name: 'app-authorize',
+    method: 'POST',
+    path: /^\/api\/app\/authorize$/,
+    limit: 30,
+    windowMs: 15 * MINUTE,
+  },
   // Everything else together: far more than a person clicking, far less than a script.
   { name: 'api', path: /^\/api\//, limit: 600, windowMs: MINUTE },
 ];
@@ -54,6 +62,15 @@ export const ADDRESS_RULES: readonly Rule[] = [
   // Opening and accepting an invitation; behind a proxy without DAYMARK_TRUST_PROXY every visitor
   // shares one address, so this leaves room for a few people at once.
   { name: 'invite-link', path: /^\/api\/invites\//, limit: 120, windowMs: 15 * MINUTE },
+  // Swapping a code for the Android app's token (M49): a code is 192 random bits, so this only
+  // keeps a script from asking all day.
+  {
+    name: 'app-token',
+    method: 'POST',
+    path: /^\/api\/app\/token$/,
+    limit: 60,
+    windowMs: 15 * MINUTE,
+  },
   { name: 'api', path: /^\/api\//, limit: 1200, windowMs: MINUTE },
 ];
 

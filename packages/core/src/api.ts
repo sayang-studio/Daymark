@@ -271,12 +271,34 @@ export type ApiToken = {
   id: string;
   name: string;
   scope: TokenScope;
+  /** A phone signed in to the Android app (M49), not a token someone made. */
+  app?: true;
   /** The first characters, so the owner can tell tokens apart. */
   prefix: string;
   createdAt: string;
   expiresAt: string | null;
   lastUsedAt: string | null;
 };
+
+// Signing in to the Android app (M49): the browser gets a one-time code for the signed-in person,
+// and the app swaps it, with the verifier only it knows (PKCE), for its own token.
+
+/** Where the sign-in page sends a finished sign-in: the app's own scheme, never a request's. */
+export const APP_REDIRECT = 'daymark://auth';
+
+/** A PKCE challenge: the SHA-256 of the verifier, base64url without padding. */
+export const AppChallengeSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Not a valid challenge');
+
+export const AppAuthorizeSchema = z.object({ challenge: AppChallengeSchema }).strict();
+
+export const AppTokenSchema = z
+  .object({
+    code: z.string().min(1).max(200),
+    verifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/, 'Not a valid verifier'),
+    /** What the phone calls itself, to tell phones apart under Access tokens. */
+    device: text(40).optional(),
+  })
+  .strict();
 
 /** Where a deck's webhook posts; http is allowed for a server on the owner's own network. */
 export const WebhookUrlSchema = z

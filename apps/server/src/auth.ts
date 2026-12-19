@@ -14,6 +14,7 @@ import {
   countAdmins,
   countUsers,
   emailConfirmed,
+  endAppSignIns,
   findUserIdByEmail,
   getUser,
   getSettings,
@@ -248,6 +249,35 @@ function secondStepPlugin(db: Db, hash: (code: string) => Promise<string | null>
   } satisfies BetterAuthPlugin;
 }
 
+/**
+ * The Android app's sign-ins (M49) end with a person's other sessions: when they sign out
+ * everywhere else, or change their password and ask for that.
+ */
+function appSignInsPlugin(db: Db) {
+  return {
+    id: 'daymark-app',
+    hooks: {
+      after: [
+        {
+          matcher: (ctx) =>
+            ctx.path === '/revoke-other-sessions' ||
+            ctx.path === '/revoke-sessions' ||
+            ctx.path === '/change-password',
+          handler: createAuthMiddleware((ctx) => {
+            const body = (ctx.body ?? {}) as { revokeOtherSessions?: unknown };
+            const userId = ctx.context.session?.user.id;
+            const asked = ctx.path !== '/change-password' || body.revokeOtherSessions === true;
+            if (userId && asked && !(ctx.context.returned instanceof Error)) {
+              endAppSignIns(db, userId);
+            }
+            return Promise.resolve();
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin;
+}
+
 /** The provider settings Better Auth takes, for the providers whose keys are set. */
 function socialProviders(keys: ProviderKeys) {
   const on = (provider: (typeof PROVIDERS)[number]) => keys[provider];
@@ -328,6 +358,11 @@ export function createAuth({
       },
       resetPasswordTokenExpiresIn: PASSWORD_LINK_HOURS * 3600,
       revokeSessionsOnPasswordReset: true,
+      // The Android app (M49) is signed out with them.
+      onPasswordReset: ({ user }) => {
+        endAppSignIns(db, user.id);
+        return Promise.resolve();
+      },
       // Signing up never signs in (M35): the address is confirmed first. The very first account
       // is signed in by the server's own sign-up route.
       autoSignIn: false,
@@ -454,6 +489,7 @@ export function createAuth({
           ]
         : []),
       secondStepPlugin(db, hashRecoveryCode, baseUrl),
+      appSignInsPlugin(db),
     ],
     rateLimit: {
       enabled: rateLimit,

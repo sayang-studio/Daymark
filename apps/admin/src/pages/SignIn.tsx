@@ -317,7 +317,7 @@ export function SignIn({
       )}
       {(providers.length > 0 || offerPasskey) && (
         <>
-          <div className="field-group" style={{ gap: 10 }}>
+          <div className="signin-ways">
             {providers.map((p) => (
               <button
                 key={p}

@@ -3,6 +3,9 @@ dist/
 coverage/
 .wrangler/
 legacy/
+# The native project, made by `expo prebuild`
+apps/mobile/android/
+apps/mobile/modules/*/android/build/
 .claude/worktrees/
 # Generated from packages/db/drizzle by its bundle-migrations script
 packages/db/src/bundled-migrations.ts

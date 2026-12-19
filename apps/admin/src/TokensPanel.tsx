@@ -105,7 +105,7 @@ export function TokensPanel({ instance }: { instance: Pick<Instance, 'baseUrl' |
     setError(null);
     try {
       await api.revokeToken(token.id);
-      announce(`${token.name} revoked`);
+      announce(token.app ? `${token.name} signed out` : `${token.name} revoked`);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Couldn’t revoke it.');
@@ -169,7 +169,14 @@ export function TokensPanel({ instance }: { instance: Pick<Instance, 'baseUrl' |
               <div className="token-text">
                 <strong>{token.name}</strong>
                 <span className="hint">
-                  {SCOPES[token.scope]} · <code>{token.prefix}…</code> · {tokenState(token, now)}
+                  {token.app ? (
+                    'Signed in to the Android app'
+                  ) : (
+                    <>
+                      {SCOPES[token.scope]} · <code>{token.prefix}…</code> ·{' '}
+                      {tokenState(token, now)}
+                    </>
+                  )}
                   {' · '}
                   {token.lastUsedAt ? `Last used ${day(token.lastUsedAt)}` : 'Never used'}
                 </span>
@@ -177,10 +184,10 @@ export function TokensPanel({ instance }: { instance: Pick<Instance, 'baseUrl' |
               <button
                 className="btn btn-quiet"
                 disabled={busy}
-                aria-label={`Revoke ${token.name}`}
+                aria-label={`${token.app ? 'Sign out' : 'Revoke'} ${token.name}`}
                 onClick={() => void revoke(token)}
               >
-                Revoke
+                {token.app ? 'Sign out' : 'Revoke'}
               </button>
             </li>
           ))}

@@ -132,6 +132,7 @@ import {
 import { PROVIDERS, type Mode, type ProviderKeys } from './config';
 import { joinForms } from './join';
 import type { Mailer } from './mail';
+import { appAuthorizeApi, appTokenApi } from './app-sign-in';
 import { cardInput, cardMaxAge, cardPainter, cardVersion } from './cards';
 import { embedScript } from './embed-script';
 import type { UpdateStatus } from './update';
@@ -1298,6 +1299,8 @@ export function createApp({
       photos: photoProviders(photoKeys),
       video: !!(store && prepareImage && prepareVideo),
       mcp: getSettings(db).mcp,
+      // Whether the Android app can sign in here (M49); a Daymark without this is too old for it.
+      appSignIn: true,
       // Whether owners may open a guest book on their decks (M32).
       guestBooks: getSettings(db).guestBooks,
       // Whether owners may take photos from guests on their decks (M33).
@@ -1545,6 +1548,9 @@ export function createApp({
   // Providers are unlinked through /api/account (M35), which keeps the password and a way in.
   app.all('/api/auth/unlink-account', (c) => c.json({ error: 'Not found' }, 404));
   app.on(['GET', 'POST'], '/api/auth/*', (c) => forward(c));
+
+  // The Android app's side of signing in (M49): no session and no cookie, so before the API's.
+  app.route('/api/app', appTokenApi({ db, body, now, hashToken }));
 
   const api = new Hono<Env>();
   api.use('*', async (c, next) => {
@@ -1829,6 +1835,7 @@ export function createApp({
   api.route('/admin', moderationApi({ db, auth, baseUrl, mailer, body, now }));
   api.route('/', accountApi(people));
   api.route('/', tokenApi({ db, body, now, hashToken }));
+  api.route('/', appAuthorizeApi({ db, body, now, hashToken }));
   api.route('/', memberApi({ db, baseUrl, mode, now, body, hashToken }));
   api.route('/', webhookApi({ db, baseUrl, now, fetcher: webhookFetcher, box, body }));
   // A calendar link is read like a webhook is called: never to a local network (M39).

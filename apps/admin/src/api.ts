@@ -417,6 +417,9 @@ export const api = {
   tokens: () => request<ApiToken[]>('GET', '/api/tokens'),
   createToken: (input: TokenCreate) =>
     request<{ token: ApiToken; secret: string }>('POST', '/api/tokens', input),
+  /** A one-time code that signs this person in to the Android app (M49). */
+  appCode: (challenge: string) =>
+    request<{ code: string }>('POST', '/api/app/authorize', { challenge }),
   revokeToken: (id: string) => request<null>('DELETE', `/api/tokens/${id}`),
   webhook: (deck: string) => request<Webhook | null>('GET', `/api/decks/${deck}/webhook`),
   setWebhook: (deck: string, url: string) =>
