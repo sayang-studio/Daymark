@@ -618,13 +618,13 @@ textarea.field {
     min-height: 100dvh;
   }
   .signin main {
-    flex: 1 1 480px;
-    padding: 20px 32px;
+    flex: 1 0 448px;
+    padding: 20px 24px;
   }
   .signin aside {
     position: sticky;
     top: 16px;
-    flex: 1 1 520px;
+    flex: 1 1 400px;
     align-self: flex-start;
     height: calc(100dvh - 32px);
     min-height: 0;
@@ -676,7 +676,7 @@ textarea.field {
 }
 @media (min-width: 900px) and (min-height: 600px) and (max-height: 780px) {
   .signin main {
-    padding: 16px 32px 14px;
+    padding: 16px 24px 14px;
   }
   .signin-body {
     padding: 6px 0;

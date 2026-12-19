@@ -13,6 +13,7 @@ const LAPTOPS = [
   { width: 1512, height: 860 },
   // Narrower than the form and the picture ask for side by side on a tall screen.
   { width: 1000, height: 750 },
+  { width: 900, height: 720 },
 ] as const;
 
 const INSTANCE = {
@@ -118,11 +119,20 @@ for (const size of LAPTOPS) {
         await expect(
           page.getByText('Every good day starts as a date on the calendar.'),
         ).toBeInViewport({ ratio: 1 });
-        expect(
-          await page.evaluate(
-            () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
-          ),
-        ).toBeLessThanOrEqual(0);
+        const over = await page.evaluate(() => {
+          const { scrollHeight, clientHeight, scrollWidth, clientWidth } = document.documentElement;
+          // A button whose words don't fit widens the card past the form's own width.
+          const card = document.querySelector('.signin-card');
+          return {
+            down: scrollHeight - clientHeight,
+            across: scrollWidth - clientWidth,
+            card: card ? card.scrollWidth - card.clientWidth : 0,
+            buttons: [...document.querySelectorAll<HTMLElement>('.signin-ways .btn')].filter(
+              (b) => b.scrollWidth > b.clientWidth,
+            ).length,
+          };
+        });
+        expect(over).toEqual({ down: 0, across: 0, card: 0, buttons: 0 });
       });
     }
 
@@ -132,6 +142,11 @@ for (const size of LAPTOPS) {
         await page.evaluate(() => document.fonts.ready);
         await shot(page, path === '/' ? 'landing' : path.slice(1).replace('/', '-'));
         await expect(page.locator('h1')).toBeInViewport({ ratio: 1 });
+        // The landing page's pictures clear the foot of the window beside the words.
+        if (path === '/' && size.width >= 1100) {
+          const phone = await page.locator('.screen-phone').boundingBox();
+          expect((phone?.y ?? 0) + (phone?.height ?? 0)).toBeLessThanOrEqual(size.height - 16);
+        }
       });
     }
   });
