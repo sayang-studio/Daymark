@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import socket
 from typing import Any
 
 from aiohttp import ClientError, ClientResponse, ClientSession, ClientTimeout
@@ -33,12 +34,14 @@ class InsecureAddressError(ValueError):
 
 def _is_local(host: str) -> bool:
     """Whether a host can only be on the local network."""
-    if host == "localhost" or host.endswith(".local") or ("." not in host and ":" not in host):
-        return True
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
-        return False
+        try:
+            # Systems also read 134744072 and 0x8080808 as addresses, so they are judged as such.
+            address = ipaddress.ip_address(socket.inet_aton(host))
+        except OSError, ValueError:
+            return host == "localhost" or host.endswith(".local") or "." not in host
     return address.is_private or address.is_loopback or address.is_link_local
 
 

@@ -28,6 +28,7 @@ from .conftest import SERVER, TOKEN
         ("http://daymark.local:3000", "http://daymark.local:3000"),
         ("http://daymark:3000", "http://daymark:3000"),
         ("http://[fd00::1]:3000", "http://[fd00::1]:3000"),
+        ("http://0x7f000001", "http://0x7f000001"),
         ("https://192.168.1.20", "https://192.168.1.20"),
     ],
 )
@@ -43,7 +44,10 @@ def test_refuses_what_is_no_address(typed: str) -> None:
         server_origin(typed)
 
 
-@pytest.mark.parametrize("typed", ["http://daymark.example.com", "http://8.8.8.8"])
+@pytest.mark.parametrize(
+    "typed",
+    ["http://daymark.example.com", "http://8.8.8.8", "http://134744072", "http://0x08080808"],
+)
 def test_refuses_plain_http_outside_the_home(typed: str) -> None:
     with pytest.raises(InsecureAddressError):
         server_origin(typed)

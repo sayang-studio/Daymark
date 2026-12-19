@@ -50,14 +50,17 @@ def test_yearly_keeps_its_wall_clock_time_and_counts_years() -> None:
     assert len({o.uid for o in found}) == 2
 
 
-def test_years_stay_as_typed_before_the_start_year() -> None:
+def test_text_goes_without_years_when_nothing_counts_them() -> None:
     event = moment(
         "2027-01-20T09:00",
-        headline="Year {years}",
+        headline="Ana turns {years}!",
         repeat={"every": "year", "startYear": 2028},
     )
     found = between([event], NOW, NOW + timedelta(days=800), NOW)
-    assert [o.summary for o in found] == ["Year {years}", "Year 0", "Year 1"]
+    assert [o.summary for o in found] == ["Ana turns!", "Ana turns 0!", "Ana turns 1!"]
+    yearly = moment("2027-01-20T09:00", headline="{years}", repeat={"every": "year"})
+    coming = current_or_next([yearly], NOW)
+    assert coming and coming.summary == "A moment"
 
 
 def test_a_day_the_month_lacks_falls_on_its_last() -> None:
@@ -112,3 +115,21 @@ def test_the_end_of_time_ends() -> None:
     event = moment("2027-01-01T12:00", "UTC", repeat={"every": "year"})
     late = datetime(9999, 6, 1, tzinfo=UTC)
     assert between([event], late, datetime(9999, 12, 31, tzinfo=UTC), NOW) == []
+
+
+def test_a_deck_may_drop_moments_once_their_day_is_over() -> None:
+    events = [
+        moment("2026-12-18T12:00"),
+        moment("2020-12-18T12:00", id="m2", repeat={"every": "year"}),
+    ]
+    span = (NOW - timedelta(days=3), NOW)
+    over = datetime(2026, 12, 18, 23, tzinfo=UTC)  # Midnight in Copenhagen.
+    assert len(between(events, *span, over - timedelta(seconds=1), hide_past=True)) == 2
+    assert [o.uid[:2] for o in between(events, *span, over, hide_past=True)] == ["m2"]
+    assert len(between(events, *span, over)) == 2
+
+
+def test_an_unknown_zone_costs_only_its_own_moment() -> None:
+    events = [moment("2027-01-01T12:00", "Mars/Olympus"), moment("2027-01-02T12:00", id="m2")]
+    coming = current_or_next(events, NOW)
+    assert coming and coming.uid == "m2"

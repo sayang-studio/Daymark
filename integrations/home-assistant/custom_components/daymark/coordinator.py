@@ -4,22 +4,28 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import DaymarkAuthError, DaymarkClient, DaymarkError, DaymarkMissingError
 from .const import CONF_INTERVAL, DEFAULT_INTERVAL, DOMAIN
+from .moments import midnight_after
 
 _LOGGER = logging.getLogger(__name__)
 
 # At most this many decks are asked about at once, so a home server isn't flooded.
 PARALLEL = 4
+# Asked this long after a moment or a midnight, and never sooner again than the second.
+JUST_AFTER = timedelta(seconds=5)
+SOONEST = timedelta(minutes=1)
 
 type DaymarkConfigEntry = ConfigEntry[DaymarkCoordinator]
 
@@ -33,6 +39,21 @@ class DeckData:
     url: str
     events: list[dict[str, Any]]
     next: dict[str, Any] | None
+    # Whether the deck drops moments once their day is over.
+    hide_past: bool
+
+
+def until_change(decks: list[DeckData], now: datetime, interval: timedelta) -> timedelta:
+    """How long to wait: the interval, or less when a moment or its midnight comes first."""
+    changes = []
+    for deck in decks:
+        if deck.next:
+            changes.append(datetime.fromisoformat(deck.next["at"]))
+            try:
+                changes.append(midnight_after(now, ZoneInfo(deck.next["timeZone"])))
+            except ZoneInfoNotFoundError:
+                continue
+    return min([interval, *(max(at - now + JUST_AFTER, SOONEST) for at in changes)])
 
 
 class DaymarkCoordinator(DataUpdateCoordinator[dict[str, DeckData]]):
@@ -44,12 +65,13 @@ class DaymarkCoordinator(DataUpdateCoordinator[dict[str, DeckData]]):
         self, hass: HomeAssistant, entry: DaymarkConfigEntry, client: DaymarkClient
     ) -> None:
         """Poll as often as the entry's options say."""
+        self._interval = timedelta(minutes=entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
         super().__init__(
             hass,
             _LOGGER,
             config_entry=entry,
             name=DOMAIN,
-            update_interval=timedelta(minutes=entry.options.get(CONF_INTERVAL, DEFAULT_INTERVAL)),
+            update_interval=self._interval,
         )
         self.client = client
 
@@ -68,6 +90,7 @@ class DaymarkCoordinator(DataUpdateCoordinator[dict[str, DeckData]]):
                 url=f"{self.client.origin}/d/{deck.get('slug') or deck['id']}",
                 events=deck["events"],
                 next=coming,
+                hide_past=deck.get("afterDay") == "hide",
             )
 
         try:
@@ -77,4 +100,6 @@ class DaymarkCoordinator(DataUpdateCoordinator[dict[str, DeckData]]):
             raise ConfigEntryAuthFailed(str(err)) from err
         except DaymarkError as err:
             raise UpdateFailed(str(err)) from err
-        return {deck.id: deck for deck in found if deck}
+        there = [deck for deck in found if deck]
+        self.update_interval = until_change(there, dt_util.utcnow(), self._interval)
+        return {deck.id: deck for deck in there}

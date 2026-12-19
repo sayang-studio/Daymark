@@ -161,6 +161,21 @@ async def test_a_deck_deleted_between_two_questions(
     assert hass.states.get("sensor.gone_days_left") is None
 
 
+async def test_asks_again_as_a_moment_comes_and_after_midnight(
+    hass: HomeAssistant, entry: MockConfigEntry, freezer: Any
+) -> None:
+    async def wait_after(now: str) -> float:
+        freezer.move_to(now)
+        await entry.runtime_data.async_refresh()
+        return entry.runtime_data.update_interval.total_seconds()
+
+    assert await wait_after("2026-12-19T01:25:00+00:00") == 15 * 60
+    assert await wait_after("2026-12-19T22:55:00+00:00") == 5 * 60 + 5
+    assert await wait_after("2026-12-31T06:38:00+00:00") == 2 * 60 + 5
+    # The server still names a moment that is over: asked again, though not at once.
+    assert await wait_after("2026-12-31T06:41:00+00:00") == 60
+
+
 async def test_taking_it_away(hass: HomeAssistant, entry: MockConfigEntry) -> None:
     assert len(er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)) == 4 * 5
     assert await hass.config_entries.async_unload(entry.entry_id)

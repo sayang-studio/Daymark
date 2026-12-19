@@ -45,15 +45,17 @@ class DaymarkCalendar(DaymarkEntity, CalendarEntity):
     @property
     def event(self) -> CalendarEvent | None:
         """The moment happening now, or the next one."""
-        one = self.deck and current_or_next(self.deck.events, dt_util.utcnow())
+        if not (deck := self.deck):
+            return None
+        one = current_or_next(deck.events, dt_util.utcnow(), hide_past=deck.hide_past)
         return _event(one) if one else None
 
     async def async_get_events(
         self, hass: HomeAssistant, start_date: datetime, end_date: datetime
     ) -> list[CalendarEvent]:
         """The moments in a span."""
-        if not self.deck:
+        if not (deck := self.deck):
             return []
-        return [
-            _event(one) for one in between(self.deck.events, start_date, end_date, dt_util.utcnow())
-        ]
+        now = dt_util.utcnow()
+        found = between(deck.events, start_date, end_date, now, hide_past=deck.hide_past)
+        return [_event(one) for one in found]

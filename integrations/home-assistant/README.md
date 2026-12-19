@@ -17,7 +17,8 @@ Each deck you are a member of becomes a device with five entities (here for a de
 | `image.lisbon_next_picture` | The next moment as a greyscale picture, 800 × 480                               |
 
 With nothing to come, the sensors are unknown. A surprise is called “A surprise” until it is
-revealed, and is in the calendar only after that. Hidden moments and archived decks stay out.
+revealed, and is in the calendar only after that. Hidden moments and archived decks stay out, and so
+do past moments in a deck that hides them.
 
 ## Install
 
@@ -33,7 +34,8 @@ You need Home Assistant 2026.10 or later.
    the server's address and the token.
 
 Plain `http://` is accepted only for addresses on your own network. Daymark is asked every 15
-minutes; **Configure** on the integration changes that. When the token runs out, Home Assistant asks
+minutes, and right after a moment comes and after midnight; **Configure** on the integration changes
+the minutes. When the token runs out, Home Assistant asks
 for a new one.
 
 ## Examples
