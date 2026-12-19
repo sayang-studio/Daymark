@@ -68,5 +68,6 @@ milestone first, with the same tags.
 | [M46 1.0 polish](milestones/m46.md) | Done | 6 | The bugs, gaps and security findings an owner or visitor would notice, gathered from every milestone's Later before the first release |
 | [M47 After 1.0](milestones/m47.md) | Planned |  | Ideas and scale work for after the first release, gathered from every milestone's Later |
 | [M48 Sayang touches](milestones/m48.md) | Done | 2 | Mochi on the missing-deck page and in the site footer, and a softer, rounder app icon |
+| [M49 Daymark for Android](milestones/m49.md) | In progress | 13 | An Android app for Google Play to see, make and edit decks, with home screen widgets, for any Daymark server |
 
 <!-- milestones:end -->

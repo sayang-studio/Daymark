@@ -13,6 +13,7 @@ import { openDatabase } from './client';
 import { discoverableDecks, getDeck, listDecks, updateDeck, updateEvent } from './decks';
 import { addLibraryImage, deleteCollection, listCollections, listLibrary } from './library';
 import { claimInvite, createInvite, findOpenInvite } from './invites';
+import { authenticateToken, listTokens } from './tokens';
 import { getUser, listUsers } from './users';
 import { clearSecondStep, keepOpenSessions, recoveryCodesLeft, secondStepOf } from './second-step';
 import { approveUser, emailConfirmed, joinStateOf, markJoining, signInAccounts } from './sign-up';
@@ -1105,6 +1106,41 @@ describe('deck versions (M45)', () => {
     expect(deck?.version).toBe(1);
     expect(deck?.images?.map((i) => i.id)).toEqual(['i1']);
     expect(updateDeck(db, 'u1', 'd1', { name: 'Summer 27', version: 1 })?.version).toBe(2);
+    close();
+  });
+});
+
+describe('the Android app’s sign-ins (M49)', () => {
+  it('keeps every existing token as a personal one', () => {
+    const journal = JSON.parse(
+      readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'),
+    ) as Journal;
+    const at = journal.entries.findIndex((e) => e.tag.endsWith('_app_sign_in'));
+    expect(at).toBeGreaterThan(0);
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, at) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'user', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into api_tokens (id, user_id, name, scope, token_hash, prefix, created_at)
+         values ('t1', 'u1', 'Kitchen frame', 'read', 'h1:abc', 'dmk_abcd', 1)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    expect(listTokens(db, 'u1')).toMatchObject([{ id: 't1', name: 'Kitchen frame' }]);
+    expect(listTokens(db, 'u1')[0]?.app).toBeUndefined();
+    const now = new Date();
+    expect(authenticateToken(db, 'h1:abc', now)?.user.id).toBe('u1');
+    // Using it never gives a personal token an end it didn't have.
+    expect(listTokens(db, 'u1')[0]?.expiresAt).toBeNull();
     close();
   });
 });

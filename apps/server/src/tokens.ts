@@ -73,6 +73,8 @@ export async function tokenUser(
 const SESSION_ONLY = [
   /^\/api\/account(\/|$)/,
   /^\/api\/tokens(\/|$)/,
+  // A phone signs in with a session (M49), never with another token.
+  /^\/api\/app\/authorize$/,
   /^\/api\/decks\/[^/]+\/webhook(\/|$)/,
   // Who is on a deck, and joining one (M23): sharing is done by a person, not a script.
   /^\/api\/decks\/[^/]+\/(members|invites)(\/|$)/,
@@ -110,7 +112,7 @@ export function tokenApi({
   api.post('/tokens', async (c) => {
     const input = await body(c, TokenCreateSchema);
     const me = c.get('user').id;
-    if (listTokens(db, me).length >= MAX_TOKENS) {
+    if (listTokens(db, me).filter((t) => !t.app).length >= MAX_TOKENS) {
       throw new HTTPException(409, {
         message: `Revoke a token first: ${String(MAX_TOKENS)} is the most`,
       });

@@ -334,6 +334,16 @@ fails is tried once more, and moments that arrived while Daymark was stopped for
 are skipped. Only admins may use an address on the local network, such as a Home Assistant on
 `192.168.x.x`.
 
+## The Android app
+
+Daymark for Android works with your own server: choose **Use your own server** before signing in
+and enter its address. It needs a server with M49 or later and nothing to configure. The app
+signs in through your server's own sign-in page, so every way in you offer works. Use https: plain
+http is accepted only for addresses on the local network (`http://192.168.1.20:3000`,
+`http://daymark.local`), because the app's key then travels unencrypted. `DAYMARK_BASE_URL` must be
+the address the phone uses. Each phone shows under **Your account → Access tokens**, where it can be
+signed out.
+
 ## AI assistants (MCP)
 
 Daymark can speak the Model Context Protocol at `/mcp`, so Claude Code, Claude Desktop and other

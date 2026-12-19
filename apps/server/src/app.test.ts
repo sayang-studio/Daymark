@@ -461,6 +461,7 @@ describe('accounts', () => {
       mcp: false,
       guestBooks: false,
       guestPhotos: false,
+      appSignIn: true,
     });
     close();
     start('multi-user');
@@ -622,6 +623,7 @@ describe('single-owner mode', () => {
       mcp: false,
       guestBooks: false,
       guestPhotos: false,
+      appSignIn: true,
     });
     const res = await post('/api/auth/sign-in/email', {
       email: owner.email,
