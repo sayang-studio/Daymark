@@ -10,6 +10,8 @@
 data
 legacy
 docs
+# The Android app isn't part of the server's image.
+apps/mobile
 *.log
 **/.env
 **/.env.*
