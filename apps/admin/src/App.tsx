@@ -2,14 +2,23 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 
 import { ApiError, api, type Instance, type Me } from './api';
+import { forgetConnect, pendingConnect } from './connect';
 import { Dashboard } from './pages/Dashboard';
-import { GUESTBOOK_SIGN_IN, GUEST_PHOTOS_SIGN_IN, REPORT_SIGN_IN } from './pages/report-words';
+import {
+  APP_SIGN_IN,
+  GUESTBOOK_SIGN_IN,
+  GUEST_PHOTOS_SIGN_IN,
+  REPORT_SIGN_IN,
+} from './pages/report-words';
 import { SignIn } from './pages/SignIn';
 import { navigate, usePath } from './router';
 
 // The dashboard and sign-in come with the app; every other screen is its own chunk, loaded when
 // it opens (M19), so a phone starts on less.
 const Account = lazy(() => import('./pages/Account').then((m) => ({ default: m.Account })));
+const ConnectApp = lazy(() =>
+  import('./pages/ConnectApp').then((m) => ({ default: m.ConnectApp })),
+);
 const Editor = lazy(() => import('./pages/Editor').then((m) => ({ default: m.Editor })));
 const FirstDeck = lazy(() => import('./pages/FirstDeck').then((m) => ({ default: m.FirstDeck })));
 const Library = lazy(() => import('./pages/Library').then((m) => ({ default: m.Library })));
@@ -113,6 +122,9 @@ export function App() {
   }
   // Adding photos to a moment (M33): signed in, on the management app's own page.
   const adding = /^\/guest-photos\/([^/]+)\/([^/]+)$/.exec(path);
+  // Signing in to the Android app (M49): the sign-in may go by a provider or a mailed link and
+  // come back to the dashboard or the first-deck page, so the request is remembered on the way.
+  const connect = pendingConnect(path, location.search, Date.now());
   if (state.kind === 'signed-out') {
     if (path === '/forgot-password' && state.instance.mail) {
       return (
@@ -132,7 +144,9 @@ export function App() {
               ? GUESTBOOK_SIGN_IN
               : adding
                 ? GUEST_PHOTOS_SIGN_IN
-                : null
+                : connect
+                  ? APP_SIGN_IN
+                  : null
         }
         onSignedIn={() => void load()}
       />
@@ -150,6 +164,26 @@ export function App() {
       <Suspense fallback={loading}>
         <div id="live" className="live" aria-live="polite" />
         <AddSecondStep onDone={() => void load()} onSignOut={() => void signOut()} />
+      </Suspense>
+    );
+  }
+  if (connect) {
+    return (
+      <Suspense fallback={loading}>
+        <ConnectApp
+          me={state.me}
+          request={connect}
+          onSignOut={() => {
+            void api
+              .signOut()
+              .catch(() => undefined)
+              .then(load);
+          }}
+          onCancel={() => {
+            forgetConnect();
+            navigate('/', true);
+          }}
+        />
       </Suspense>
     );
   }

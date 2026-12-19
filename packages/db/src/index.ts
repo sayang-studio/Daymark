@@ -103,7 +103,19 @@ export {
   withdrawInvite,
 } from './invites';
 export { deckViewDays, recordView, viewTotals } from './views';
-export { createToken, listTokens, revokeToken, authenticateToken, rehashToken } from './tokens';
+export {
+  APP_IDLE_MS,
+  createAppCode,
+  createToken,
+  listTokens,
+  revokeToken,
+  authenticateToken,
+  endAppSignIn,
+  endAppSignIns,
+  rehashToken,
+  takeAppCode,
+  trimAppSignIns,
+} from './tokens';
 export { type StoredSecret, replaceStoredSecret, storedSecrets } from './sealing';
 export {
   type DueWebhook,
