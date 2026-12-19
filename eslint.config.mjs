@@ -14,6 +14,7 @@ export default defineConfig([
     '.claude/worktrees/',
     // The native project, made by `expo prebuild`.
     'apps/mobile/android/',
+    'apps/mobile/modules/*/android/build/',
   ]),
   js.configs.recommended,
   tseslint.configs.strict,

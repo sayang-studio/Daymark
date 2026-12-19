@@ -31,25 +31,32 @@ describe('the app’s sign-in request', () => {
 
   it('is found again on the pages a provider or a mailed link comes back to', () => {
     const store = memory();
-    expect(pendingConnect('/', '', NOW, store)).toBeNull();
-    expect(pendingConnect('/connect', search, NOW, store)).toEqual({ challenge, state });
-    expect(pendingConnect('/', '', NOW + 60_000, store)).toEqual({ challenge, state });
-    expect(pendingConnect('/start', '', NOW + 60_000, store)).toEqual({ challenge, state });
-    expect(pendingConnect('/decks/d1', '', NOW + 60_000, store)).toBeNull();
+    expect(pendingConnect('/', '', NOW, false, store)).toBeNull();
+    expect(pendingConnect('/connect', search, NOW, false, store)).toEqual({ challenge, state });
+    expect(pendingConnect('/', '', NOW + 60_000, false, store)).toEqual({ challenge, state });
+    expect(pendingConnect('/start', '', NOW + 60_000, false, store)).toEqual({ challenge, state });
+    expect(pendingConnect('/decks/d1', '', NOW + 60_000, false, store)).toBeNull();
   });
 
   it('runs out after a quarter of an hour, and once it is used', () => {
     const store = memory();
-    pendingConnect('/connect', search, NOW, store);
-    expect(pendingConnect('/', '', NOW + 15 * 60_000, store)).toBeNull();
-    expect(pendingConnect('/', '', NOW + 1, store)).toBeNull();
-    pendingConnect('/connect', search, NOW, store);
+    pendingConnect('/connect', search, NOW, false, store);
+    expect(pendingConnect('/', '', NOW + 15 * 60_000, false, store)).toBeNull();
+    expect(pendingConnect('/', '', NOW + 1, false, store)).toBeNull();
+    pendingConnect('/connect', search, NOW, false, store);
     forgetConnect(store);
-    expect(pendingConnect('/', '', NOW + 1, store)).toBeNull();
+    expect(pendingConnect('/', '', NOW + 1, false, store)).toBeNull();
+  });
+
+  it('is not kept for someone already signed in, who may just close the page', () => {
+    const store = memory();
+    pendingConnect('/connect', search, NOW, false, store);
+    expect(pendingConnect('/connect', search, NOW, true, store)).toEqual({ challenge, state });
+    expect(pendingConnect('/', '', NOW + 1, true, store)).toBeNull();
   });
 
   it('still works in the same page without storage', () => {
-    expect(pendingConnect('/connect', search, NOW, null)).toEqual({ challenge, state });
-    expect(pendingConnect('/', '', NOW, null)).toBeNull();
+    expect(pendingConnect('/connect', search, NOW, false, null)).toEqual({ challenge, state });
+    expect(pendingConnect('/', '', NOW, false, null)).toBeNull();
   });
 });

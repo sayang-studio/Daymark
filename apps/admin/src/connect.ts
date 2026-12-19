@@ -40,13 +40,16 @@ export function pendingConnect(
   path: string,
   search: string,
   now: number,
+  signedIn: boolean,
   store: Store | null = browserStore(),
 ): ConnectRequest | null {
   try {
     if (path === '/connect') {
       const asked = readConnect(search);
       if (asked) {
-        store?.setItem(KEY, JSON.stringify({ ...asked, at: now }));
+        // Remembered only for a sign-in still to come: closing the tab later leaves nothing.
+        if (signedIn) store?.removeItem(KEY);
+        else store?.setItem(KEY, JSON.stringify({ ...asked, at: now }));
         return asked;
       }
     } else if (!RETURNS.has(path)) return null;

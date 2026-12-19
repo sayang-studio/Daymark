@@ -22,5 +22,5 @@ export const GUEST_PHOTOS_SIGN_IN = {
 /** What the sign-in screen says when the Android app opened it (M49). */
 export const APP_SIGN_IN = {
   title: 'Sign in to the app',
-  subtitle: 'Once you’re signed in here, you go straight back to the Daymark app.',
+  subtitle: 'Once you’re signed in here, you go back to the Daymark app.',
 };

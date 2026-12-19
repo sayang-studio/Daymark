@@ -273,10 +273,12 @@ reach the account, tokens, webhooks or a deck's members and invitations.
 The Android app (`apps/server/src/app-sign-in.ts`, M49) signs in through the web: it opens
 `/app/connect?challenge=…&state=…` in a Custom Tab, the signed-in person allows it, and
 `POST /api/app/authorize` (a browser session only) answers a code for the app's S256 PKCE
-challenge. The page sends the phone to `daymark://auth`, a constant and never an address from the
+challenge. The page sends the phone to `daymark://auth` (which another app could also register: the
+verifier and the page's question are the guard), a constant and never an address from the
 request, and `POST /api/app/token` swaps the code and verifier, once and within 5 minutes, for a
 token. Codes (`app_codes`) and tokens (`api_tokens`, kind `app`) are stored hashed; a token acts
-as a read-and-write access token, ends after 90 days without use, with the password or by
+as a read-and-write access token, ends after 90 days without use, with a password reset, with a password change or sign-out that
+ends other sessions, or by
 `DELETE /api/app/session`, and shows under Access tokens. `/api/instance` says `appSignIn`, so the
 app can tell a server too old for it.
 

@@ -124,7 +124,7 @@ export function App() {
   const adding = /^\/guest-photos\/([^/]+)\/([^/]+)$/.exec(path);
   // Signing in to the Android app (M49): the sign-in may go by a provider or a mailed link and
   // come back to the dashboard or the first-deck page, so the request is remembered on the way.
-  const connect = pendingConnect(path, location.search, Date.now());
+  const connect = pendingConnect(path, location.search, Date.now(), state.kind === 'signed-in');
   if (state.kind === 'signed-out') {
     if (path === '/forgot-password' && state.instance.mail) {
       return (
