@@ -939,7 +939,7 @@ ${sections}
 </section>
 <section class="wrap part" aria-labelledby="examples">
 <h2 id="examples">Home Assistant and e-ink frames</h2>
-<p>Daymark has an integration for Home Assistant, in the folder <code>integrations/home-assistant</code> of its source code. Give it this server’s address and a read-only token, and each of your decks gets its next moment, the days left, a calendar and a picture, set up without any YAML. To install nothing, use a REST sensor in <code>configuration.yaml</code>, read every quarter of an hour:</p>
+<p>Daymark has an <a href="https://github.com/sayang-studio/daymark-home-assistant">integration for Home Assistant</a>, installed through HACS. Give it this server’s address and a read-only token, and each of your decks gets its next moment, the days left, a calendar and a picture, set up without any YAML. To install nothing, use a REST sensor in <code>configuration.yaml</code>, read every quarter of an hour:</p>
 <div class="terminal"><pre><code>${esc(homeAssistant)}</code></pre></div>
 <p>An e-ink frame that shows a picture from an address can use <code>${esc(origin)}/api/v1/next.png?deck=YOUR-DECK&amp;width=800&amp;height=480</code>; one that shows text, <code>/api/v1/next.txt</code>. A deck shared by link needs no token; for any other, send one in the <code>Authorization</code> header.</p>
 </section>

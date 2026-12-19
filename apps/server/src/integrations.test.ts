@@ -417,7 +417,7 @@ describe('the API described', () => {
     expect(res.status).toBe(200);
     const html = await res.text();
     expect(html).toContain('http://localhost:3000/api/v1/next?deck=YOUR-DECK');
-    expect(html).toContain('integrations/home-assistant');
+    expect(html).toContain('https://github.com/sayang-studio/daymark-home-assistant');
     expect(html).toContain('Daymark-Signature');
     expect(res.headers.get('x-robots-tag')).toContain('noindex');
   });
