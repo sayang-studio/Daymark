@@ -49,3 +49,9 @@ updates:
       # The types follow the Node the repository runs on (.nvmrc, Node 24).
       - dependency-name: '@types/node'
         versions: ['>=25.0.0']
+      # Each Expo SDK names the versions it works with (`npx expo install --check` in apps/mobile):
+      # these two move with Expo, by hand. Security updates still come.
+      - dependency-name: react-native
+        update-types: ['version-update:semver-minor', 'version-update:semver-major']
+      - dependency-name: '@react-native-community/datetimepicker'
+        update-types: ['version-update:semver-minor', 'version-update:semver-major']
