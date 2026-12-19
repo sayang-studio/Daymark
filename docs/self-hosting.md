@@ -152,7 +152,10 @@ admin may make it **Open** (anyone may make an account) or **With approval** (an
 an admin approves them in People), and may limit it to some email domains. Everyone who joins by
 themselves confirms their address by a link in the mail before the account works; invitations
 need no confirmation. Without mail, people join by invitation only. With mail, the sign-in screen
-also offers **Email me a sign-in link instead**: a link that works once, for 15 minutes.
+also offers **Email me a sign-in link**: a link that works once, for 15 minutes.
+
+Where a provider or sign-in links are on, the password waits behind **Use a password instead**;
+it works as before.
 
 ### Sign in with Google, Facebook or GitHub
 

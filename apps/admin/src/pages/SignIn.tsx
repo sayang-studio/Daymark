@@ -1,5 +1,6 @@
 // The sign-in screen: password, providers, sign-in links and the second step.
 import { useEffect, useEffectEvent, useState, type FormEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 
 import { ApiError, PROVIDER_NAMES, api, type Instance, type Provider } from '../api';
 import { cancelled, passkeysWork, signInWithPasskey, suggestPasskeys } from '../passkeys';
@@ -103,6 +104,14 @@ export function SignIn({
   // provider or a sign-in link lands here with `?step=code` for the same (M35).
   const [needsCode, setNeedsCode] = useState(back.code);
   const [sent, setSent] = useState<'link' | 'joined' | null>(null);
+  // The password waits behind a link; someone told to use it, or sent back here, finds it open.
+  const [usePassword, setUsePassword] = useState(
+    back.confirmed || back.error !== null || notice !== null,
+  );
+  const openPassword = () => {
+    flushSync(() => setUsePassword(true));
+    document.getElementById(email.trim() ? 'pw' : 'email')?.focus();
+  };
 
   const signingUp = mode === 'sign-up';
   // The bot guard's signed time (M35), fetched when the sign-up form opens.
@@ -160,6 +169,7 @@ export function SignIn({
           if (!heading) navigate('/start', true);
           onSignedIn();
         } else {
+          setUsePassword(true);
           setSent('joined');
           setBusy(false);
         }
@@ -195,6 +205,7 @@ export function SignIn({
       onSignedIn();
     } catch (err) {
       if (!cancelled(err)) {
+        setUsePassword(true);
         setError(
           err instanceof ApiError
             ? 'That passkey isn’t one this Daymark knows. Sign in with your password instead.'
@@ -310,6 +321,9 @@ export function SignIn({
   const offerProviders = !setup && !single && (!signingUp || canJoin);
   const providers = offerProviders ? instance.providers : [];
   const offerLink = !setup && !single && !signingUp && instance.magicLink;
+  // Behind a link only where everyone has another way in: a passkey button alone helps nobody
+  // who hasn't made one yet.
+  const hidePassword = !signingUp && !usePassword && (providers.length > 0 || offerLink);
   // One way per line, unless there are so many that a laptop's window needs them side by side.
   // Making an account asks for a name too, so there is room for one line less.
   const ways = providers.length + (offerPasskey ? 1 : 0) + (offerLink ? 1 : 0);
@@ -361,7 +375,14 @@ export function SignIn({
           <div className="or">{signingUp ? 'or with a password' : 'or with your email'}</div>
         </>
       )}
-      <form onSubmit={(e) => void submit(e)}>
+      <form
+        onSubmit={(e) => {
+          if (!hidePassword) return void submit(e);
+          e.preventDefault();
+          if (offerLink) void signInLink();
+          else openPassword();
+        }}
+      >
         {signingUp && (
           <div className="field-group">
             <label className="lbl" htmlFor="name">
@@ -408,35 +429,37 @@ export function SignIn({
             />
           </div>
         )}
-        <div className="field-group">
-          <div className="label-row">
-            <label className="lbl" htmlFor="pw">
-              Password
-            </label>
-            {!signingUp && instance.mail && (
-              <Link to="/forgot-password" className="small-link">
-                Forgot it?
-              </Link>
+        {!hidePassword && (
+          <div className="field-group">
+            <div className="label-row">
+              <label className="lbl" htmlFor="pw">
+                Password
+              </label>
+              {!signingUp && instance.mail && (
+                <Link to="/forgot-password" className="small-link">
+                  Forgot it?
+                </Link>
+              )}
+            </div>
+            <input
+              className="field"
+              id="pw"
+              type="password"
+              autoComplete={signingUp ? 'new-password' : 'current-password'}
+              required
+              minLength={signingUp ? 10 : 1}
+              aria-describedby={signingUp ? 'pw-hint' : undefined}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+            {signingUp && (
+              <span className="hint" id="pw-hint">
+                At least 10 characters.
+              </span>
             )}
           </div>
-          <input
-            className="field"
-            id="pw"
-            type="password"
-            autoComplete={signingUp ? 'new-password' : 'current-password'}
-            required
-            minLength={signingUp ? 10 : 1}
-            aria-describedby={signingUp ? 'pw-hint' : undefined}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          {signingUp && (
-            <span className="hint" id="pw-hint">
-              At least 10 characters.
-            </span>
-          )}
-        </div>
-        {!signingUp && (
+        )}
+        {!signingUp && !hidePassword && (
           <label className="check">
             <input
               type="checkbox"
@@ -464,10 +487,29 @@ export function SignIn({
             )}
           </div>
         )}
-        <button className="btn btn-primary btn-wide" type="submit" disabled={busy}>
-          {busy ? 'One moment…' : signingUp ? 'Create account' : 'Sign in'}
-        </button>
-        {offerLink && (
+        {(!hidePassword || offerLink) && (
+          <button className="btn btn-primary btn-wide" type="submit" disabled={busy}>
+            {busy
+              ? 'One moment…'
+              : signingUp
+                ? 'Create account'
+                : hidePassword
+                  ? 'Email me a sign-in link'
+                  : 'Sign in'}
+          </button>
+        )}
+        {hidePassword && (
+          <button
+            type="button"
+            className="linkish"
+            style={{ alignSelf: 'center' }}
+            disabled={busy}
+            onClick={openPassword}
+          >
+            Use a password instead
+          </button>
+        )}
+        {offerLink && !hidePassword && (
           <button
             type="button"
             className="btn btn-quiet btn-wide"

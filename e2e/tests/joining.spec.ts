@@ -74,7 +74,7 @@ test('someone joins, confirms their address, waits for approval and signs in by 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
   await page.getByLabel('Email').fill(RUNA.email);
-  await page.getByRole('button', { name: 'Email me a sign-in link instead' }).click();
+  await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
   await expect(page.getByRole('heading', { name: 'Check your mail' })).toBeVisible();
   await page.goto(await mail.linkTo(RUNA.email, /sign in/));
   await expect(page.getByRole('heading', { name: 'Your decks' })).toBeVisible();
