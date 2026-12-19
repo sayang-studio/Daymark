@@ -44,6 +44,18 @@ const SCREENS: Screen[] = [
   // Every way in at once, with the note about invitations: the fullest sign-in there is.
   { name: 'sign-in', path: '/app/', last: /New accounts are by invitation/ },
   {
+    name: 'sign-in-two-providers',
+    path: '/app/',
+    instance: { providers: ['google', 'facebook'], magicLink: false },
+    // Few enough for one per line, each with its whole name.
+    open: async (page) => {
+      for (const verb of await page.locator('.signin-verb').all()) {
+        expect((await verb.boundingBox())?.width).toBeGreaterThan(1);
+      }
+    },
+    last: /New accounts are by invitation/,
+  },
+  {
     name: 'sign-in-open',
     path: '/app/',
     instance: { signUp: 'open' },
@@ -97,6 +109,32 @@ const shot = async (page: Page, name: string) => {
 };
 
 test.use({ reducedMotion: 'reduce' });
+
+test('each provider’s button has its logo, and its whole name at every size', async ({
+  page,
+  daymark,
+}) => {
+  await page.route('**/api/instance', (route) =>
+    route.fulfill({ json: { ...INSTANCE, baseUrl: daymark.url } }),
+  );
+  // Side by side on a laptop the button shows only the name; a tall window and a phone show it all.
+  for (const [width, height, whole] of [
+    [1280, 720, false],
+    [1440, 1200, true],
+    [320, 640, true],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/app/');
+    for (const name of ['Google', 'Facebook', 'GitHub']) {
+      const button = page.getByRole('button', { name: `Continue with ${name}`, exact: true });
+      await expect(button.locator('svg')).toBeVisible();
+      const verb = await button.locator('.signin-verb').boundingBox();
+      expect((verb?.width ?? 0) > 1).toBe(whole);
+      expect(await button.evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
+    }
+    await shot(page, 'sign-in-logos');
+  }
+});
 
 for (const size of LAPTOPS) {
   test.describe(`${String(size.width)}×${String(size.height)}`, () => {

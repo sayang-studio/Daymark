@@ -33,6 +33,13 @@
   --sans: 'Jost', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --shadow: 0 12px 32px rgb(46 31 36 / 0.1);
 
+  /* The sign-in providers' brand colours, only for their logos. */
+  --google-red: #ea4335;
+  --google-blue: #4285f4;
+  --google-yellow: #fbbc05;
+  --google-green: #34a853;
+  --facebook-blue: #0866ff;
+
   /* Painted stand-ins for photographs, from the canvas. */
   --scene-dusk: linear-gradient(
     180deg,
@@ -659,15 +666,25 @@ textarea.field {
     min-height: 44px;
   }
   .signin-ways {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
     gap: 8px;
   }
-  .signin-ways .btn {
+  .signin-ways.many {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .signin-ways.many .btn {
     padding: 0 8px;
     font-size: 15px;
   }
-  .signin-ways .btn:last-child:nth-child(odd) {
+  /* Side by side there is room for the logo and the name; screen readers still hear it all. */
+  .many .signin-verb {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .signin-ways.many .btn:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
   .signin .notice {
