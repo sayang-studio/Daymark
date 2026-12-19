@@ -317,8 +317,14 @@ your role on each, and can be revoked there at any time.
 (`next.txt`) or a greyscale picture for e-ink frames (`next.png?width=800&height=480`). A deck
 shared by link answers without a token; any other deck needs a member's token. Without `deck`, it
 answers with the next moment across every deck the token's person is a member of. `/api/v1` only grows; a
-breaking change would come as `/api/v2` beside it. `/api/docs` has a Home Assistant example (a REST
-sensor) and the code to check a webhook's signature.
+breaking change would come as `/api/v2` beside it. `/api/docs` has a REST sensor for
+Home Assistant and the code to check a webhook's signature.
+
+**Home Assistant** has an integration of its own, in
+[`integrations/home-assistant`](../integrations/home-assistant/README.md): copy its
+`custom_components/daymark` into Home Assistant's `config/custom_components`, restart, and add
+Daymark with your server's address and a read-only token. Each deck gets its next moment, the days
+left, a calendar and a picture.
 
 To keep a deck on a **TV or a tablet on the wall**, open its kiosk link, `/d/<deck>?kiosk` (Share and
 access → On a TV or a wall): full screen, no buttons, and it moves to the next moment by itself at
