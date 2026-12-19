@@ -1,10 +1,10 @@
 // The sign-in screen: password, providers, sign-in links and the second step.
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useState, type FormEvent, type ReactNode } from 'react';
 
 import { ApiError, PROVIDER_NAMES, api, type Instance, type Provider } from '../api';
-import { cancelled, passkeysWork, signInWithPasskey } from '../passkeys';
+import { cancelled, passkeysWork, signInWithPasskey, suggestPasskeys } from '../passkeys';
 import { Link, navigate } from '../router';
-import { Brand, Icon } from '../ui';
+import { Brand, Icon, ProviderLogo } from '../ui';
 
 /** The sign-in screens' frame: the form on the left, the dusk picture on the right. */
 export function SignInShell({ children }: { children: ReactNode }) {
@@ -187,11 +187,11 @@ export function SignIn({
     }
   };
 
-  const passkey = async () => {
+  const passkey = async (finish = signInWithPasskey) => {
     setBusy(true);
     setError(null);
     try {
-      await signInWithPasskey();
+      await finish();
       onSignedIn();
     } catch (err) {
       if (!cancelled(err)) {
@@ -204,6 +204,15 @@ export function SignIn({
       setBusy(false);
     }
   };
+
+  // The email field offers this browser's passkeys too. Any other way in stops the offer, and it
+  // comes back if that way didn't work.
+  const suggesting = !single && !signingUp && !needsCode && !sent && !busy && passkeysWork();
+  const picked = useEffectEvent((finish: () => Promise<void>) => void passkey(finish));
+  useEffect(
+    () => (suggesting ? suggestPasskeys((finish) => picked(finish)) : undefined),
+    [suggesting],
+  );
 
   const provider = async (p: Provider) => {
     setBusy(true);
@@ -301,6 +310,8 @@ export function SignIn({
   const offerProviders = !setup && !single && (!signingUp || canJoin);
   const providers = offerProviders ? instance.providers : [];
   const offerLink = !setup && !single && !signingUp && instance.magicLink;
+  // One way per line, unless there are so many that a laptop's window needs them side by side.
+  const ways = providers.length + (offerPasskey ? 1 : 0) + (offerLink ? 1 : 0);
 
   return (
     <SignInShell>
@@ -317,7 +328,7 @@ export function SignIn({
       )}
       {(providers.length > 0 || offerPasskey) && (
         <>
-          <div className="signin-ways">
+          <div className={ways > 3 ? 'signin-ways many' : 'signin-ways'}>
             {providers.map((p) => (
               <button
                 key={p}
@@ -326,7 +337,11 @@ export function SignIn({
                 disabled={busy}
                 onClick={() => void provider(p)}
               >
-                Continue with {PROVIDER_NAMES[p]}
+                <ProviderLogo provider={p} />
+                <span>
+                  <span className="signin-verb">Continue with </span>
+                  {PROVIDER_NAMES[p]}
+                </span>
               </button>
             ))}
             {offerPasskey && (
@@ -370,7 +385,7 @@ export function SignIn({
               className="field"
               id="email"
               type="email"
-              autoComplete={signingUp ? 'username' : 'email'}
+              autoComplete={signingUp ? 'username' : 'username webauthn'}
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}

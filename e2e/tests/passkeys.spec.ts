@@ -50,6 +50,15 @@ async function signOut(page: Page) {
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 }
 
+/** Signs out with a passkey at hand that answers at once: the suggestion signs straight in again. */
+async function signOutToDecks(page: Page) {
+  await page.goto(page.url().replace(/\/app.*$/, '/app/account'));
+  const signedIn = page.waitForResponse('**/passkey/verify-authentication');
+  await page.getByRole('button', { name: 'Sign out' }).last().click();
+  expect((await signedIn).ok()).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Your decks' })).toBeVisible();
+}
+
 /** Turns on the authenticator app from the screen that's open; gives its key and the codes. */
 async function setUpApp(page: Page, password: string) {
   await page.getByLabel('Your password').fill(password);
@@ -165,7 +174,7 @@ test('a passkey signs in without the password', async ({ page, fresh, browserNam
   test.skip(browserName !== 'chromium', 'Only Chromium offers a virtual authenticator.');
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('WebAuthn.enable');
-  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
     options: {
       protocol: 'ctap2',
       transport: 'internal',
@@ -192,9 +201,23 @@ test('a passkey signs in without the password', async ({ page, fresh, browserNam
   await passkeys.getByRole('button', { name: 'Save' }).click();
   await expect(passkeys.getByText('Work laptop')).toBeVisible();
 
+  // Nobody touches the key yet: it would answer the email field's suggestions by itself.
+  const touch = (enabled: boolean) =>
+    cdp.send('WebAuthn.setAutomaticPresenceSimulation', { authenticatorId, enabled });
+  await touch(false);
   await signOut(page);
+  const suggested = page.waitForResponse('**/passkey/generate-authenticate-options');
+  await page.reload();
+  await suggested;
+  await expect(page.getByLabel('Email')).toHaveAttribute('autocomplete', 'username webauthn');
+
+  // The button takes over from the suggestions.
   await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
+  await touch(true);
   await expect(page.getByRole('heading', { name: 'Your decks' })).toBeVisible();
+
+  // Picked among the email field's suggestions, the passkey signs in without the button.
+  await signOutToDecks(page);
 
   // Removing it leaves the password.
   await page.goto(`${fresh.url}/app/account`);
