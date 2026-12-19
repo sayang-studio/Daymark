@@ -311,7 +311,9 @@ export function SignIn({
   const providers = offerProviders ? instance.providers : [];
   const offerLink = !setup && !single && !signingUp && instance.magicLink;
   // One way per line, unless there are so many that a laptop's window needs them side by side.
+  // Making an account asks for a name too, so there is room for one line less.
   const ways = providers.length + (offerPasskey ? 1 : 0) + (offerLink ? 1 : 0);
+  const many = ways > (signingUp ? 2 : 3);
 
   return (
     <SignInShell>
@@ -328,7 +330,7 @@ export function SignIn({
       )}
       {(providers.length > 0 || offerPasskey) && (
         <>
-          <div className={ways > 3 ? 'signin-ways many' : 'signin-ways'}>
+          <div className={many ? 'signin-ways many' : 'signin-ways'}>
             {providers.map((p) => (
               <button
                 key={p}
