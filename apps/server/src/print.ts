@@ -197,7 +197,7 @@ export function printApi({
 }) {
   const api = new Hono<Env>();
 
-  const pages = async (deckId: string, user: User, query: Record<string, string>) => {
+  const pages = async (deckId: string, user: User, query: Record<string, string | undefined>) => {
     if (!faces) throw new HTTPException(503, { message: 'Printing isn’t set up on this server' });
     const deck = getDeck(db, user.id, deckId);
     if (!deck) throw new HTTPException(404, { message: 'Not found' });

@@ -2,7 +2,7 @@
 # Build from the repository root: docker build -f docker/Dockerfile .
 
 # Pinned by tag and digest; Dependabot moves both (it doesn't follow an ARG in FROM).
-FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS build
+FROM node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS build
 # better-sqlite3 downloads a prebuilt binary; the compilers are its fallback when there is none.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends python3 make g++ \
@@ -24,7 +24,7 @@ RUN pnpm build
 # Only the bundle and the two native modules it leaves out (better-sqlite3, sharp).
 RUN pnpm --filter @daymark/server deploy --prod /out
 
-FROM node:24.23.0-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+FROM node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
 # Video backgrounds (M27) need ffmpeg, with libx264 and libvpx, from Debian's own signed packages.
 # `--build-arg DAYMARK_VIDEO=off` makes an image without it, smaller; video uploads are then off.
 ARG DAYMARK_VIDEO=on

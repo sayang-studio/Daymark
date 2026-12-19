@@ -107,6 +107,7 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
+import { routePath } from 'hono/route';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 
@@ -475,7 +476,7 @@ export function createApp({
     if (error instanceof MemberError) {
       return c.json({ error: error.message, code: error.code }, error.code === 'maker' ? 403 : 409);
     }
-    logError(`${c.req.method} ${c.req.routePath}`, error);
+    logError(`${c.req.method} ${routePath(c)}`, error);
     return c.json({ error: 'Something went wrong' }, 500);
   });
   app.notFound((c) => c.json({ error: 'Not found' }, 404));
