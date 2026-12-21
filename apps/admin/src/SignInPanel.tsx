@@ -1,6 +1,6 @@
-// The account screen's “Signing in” panel (M31): connected providers (M35), passkeys, and a code
-// from an authenticator app with its recovery codes. The add-a-second-step screen uses the same parts.
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+// The account screen's “Signing in” panel (M31): a line for each way in, for the authenticator app
+// and for the devices, whose details open in a dialog. The add-a-second-step screen uses the same parts.
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 
 import {
   ApiError,
@@ -12,13 +12,13 @@ import {
 } from './api';
 import { addPasskey, cancelled, passkeysWork } from './passkeys';
 import { download, qrSvg } from './qr';
-import { announce } from './ui';
+import { announce, Dialog } from './ui';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
-type Status = { error?: string; done?: string } | null;
+export type Status = { error?: string; done?: string } | null;
 
-function StatusLine({ status }: { status: Status }) {
+export function StatusLine({ status }: { status: Status }) {
   if (status?.error) {
     return (
       <p className="notice error" role="alert">
@@ -254,11 +254,17 @@ export function AppMethod({
   methods,
   onChanged,
   startNow = false,
+  onClose,
+  onCodes,
 }: {
   methods: SignInMethods;
   onChanged: () => void;
-  /** Opens straight at the password, for the add-a-second-step screen. */
+  /** Opens straight at the password, to set the app up without another press. */
   startNow?: boolean;
+  /** Set in the account's dialog, which has the heading and closes when a change is done. */
+  onClose?: () => void;
+  /** Whether recovery codes are on screen, which show only once: the dialog stays open for them. */
+  onCodes?: (showing: boolean) => void;
 }) {
   const [flow, setFlow] = useState<AppFlow>(
     startNow && methods.password ? { step: 'password', purpose: 'start' } : { step: 'idle' },
@@ -279,14 +285,9 @@ export function AppMethod({
         onChanged();
       } else {
         await api.turnOffApp(password);
-        setFlow({ step: 'idle' });
-        setStatus({
-          done: methods.password
-            ? 'Turned off. Your password alone signs you in now.'
-            : 'Turned off.',
-        });
         announce('Authenticator app turned off');
         onChanged();
+        onClose?.();
       }
     } catch (err) {
       setStatus({
@@ -312,27 +313,30 @@ export function AppMethod({
     // Once, when the add-a-second-step screen opens.
   }, []);
 
+  const showing = flow.step === 'codes';
+  useEffect(() => onCodes?.(showing), [showing, onCodes]);
+
   const on = methods.app;
+  const cancel = () => {
+    setFlow({ step: 'idle' });
+    setStatus(null);
+    if (!on) onClose?.();
+  };
   return (
-    <div className="method-split">
-      <div className="method-head">
-        <div className="field-group" style={{ gap: 2 }}>
-          <span className="actions" style={{ gap: 10, alignItems: 'center' }}>
-            <h3>Code from an authenticator app</h3>
-            <span className={on ? 'chip ok' : 'chip off'}>{on ? 'On' : 'Off'}</span>
-          </span>
-          <span className="hint">
-            {methods.password
-              ? 'After your password, Daymark asks for the 6-digit code the app shows.'
-              : 'After you sign in, Daymark asks for the 6-digit code the app shows.'}
-          </span>
-        </div>
-        {!on && flow.step === 'idle' && (
+    <div className="method">
+      {!onClose && <h2>Code from an authenticator app</h2>}
+      <p className="muted" style={{ margin: 0 }}>
+        {methods.password
+          ? 'After your password, Daymark asks for the 6-digit code the app shows.'
+          : 'After you sign in, Daymark asks for the 6-digit code the app shows.'}
+      </p>
+      {!on && flow.step === 'idle' && (
+        <div>
           <button className="btn btn-primary" disabled={busy} onClick={() => ask('start')}>
             Set up
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {on && flow.step === 'idle' && (
         <>
@@ -362,16 +366,13 @@ export function AppMethod({
                 : 'Turn off'
           }
           onSubmit={(password) => void withPassword(flow.purpose, password)}
-          onCancel={() => {
-            setFlow({ step: 'idle' });
-            setStatus(null);
-          }}
+          onCancel={cancel}
         />
       )}
       {flow.step === 'scan' && (
         <AppSetup
           uri={flow.uri}
-          onCancel={() => setFlow({ step: 'idle' })}
+          onCancel={cancel}
           onConfirmed={() => {
             setFlow({ step: 'codes', codes: flow.codes });
             announce('Authenticator app turned on');
@@ -384,6 +385,7 @@ export function AppMethod({
           onDone={() => {
             setFlow({ step: 'idle' });
             onChanged();
+            onClose?.();
           }}
         />
       )}
@@ -393,7 +395,7 @@ export function AppMethod({
 }
 
 function PasskeyRow({ passkey, onChanged }: { passkey: Passkey; onChanged: () => void }) {
-  const [renaming, setRenaming] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [name, setName] = useState(passkey.name ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -404,7 +406,7 @@ function PasskeyRow({ passkey, onChanged }: { passkey: Passkey; onChanged: () =>
     try {
       await task();
       announce(said);
-      setRenaming(false);
+      setEditing(false);
       onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Try again.');
@@ -412,17 +414,16 @@ function PasskeyRow({ passkey, onChanged }: { passkey: Passkey; onChanged: () =>
     setBusy(false);
   };
   return (
-    <li className="method-row">
-      {renaming ? (
+    <li>
+      {editing ? (
         <form
-          className="actions"
-          style={{ flex: 1, alignItems: 'flex-end' }}
+          className="passkey-form"
           onSubmit={(e) => {
             e.preventDefault();
             void run(() => api.renamePasskey(passkey.id, name.trim()), 'Passkey renamed');
           }}
         >
-          <div className="field-group" style={{ flex: 1, minWidth: 200 }}>
+          <div className="field-group">
             <label className="lbl" htmlFor={`passkey-${passkey.id}`}>
               Name
             </label>
@@ -436,43 +437,40 @@ function PasskeyRow({ passkey, onChanged }: { passkey: Passkey; onChanged: () =>
               onChange={(e) => setName(e.target.value)}
             />
           </div>
-          <button className="btn btn-primary" type="submit" disabled={busy}>
-            Save
-          </button>
-          <button className="btn btn-quiet" type="button" onClick={() => setRenaming(false)}>
-            Cancel
-          </button>
-        </form>
-      ) : (
-        <>
-          <span className="person">
-            <span>{label}</span>
-            <span>
-              {passkey.createdAt ? `Added ${DAY.format(new Date(passkey.createdAt))}` : 'Added'}
-              {passkey.backedUp && ' · synced'}
-            </span>
-          </span>
-          <span className="actions">
-            <button
-              className="btn btn-quiet"
-              aria-label={`Rename ${label}`}
-              onClick={() => setRenaming(true)}
-            >
-              Rename
+          <div className="actions">
+            <button className="btn btn-primary" type="submit" disabled={busy}>
+              Save
+            </button>
+            <button className="btn btn-quiet" type="button" onClick={() => setEditing(false)}>
+              Cancel
             </button>
             <button
-              className="btn btn-quiet"
-              aria-label={`Remove ${label}`}
+              className="btn btn-quiet danger-text"
+              type="button"
               disabled={busy}
               onClick={() => void run(() => api.removePasskey(passkey.id), 'Passkey removed')}
             >
               Remove
             </button>
-          </span>
+          </div>
+        </form>
+      ) : (
+        <>
+          <RowText
+            title={label}
+            status={`${passkey.createdAt ? `Added ${DAY.format(new Date(passkey.createdAt))}` : 'Added'}${passkey.backedUp ? ' · synced' : ''}`}
+          />
+          <button
+            className="btn btn-quiet"
+            aria-label={`Edit ${label}`}
+            onClick={() => setEditing(true)}
+          >
+            Edit
+          </button>
         </>
       )}
       {error && (
-        <p className="notice error" role="alert" style={{ flexBasis: '100%' }}>
+        <p className="notice error" role="alert">
           {error}
         </p>
       )}
@@ -481,12 +479,14 @@ function PasskeyRow({ passkey, onChanged }: { passkey: Passkey; onChanged: () =>
 }
 
 /** Passkeys: the list, with a button to add one on this device or a phone. */
-export function PasskeyMethod({
+function PasskeysDialog({
   methods,
   onChanged,
+  onClose,
 }: {
   methods: SignInMethods;
   onChanged: () => void;
+  onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(null);
@@ -506,29 +506,129 @@ export function PasskeyMethod({
     setBusy(false);
   };
   return (
-    <div className="field-group" style={{ gap: 0 }}>
-      <div className="method-head" style={{ paddingBottom: 8 }}>
-        <div className="field-group" style={{ gap: 2 }}>
-          <h3>Passkeys</h3>
-          <span className="hint">
-            {works
-              ? 'Sign in with your fingerprint, face or screen lock instead of a password.'
-              : 'This browser can’t make passkeys. Try a current Chrome, Safari, Edge or Firefox.'}
-          </span>
-        </div>
-        <button className="btn btn-quiet" disabled={busy || !works} onClick={() => void add()}>
+    <Dialog label="Passkeys" onClose={onClose}>
+      <div className="dialog-body">
+        <h2>Passkeys</h2>
+        <p className="muted" style={{ margin: 0 }}>
+          {works
+            ? 'Sign in with your fingerprint, face or screen lock instead of a password.'
+            : 'This browser can’t make passkeys. Try a current Chrome, Safari, Edge or Firefox.'}
+        </p>
+        {methods.passkeys.length > 0 && (
+          <ul className="rows ruled" aria-label="Your passkeys">
+            {methods.passkeys.map((p) => (
+              <PasskeyRow key={p.id} passkey={p} onChanged={onChanged} />
+            ))}
+          </ul>
+        )}
+        <StatusLine status={status} />
+        <button
+          className="btn btn-primary"
+          type="button"
+          disabled={busy || !works}
+          onClick={() => void add()}
+        >
           Add a passkey
         </button>
+        <div className="dialog-actions">
+          <button className="btn btn-quiet" type="button" onClick={onClose}>
+            Done
+          </button>
+        </div>
       </div>
-      {methods.passkeys.length > 0 && (
-        <ul className="plain-list" aria-label="Your passkeys">
-          {methods.passkeys.map((p) => (
-            <PasskeyRow key={p.id} passkey={p} onChanged={onChanged} />
-          ))}
-        </ul>
-      )}
-      <StatusLine status={status} />
-    </div>
+    </Dialog>
+  );
+}
+
+/** The new password, with the current one to allow it. */
+function PasswordDialog({
+  email,
+  onClose,
+  onDone,
+}: {
+  email: string;
+  onClose: () => void;
+  onDone: (done: string) => void;
+}) {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [others, setOthers] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api.changePassword(current, next, others);
+      announce('Password changed');
+      onDone(others ? 'Password changed. Your other devices are signed out.' : 'Password changed.');
+    } catch (err) {
+      setError(
+        wrongPassword(err)
+          ? 'Check your current password.'
+          : err instanceof Error
+            ? err.message
+            : 'Couldn’t change it.',
+      );
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog label="Change password" onClose={onClose}>
+      <form onSubmit={(e) => void save(e)}>
+        <h2>Change password</h2>
+        {/* For password managers, which file the new password under this address. */}
+        <input type="email" autoComplete="username" value={email} readOnly hidden aria-hidden />
+        <div className="field-group">
+          <label className="lbl" htmlFor="current-password">
+            Current password
+          </label>
+          <input
+            className="field"
+            id="current-password"
+            type="password"
+            autoComplete="current-password"
+            required
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+          />
+        </div>
+        <div className="field-group">
+          <label className="lbl" htmlFor="new-password">
+            New password
+          </label>
+          <input
+            className="field"
+            id="new-password"
+            type="password"
+            autoComplete="new-password"
+            required
+            minLength={10}
+            maxLength={256}
+            aria-describedby="new-password-hint"
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+          />
+          <span className="hint" id="new-password-hint">
+            At least 10 characters.
+          </span>
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={others} onChange={(e) => setOthers(e.target.checked)} />
+          Sign out my other devices too
+        </label>
+        {error && <StatusLine status={{ error }} />}
+        <div className="dialog-actions">
+          <button className="btn btn-quiet" type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn btn-primary" type="submit" disabled={busy}>
+            Change password
+          </button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 
@@ -550,19 +650,37 @@ export function useSignInMethods() {
   return { methods, error, reload: () => void load() };
 }
 
+/** A line's name and, under it, how it stands. */
+export function RowText({
+  title,
+  status,
+  id,
+  ok = false,
+}: {
+  title: string;
+  status: ReactNode;
+  id?: string;
+  ok?: boolean;
+}) {
+  return (
+    <div className="row-text">
+      <strong>{title}</strong>
+      <span className={ok ? 'hint ok' : 'hint'} id={id}>
+        {status}
+      </span>
+    </div>
+  );
+}
+
 /**
  * Google, Facebook and GitHub connected to this account (M35): connecting sends the browser to the
  * provider and back; the last way in can't be disconnected.
  */
-function ProvidersMethod({
-  methods,
-  providers,
-  onChanged,
-}: {
-  methods: SignInMethods;
-  providers: Provider[];
-  onChanged: () => void;
-}) {
+function useProviders(
+  methods: SignInMethods,
+  providers: Provider[],
+  onChanged: () => void,
+): { rows: ReactNode; status: Status } {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>(() => {
     const params = new URLSearchParams(location.search);
@@ -592,7 +710,6 @@ function ProvidersMethod({
   const shown = [
     ...new Set<Provider>([...providers, ...methods.providers.map((p) => p.providerId)]),
   ].filter((p) => p in PROVIDER_NAMES);
-  if (shown.length === 0) return null;
   const lastWayIn = !methods.password && methods.providers.length <= 1;
 
   const connect = async (p: Provider) => {
@@ -627,93 +744,273 @@ function ProvidersMethod({
     setBusy(false);
   };
 
+  const rows = shown.map((p) => {
+    const link = methods.providers.find((l) => l.providerId === p);
+    const name = PROVIDER_NAMES[p];
+    return (
+      <li key={p}>
+        <RowText
+          title={name}
+          id={`provider-${p}`}
+          ok={Boolean(link)}
+          status={
+            link ? (lastWayIn ? 'Connected, your only way in' : 'Connected') : 'Not connected'
+          }
+        />
+        {link ? (
+          <button
+            className="btn btn-quiet"
+            aria-label={`Disconnect ${name}`}
+            aria-describedby={`provider-${p}`}
+            disabled={busy || lastWayIn}
+            onClick={() => void disconnect(link.id, p)}
+          >
+            Disconnect
+          </button>
+        ) : (
+          providers.includes(p) && (
+            <button
+              className="btn btn-quiet"
+              aria-label={`Connect ${name}`}
+              disabled={busy}
+              onClick={() => void connect(p)}
+            >
+              Connect
+            </button>
+          )
+        )}
+      </li>
+    );
+  });
+  return { rows, status };
+}
+
+function passkeyWords(passkeys: Passkey[]): string {
+  const [first] = passkeys;
+  if (!first) return 'None yet';
+  return passkeys.length === 1
+    ? `1: ${first.name || 'Passkey'}`
+    : `${String(passkeys.length)} added`;
+}
+
+/** The account screen's panel: every way in, the extra protection and the devices, a line each. */
+export function SignInPanel({
+  email,
+  methods,
+  error,
+  reload,
+  providers = [],
+}: {
+  email: string;
+  methods: SignInMethods | null;
+  error: string | null;
+  reload: () => void;
+  providers?: Provider[];
+}) {
   return (
-    <div className="method-split">
-      <div className="method-head">
-        <div className="field-group" style={{ gap: 2 }}>
-          <h3>Connected accounts</h3>
-          <span className="hint">
-            Sign in with one of these instead. Each must use your email address, confirmed on both
-            sides.
-          </span>
-        </div>
-      </div>
-      <ul className="plain-list" aria-label="Connected accounts">
-        {shown.map((p) => {
-          const link = methods.providers.find((l) => l.providerId === p);
-          const name = PROVIDER_NAMES[p];
-          return (
-            <li key={p} className="method-row">
-              <span className="actions" style={{ gap: 10, alignItems: 'center' }}>
-                <strong style={{ fontWeight: 500 }}>{name}</strong>
-                <span className={link ? 'chip ok' : 'chip off'}>
-                  {link ? 'Connected' : 'Not connected'}
-                </span>
-              </span>
-              {link ? (
-                <span className="field-group" style={{ gap: 2, alignItems: 'flex-end' }}>
-                  <button
-                    className="btn btn-quiet"
-                    aria-label={`Disconnect ${name}`}
-                    disabled={busy || lastWayIn}
-                    aria-describedby={lastWayIn ? `last-${p}` : undefined}
-                    onClick={() => void disconnect(link.id, p)}
-                  >
-                    Disconnect
-                  </button>
-                  {lastWayIn && (
-                    <span className="hint" id={`last-${p}`}>
-                      Your only way in
-                    </span>
-                  )}
-                </span>
-              ) : (
-                providers.includes(p) && (
-                  <button
-                    className="btn btn-quiet"
-                    aria-label={`Connect ${name}`}
-                    disabled={busy}
-                    onClick={() => void connect(p)}
-                  >
-                    Connect
-                  </button>
-                )
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <StatusLine status={status} />
-    </div>
+    <section className="panel form-panel rows-panel" aria-labelledby="signing-in">
+      <h2 id="signing-in">Signing in</h2>
+      {error && <StatusLine status={{ error }} />}
+      {methods ? (
+        <SignInRows email={email} methods={methods} reload={reload} providers={providers} />
+      ) : (
+        !error && <p className="loading">Loading…</p>
+      )}
+    </section>
   );
 }
 
-/** The account screen's panel. */
-export function SignInPanel({ providers = [] }: { providers?: Provider[] }) {
-  const { methods, error, reload } = useSignInMethods();
+function SignInRows({
+  email,
+  methods,
+  reload,
+  providers,
+}: {
+  email: string;
+  methods: SignInMethods;
+  reload: () => void;
+  providers: Provider[];
+}) {
+  const id = useId();
+  const [open, setOpen] = useState<'password' | 'passkeys' | 'app' | null>(null);
+  const [devices, setDevices] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(null);
+  const connected = useProviders(methods, providers, reload);
+
+  const countDevices = () =>
+    api.sessions().then(
+      (list) => setDevices(list.length),
+      () => setDevices(null),
+    );
+  useEffect(() => {
+    void countDevices();
+  }, []);
+
+  const signOutOthers = async () => {
+    setBusy(true);
+    setStatus(null);
+    try {
+      await api.signOutOthers();
+      setStatus({ done: 'Your other devices are signed out.' });
+      announce('Signed out everywhere else');
+      void countDevices();
+    } catch (err) {
+      setStatus({ error: err instanceof Error ? err.message : 'Couldn’t sign them out.' });
+    }
+    setBusy(false);
+  };
+  const close = () => setOpen(null);
+
   return (
-    <section className="panel form-panel" aria-labelledby="signing-in">
-      <div className="field-group" style={{ gap: 4 }}>
-        <h2 id="signing-in">Signing in</h2>
-        <span className="hint">
-          {methods && !methods.password
-            ? 'Your account has no password: a connected account or a link by mail gets you in. A code from an app makes that alone not enough.'
-            : 'A passkey signs you in without your password. A code from an app means your password alone isn’t enough.'}
-        </span>
+    <>
+      <StatusLine status={status ?? connected.status} />
+      <h3 id={`${id}-in`}>Ways in</h3>
+      <ul className="rows" aria-labelledby={`${id}-in`}>
+        <li>
+          <RowText
+            title="Password"
+            status={
+              methods.password ? 'Set' : 'None. A connected account or a link by mail gets you in.'
+            }
+          />
+          {methods.password && (
+            <button
+              className="btn btn-quiet"
+              aria-label="Change password"
+              onClick={() => setOpen('password')}
+            >
+              Change
+            </button>
+          )}
+        </li>
+        <li>
+          <RowText
+            title="Passkeys"
+            ok={methods.passkeys.length > 0}
+            status={passkeyWords(methods.passkeys)}
+          />
+          <button
+            className="btn btn-quiet"
+            aria-label={methods.passkeys.length > 0 ? 'Manage passkeys' : 'Add a passkey'}
+            onClick={() => setOpen('passkeys')}
+          >
+            {methods.passkeys.length > 0 ? 'Manage' : 'Add'}
+          </button>
+        </li>
+        {connected.rows}
+      </ul>
+
+      <h3 id={`${id}-extra`}>Extra protection</h3>
+      <ul className="rows" aria-labelledby={`${id}-extra`}>
+        <li>
+          <RowText
+            title="Authenticator app"
+            ok={methods.app}
+            status={
+              methods.app
+                ? `On · ${String(methods.recoveryCodesLeft ?? 0)} of 10 recovery codes left`
+                : 'Off'
+            }
+          />
+          <button
+            className="btn btn-quiet"
+            aria-label={
+              methods.app ? 'Manage the authenticator app' : 'Set up the authenticator app'
+            }
+            onClick={() => setOpen('app')}
+          >
+            {methods.app ? 'Manage' : 'Set up'}
+          </button>
+        </li>
+      </ul>
+
+      <h3 id={`${id}-where`}>Where you’re signed in</h3>
+      <ul className="rows" aria-labelledby={`${id}-where`}>
+        <li>
+          <RowText
+            title={
+              devices === null
+                ? 'This device'
+                : devices <= 1
+                  ? 'This device only'
+                  : `${String(devices)} devices`
+            }
+            status={
+              devices === null
+                ? 'You may be signed in on others too.'
+                : devices <= 1
+                  ? 'Nowhere else'
+                  : 'This one included'
+            }
+          />
+          {devices !== null && devices <= 1 ? null : (
+            <button className="btn btn-quiet" disabled={busy} onClick={() => void signOutOthers()}>
+              Sign out others
+            </button>
+          )}
+        </li>
+      </ul>
+
+      {open === 'password' && (
+        <PasswordDialog
+          email={email}
+          onClose={close}
+          onDone={(done) => {
+            close();
+            setStatus({ done });
+            void countDevices();
+          }}
+        />
+      )}
+      {open === 'passkeys' && (
+        <PasskeysDialog methods={methods} onChanged={reload} onClose={close} />
+      )}
+      {open === 'app' && (
+        <AppDialog
+          methods={methods}
+          onChanged={reload}
+          onClose={() => {
+            close();
+            reload();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function AppDialog({
+  methods,
+  onChanged,
+  onClose,
+}: {
+  methods: SignInMethods;
+  onChanged: () => void;
+  onClose: () => void;
+}) {
+  // As it was when opened: turning the app on reloads the methods while the dialog is up.
+  const [startNow] = useState(!methods.app);
+  const [codes, setCodes] = useState(false);
+  return (
+    <Dialog label="Authenticator app" onClose={onClose} keepOnBackdrop locked={codes}>
+      <div className="dialog-body">
+        <h2>Authenticator app</h2>
+        <AppMethod
+          methods={methods}
+          startNow={startNow}
+          onChanged={onChanged}
+          onClose={onClose}
+          onCodes={setCodes}
+        />
+        {methods.app && !codes && (
+          <div className="dialog-actions">
+            <button className="btn btn-quiet" type="button" onClick={onClose}>
+              Done
+            </button>
+          </div>
+        )}
       </div>
-      {error && (
-        <p className="notice error" role="alert">
-          {error}
-        </p>
-      )}
-      {!methods && !error && <p className="loading">Loading…</p>}
-      {methods && (
-        <>
-          <ProvidersMethod methods={methods} providers={providers} onChanged={reload} />
-          <PasskeyMethod methods={methods} onChanged={reload} />
-          <AppMethod methods={methods} onChanged={reload} />
-        </>
-      )}
-    </section>
+    </Dialog>
   );
 }

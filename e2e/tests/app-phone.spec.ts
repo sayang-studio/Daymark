@@ -1,4 +1,4 @@
-// The management app on a phone: no screen is wider than the phone, the account menu opens on
+// The management app and the front page on a phone: no screen is wider than the phone, the account menu opens on
 // screen, and the account and settings panels are no taller than what they hold.
 import type { Locator } from '@playwright/test';
 
@@ -45,6 +45,21 @@ for (const width of [360, 412]) {
         expect(menu.x + menu.width).toBeLessThanOrEqual(width);
       });
     }
+
+    test('the front page keeps its name, way in and menu on one row', async ({ page, owner }) => {
+      await owner.settings();
+      await page.goto('/');
+      const nav = page.getByRole('navigation', { name: 'Main' });
+      const brand = await box(page.getByRole('banner').getByRole('link').first());
+      const signIn = await box(nav.getByRole('link', { name: 'Sign in' }));
+      expect(signIn.y).toBeLessThan(brand.y + brand.height);
+      await expect(nav.getByRole('link', { name: 'Self-hosting' })).toBeHidden();
+      await nav.getByRole('button', { name: 'Menu' }).click();
+      const link = await box(nav.getByRole('link', { name: 'Self-hosting' }));
+      expect(link.x).toBeGreaterThanOrEqual(0);
+      expect(link.x + link.width).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    });
 
     test('the quotas end at their button, and an address in People stays in one piece', async ({
       page,

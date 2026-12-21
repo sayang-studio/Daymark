@@ -120,6 +120,7 @@ variables are set by `compose.yml` itself.
 | `DAYMARK_GOOGLE_CLIENT_ID`         | none                    | With `DAYMARK_GOOGLE_CLIENT_SECRET`: “Continue with Google” on the sign-in screen. See [Sign in with Google, Facebook or GitHub](#sign-in-with-google-facebook-or-github).       |
 | `DAYMARK_FACEBOOK_APP_ID`          | none                    | With `DAYMARK_FACEBOOK_APP_SECRET`: “Continue with Facebook”.                                                                                                                    |
 | `DAYMARK_GITHUB_CLIENT_ID`         | none                    | With `DAYMARK_GITHUB_CLIENT_SECRET`: “Continue with GitHub”.                                                                                                                     |
+| `DAYMARK_PROVIDERS_OFF`            | none                    | Providers to leave out though their keys are set: `facebook`, or several with commas.                                                                                            |
 | `DAYMARK_FFMPEG`                   | `ffmpeg`                | The `ffmpeg` that prepares video backgrounds, with `ffprobe` beside it; `off` turns video uploads off. The image has it.                                                         |
 | `DAYMARK_RELEASE`                  | set by the image        | The release this build is, such as `v1.2.0`, for the update notice. A build from source leaves it unset.                                                                         |
 
@@ -174,6 +175,10 @@ joins an existing account only when both have confirmed the same address; people
 disconnect providers under **Your account → Signing in**. An account made this way, or by a
 sign-in link, has no password. Daymark keeps no tokens from the provider. A required second step
 still follows.
+
+To pause a provider without deleting its keys, for example while Meta reviews your app, name it in
+`DAYMARK_PROVIDERS_OFF`. Accounts connected to it stay connected but can't sign in with it
+meanwhile, so make sure those people have another way in.
 
 Google and Meta ask for a privacy policy before an app may sign in anyone: give them
 `https://daymark.example.com/privacy`, which every Daymark serves, and for Meta's data deletion

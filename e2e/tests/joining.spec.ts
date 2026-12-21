@@ -94,15 +94,17 @@ test('a new email takes effect once the link sent to it is opened', async ({
   await new Api(ada.request, fresh.url).signIn();
   const page = await ada.newPage();
   await page.goto('/app/account');
-  const profile = page.getByRole('form', { name: 'Name and email' });
-  await profile.getByLabel('Email', { exact: true }).fill('ada.new@example.test');
-  await profile.getByLabel('Your password, to change the email').fill(OWNER.password);
-  await profile.getByRole('button', { name: 'Save' }).click();
+  const profile = page.getByRole('region', { name: 'Name and email' });
+  await profile.getByRole('button', { name: 'Edit name and email' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Name and email' });
+  await dialog.getByLabel('Email', { exact: true }).fill('ada.new@example.test');
+  await dialog.getByLabel('Your password, to change the email').fill(OWNER.password);
+  await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(profile.getByText('Open the link we sent to ada.new@example.test')).toBeVisible();
-  await expect(page.getByText(`Signed in as ${OWNER.email}`)).toBeVisible();
+  await expect(profile.getByText(OWNER.email, { exact: true })).toBeVisible();
 
   await page.goto(await mail.linkTo('ada.new@example.test', /from now on/));
   await expect(page).toHaveURL(/\/app\/account$/);
-  await expect(page.getByText('Signed in as ada.new@example.test')).toBeVisible();
+  await expect(profile.getByText('ada.new@example.test', { exact: true })).toBeVisible();
   await ada.close();
 });

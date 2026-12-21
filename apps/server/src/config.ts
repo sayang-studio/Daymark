@@ -100,6 +100,8 @@ const EnvSchema = z.object({
   DAYMARK_FACEBOOK_APP_SECRET: z.string().min(1).max(300).optional(),
   DAYMARK_GITHUB_CLIENT_ID: z.string().min(1).max(300).optional(),
   DAYMARK_GITHUB_CLIENT_SECRET: z.string().min(1).max(300).optional(),
+  /** Providers to leave out though their keys are set, such as `facebook` or `facebook,github`. */
+  DAYMARK_PROVIDERS_OFF: z.string().max(100).optional(),
   /** The release this build is, such as `v1.2.0`; the Docker image sets it. */
   DAYMARK_RELEASE: z.string().max(40).optional(),
   /** Where people write about their data; the privacy policy shows it. */
@@ -285,13 +287,24 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     facebook: ['DAYMARK_FACEBOOK_APP_ID', 'DAYMARK_FACEBOOK_APP_SECRET'],
     github: ['DAYMARK_GITHUB_CLIENT_ID', 'DAYMARK_GITHUB_CLIENT_SECRET'],
   } as const;
+  const off = (e.DAYMARK_PROVIDERS_OFF ?? '')
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(Boolean);
+  const unknown = off.find((name) => !(PROVIDERS as readonly string[]).includes(name));
+  if (unknown) {
+    throw new Error(
+      `Daymark can’t start: DAYMARK_PROVIDERS_OFF names “${unknown}”; use ${PROVIDERS.join(', ')}.`,
+    );
+  }
   for (const provider of PROVIDERS) {
     const [idName, secretName] = pairs[provider];
     const [clientId, clientSecret] = [e[idName], e[secretName]];
     if (!clientId !== !clientSecret) {
       throw new Error(`Daymark can’t start: set both ${idName} and ${secretName}, or neither.`);
     }
-    if (clientId && clientSecret) providers[provider] = { clientId, clientSecret };
+    if (clientId && clientSecret && !off.includes(provider))
+      providers[provider] = { clientId, clientSecret };
   }
   return {
     baseUrl,
