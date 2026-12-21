@@ -347,8 +347,9 @@ ${siteHeader(options.canJoin, { how: '/#how', selfHost: '/self-hosting' })}
 ${providers}
 <section class="wrap policy" id="android">
 <h2>The Android app.</h2>
-<p>Daymark for Android talks only to the Daymark you sign in to, this one or your own. It sends your sign-in, the decks and moments you write and the photographs you choose, made smaller and without the place they were taken. It has no analytics, ads or trackers, and reads nothing else on your phone.</p>
-<p>The app keeps a copy of your decks on the phone, so you can read them offline and on your home screen, and a key that signs you in, kept in Android’s secure storage. Signing out removes the key and the app’s copy of your decks; a widget keeps the last moments it showed until you remove it or the app. Android’s backups leave all of it out.</p>
+<p>Daymark for Android works without an account: decks you make on the phone, and the photographs you add to them, made smaller and without the place they were taken, stay on the phone and are sent nowhere. It has no analytics, ads or trackers, and reads nothing else on your phone.</p>
+<p>Sign in, and the app talks only to the Daymark you chose, this one or your own. It sends your sign-in, the decks and moments you write and the photographs you choose, and a deck from the phone only when you move it to your account. It keeps a copy of your account’s decks on the phone, so you can read them offline and on your home screen, and a key that signs you in, kept in Android’s secure storage. Signing out removes the key and that copy; the decks made on the phone stay. A widget keeps the last moments it showed until you remove it or the app.</p>
+<p>Android’s own backup, when it is on, keeps the decks made on the phone and their photographs, in your Google account as Android does it, so a new phone can have them back. It never keeps the key that signs you in, or the copy of your account’s decks. Removing the app removes everything it kept on the phone.</p>
 </section>
 <section class="wrap policy">
 <h2>Who sees it.</h2>

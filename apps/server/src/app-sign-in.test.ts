@@ -1,7 +1,7 @@
 // Tests for signing in to the Android app (M49): the one-time code, PKCE, and the token's end.
 import { createHash } from 'node:crypto';
 
-import type { ApiToken } from '@daymark/core';
+import { EXPORT_FORMAT, EXPORT_VERSION, zip, type ApiToken, type MemberDeck } from '@daymark/core';
 import type { Db, User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import { sql } from 'drizzle-orm';
@@ -201,6 +201,47 @@ describe('the app’s token', () => {
     expect(
       (await call('/api/settings', { method: 'PATCH', token, json: { mcp: true } })).status,
     ).toBe(403);
+  });
+
+  it('moves a deck made on the phone to the account, as an export (M53)', async () => {
+    const token = await appToken(ana);
+    const doc = {
+      format: EXPORT_FORMAT,
+      version: EXPORT_VERSION,
+      exportedAt: '2026-12-21T12:00:00.000Z',
+      deck: {
+        name: 'Mira turns seven',
+        slug: null,
+        enabled: true,
+        showOnDashboard: true,
+        access: 'private',
+        order: 'manual',
+        theme: { preset: 'party' },
+        events: [
+          {
+            localDateTime: '2027-01-02T15:00',
+            timeZone: 'Europe/Copenhagen',
+            headline: 'The birthday party',
+            visible: true,
+            images: [],
+          },
+        ],
+      },
+    };
+    // As the app sends it: the token, no Origin and no cookie.
+    const res = await app.request('/api/decks/import', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/zip' },
+      body: zip([{ name: 'deck.json', data: new TextEncoder().encode(JSON.stringify(doc)) }]),
+    });
+    expect(res.status).toBe(201);
+    const deck = (await res.json()) as MemberDeck;
+    expect(deck).toMatchObject({
+      name: 'Mira turns seven',
+      order: 'manual',
+      events: [{ headline: 'The birthday party' }],
+      membership: { role: 'owner' },
+    });
   });
 
   it('reads how much room its person has left, and keeps an admin free of limits', async () => {
