@@ -99,7 +99,7 @@ export function tokenMayReach(scope: TokenScope, method: string, path: string): 
   if (path === USAGE) return method === 'GET' || method === 'HEAD';
   // The Android app shows the unlock and hands in what Google Play sold (M52).
   if (path === UNLOCK) return method === 'GET' || method === 'HEAD';
-  if (path === UNLOCK_PLAY) return method === 'POST';
+  if (path === UNLOCK_PLAY) return method === 'POST' && scope === 'write';
   if (SESSION_ONLY.some((pattern) => pattern.test(path))) return false;
   return scope === 'write' || method === 'GET' || method === 'HEAD';
 }

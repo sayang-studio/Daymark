@@ -390,7 +390,8 @@ describe('the one-time unlock (M52)', () => {
 
   it('lets the Android app’s token read it and hand in a purchase, nothing more', () => {
     expect(tokenMayReach('read', 'GET', '/api/account/unlock')).toBe(true);
-    expect(tokenMayReach('read', 'POST', '/api/account/unlock/play')).toBe(true);
+    expect(tokenMayReach('write', 'POST', '/api/account/unlock/play')).toBe(true);
+    expect(tokenMayReach('read', 'POST', '/api/account/unlock/play')).toBe(false);
     expect(tokenMayReach('write', 'PUT', '/api/account/unlock')).toBe(false);
   });
 });

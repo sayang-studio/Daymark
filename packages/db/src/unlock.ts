@@ -12,14 +12,34 @@ export function unlockedOf(db: Db, userId: string): Unlocked | null {
 
 /** Gives or takes the unlock; an admin's choice, or a purchase's. */
 export function setUnlocked(db: Db, userId: string, how: Unlocked | null): boolean {
-  return (
-    db
-      .update(users)
-      .set({ unlocked: how })
-      .where(eq(users.id, userId))
-      .returning({ id: users.id })
-      .all().length > 0
-  );
+  return db.transaction((tx) => {
+    const found =
+      tx
+        .update(users)
+        .set({ unlocked: how })
+        .where(eq(users.id, userId))
+        .returning({ id: users.id })
+        .all().length > 0;
+    if (found && how === null) dropEditorLinks(tx, userId);
+    return found;
+  });
+}
+
+/**
+ * Someone who loses the unlock can't invite editors any more, so their open links that would do
+ * so go too; the people already editing stay.
+ */
+function dropEditorLinks(db: Pick<Db, 'delete'>, userId: string): void {
+  db.delete(invites)
+    .where(
+      and(
+        eq(invites.createdBy, userId),
+        isNotNull(invites.deckId),
+        ne(invites.deckRole, 'viewer'),
+        isNull(invites.usedAt),
+      ),
+    )
+    .run();
 }
 
 export type PurchaseOutcome =
@@ -54,7 +74,17 @@ export function recordPurchase(
         .values({ id: crypto.randomUUID(), store: 'play', ...input })
         .run();
     }
-    tx.update(users).set({ unlocked: 'paid' }).where(eq(users.id, input.userId)).run();
+    // A purchase replaces an admin's gift, never what was kept from before (which a refund would
+    // then take away).
+    tx.update(users)
+      .set({ unlocked: 'paid' })
+      .where(
+        and(
+          eq(users.id, input.userId),
+          sql`(${users.unlocked} is null or ${users.unlocked} = 'granted')`,
+        ),
+      )
+      .run();
     return 'unlocked';
   });
 }
@@ -72,10 +102,13 @@ export function refundPurchase(db: Db, orderId: string, now: Date): boolean {
       .where(and(eq(purchases.userId, row.userId), isNull(purchases.refundedAt)))
       .get();
     if (!other) {
-      tx.update(users)
+      const locked = tx
+        .update(users)
         .set({ unlocked: null })
         .where(and(eq(users.id, row.userId), eq(users.unlocked, 'paid')))
-        .run();
+        .returning({ id: users.id })
+        .all();
+      if (locked.length > 0) dropEditorLinks(tx, row.userId);
     }
     return true;
   });

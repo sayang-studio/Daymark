@@ -360,12 +360,11 @@ export class Daymark extends DurableObject<Env> {
       }
       const refundsAt = (await this.ctx.storage.get<number>('refundsAt')) ?? 0;
       if (play && refundsAt + REFUNDS_EVERY <= now) {
-        await checkRefunds(db, play, now).then(
-          () => this.ctx.storage.put('refundsAt', now),
-          (error: unknown) => {
-            logError('Refunds', error);
-          },
-        );
+        // A failed check waits as long as a good one: Google isn't asked in a tight loop.
+        await checkRefunds(db, play, now).catch((error: unknown) => {
+          logError('Refunds', error);
+        });
+        await this.ctx.storage.put('refundsAt', now);
       }
       if (backup.control && backupDueAt((await backup.status()).last) <= now) {
         const done = await backup.run();
@@ -432,10 +431,10 @@ export class Daymark extends DurableObject<Env> {
       // A sweep that failed tries again an hour on, never in a tight loop.
       Math.max(((await this.ctx.storage.get<number>('sweptAt')) ?? t) + SWEEP_EVERY, t + 3600_000),
       // Refunds of the unlock (M52), where Google Play purchases are checked.
-      this.env.DAYMARK_PLAY_SERVICE_ACCOUNT
+      this.env.DAYMARK_PLAY_SERVICE_ACCOUNT && this.env.DAYMARK_PLAY_PACKAGE
         ? Math.max(
             ((await this.ctx.storage.get<number>('refundsAt')) ?? 0) + REFUNDS_EVERY,
-            t + 60_000,
+            t + 3600_000,
           )
         : Infinity,
       this.env.BACKUP

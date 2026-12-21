@@ -181,6 +181,7 @@ describe('the admin API', () => {
         'providers',
         'role',
         'secondStep',
+        'unlocked',
       ].sort(),
     );
     expect(users[0]?.secondStep).toEqual({ app: false, passkeys: 0 });

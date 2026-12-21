@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type Db } from './client';
 import { createDeck } from './decks';
-import { addMemberByEmail, createDeckInvite } from './members';
+import { addMemberByEmail, createDeckInvite, listDeckInvites } from './members';
 import { keepInviters, recordPurchase, refundPurchase, setUnlocked, unlockedOf } from './unlock';
 import { eq } from 'drizzle-orm';
 
@@ -54,6 +54,33 @@ describe('purchases', () => {
     setUnlocked(db, sam, 'granted');
     refundPurchase(db, 'GPA.0000-2', NOW);
     expect(unlockedOf(db, sam)).toBe('granted');
+  });
+
+  it('never turn what was kept from before into something a refund takes away', () => {
+    const ada = person('Ada');
+    setUnlocked(db, ada, 'kept');
+    expect(recordPurchase(db, order(ada))).toBe('unlocked');
+    expect(unlockedOf(db, ada)).toBe('kept');
+    refundPurchase(db, 'GPA.0000-1', NOW);
+    expect(unlockedOf(db, ada)).toBe('kept');
+  });
+
+  it('take away open links inviting editors when the unlock goes, never those to look', () => {
+    const ada = person('Ada');
+    recordPurchase(db, order(ada));
+    const deck = createDeck(db, ada, { name: 'Harbour' });
+    const link = (role: 'editor' | 'viewer', tokenHash: string) =>
+      createDeckInvite(db, {
+        deckId: deck.id,
+        role,
+        tokenHash,
+        createdBy: ada,
+        expiresAt: new Date(NOW.getTime() + 86_400_000),
+      });
+    link('editor', 'e');
+    link('viewer', 'v');
+    refundPurchase(db, 'GPA.0000-1', NOW);
+    expect(listDeckInvites(db, deck.id, NOW).map((i) => i.role)).toEqual(['viewer']);
   });
 
   it('outlive the account, so its order can’t unlock anyone after it is gone', () => {

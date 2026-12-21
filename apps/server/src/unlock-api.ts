@@ -101,7 +101,8 @@ export function unlockApi({ db, body, play }: { db: Db; body: Body; play: PlaySt
 
 /** How often refunds are looked for, and how far back. */
 export const REFUNDS_EVERY = 6 * 3600_000;
-const REFUND_WINDOW = 30 * 86_400_000;
+// Google lists refunds of the last 30 days at most; a day less keeps the request inside that.
+const REFUND_WINDOW = 29 * 86_400_000;
 
 /** Locks again the accounts whose purchase Google Play refunded; returns how many orders. */
 export async function checkRefunds(db: Db, play: PlayStore, now: number): Promise<number> {
