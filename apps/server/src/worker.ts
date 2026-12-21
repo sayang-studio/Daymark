@@ -110,6 +110,7 @@ function cloudBackups(
     perform: async () => {
       const done = await runCloudBackup({
         run: sqlOf(ctx),
+        log: (line) => console.log(line),
         media: store,
         target,
         now: Date.now(),
