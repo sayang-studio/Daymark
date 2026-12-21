@@ -3,6 +3,8 @@ import { join, resolve } from 'node:path';
 
 import { z } from 'zod';
 
+import { parseServiceAccount, type PlayConfig } from './play';
+
 import { olderSecrets } from './secrets';
 
 const EnvSchema = z.object({
@@ -87,6 +89,20 @@ const EnvSchema = z.object({
   DAYMARK_BACKUP_KEEP: z.coerce.number().int().min(1).max(365).default(7),
   /** The hour of the day, in UTC, to make the backup at. */
   DAYMARK_BACKUP_HOUR: z.coerce.number().int().min(0).max(23).default(3),
+  /**
+   * Selling the unlock in the Android app (M52): the app's package, the one-time product's id and
+   * a Google Cloud service account's JSON key with access to Play Console. Without all three, no
+   * purchase can be checked and Google is never called.
+   */
+  DAYMARK_PLAY_PACKAGE: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/)
+    .optional(),
+  DAYMARK_PLAY_PRODUCT: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9._]{0,138}$/)
+    .default('unlock'),
+  DAYMARK_PLAY_SERVICE_ACCOUNT: z.string().min(2).max(10_000).optional(),
   /** Optional photo search in the editor (M29): an Unsplash access key and a Pexels API key. */
   DAYMARK_UNSPLASH_KEY: z.string().min(1).max(200).optional(),
   DAYMARK_PEXELS_KEY: z.string().min(1).max(200).optional(),
@@ -166,6 +182,8 @@ export type Config = {
   smtp: SmtpConfig | undefined;
   /** The sender the Worker's Email Sending binding uses (M38), or `undefined`. */
   mailFrom: string | undefined;
+  /** Checking Google Play purchases of the unlock (M52), or `undefined`. */
+  play: PlayConfig | undefined;
   /** Nightly backups, or `undefined` when no backup bucket is configured. */
   backup: BackupConfig | undefined;
   /** The running release, `undefined` for a build from source. */
@@ -281,6 +299,14 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       hour: e.DAYMARK_BACKUP_HOUR,
     };
   }
+  let play: PlayConfig | undefined;
+  if (e.DAYMARK_PLAY_PACKAGE && e.DAYMARK_PLAY_SERVICE_ACCOUNT) {
+    play = {
+      packageName: e.DAYMARK_PLAY_PACKAGE,
+      product: e.DAYMARK_PLAY_PRODUCT,
+      ...parseServiceAccount(e.DAYMARK_PLAY_SERVICE_ACCOUNT),
+    };
+  }
   const providers: ProviderKeys = {};
   const pairs = {
     google: ['DAYMARK_GOOGLE_CLIENT_ID', 'DAYMARK_GOOGLE_CLIENT_SECRET'],
@@ -313,6 +339,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     providers,
     mailFrom: e.DAYMARK_MAIL_FROM ?? e.DAYMARK_SMTP_FROM,
     backup,
+    play,
     release: e.DAYMARK_RELEASE,
     contactEmail: e.DAYMARK_CONTACT_EMAIL,
     photos: { unsplash: e.DAYMARK_UNSPLASH_KEY, pexels: e.DAYMARK_PEXELS_KEY },

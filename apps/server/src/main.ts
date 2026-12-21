@@ -22,6 +22,8 @@ import { createAuth, ensureOwner, loadSecret, madeSecret } from './auth';
 import { isCommand, runCommand } from './cli';
 import { runBackup, scheduleBackups, type BackupResult } from './backup';
 import { backups, type BackupRecord } from './backup-api';
+import { playStore } from './play';
+import { REFUNDS_EVERY, checkRefunds } from './unlock-api';
 import { loadConfig } from './config';
 import { logError } from './log';
 import { sealStoredSecrets, secretBox } from './secrets';
@@ -144,7 +146,19 @@ const nodeBackups = backups(
     : null,
 );
 
+// Google Play purchases of the unlock (M52), and refunds looked for a few times a day.
+const play = config.play ? playStore(config.play, (r) => fetch(r)) : null;
+if (play) {
+  const refunds = setInterval(() => {
+    checkRefunds(db, play, Date.now()).catch((error: unknown) => {
+      logError('Refunds', error);
+    });
+  }, REFUNDS_EVERY);
+  refunds.unref();
+}
+
 const app = createApp({
+  play,
   webhookFetcher,
   vapid,
   prepareImage,

@@ -28,6 +28,9 @@ import { prepareImage } from '@daymark/storage/sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { backups, type BackupRecord } from './backup-api';
+import type { PlayStore } from './play';
+import { tokenMayReach } from './tokens';
+import { checkRefunds } from './unlock-api';
 import { createApp } from './app';
 import { SESSION_IDLE_SECONDS, createAuth, ensureOwner, loadSecret, type Auth } from './auth';
 import { joining } from './test-accounts';
@@ -262,6 +265,133 @@ describe('the update notice', () => {
       newer: true,
     });
     expect(asked).toEqual([false, true]);
+  });
+});
+
+describe('the one-time unlock (M52)', () => {
+  /** A fake Google Play: tokens named `paid-…` are paid orders, `wait` is pending. */
+  const play: PlayStore = {
+    product: 'unlock',
+    verify: (token) =>
+      Promise.resolve(
+        token.startsWith('paid-')
+          ? { ok: true as const, orderId: `GPA.${token}` }
+          : {
+              ok: false as const,
+              reason: token === 'wait' ? ('pending' as const) : ('unknown' as const),
+            },
+      ),
+    voided: () => Promise.resolve(['GPA.paid-1']),
+  };
+  const sell = () =>
+    call(admin, 'PATCH', '/api/settings', {
+      unlock: { on: true, storageMb: 1024 },
+      quotas: { storageMb: 30, decks: null, photos: null, videos: null },
+    });
+
+  it('changes nothing until an admin turns it on, and keeps inviting free for those who did', async () => {
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', play });
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Harbour days' })).body as Deck;
+    expect(
+      (
+        await call(ana, 'POST', `/api/decks/${deck.id}/members`, {
+          email: 'ben@example.com',
+          role: 'editor',
+        })
+      ).status,
+    ).toBe(201);
+    expect((await call(ana, 'GET', '/api/account/unlock')).body).toMatchObject({
+      on: false,
+      unlocked: null,
+      playProduct: null,
+    });
+    await sell();
+    expect((await call(ana, 'GET', '/api/account/unlock')).body).toMatchObject({
+      on: true,
+      unlocked: 'kept',
+    });
+    // Ben never invited anyone: looking is free, editing needs the unlock.
+    const his = (await call(ben, 'POST', '/api/decks', { name: 'Ben’s' })).body as Deck;
+    expect(
+      (await call(ben, 'POST', `/api/decks/${his.id}/invites`, { role: 'viewer' })).status,
+    ).toBe(201);
+    const refused = await call(ben, 'POST', `/api/decks/${his.id}/invites`, { role: 'editor' });
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({ code: 'unlock' });
+    expect(
+      (
+        await call(ben, 'POST', `/api/decks/${his.id}/members`, {
+          email: 'ana@example.com',
+          role: 'owner',
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await call(
+          admin,
+          'POST',
+          `/api/decks/${((await call(admin, 'POST', '/api/decks', { name: 'Cy’s' })).body as Deck).id}/invites`,
+          { role: 'editor' },
+        )
+      ).status,
+    ).toBe(201);
+  });
+
+  it('unlocks with a purchase Google Play confirms, once, and locks again on a refund', async () => {
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', play });
+    await sell();
+    expect((await call(ben, 'GET', '/api/account/usage')).body).toMatchObject({
+      quotas: { storageMb: 30 },
+    });
+    expect(
+      (await call(ben, 'POST', '/api/account/unlock/play', { purchaseToken: 'nope' })).status,
+    ).toBe(402);
+    expect(
+      (await call(ben, 'POST', '/api/account/unlock/play', { purchaseToken: 'wait' })).body,
+    ).toMatchObject({ code: 'pending' });
+    expect(
+      (await call(ben, 'POST', '/api/account/unlock/play', { purchaseToken: 'paid-1' })).body,
+    ).toMatchObject({ unlocked: 'paid', playProduct: 'unlock' });
+    expect((await call(ben, 'GET', '/api/account/usage')).body).toMatchObject({
+      quotas: { storageMb: 1024 },
+    });
+    expect(
+      (await call(ana, 'POST', '/api/account/unlock/play', { purchaseToken: 'paid-1' })).status,
+    ).toBe(409);
+    expect(await checkRefunds(db, play, Date.now())).toBe(1);
+    expect((await call(ben, 'GET', '/api/account/unlock')).body).toMatchObject({ unlocked: null });
+  });
+
+  it('can’t be bought where it isn’t sold', async () => {
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', play });
+    expect(
+      (await call(ben, 'POST', '/api/account/unlock/play', { purchaseToken: 'paid-2' })).status,
+    ).toBe(503);
+  });
+
+  it('is given and taken back by admins, never a bought one', async () => {
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', play });
+    await sell();
+    expect(
+      (await call(ana, 'PUT', `/api/admin/users/${ben.id}/unlock`, { unlocked: true })).status,
+    ).toBe(404);
+    expect(
+      (await call(admin, 'PUT', `/api/admin/users/${ben.id}/unlock`, { unlocked: true })).body,
+    ).toEqual({ unlocked: 'granted' });
+    expect(
+      (await call(admin, 'PUT', `/api/admin/users/${ben.id}/unlock`, { unlocked: false })).body,
+    ).toEqual({ unlocked: null });
+    await call(ana, 'POST', '/api/account/unlock/play', { purchaseToken: 'paid-3' });
+    expect(
+      (await call(admin, 'PUT', `/api/admin/users/${ana.id}/unlock`, { unlocked: false })).status,
+    ).toBe(409);
+  });
+
+  it('lets the Android app’s token read it and hand in a purchase, nothing more', () => {
+    expect(tokenMayReach('read', 'GET', '/api/account/unlock')).toBe(true);
+    expect(tokenMayReach('read', 'POST', '/api/account/unlock/play')).toBe(true);
+    expect(tokenMayReach('write', 'PUT', '/api/account/unlock')).toBe(false);
   });
 });
 

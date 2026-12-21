@@ -90,6 +90,8 @@ export type UserSummary = User & {
   password: boolean;
   providers: string[];
   decks: number;
+  /** The one-time unlock (M52): bought, given by an admin, kept from before, or not. */
+  unlocked: 'paid' | 'granted' | 'kept' | null;
   lastSignInAt: Date | null;
   createdAt: Date;
 };
@@ -115,6 +117,7 @@ export function listUsers(db: Db): UserSummary[] {
       emailConfirmed: users.emailVerified,
       mustConfirmEmail: users.mustConfirmEmail,
       awaitingApproval: users.awaitingApproval,
+      unlocked: users.unlocked,
       decks: sql<number>`coalesce(${deckCount.n}, 0)`,
     })
     .from(users)
