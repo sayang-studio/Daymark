@@ -27,6 +27,7 @@ import {
 import { prepareImage } from '@daymark/storage/sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { backups, type BackupRecord } from './backup-api';
 import { createApp } from './app';
 import { SESSION_IDLE_SECONDS, createAuth, ensureOwner, loadSecret, type Auth } from './auth';
 import { joining } from './test-accounts';
@@ -261,6 +262,97 @@ describe('the update notice', () => {
       newer: true,
     });
     expect(asked).toEqual([false, true]);
+  });
+});
+
+describe('backups (M54)', () => {
+  it('shows admins how the last went, runs one now, and goes back only with a typed word', async () => {
+    const NOW = Date.parse('2027-01-10T12:00:00Z');
+    let saved: { last: BackupRecord | null; lastGood: number | null } = {
+      last: null,
+      lastGood: null,
+    };
+    const restored: number[] = [];
+    let fail = false;
+    app = createApp({
+      db,
+      auth,
+      baseUrl: BASE,
+      mode: 'multi-user',
+      backups: backups({
+        kind: 'cloudflare',
+        keepDays: 30,
+        restoreDays: 30,
+        perform: () =>
+          fail
+            ? Promise.reject(new Error('bucket away'))
+            : Promise.resolve({ databaseBytes: 10, photographs: 2 }),
+        load: () => Promise.resolve(saved),
+        save: (state) => {
+          saved = state;
+          return Promise.resolve();
+        },
+        restore: (at) => {
+          restored.push(at);
+          return Promise.resolve();
+        },
+        now: () => NOW,
+      }),
+    });
+    expect(await (await app.request('/privacy')).text()).toContain('for up to 30 days');
+    expect((await call(ana, 'GET', '/api/admin/backups')).status).toBe(404);
+    expect((await call(ana, 'POST', '/api/admin/backups')).status).toBe(404);
+    expect((await call(admin, 'GET', '/api/admin/backups')).body).toMatchObject({
+      kind: 'cloudflare',
+      last: null,
+      restoreDays: 30,
+    });
+    expect((await call(admin, 'POST', '/api/admin/backups')).body).toMatchObject({
+      at: NOW,
+      ok: true,
+      photographs: 2,
+    });
+    fail = true;
+    const failed = await call(admin, 'POST', '/api/admin/backups');
+    expect(failed.status).toBe(500);
+    expect((await call(admin, 'GET', '/api/admin/backups')).body).toMatchObject({
+      last: { ok: false, error: 'bucket away' },
+      lastGood: NOW,
+    });
+    const at = '2027-01-09T12:00:00Z';
+    expect(
+      (await call(ana, 'POST', '/api/admin/backups/restore', { at, confirm: 'restore' })).status,
+    ).toBe(404);
+    expect(
+      (await call(admin, 'POST', '/api/admin/backups/restore', { at, confirm: 'yes' })).status,
+    ).toBe(400);
+    expect(
+      (
+        await call(admin, 'POST', '/api/admin/backups/restore', {
+          at: '2026-11-01T00:00:00Z',
+          confirm: 'restore',
+        })
+      ).status,
+    ).toBe(400);
+    expect(restored).toEqual([]);
+    expect(
+      (await call(admin, 'POST', '/api/admin/backups/restore', { at, confirm: 'restore' })).status,
+    ).toBe(202);
+    expect(restored).toEqual([Date.parse(at)]);
+  });
+
+  it('says there are none when the server makes none', async () => {
+    expect((await call(admin, 'GET', '/api/admin/backups')).body).toMatchObject({ kind: 'none' });
+    expect(await (await app.request('/privacy')).text()).not.toContain('backup every night');
+    expect((await call(admin, 'POST', '/api/admin/backups')).status).toBe(409);
+    expect(
+      (
+        await call(admin, 'POST', '/api/admin/backups/restore', {
+          at: '2027-01-09T12:00:00Z',
+          confirm: 'restore',
+        })
+      ).status,
+    ).toBe(409);
   });
 });
 

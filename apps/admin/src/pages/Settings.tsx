@@ -11,6 +11,7 @@ import {
 } from '@daymark/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { BackupsPanel, backupLine } from '../BackupsPanel';
 import { api, type Instance, type Me, type UpdateStatus } from '../api';
 import { Link, navigate } from '../router';
 import { ThemePicker, withTheme } from '../ThemePicker';
@@ -230,6 +231,7 @@ const GROUPS = [
     parts: [
       ['front-page', 'Front page', 'What visitors and search engines find.'],
       ['assistants', 'AI assistants', 'Claude and other assistants, over MCP.'],
+      ['backups', 'Backups', 'A copy of everything, and going back to an earlier time.'],
       ['updates', 'Updates', null],
     ],
   },
@@ -243,7 +245,7 @@ const plural = (n: number, one: string, many: string) => `${String(n)} ${n === 1
 export function partStatus(
   settings: InstanceSettings,
   instance: Pick<Instance, 'mode' | 'mail'>,
-): Record<Exclude<Part, 'people' | 'reports'>, string> {
+): Record<Exclude<Part, 'people' | 'reports' | 'backups'>, string> {
   const { imageSources: from, quotas } = settings;
   const sources = [
     from.uploads && 'uploads',
@@ -294,6 +296,7 @@ function Overview({ settings, instance }: { settings: InstanceSettings; instance
   // Counted apart from the settings; a line without its count still opens its part.
   const [people, setPeople] = useState('');
   const [reports, setReports] = useState('');
+  const [backup, setBackup] = useState('');
   useEffect(() => {
     api.people().then(
       ({ users, invites }) => {
@@ -310,12 +313,16 @@ function Overview({ settings, instance }: { settings: InstanceSettings; instance
       },
       () => undefined,
     );
+    api.backups().then(
+      (status) => setBackup(backupLine(status)),
+      () => undefined,
+    );
     api.reports().then(
       ({ open }) => setReports(open.length > 0 ? `${String(open.length)} open` : 'None open'),
       () => undefined,
     );
   }, []);
-  const status = { ...partStatus(settings, instance), people, reports };
+  const status = { ...partStatus(settings, instance), people, reports, backups: backup };
   return GROUPS.map((group) => (
     <section className="panel form-panel rows-panel" aria-label={group.title} key={group.title}>
       <h2 className="rows-title">{group.title}</h2>
@@ -387,6 +394,8 @@ export function Settings({
         return <Reports me={me.id} email={me.email} />;
       case 'limits':
         return <Limits quotas={settings.quotas} onSave={(quotas) => save({ quotas })} />;
+      case 'backups':
+        return <BackupsPanel />;
       case 'updates':
         return <Updates on={settings.updateCheck} onChange={(on) => save({ updateCheck: on })} />;
       case 'joining':

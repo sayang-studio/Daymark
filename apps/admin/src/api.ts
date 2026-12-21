@@ -136,6 +136,25 @@ export type UpdateStatus = {
   url: string | null;
   error?: string;
 };
+/** One backup's outcome (M54). */
+export type BackupRecord = {
+  at: number;
+  ok: boolean;
+  error?: string;
+  databaseBytes?: number;
+  photographs?: number;
+  copied?: number;
+  restored?: number;
+};
+/** The admins' view of this Daymark's backups. */
+export type BackupStatus = {
+  kind: 'cloudflare' | 'node' | 'none';
+  last: BackupRecord | null;
+  lastGood: number | null;
+  keepDays: number | null;
+  restoreDays: number | null;
+  running: boolean;
+};
 export type Session = { id: string; token: string; userAgent?: string | null; createdAt: string };
 export type Issue = { path: string; message: string };
 
@@ -395,6 +414,11 @@ export const api = {
     request<{ from: string; to: string; decks: Record<string, number> }>('GET', '/api/views'),
   deckViews: (id: string) => request<{ days: ViewDay[] }>('GET', `/api/decks/${id}/views`),
   updateStatus: () => request<UpdateStatus>('GET', '/api/admin/update'),
+  // Backups (M54).
+  backups: () => request<BackupStatus>('GET', '/api/admin/backups'),
+  backUp: () => request<BackupRecord>('POST', '/api/admin/backups'),
+  restoreBackup: (at: string, confirm: string) =>
+    request<{ restoringTo: string }>('POST', '/api/admin/backups/restore', { at, confirm }),
 
   // Shared decks (M23): members, adding by email, one-time links, joining and leaving.
   members: (deck: string) =>

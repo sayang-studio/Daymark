@@ -166,6 +166,7 @@ import { webhookApi, type Fetcher } from './webhooks';
 import { importApi } from './import';
 import type { VapidKeys } from './push';
 import { memberReminderApi, reminderPages, visitorReminderApi } from './reminders';
+import { backupApi, backups, type Backups } from './backup-api';
 import { llmsTxt, privacyPage, selfHostingPage, useCasePage } from './content-pages';
 import { USE_CASES } from './content';
 import { demoDeck } from './demos';
@@ -246,6 +247,8 @@ export type AppOptions = {
    * Without it, posters print the theme's gradient.
    */
   cutPhoto?: PhotoCutter | null;
+  /** Backups (M54): Node's nightly ones or the Worker's; without them admins see there are none. */
+  backups?: Backups | null;
   /** The update notice for admins; without it the check answers that it is off. */
   updateStatus?: ((enabled: boolean) => Promise<UpdateStatus>) | null;
   /** The deck fonts' outlines, for the e-ink picture (M29); without them it answers 503. */
@@ -367,6 +370,7 @@ export function createApp({
   renderIcon = null,
   cutPhoto = null,
   updateStatus = null,
+  backups: backupsGiven = null,
   faces = null,
   photoKeys = {},
   fetcher = (request) => fetch(request),
@@ -604,7 +608,11 @@ export function createApp({
     return c.html(
       privacyPage(
         { canJoin: signUpState(db, mode, !!mailer) !== 'closed', baseUrl, indexed, assets },
-        { contactEmail, providers: PROVIDERS.filter((p) => providers[p]) },
+        {
+          contactEmail,
+          providers: PROVIDERS.filter((p) => providers[p]),
+          backupDays: backupsGiven?.control?.keepDays,
+        },
       ),
     );
   });
@@ -1834,6 +1842,7 @@ export function createApp({
     }),
   );
   api.route('/', usageApi(db, quotas));
+  api.route('/admin', backupApi({ backups: backupsGiven ?? backups(null), body }));
   api.route('/admin', moderationApi({ db, auth, baseUrl, mailer, body, now }));
   api.route('/', accountApi(people));
   api.route('/', tokenApi({ db, body, now, hashToken }));
