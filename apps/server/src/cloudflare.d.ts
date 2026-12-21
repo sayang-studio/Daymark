@@ -17,7 +17,13 @@ interface DurableObjectState {
     put<T>(key: string, value: T): Promise<void>;
     setAlarm(scheduledTime: number): Promise<void>;
     deleteAlarm(): Promise<void>;
+    /** Point-in-time recovery (M54): a bookmark for a moment in the last 30 days. */
+    getBookmarkForTime(timestamp: number | Date): Promise<string>;
+    /** Brings the whole storage back to the bookmark the next time the object starts. */
+    onNextSessionRestoreBookmark(bookmark: string): Promise<string>;
   };
+  /** Ends the object at once; the next request starts it anew. */
+  abort(reason?: string): void;
   blockConcurrencyWhile<T>(callback: () => Promise<T>): Promise<T>;
 }
 

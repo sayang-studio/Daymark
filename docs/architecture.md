@@ -225,8 +225,11 @@ image sets. Each is described in
 **Insights and operations (M22).** `/api/health` pings the database and reads a probe key from
 storage (503 only when the database fails). Backups (`apps/server/src/backup.ts`) take a snapshot
 handed to them (better-sqlite3's `serialize`, from `@daymark/db/sqlite`, so Node only), copy the
-stored images through `ObjectStore`, and are scheduled from `main.ts`; the Worker ignores the
-variables. The update notice (`update.ts`) reads GitHub's tags for Daymark only while the
+stored images through `ObjectStore`, and are scheduled from `main.ts`. The Worker (M54) backs up
+from its alarm once a day with `cf-backup.ts`: an SQL dump of the Durable Object's database and an
+incremental copy of the photographs into the `BACKUP` bucket, kept 30 days; a restore to an earlier
+time uses the object's point-in-time recovery (`getBookmarkForTime`). `backup-api.ts` gives admins
+both, under `/api/admin/backups`. The update notice (`update.ts`) reads GitHub's tags for Daymark only while the
 `updateCheck` setting is on, at most daily, cached in memory.
 
 **API and integrations (M29).** `/api/v1` (`next.ts`) is the public, versioned API: what is next
