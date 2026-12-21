@@ -437,6 +437,8 @@ export function accountApi({ db, auth, body, mailer, store, adminsOneAtATime }: 
   const attempts = attemptLimiter();
   // Each right-password change mails a link to the address typed: three an hour at most (M46).
   const changeMails = attemptLimiter(3, 3600_000);
+  // Asking for another confirmation link mails the account's address: as few an hour.
+  const confirmMails = attemptLimiter(3, 3600_000);
 
   /** Refuses anything but the account's own password, with a limit on wrong ones. */
   const checkPassword = async (id: string, password: string): Promise<void> => {
@@ -562,6 +564,10 @@ export function accountApi({ db, auth, body, mailer, store, adminsOneAtATime }: 
     const me = c.get('user');
     if (!mailer) throw notFound();
     if (joinStateOf(db, me.id)?.emailConfirmed) return c.body(null, 204);
+    if (confirmMails.blocked(me.id)) {
+      return c.json({ error: 'Too many links. Wait an hour and try again.' }, 429);
+    }
+    confirmMails.fail(me.id);
     await confirmAddress(auth, mailer, me.email);
     return c.body(null, 204);
   });

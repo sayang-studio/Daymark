@@ -734,6 +734,23 @@ describe('invitations', () => {
     expect(sent.map((m) => m.subject)).toEqual(['Choose a new Daymark password']);
     expect((await signIn('sam@example.com')).status).toBe(200);
   });
+
+  it('mail another confirming link a few times an hour, not on every ask', async () => {
+    const token = await invite(null);
+    const res = await call(null, 'POST', `/api/invites/${token}`, {
+      name: 'Sam',
+      email: 'sam@example.com',
+      password: PASSWORD,
+    });
+    const sam = sessionCookie(res.res) ?? '';
+    sent = [];
+    const answers: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      answers.push((await call(sam, 'POST', '/api/account/confirm-email')).status);
+    }
+    expect(answers).toEqual([204, 204, 204, 429, 429]);
+    expect(linksTo('sam@example.com')).toHaveLength(3);
+  });
 });
 
 describe('a deck’s invitation links, with mail', () => {
