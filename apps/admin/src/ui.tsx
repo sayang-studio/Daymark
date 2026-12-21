@@ -170,6 +170,7 @@ export function Dialog({
   children,
   wide = false,
   className = '',
+  keepOnBackdrop = false,
 }: {
   label: string;
   onClose: () => void;
@@ -177,6 +178,8 @@ export function Dialog({
   wide?: boolean;
   /** More classes: `sheet` rises from the bottom of a phone, `dialog-full` fills the screen. */
   className?: string;
+  /** Stays open when the page behind it is clicked, for something shown only once. */
+  keepOnBackdrop?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -197,7 +200,7 @@ export function Dialog({
         onClose();
       }}
       onClick={(e) => {
-        if (e.target === ref.current) onClose();
+        if (e.target === ref.current && !keepOnBackdrop) onClose();
       }}
     >
       {children}

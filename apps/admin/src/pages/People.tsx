@@ -385,6 +385,33 @@ function DeleteDialog({
   );
 }
 
+function RoleChips({ person: p }: { person: Person }) {
+  return (
+    <>
+      <span className={p.role === 'admin' ? 'chip lock' : 'chip'}>
+        {p.role === 'admin' ? 'Admin' : 'Member'}
+      </span>
+      {p.disabled && <span className="chip off">Disabled</span>}
+      {p.awaitingApproval && <span className="chip lock nowrap">Waiting for approval</span>}
+      {p.mustConfirmEmail && !p.emailConfirmed && (
+        <span className="chip off nowrap">Email not confirmed</span>
+      )}
+    </>
+  );
+}
+
+/** Their second step; `named` where no column heading says what it is. */
+function SecondStepChip({ person: p, named = false }: { person: Person; named?: boolean }) {
+  return (
+    <span
+      className={p.secondStep.app || p.secondStep.passkeys ? 'chip ok nowrap' : 'chip off nowrap'}
+    >
+      {named && <span className="sr-only">Second step: </span>}
+      {secondStepLabel(p.secondStep)}
+    </span>
+  );
+}
+
 /** The settings screen's People panel: admins only (M21). */
 export function People({
   me,
@@ -486,12 +513,16 @@ export function People({
         !error && <p className="loading">Loading the people…</p>
       ) : (
         <div className="people-scroll">
-          <table className="people">
+          <table className={limited ? 'people limited' : 'people'}>
             <thead>
               <tr>
                 <th scope="col">Name</th>
-                <th scope="col">Role</th>
-                <th scope="col">Second step</th>
+                <th scope="col" className="fold">
+                  Role
+                </th>
+                <th scope="col" className="fold">
+                  Second step
+                </th>
                 <th scope="col" className="num wide-only">
                   Decks
                 </th>
@@ -517,33 +548,21 @@ export function People({
                         {p.name}
                         {p.id === me.id && ' (you)'}
                       </span>
-                      <span>{p.email}</span>
+                      <span className="person-email">{p.email}</span>
+                    </span>
+                    {/* Without room for these columns (a phone, or Storage shown) they go under the name. */}
+                    <span className="chips folded">
+                      <RoleChips person={p} />
+                      <SecondStepChip person={p} named />
                     </span>
                   </td>
-                  <td>
+                  <td className="fold">
                     <span className="chips">
-                      <span className={p.role === 'admin' ? 'chip lock' : 'chip'}>
-                        {p.role === 'admin' ? 'Admin' : 'Member'}
-                      </span>
-                      {p.disabled && <span className="chip off">Disabled</span>}
-                      {p.awaitingApproval && (
-                        <span className="chip lock nowrap">Waiting for approval</span>
-                      )}
-                      {p.mustConfirmEmail && !p.emailConfirmed && (
-                        <span className="chip off nowrap">Email not confirmed</span>
-                      )}
+                      <RoleChips person={p} />
                     </span>
                   </td>
-                  <td>
-                    <span
-                      className={
-                        p.secondStep.app || p.secondStep.passkeys
-                          ? 'chip ok nowrap'
-                          : 'chip off nowrap'
-                      }
-                    >
-                      {secondStepLabel(p.secondStep)}
-                    </span>
+                  <td className="fold">
+                    <SecondStepChip person={p} />
                   </td>
                   <td className="num wide-only nowrap">
                     {limited && quotas.decks !== null && p.role !== 'admin'

@@ -52,7 +52,7 @@ export function TopBar({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <div className="actions" style={{ gap: 24, alignItems: 'center' }}>
+        <div className="actions topbar-main">
           <Brand />
           <nav aria-label="Main" className="actions" style={{ gap: 4 }}>
             <Link className="navlink" to="/" aria-current={path === '/' ? 'page' : undefined}>

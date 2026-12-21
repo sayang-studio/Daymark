@@ -363,8 +363,9 @@ It signs in only with a personal access token (above), sent as `Authorization: B
 there is no OAuth sign-in, so clients that only connect through OAuth (such as web connectors)
 can't use it. A read-only token gets the read tools only. Each tool acts as the API does for the
 token's person: their decks and roles, surprises kept covered for viewers, never an admin's
-rights. One person may make 120 calls a minute. Once it is on, **Your account → Access tokens**
-shows the lines to paste, with the address from `DAYMARK_BASE_URL`:
+rights. One person may make 120 calls a minute. Once it is on, **Your account → Use with
+Claude** sets up Claude Code or Claude Desktop: it makes a token and shows what to paste, with the
+address from `DAYMARK_BASE_URL`:
 
 ```bash
 claude mcp add --transport http daymark https://days.example.com/mcp --header "Authorization: Bearer dmk_…"
