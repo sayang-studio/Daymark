@@ -72,6 +72,6 @@ milestone first, with the same tags.
 | [M50 Home Assistant integration](milestones/m50.md) | In progress | 3 | A HACS integration with each deck's next moment, days left, calendar and picture in Home Assistant |
 | [M51 Open sign-up](milestones/m51.md) | In progress | 3 | Anyone may make an account on daymark.fobr.dk, with 30 MB for photographs and a way to delete it themselves |
 | [M52 A one-time unlock](milestones/m52.md) | Planned |  | A small one-time payment on daymark.fobr.dk opens more room for photographs and inviting others to work on a deck |
-| [M53 The Android app without an account](milestones/m53.md) | In progress |  | Make decks and moments that live on the phone alone, with photographs and widgets, and bring them along when you sign in later |
+| [M53 The Android app without an account](milestones/m53.md) | In progress | 7 | Make decks and moments that live on the phone alone, with photographs and widgets, and bring them along when you sign in later |
 
 <!-- milestones:end -->
