@@ -46,7 +46,6 @@ import {
   SIGN_IN_PAGE,
   isLastAdmin,
   makePasswordLink,
-  serially,
   type Auth,
 } from './auth';
 import type { Mode } from './config';
@@ -73,6 +72,9 @@ const InviteAcceptSchema = z
   .object({ name: z.string().trim().min(1).max(80), email: Email, password: Password })
   .strict();
 const RoleSchema = z.object({ role: Role }).strict();
+const AccountDeleteSchema = z.object({ password: z.string().max(256).optional() }).strict();
+/** How new a sign-in must be to delete an account that has no password to ask for. */
+const FRESH_MINUTES = 15;
 const EmailChangeSchema = z.object({ email: Email, password: z.string().min(1).max(256) }).strict();
 
 /**
@@ -112,6 +114,11 @@ export type PeopleOptions = {
   signIn: (c: Context, email: string, password: string) => Promise<Response>;
   /** Runs account creation one at a time with sign-up. */
   oneAtATime: <T>(task: () => Promise<T>) => Promise<T>;
+  /**
+   * Runs changes that could remove an admin one at a time, so two admins demoting, disabling or
+   * deleting each other or themselves at once can't both pass the last-admin check.
+   */
+  adminsOneAtATime: <T>(task: () => Promise<T>) => Promise<T>;
   /** Confirms new addresses (M35); without it they stay unconfirmed. */
   mailer: Mailer | null;
   /** Hashes one-time links' tokens (M42). */
@@ -212,8 +219,63 @@ export function inviteApi({
   return api;
 }
 
+/** Refuses, with a 409, what would leave the instance without an admin. */
+function keepAnAdmin(db: Db, id: string): void {
+  if (!isLastAdmin(db, id)) return;
+  const res = Response.json(
+    { error: 'Daymark needs at least one admin', code: 'last-admin' },
+    { status: 409 },
+  );
+  throw new HTTPException(409, { res });
+}
+
+type Kept = Pick<PeopleOptions, 'db' | 'store'>;
+
+/** The files that go with an account: its uploads, but none a deck shared with others still shows. */
+async function uploadsOf({ db, store }: Kept, id: string): Promise<string[]> {
+  const kept = uploadsInUse(db, uploadFolder(id), { leaving: id });
+  const files = store ? await store.list(uploadFolder(id)) : [];
+  return files.filter((key) => !kept.has(key.split('/').slice(0, 3).join('/')));
+}
+
+/**
+ * Deletes an account for good. Decks with another owner pass to them (M23); the rest, their
+ * moments and invitations go with the account (foreign keys). `run` wraps the change itself.
+ */
+async function removeAccount(
+  { db, auth, store }: Kept & Pick<PeopleOptions, 'auth'>,
+  id: string,
+  run: (remove: () => Promise<void>) => Promise<void>,
+): Promise<void> {
+  // Photos they added to others' decks (M33) and that wait there go too; approved ones stay.
+  const guestFiles = guestPhotoKeys(db, { userId: id });
+  const { internalAdapter } = await auth.$context;
+  await run(async () => {
+    handOverDecks(db, id);
+    await internalAdapter.deleteUserSessions(id);
+    await internalAdapter.deleteUser(id);
+  });
+  // Files after, except the pictures decks it shared with others still show.
+  const files = await uploadsOf({ db, store }, id).catch(() => []);
+  await store?.delete(files).catch((error: unknown) => {
+    console.error(
+      `Couldn’t delete the uploads of a deleted account: ${error instanceof Error ? error.message : 'error'}`,
+    );
+  });
+  await removeFiles(db, store, guestFiles);
+}
+
 /** `/api/admin/*`: admins only. Everyone else gets 404, as if there were nothing here. */
-export function adminApi({ db, auth, baseUrl, mode, store, body, hashToken }: PeopleOptions) {
+export function adminApi({
+  db,
+  auth,
+  baseUrl,
+  mode,
+  store,
+  body,
+  hashToken,
+  adminsOneAtATime,
+}: PeopleOptions) {
   const api = new Hono<Env>();
   api.use('*', async (c, next) => {
     if (c.get('user').role !== 'admin') throw notFound();
@@ -229,24 +291,12 @@ export function adminApi({ db, auth, baseUrl, mode, store, body, hashToken }: Pe
     }
     return user;
   };
-  const keepAnAdmin = (id: string) => {
-    if (isLastAdmin(db, id)) {
-      const res = Response.json(
-        { error: 'Daymark needs at least one admin', code: 'last-admin' },
-        { status: 409 },
-      );
-      throw new HTTPException(409, { res });
-    }
-  };
   const summary = (c: Context<Env>, id: string) => {
     const row = getUserSummary(db, id);
     if (!row) throw notFound();
     return c.json(row);
   };
   const headers = (c: Context) => c.req.raw.headers;
-  // Changes that could remove an admin run one at a time, so two admins demoting or disabling
-  // each other at once can't both pass the last-admin check.
-  const oneAtATime = serially();
 
   api.get('/users', (c) =>
     c.json({ users: listUsers(db), invites: listOpenInvites(db, new Date()) }),
@@ -276,8 +326,8 @@ export function adminApi({ db, auth, baseUrl, mode, store, body, hashToken }: Pe
   // Disabling ends every session at once; their public decks then answer like missing ones.
   api.post('/users/:id/disable', async (c) => {
     const user = target(c, { notSelf: true });
-    await oneAtATime(async () => {
-      keepAnAdmin(user.id);
+    await adminsOneAtATime(async () => {
+      keepAnAdmin(db, user.id);
       await auth.api.banUser({ headers: headers(c), body: { userId: user.id } });
     });
     forgetLostSubscribers(db);
@@ -291,8 +341,8 @@ export function adminApi({ db, auth, baseUrl, mode, store, body, hashToken }: Pe
   api.put('/users/:id/role', async (c) => {
     const { role } = await body(c, RoleSchema);
     const user = target(c);
-    await oneAtATime(async () => {
-      if (role !== 'admin') keepAnAdmin(user.id);
+    await adminsOneAtATime(async () => {
+      if (role !== 'admin') keepAnAdmin(db, user.id);
       await auth.api.setRole({ headers: headers(c), body: { userId: user.id, role } });
     });
     return summary(c, user.id);
@@ -328,36 +378,20 @@ export function adminApi({ db, auth, baseUrl, mode, store, body, hashToken }: Pe
   });
 
   // What deleting someone takes with it, for the confirmation to name.
-  // The files that go with an account: its uploads, but none a deck shared with others still shows.
-  const uploadsOf = async (id: string) => {
-    const kept = uploadsInUse(db, uploadFolder(id));
-    const files = store ? await store.list(uploadFolder(id)) : [];
-    return files.filter((key) => !kept.has(key.split('/').slice(0, 3).join('/')));
-  };
   // Decks with another owner pass to them (M23), so only the rest go with the account.
   api.get('/users/:id/removal', async (c) => {
     const user = target(c);
     const decks = handOverDecks(db, user.id, { dryRun: true });
-    return c.json({ decks, uploads: countUploads(await uploadsOf(user.id)) });
+    return c.json({ decks, uploads: countUploads(await uploadsOf({ db, store }, user.id)) });
   });
   api.delete('/users/:id', async (c) => {
     const user = target(c, { notSelf: true });
-    // Photos they added to others' decks (M33) and that wait there go too; approved ones stay.
-    const guestFiles = guestPhotoKeys(db, { userId: user.id });
-    await oneAtATime(async () => {
-      keepAnAdmin(user.id);
-      handOverDecks(db, user.id);
-      await auth.api.removeUser({ headers: headers(c), body: { userId: user.id } });
-    });
-    // Decks nobody else owned, their moments and invitations went with the account (foreign
-    // keys); files after, except the pictures decks it shared with others still show.
-    const files = await uploadsOf(user.id).catch(() => []);
-    await store?.delete(files).catch((error: unknown) => {
-      console.error(
-        `Couldn’t delete the uploads of a deleted account: ${error instanceof Error ? error.message : 'error'}`,
-      );
-    });
-    await removeFiles(db, store, guestFiles);
+    await removeAccount({ db, auth, store }, user.id, (remove) =>
+      adminsOneAtATime(async () => {
+        keepAnAdmin(db, user.id);
+        await remove();
+      }),
+    );
     return c.body(null, 204);
   });
 
@@ -365,12 +399,70 @@ export function adminApi({ db, auth, baseUrl, mode, store, body, hashToken }: Pe
 }
 
 /** `/api/account/*`: what everyone signed in may change about themselves beyond Better Auth's. */
-export function accountApi({ db, auth, body, mailer }: PeopleOptions) {
+export function accountApi({ db, auth, body, mailer, store, adminsOneAtATime }: PeopleOptions) {
   const api = new Hono<Env>();
   // Ten wrong passwords per account every quarter of an hour, as for deck passwords.
   const attempts = attemptLimiter();
   // Each right-password change mails a link to the address typed: three an hour at most (M46).
   const changeMails = attemptLimiter(3, 3600_000);
+
+  /** Refuses anything but the account's own password, with a limit on wrong ones. */
+  const checkPassword = async (id: string, password: string): Promise<void> => {
+    const refuse = (status: 400 | 429, answer: { error: string; code?: string }) => {
+      throw new HTTPException(status, { res: Response.json(answer, { status }) });
+    };
+    if (attempts.blocked(id)) {
+      refuse(429, { error: 'Too many tries. Wait a quarter of an hour and try again.' });
+    }
+    attempts.fail(id);
+    const ctx = await auth.$context;
+    const account = (await ctx.internalAdapter.findAccounts(id)).find(
+      (a) => a.providerId === 'credential',
+    );
+    const right =
+      !!account?.password && (await ctx.password.verify({ hash: account.password, password }));
+    if (!right) refuse(400, { error: 'That password isn’t right', code: 'wrong-password' });
+    attempts.clear(id);
+  };
+
+  // Deleting one's own account (M51): what goes with it, then the deletion itself, which asks for
+  // the password, or without one for a sign-in from just now.
+  api.get('/account/removal', async (c) => {
+    const { id } = c.get('user');
+    return c.json({
+      decks: handOverDecks(db, id, { dryRun: true }),
+      uploads: countUploads(await uploadsOf({ db, store }, id)),
+      lastAdmin: isLastAdmin(db, id),
+    });
+  });
+  api.post('/account/delete', async (c) => {
+    const { password } = await body(c, AccountDeleteSchema);
+    const { id } = c.get('user');
+    keepAnAdmin(db, id);
+    if (hasPassword(db, id)) {
+      await checkPassword(id, password ?? '');
+    } else {
+      const session = await auth.api.getSession({ headers: c.req.raw.headers });
+      const age = Date.now() - new Date(session?.session.createdAt ?? 0).getTime();
+      if (age > FRESH_MINUTES * 60_000) {
+        return c.json(
+          {
+            error: 'For your safety, sign out and in again, then delete your account.',
+            code: 'not-fresh',
+          },
+          403,
+        );
+      }
+    }
+    await removeAccount({ db, auth, store }, id, (remove) =>
+      adminsOneAtATime(async () => {
+        keepAnAdmin(db, id);
+        await remove();
+      }),
+    );
+    forgetLostSubscribers(db);
+    return c.body(null, 204);
+  });
 
   // A new email needs the current password: it is what signs in, and what a reset link goes to.
   api.put('/account/email', async (c) => {
@@ -384,20 +476,8 @@ export function accountApi({ db, auth, body, mailer }: PeopleOptions) {
         409,
       );
     }
-    if (attempts.blocked(me.id)) {
-      return c.json({ error: 'Too many tries. Wait a quarter of an hour and try again.' }, 429);
-    }
-    attempts.fail(me.id);
+    await checkPassword(me.id, password);
     const ctx = await auth.$context;
-    const account = (await ctx.internalAdapter.findAccounts(me.id)).find(
-      (a) => a.providerId === 'credential',
-    );
-    const right =
-      !!account?.password && (await ctx.password.verify({ hash: account.password, password }));
-    if (!right) {
-      return c.json({ error: 'That password isn’t right', code: 'wrong-password' }, 400);
-    }
-    attempts.clear(me.id);
     const next = email.trim().toLowerCase();
     const taken = () =>
       c.json({ error: 'An account already uses that email', code: 'email-taken' }, 409);

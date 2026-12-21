@@ -20,6 +20,7 @@ const PATHS = {
   key: 'M8 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM10.8 10.8L20 20M16 16l2-2M18.5 18.5l2-2',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
+  next: 'M9 6l6 6-6 6',
   up: 'M6 15l6-6 6 6',
   down: 'M6 9l6 6 6-6',
   print:
@@ -170,6 +171,8 @@ export function Dialog({
   children,
   wide = false,
   className = '',
+  keepOnBackdrop = false,
+  locked = false,
 }: {
   label: string;
   onClose: () => void;
@@ -177,6 +180,10 @@ export function Dialog({
   wide?: boolean;
   /** More classes: `sheet` rises from the bottom of a phone, `dialog-full` fills the screen. */
   className?: string;
+  /** Stays open when the page behind it is clicked, for something shown only once. */
+  keepOnBackdrop?: boolean;
+  /** Closes only by its own buttons, for something lost once it closes. */
+  locked?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -194,10 +201,14 @@ export function Dialog({
         // A file input's own `cancel` bubbles here too (Firefox fires it); only Escape closes.
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
-        onClose();
+        if (!locked) onClose();
+      }}
+      onClose={(e) => {
+        // Chrome closes at a second Escape whatever `cancel` says; a locked one opens again.
+        if (locked && e.target === ref.current && ref.current.isConnected) ref.current.showModal();
       }}
       onClick={(e) => {
-        if (e.target === ref.current) onClose();
+        if (e.target === ref.current && !keepOnBackdrop && !locked) onClose();
       }}
     >
       {children}
@@ -242,4 +253,26 @@ export function Photo({ src, alt, className }: { src: string; alt: string; class
     );
   }
   return <img src={src} alt={alt} className={className} onError={() => setFailed(true)} />;
+}
+
+/** A line's name and, under it, how it stands. */
+export function RowText({
+  title,
+  status,
+  id,
+  ok = false,
+}: {
+  title: string;
+  status: ReactNode;
+  id?: string;
+  ok?: boolean;
+}) {
+  return (
+    <div className="row-text">
+      <strong>{title}</strong>
+      <span className={ok ? 'hint ok' : 'hint'} id={id}>
+        {status}
+      </span>
+    </div>
+  );
 }

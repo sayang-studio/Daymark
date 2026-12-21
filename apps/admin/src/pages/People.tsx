@@ -92,15 +92,17 @@ export function CopyLink({ id, label, link }: { id: string; label: string; link:
   );
 }
 
-type Action = 'role' | 'disable' | 'password' | 'delete' | 'approve';
+type Action = 'role' | 'disable' | 'password' | 'delete' | 'approve' | 'unlock';
 
 function PersonMenu({
   person,
   self,
+  unlocking,
   onAction,
 }: {
   person: Person;
   self: boolean;
+  unlocking: boolean;
   onAction: (action: Action) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -146,6 +148,11 @@ function PersonMenu({
         <div className="menu-list">
           {person.awaitingApproval && item('Approve', 'approve')}
           {item(person.role === 'admin' ? 'Make a member' : 'Make admin', 'role')}
+          {/* Only an unlock an admin gave can be taken back; a bought one stays (M52). */}
+          {unlocking &&
+            person.role !== 'admin' &&
+            (person.unlocked === null || person.unlocked === 'granted') &&
+            item(person.unlocked ? 'Take back the unlock' : 'Give the unlock', 'unlock')}
           {/* An account made with a provider or a link has no password to reset (M35). */}
           {person.password && item('Copy a new password link', 'password')}
           {!self && item(person.disabled ? 'Enable' : 'Disable', 'disable')}
@@ -385,14 +392,53 @@ function DeleteDialog({
   );
 }
 
+function RoleChips({ person: p }: { person: Person }) {
+  return (
+    <>
+      <span className={p.role === 'admin' ? 'chip lock' : 'chip'}>
+        {p.role === 'admin' ? 'Admin' : 'Member'}
+      </span>
+      {p.disabled && <span className="chip off">Disabled</span>}
+      {p.unlocked && (
+        <span className="chip ok nowrap">
+          {p.unlocked === 'paid'
+            ? 'Unlocked'
+            : p.unlocked === 'granted'
+              ? 'Unlock given'
+              : 'Unlock kept'}
+        </span>
+      )}
+      {p.awaitingApproval && <span className="chip lock nowrap">Waiting for approval</span>}
+      {p.mustConfirmEmail && !p.emailConfirmed && (
+        <span className="chip off nowrap">Email not confirmed</span>
+      )}
+    </>
+  );
+}
+
+/** Their second step; `named` where no column heading says what it is. */
+function SecondStepChip({ person: p, named = false }: { person: Person; named?: boolean }) {
+  return (
+    <span
+      className={p.secondStep.app || p.secondStep.passkeys ? 'chip ok nowrap' : 'chip off nowrap'}
+    >
+      {named && <span className="sr-only">Second step: </span>}
+      {secondStepLabel(p.secondStep)}
+    </span>
+  );
+}
+
 /** The settings screen's People panel: admins only (M21). */
 export function People({
   me,
   single,
   quotas = NO_QUOTAS,
+  unlocking = false,
 }: {
   me: Me;
   single: boolean;
+  /** Whether the unlock is sold here (M52), so admins can give it. */
+  unlocking?: boolean;
   /** With any limit set (M38), each row shows what the person keeps against it. */
   quotas?: Quotas;
 }) {
@@ -435,6 +481,12 @@ export function People({
         await load();
         return;
       }
+      if (action === 'unlock') {
+        await api.setUnlocked(person.id, person.unlocked === null);
+        announce(person.unlocked === null ? `${person.name} has the unlock` : 'Unlock taken back');
+        await load();
+        return;
+      }
       if (action === 'role') {
         await api.setRole(person.id, person.role === 'admin' ? 'user' : 'admin');
         // Making yourself a member takes you out of settings.
@@ -462,21 +514,15 @@ export function People({
   };
 
   return (
-    <section className="panel form-panel" aria-labelledby="people">
-      <div className="panel-head">
+    <section className="panel form-panel" aria-label="People">
+      {!single && (
         <div>
-          <h2 id="people">People</h2>
-          <span className="hint">
-            Everyone with an account here. Only you and other admins see this.
-          </span>
-        </div>
-        {!single && (
           <button className="btn btn-primary" onClick={() => setDialog({ kind: 'invite' })}>
             <Icon name="plus" />
             Invite someone
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {error && (
         <p className="notice error" role="alert">
           {error}
@@ -486,12 +532,16 @@ export function People({
         !error && <p className="loading">Loading the people…</p>
       ) : (
         <div className="people-scroll">
-          <table className="people">
+          <table className={limited ? 'people limited' : 'people'}>
             <thead>
               <tr>
                 <th scope="col">Name</th>
-                <th scope="col">Role</th>
-                <th scope="col">Second step</th>
+                <th scope="col" className="fold">
+                  Role
+                </th>
+                <th scope="col" className="fold">
+                  Second step
+                </th>
                 <th scope="col" className="num wide-only">
                   Decks
                 </th>
@@ -517,33 +567,21 @@ export function People({
                         {p.name}
                         {p.id === me.id && ' (you)'}
                       </span>
-                      <span>{p.email}</span>
+                      <span className="person-email">{p.email}</span>
+                    </span>
+                    {/* Without room for these columns (a phone, or Storage shown) they go under the name. */}
+                    <span className="chips folded">
+                      <RoleChips person={p} />
+                      <SecondStepChip person={p} named />
                     </span>
                   </td>
-                  <td>
+                  <td className="fold">
                     <span className="chips">
-                      <span className={p.role === 'admin' ? 'chip lock' : 'chip'}>
-                        {p.role === 'admin' ? 'Admin' : 'Member'}
-                      </span>
-                      {p.disabled && <span className="chip off">Disabled</span>}
-                      {p.awaitingApproval && (
-                        <span className="chip lock nowrap">Waiting for approval</span>
-                      )}
-                      {p.mustConfirmEmail && !p.emailConfirmed && (
-                        <span className="chip off nowrap">Email not confirmed</span>
-                      )}
+                      <RoleChips person={p} />
                     </span>
                   </td>
-                  <td>
-                    <span
-                      className={
-                        p.secondStep.app || p.secondStep.passkeys
-                          ? 'chip ok nowrap'
-                          : 'chip off nowrap'
-                      }
-                    >
-                      {secondStepLabel(p.secondStep)}
-                    </span>
+                  <td className="fold">
+                    <SecondStepChip person={p} />
                   </td>
                   <td className="num wide-only nowrap">
                     {limited && quotas.decks !== null && p.role !== 'admin'
@@ -557,7 +595,12 @@ export function People({
                   )}
                   <td className="wide-only nowrap">{lastSeen(p.lastSignInAt)}</td>
                   <td className="menu-cell">
-                    <PersonMenu person={p} self={p.id === me.id} onAction={(a) => void act(p, a)} />
+                    <PersonMenu
+                      person={p}
+                      self={p.id === me.id}
+                      unlocking={unlocking}
+                      onAction={(a) => void act(p, a)}
+                    />
                   </td>
                 </tr>
               ))}

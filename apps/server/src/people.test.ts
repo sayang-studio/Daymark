@@ -181,6 +181,7 @@ describe('the admin API', () => {
         'providers',
         'role',
         'secondStep',
+        'unlocked',
       ].sort(),
     );
     expect(users[0]?.secondStep).toEqual({ app: false, passkeys: 0 });
@@ -382,6 +383,84 @@ describe('deleting', () => {
     expect(
       countUploads(['uploads/u/a/640.webp', 'uploads/u/a/2048.webp', 'uploads/u/b/640.webp']),
     ).toBe(2);
+  });
+});
+
+describe('deleting one’s own account (M51)', () => {
+  const remove = (who: Who, password?: string) =>
+    call(who, 'POST', '/api/account/delete', { password });
+
+  it('takes the password, the decks and the uploads, and nobody else’s', async () => {
+    const deck = await sharedDeck(ana);
+    const bens = await sharedDeck(ben);
+    await store.put(`uploads/${ana.id}/a/640.webp`, new Uint8Array([1]), 'image/webp');
+    await store.put(`uploads/${ben.id}/c/640.webp`, new Uint8Array([1]), 'image/webp');
+    expect((await call(ana, 'GET', '/api/account/removal')).body).toEqual({
+      decks: 1,
+      uploads: 1,
+      lastAdmin: false,
+    });
+    for (const wrong of [undefined, '', 'not the password']) {
+      const res = await remove(ana, wrong);
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ code: 'wrong-password' });
+    }
+    expect((await call(ana, 'GET', '/api/me')).status).toBe(200);
+
+    expect((await remove(ana, PASSWORD)).status).toBe(204);
+    expect((await call(ana, 'GET', '/api/me')).status).toBe(401);
+    expect((await signIn('ana@example.com')).status).toBe(401);
+    expect((await app.request(`/d/${deck}`)).status).toBe(404);
+    expect(db.all(sql`select id from sessions where user_id = ${ana.id}`)).toEqual([]);
+    expect(await store.list(`uploads/${ana.id}`)).toEqual([]);
+    expect(await store.list(`uploads/${ben.id}`)).toHaveLength(1);
+    expect((await app.request(`/d/${bens}`)).status).toBe(200);
+  });
+
+  it('refuses the only admin, and lets one of two go', async () => {
+    expect((await call(admin, 'GET', '/api/account/removal')).body).toMatchObject({
+      lastAdmin: true,
+    });
+    const refused = await remove(admin, PASSWORD);
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({ code: 'last-admin' });
+    await call(admin, 'PUT', `/api/admin/users/${ana.id}/role`, { role: 'admin' });
+    // Both at once: one goes, the other stays the admin.
+    const both = await Promise.all([remove(admin, PASSWORD), remove(ana, PASSWORD)]);
+    expect(both.map((r) => r.status).sort()).toEqual([204, 409]);
+  });
+
+  it('asks an account without a password for a sign-in from just now', async () => {
+    db.run(sql`delete from accounts where user_id = ${ana.id}`);
+    db.run(
+      sql`update sessions set created_at = created_at - ${20 * 60_000} where user_id = ${ana.id}`,
+    );
+    const stale = await remove(ana);
+    expect(stale.status).toBe(403);
+    expect(stale.body).toMatchObject({ code: 'not-fresh' });
+    db.run(
+      sql`update sessions set created_at = created_at + ${20 * 60_000} where user_id = ${ana.id}`,
+    );
+    expect((await remove(ana)).status).toBe(204);
+  });
+
+  it('is never done by an access token', async () => {
+    const made = await call(ana, 'POST', '/api/tokens', {
+      name: 'A script',
+      scope: 'write',
+      expiresInDays: null,
+    });
+    expect(made.status).toBe(201);
+    const res = await app.request('/api/account/delete', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${String(made.body?.secret)}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ password: PASSWORD }),
+    });
+    expect(res.status).toBe(403);
+    expect((await call(ana, 'GET', '/api/me')).status).toBe(200);
   });
 });
 

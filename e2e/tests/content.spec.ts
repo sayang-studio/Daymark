@@ -34,7 +34,7 @@ test('robots.txt and the sitemap follow the Search engines setting', async ({
     expect(await (await page.request.get('/robots.txt')).text()).toContain('Disallow: /\n');
     expect((await page.request.get('/sitemap.xml')).status()).toBe(404);
 
-    await page.goto('/app/settings');
+    await page.goto('/app/settings/front-page');
     const index = page.getByRole('button', { name: 'Let search engines index the landing page' });
     await expect(index).toHaveAttribute('aria-pressed', 'false');
     await index.click();

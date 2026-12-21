@@ -255,16 +255,12 @@ export function Reports({ me, email }: { me: string; email: string }) {
 
   const open = queue?.open.length ?? 0;
   return (
-    <section className="panel form-panel" aria-label="Reports" id="reports">
-      <div className="field-group" style={{ gap: 4 }}>
-        <h2 className="with-chip">
-          Reports {open > 0 && <span className="chip lock">{open} open</span>}
-        </h2>
-        <span className="hint">
-          Decks and greetings people with an account reported. Owners are told what you hide, never
-          who reported it.
-        </span>
-      </div>
+    <section className="panel form-panel" aria-label="Reports">
+      {open > 0 && (
+        <div>
+          <span className="chip lock">{open} open</span>
+        </div>
+      )}
       {error && (
         <p className="notice error" role="alert">
           {error}
@@ -332,14 +328,14 @@ export function Reports({ me, email }: { me: string; email: string }) {
 }
 
 const QUOTA_FIELDS: [keyof Quotas, string][] = [
-  ['storageMb', 'Storage per person (MB)'],
+  ['storageMb', 'Storage (MB)'],
   ['decks', 'Decks'],
   ['photos', 'Photographs'],
   ['videos', 'Videos'],
 ];
 
 /** What each person may keep; an empty field is no limit. */
-export function QuotaSettings({
+export function Limits({
   quotas,
   onSave,
 }: {
@@ -357,13 +353,7 @@ export function QuotaSettings({
   const invalid = Object.values(parsed).some((v) => v !== null && (!Number.isInteger(v) || v < 0));
   const changed = QUOTA_FIELDS.some(([key]) => parsed[key] !== quotas[key]);
   return (
-    <section className="panel form-panel" aria-label="Quotas">
-      <div className="field-group" style={{ gap: 4 }}>
-        <h2>Quotas</h2>
-        <span className="hint">
-          What each person may keep here. Leave a field empty for no limit. Admins have none.
-        </span>
-      </div>
+    <section className="panel form-panel" aria-label="Limits">
       <form
         className="form-col"
         onSubmit={(e) => {
@@ -371,7 +361,7 @@ export function QuotaSettings({
           if (!invalid) void onSave(parsed);
         }}
       >
-        <div className="cols">
+        <div className="cols limit-fields">
           {QUOTA_FIELDS.map(([key, label]) => (
             <div className="field-group" key={key}>
               <label className="lbl" htmlFor={`quota-${key}`}>
@@ -398,7 +388,7 @@ export function QuotaSettings({
         )}
         <div>
           <button type="submit" className="btn btn-primary" disabled={!changed || invalid}>
-            Save quotas
+            Save limits
           </button>
         </div>
       </form>

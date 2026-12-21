@@ -85,7 +85,7 @@ test('a visitor reports a deck and an admin disables it', async ({
   await expect(mia.getByRole('heading', { name: 'You reported this deck already' })).toBeVisible();
 
   // Ada, an admin, sees it in the queue with Mia's note, and disables the deck.
-  await page.goto('/app/settings');
+  await page.goto('/app/settings/reports');
   const reports = page.getByRole('region', { name: /Reports/ });
   await expect(reports.getByText('1 open')).toBeVisible();
   await expect(reports.getByText('“It asks for card details.” — Mia Holm')).toBeVisible();
@@ -129,6 +129,7 @@ test('quotas refuse a deck over the limit and show in the account', async ({
   const storage = page.getByRole('region', { name: 'Your storage' });
   await expect(storage.getByText('0 of 1')).toBeVisible();
   await expect(storage.getByText(/of 50 MB used/)).toBeVisible();
+  await expect(storage.getByText(/their room comes back in about a week/)).toBeVisible();
 
   const sam = new Api(page.request, fresh.url);
   await sam.createDeck({ name: 'Dinner at eight' });

@@ -38,7 +38,7 @@ milestone is in [`roadmap.md`](roadmap.md).
 | `packages/presentation` | the deck renderer (`renderDeck` on the server, `mountDeck` in the browser): full-screen sections, scroll snapping, Ken Burns slideshow, countdown in five layouts, route arc, arrival state, navigation, âAdd to calendarâ (`calendar.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                                                              | browser (and SSR)      |
 | `apps/server`           | Hono app on Node: configuration from the environment, the JSON API, auth with Better Auth, public deck pages at `/d/<id or short link>` and their moments at `/d/<deck>/<moment>` with the deck script, their link preview cards (`cards.ts`), their calendar feed and `.ics` files and self-hosted fonts, the admin build, the landing page (its pictures in `landing/`), the content pages and their demo decks (`site.ts`, `content.ts`, `content-pages.ts`, `demos.ts`), its schema.org `Event`s for search engines (`discover.ts`), robots.txt, the sitemap and llms.txt, the icons, manifest and social card (in `icons/`), deck export and import, the MCP endpoint for AI assistants (`mcp.ts`) | Node (Docker), Workers |
 | `apps/admin`            | the management app: React and Vite; sign-in, the guided first deck and templates, dashboard, deck editor with a live preview, share and access, the image library, instance settings with the people on the instance, invitations, password links, everyone's own account, export and import                                                                                                                                                                                                                                                                                                                                                                                                            | browser                |
-| `apps/mobile`           | the Android app: Expo and React Native; sign-in through the server's web page, decks and moments over the JSON API, a copy kept for reading offline, and two home screen widgets in Kotlin (`modules/widget`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Android                |
+| `apps/mobile`           | the Android app: Expo and React Native; decks kept on the phone without an account (M53), sign-in through the server's web page, decks and moments over the JSON API, a copy kept for reading offline, and two home screen widgets in Kotlin (`modules/widget`)                                                                                                                                                                                                                                                                                                                                                                                                                                         | Android                |
 | `docker/`               | the Dockerfile, `compose.yml` (Daymark + RustFS), `.env.example` and the smoke test CI runs against the image; install, upgrade and backup are in [`self-hosting.md`](self-hosting.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | â                      |
 | `e2e/`                  | Playwright tests in Chromium, Firefox and WebKit against the built server on a fresh data folder: sign-up, the first deck and templates, decks, real mouse drags, uploads, sharing and the gate, embeds on another origin, export and import, settings, axe, phone viewports and snapshots of the countdown layouts                                                                                                                                                                                                                                                                                                                                                                                     | CI, locally            |
 | `legacy/`               | the old static page, a visual reference only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | â                      |
@@ -225,9 +225,19 @@ image sets. Each is described in
 **Insights and operations (M22).** `/api/health` pings the database and reads a probe key from
 storage (503 only when the database fails). Backups (`apps/server/src/backup.ts`) take a snapshot
 handed to them (better-sqlite3's `serialize`, from `@daymark/db/sqlite`, so Node only), copy the
-stored images through `ObjectStore`, and are scheduled from `main.ts`; the Worker ignores the
-variables. The update notice (`update.ts`) reads GitHub's tags for Daymark only while the
+stored images through `ObjectStore`, and are scheduled from `main.ts`. The Worker (M54) backs up
+from its alarm once a day with `cf-backup.ts`: an SQL dump of the Durable Object's database and an
+incremental copy of the photographs into the `BACKUP` bucket, kept 30 days; a restore to an earlier
+time uses the object's point-in-time recovery (`getBookmarkForTime`). `backup-api.ts` gives admins
+both, under `/api/admin/backups`. The update notice (`update.ts`) reads GitHub's tags for Daymark only while the
 `updateCheck` setting is on, at most daily, cached in memory.
+
+**The one-time unlock (M52).** Limits come from `quotasFor` in `packages/core`, which gives an
+unlocked account the unlock's room; `members.ts` refuses invitations to edit from someone who
+isn't unlocked. `play.ts` asks Google Play whether a purchase token was paid, with a service
+account's signed JWT and only `fetch` and WebCrypto, and lists refunds; `unlock-api.ts` records a
+purchase once in the `purchases` table and locks an account again on a refund. Everything stays
+off until the `unlock` setting is on and `DAYMARK_PLAY_*` is configured.
 
 **API and integrations (M29).** `/api/v1` (`next.ts`) is the public, versioned API: what is next
 in a deck as JSON, text or an e-ink PNG painted by `packages/storage/src/eink.ts`; `openapi.ts`
@@ -286,6 +296,15 @@ as a read-and-write access token, ends after 90 days without use, with a passwor
 ends other sessions, or by
 `DELETE /api/app/session`, and shows under Access tokens. `/api/instance` says `appSignIn`, so the
 app can tell a server too old for it.
+
+Without an account (M53) the app keeps decks of its own in `phone/decks.json` and their
+photographs in `phone/photos/` in its files, checked by the core schemas, as images with an
+`upload` source whose key starts `phone/photos/` (drawn from `file://` there, never from a
+server). `apps/mobile/src/state/phone.ts` answers the same deck calls as the API client, so the
+store (`src/state/daymark.ts`) hands a change to one or the other by the deck. Moving a deck to an
+account sends it as an export to `POST /api/decks/import`, which checks the account's quota and
+undoes itself on failure; the phone deletes its copy only once the answer holds every moment and
+photograph. Android's backup keeps `phone/` and never the sign-in key.
 
 Shared decks (`apps/server/src/members.ts`, M23): `requireRole` answers 404 to someone who isn't
 on the deck and 403 (`code: 'role'`) to a member whose role is too low. `/api/decks/<id>/members`
@@ -347,6 +366,9 @@ summary marks. `apps/server/src/moderation.ts` has the signed-in report routes (
 never a token), the admins' queue under `/api/admin/reports`, `quotaGuard` (usage from the
 store's `sizes` of `uploads/<user>/` and the decks a person made, checked before a deck, upload or
 import) and `sendReportSummaries`, which runs after the reminders on the same timer and alarm.
+`quotaGuard` asks the account itself whether it is an admin's, since a token acts as an ordinary
+person; a token, the Android app's included, may read `/api/account/usage` and nothing else under
+the account.
 
 ## Security
 

@@ -1,5 +1,5 @@
-// M41 MCP endpoint: an admin switches it on in Settings, the account screen shows how to add it
-// to Claude with a new token filled in, and an MCP client (a plain JSON-RPC request here) reads
+// M41 MCP endpoint: an admin switches it on in Settings, the account screen sets Claude up
+// with a new token filled in, and an MCP client (a plain JSON-RPC request here) reads
 // and adds moments with that token.
 import { expect, test, unique } from '../support/fixtures';
 
@@ -20,7 +20,7 @@ test('an admin switches on the MCP endpoint, and a token from the account screen
     await page.goto('/app/account');
     await expect(page.getByRole('heading', { name: 'Use with Claude' })).toHaveCount(0);
 
-    await page.goto('/app/settings');
+    await page.goto('/app/settings/assistants');
     const assistants = page.getByRole('region', { name: 'AI assistants' });
     const toggle = assistants.getByRole('button', { name: 'MCP endpoint for AI assistants' });
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
@@ -28,16 +28,24 @@ test('an admin switches on the MCP endpoint, and a token from the account screen
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 
     await page.goto('/app/account');
-    const panel = page.getByRole('region', { name: 'Access tokens' });
-    await expect(panel.getByRole('heading', { name: 'Use with Claude' })).toBeVisible();
-    await expect(panel.getByText(/claude mcp add --transport http daymark/)).toContainText(
-      `${daymark.url}/mcp --header "Authorization: Bearer dmk_…"`,
+    const panel = page.getByRole('region', { name: 'Use with Claude' });
+    await panel.getByRole('button', { name: 'Set up Claude Desktop' }).click();
+    const desktop = page.getByRole('dialog', { name: 'Set up Claude Desktop' });
+    await desktop.getByRole('button', { name: 'Cancel' }).click();
+    await expect(desktop).toHaveCount(0);
+
+    await panel.getByRole('button', { name: 'Set up Claude Code' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Set up Claude Code' });
+    await expect(dialog.getByLabel('Name')).toHaveValue('Claude Code');
+    await dialog.getByLabel('Name').fill(unique('Claude'));
+    await dialog.getByLabel('Access').selectOption({ label: 'Read and write' });
+    await dialog.getByRole('button', { name: 'Continue' }).click();
+    const command = dialog.getByRole('region', { name: 'Claude Code command' });
+    await expect(command).toContainText(
+      `claude mcp add --transport http daymark ${daymark.url}/mcp --header "Authorization: Bearer dmk_`,
     );
-    await panel.getByLabel('Name').fill(unique('Claude'));
-    await panel.getByLabel('Access').selectOption({ label: 'Read and write' });
-    await panel.getByRole('button', { name: 'Make a token' }).click();
-    const token = await panel.getByLabel(/copy it now/).inputValue();
-    await expect(panel.getByText(/claude mcp add/)).toContainText(`Bearer ${token}`);
+    const token = /dmk_[\w-]+/.exec(await command.innerText())?.[0] ?? '';
+    await dialog.getByRole('button', { name: 'Done' }).click();
 
     const client = await playwright.request.newContext({
       baseURL: daymark.url,

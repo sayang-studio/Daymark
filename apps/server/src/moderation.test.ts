@@ -398,7 +398,7 @@ describe('the daily summary', () => {
     expect(summary?.to).toBe('root@example.com');
     expect(summary?.subject).toBe('2 new reports on Daymark');
     expect(summary?.text).toContain('“Win a cruise”: Spam or a scam (1), Hateful');
-    expect(summary?.text).toContain('http://localhost:3000/app/settings#reports');
+    expect(summary?.text).toContain('http://localhost:3000/app/settings/reports');
     expect(JSON.stringify(summary)).not.toMatch(SECRET);
     expect(JSON.stringify(summary)).not.toMatch(/Cy|Dee|own words/);
     // Nothing new: nothing sent, and the day starts again.
@@ -460,7 +460,7 @@ describe('quotas', () => {
     expect(over.body).toMatchObject({
       code: 'quota',
       error:
-        'This photograph would go over your storage: 424 KB left of 1 MB. Ask an admin for more room.',
+        'This photograph would go over your storage: 424 KB left of 1 MB. Delete photographs or decks you no longer need: their room comes back in about a week.',
     });
     expect(await store.list(`uploads/${cy.id}`)).toHaveLength(1);
     expect((await upload(root)).status).toBe(201);

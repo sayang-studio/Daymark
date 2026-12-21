@@ -123,6 +123,10 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
 footer .by{display:flex;flex-direction:column;gap:2px}
 footer .studio{gap:10px}
 footer .studio img{width:36px;height:34px}
+.links{all:unset;display:contents}
+.menu{display:none}
+@media (max-width:760px){.top,.top nav{flex-wrap:nowrap;gap:10px}.top{padding-top:16px;padding-bottom:16px}.menu{display:flex;align-items:center;justify-content:center;width:48px;height:48px;padding:0;border:1px solid var(--line-strong);border-radius:50%;background:none;color:var(--ink)}
+.links{all:revert;position:absolute;inset:72px 20px auto auto;margin:0;min-width:210px;padding:8px 20px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 40px #2e1f2429}.links a{display:flex;min-height:48px;font-size:17px}}
 @media (max-width:560px){.wrap{padding-left:20px;padding-right:20px}h2{font-size:40px}}`;
 
 const MARK = `<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M14 5v18M5 14h18" style="stroke:var(--brass)" stroke-width="1.2"/><circle cx="14" cy="14" r="3" style="fill:var(--rose)"/></svg>`;
@@ -176,7 +180,7 @@ export function siteHead(page: SitePage): string {
 ${ICON_LINKS}
 ${page.head ?? ''}
 <link rel="stylesheet" href="${esc(page.assets.fontsCss)}">
-<style>${SITE_CSS}${page.css}</style>
+<style>${`${SITE_CSS}${page.css}`.replace(/\/\*.*?\*\/\n?/gs, '')}</style>
 </head>`;
 }
 
@@ -186,13 +190,18 @@ export function siteHeader(
   links: { how: string; selfHost: string; current?: 'self-hosting' },
 ): string {
   const current = links.current === 'self-hosting' ? ' aria-current="page"' : '';
+  // On a phone the links are a popover behind the menu button, which needs no script; on a wider
+  // screen the same links stand in the row.
   return `<header class="wrap top">
 <a class="mark" href="/">${MARK}<span>Daymark</span></a>
 <nav aria-label="Main">
+<div class="links" id="links" popover>
 <a class="navlink" href="${links.how}">How it works</a>
 <a class="navlink" href="${links.selfHost}"${current}>Self-hosting</a>
 <a class="navlink" href="${SOURCE}">Source code</a>
-${canJoin ? `<a class="navlink" href="/app">Sign in</a><a class="btn btn-primary" href="/app">Create a deck</a>` : `<a class="btn btn-primary" href="/app">Sign in</a>`}
+${canJoin ? '<a class="navlink" href="/app">Sign in</a>' : ''}</div>
+<a class="btn btn-primary" href="/app">${canJoin ? 'Create a deck' : 'Sign in'}</a>
+<button class="menu" popovertarget="links" aria-label="Menu"><svg width="20" height="20" aria-hidden="true"><path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" stroke-width="1.6"/></svg></button>
 </nav>
 </header>`;
 }

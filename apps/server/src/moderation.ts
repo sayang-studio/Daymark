@@ -11,6 +11,7 @@ import {
   hasQuotas,
   opensToVisitors,
   quotaProblem,
+  quotasFor,
   uploadUsage,
   type Deck,
   type QuotaStatus,
@@ -26,6 +27,7 @@ import {
   findDeckByRef,
   getSettings,
   getUser,
+  unlockedOf,
   guestPostById,
   hasReported,
   hideGuestPost,
@@ -393,18 +395,23 @@ export function quotaGuard(db: Db, store: ObjectStore | null) {
     const files = store ? await store.sizes(uploadFolder(userId)) : [];
     return { ...uploadUsage(files), decks: decksMadeBy(db, userId) };
   };
-  const limited = (user: User) => user.role !== 'admin' && hasQuotas(getSettings(db).quotas);
+  // Asked of the account itself: a token, the Android app's included, acts as an ordinary person,
+  // and an admin's photographs from the phone have no limit either.
+  const isAdmin = (user: User) => getUser(db, user.id)?.role === 'admin';
+  const limited = (user: User) => hasQuotas(getSettings(db).quotas) && !isAdmin(user);
+  // The unlock (M52), where it is sold, gives its room in place of the usual.
+  const quotasOf = (user: User) => quotasFor(getSettings(db), unlockedOf(db, user.id));
   return {
     usage,
     /** A person's usage and limits, for their account; an admin has none. */
     async status(user: User): Promise<QuotaStatus> {
-      const quotas = user.role === 'admin' ? NO_QUOTAS : getSettings(db).quotas;
+      const quotas = isAdmin(user) ? NO_QUOTAS : quotasOf(user);
       return { usage: await usage(user.id), quotas };
     },
     /** Refuses with 413 (storage) or 403 (a count) and the words why, when adding goes over. */
     async check(user: User, adding: Parameters<typeof quotaProblem>[2]): Promise<void> {
       if (!limited(user)) return;
-      const quotas = getSettings(db).quotas;
+      const quotas = quotasOf(user);
       // Counting decks needs no listing of files.
       const needsFiles =
         adding.bytes !== undefined ||
@@ -499,7 +506,7 @@ export async function sendReportSummaries({
               .join(', ')}`,
         ),
         '',
-        `Review them in Settings: ${new URL('/app/settings#reports', baseUrl).href}`,
+        `Review them in Settings: ${new URL('/app/settings/reports', baseUrl).href}`,
         '',
         'You get this because you asked for a daily summary there; switch it off in the same place.',
       ].join('\n'),

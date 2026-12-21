@@ -297,6 +297,10 @@ export type PrivacyOptions = {
   contactEmail?: string | undefined;
   /** The sign-in providers switched on here, each with its own paragraph. */
   providers: readonly Provider[];
+  /** How long backups keep a copy of what was deleted (M54), or `undefined` with no backups. */
+  backupDays?: number | undefined;
+  /** Whether the one-time unlock is sold here (M52), so the page says what a purchase keeps. */
+  unlock?: boolean | undefined;
 };
 
 /** The site's privacy policy; it stays up with the landing page off, since sign-in links to it. */
@@ -345,8 +349,13 @@ ${siteHeader(options.canJoin, { how: '/#how', selfHost: '/self-hosting' })}
 ${providers}
 <section class="wrap policy" id="android">
 <h2>The Android app.</h2>
-<p>Daymark for Android talks only to the Daymark you sign in to, this one or your own. It sends your sign-in, the decks and moments you write and the photographs you choose, made smaller and without the place they were taken. It has no analytics, ads or trackers, and reads nothing else on your phone.</p>
-<p>The app keeps a copy of your decks on the phone, so you can read them offline and on your home screen, and a key that signs you in, kept in Android’s secure storage. Signing out removes the key and the app’s copy of your decks; a widget keeps the last moments it showed until you remove it or the app. Android’s backups leave all of it out.</p>
+<p>Daymark for Android works without an account: decks you make on the phone, and the photographs you add to them, made smaller and without the place they were taken, stay on the phone and are sent nowhere. It has no analytics, ads or trackers, and reads nothing else on your phone.</p>
+<p>Sign in, and the app talks only to the Daymark you chose, this one or your own. It sends your sign-in, the decks and moments you write and the photographs you choose, and a deck from the phone only when you move it to your account. It keeps a copy of your account’s decks on the phone, so you can read them offline and on your home screen, and a key that signs you in, kept in Android’s secure storage. Signing out removes the key and that copy; the decks made on the phone stay. A widget keeps the last moments it showed until you remove it or the app.</p>
+${
+  privacy.unlock
+    ? '<p>Buy the unlock in the app and Google Play takes the payment; Daymark never sees your card. This Daymark asks Google whether the purchase was paid, and keeps its order number and a fingerprint of the purchase with your account, to unlock it and to lock it again if the payment is refunded.</p>\n'
+    : ''
+}<p>Android’s own backup, when it is on, keeps the decks made on the phone and their photographs, in your Google account as Android does it, so a new phone can have them back. It never keeps the key that signs you in, or the copy of your account’s decks. Removing the app removes everything it kept on the phone.</p>
 </section>
 <section class="wrap policy">
 <h2>Who sees it.</h2>
@@ -357,10 +366,14 @@ ${providers}
 <h2>Deleting your data.</h2>
 <ol class="steps">
 <li>Delete a deck in the management app and its moments and photographs go with it.</li>
-<li>To delete your whole account, with every deck you own and everything you uploaded, ${contact}. The admin deletes it under People in the management app, and it is gone at once.</li>
+<li>To delete your whole account, with every deck you own and everything you uploaded, sign in and choose <a href="/app/account#delete">Delete my account</a> under Your account. It is gone at once. Can’t sign in? To have it deleted for you, ${contact}.</li>
 ${removeApp}
 </ol>
-<p>For anything else about your data, ${contact}. Daymark is open source: <a href="${SOURCE}">read exactly what it does</a>.</p>
+${
+  privacy.backupDays
+    ? `<p>This Daymark makes a backup every night, in case something goes wrong. What you delete stays in those backups for up to ${String(privacy.backupDays)} days, unread, and is then gone for good.</p>\n`
+    : ''
+}<p>For anything else about your data, ${contact}.</p>
 </section>
 </main>
 ${siteFooter()}

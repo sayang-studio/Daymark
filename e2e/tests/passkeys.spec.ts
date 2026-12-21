@@ -72,6 +72,11 @@ async function setUpApp(page: Page, password: string) {
   const codes = await list.getByRole('listitem').allTextContents();
   expect(codes).toHaveLength(10);
   await axe(page);
+  // They show only once, so Escape doesn't take them away.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(list).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Done' })).toBeHidden();
   await page.getByRole('button', { name: 'I’ve saved them' }).click();
   return { key, codes };
 }
@@ -85,9 +90,20 @@ test('a code from an authenticator app, and a recovery code when the phone is lo
   await page.goto(`${fresh.url}/app/account`);
   const panel = page.getByRole('region', { name: 'Signing in' });
   await expect(panel.getByText('Off', { exact: true })).toBeVisible();
-  await panel.getByRole('button', { name: 'Set up' }).click();
-  const { key, codes } = await setUpApp(page, OWNER.password);
-  await expect(panel.getByText('10 of 10 recovery codes')).toBeVisible();
+  await panel.getByRole('button', { name: 'Set up the authenticator app' }).click();
+  const { key } = await setUpApp(page, OWNER.password);
+  await expect(panel.getByText('10 of 10 recovery codes left')).toBeVisible();
+
+  // New codes replace the old ones, and stay up until they are saved too.
+  await panel.getByRole('button', { name: 'Manage the authenticator app' }).click();
+  await page.getByRole('button', { name: 'Make new recovery codes' }).click();
+  await page.getByLabel('Your password').fill(OWNER.password);
+  await page.getByRole('button', { name: 'Make new codes' }).click();
+  const fresher = page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem');
+  await expect(fresher).toHaveCount(10);
+  await expect(page.getByRole('button', { name: 'Done' })).toBeHidden();
+  const codes = await fresher.allTextContents();
+  await page.getByRole('button', { name: 'I’ve saved them' }).click();
 
   // Next time, the password is not enough.
   await signOut(page);
@@ -120,12 +136,12 @@ test('an admin requires a second step: asked at the next sign-in, and a link cle
   // Sign-in is rate limited (three tries in ten seconds), so this test signs in twice in all.
   await signIn(page, fresh.url, OWNER.email, OWNER.password);
   await expect(page.getByRole('heading', { name: 'Your decks' })).toBeVisible();
-  await page.goto(`${fresh.url}/app/settings`);
+  await page.goto(`${fresh.url}/app/settings/second-step`);
   await page.getByRole('radio', { name: /^Everyone/ }).check();
   await expect(page.getByRole('radio', { name: /^Everyone/ })).toBeChecked();
   // The owner's own session goes on: nobody is stopped mid-session.
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Second step', level: 1 })).toBeVisible();
 
   // A member joins by invitation, in a browser of their own, and is asked for a second step.
   const made = await page.request.post(`${fresh.url}/api/admin/invites`, {
@@ -156,9 +172,9 @@ test('an admin requires a second step: asked at the next sign-in, and a link cle
   await theirs.close();
 
   // The owner sees it, and a password link for Rosa says it turns the app off.
-  await page.reload();
+  await page.goto(`${fresh.url}/app/settings/people`);
   const row = page.getByRole('row', { name: /Rosa Tamm/ });
-  await expect(row.getByText('App', { exact: true })).toBeVisible();
+  await expect(row.getByText('App', { exact: true }).filter({ visible: true })).toBeVisible();
   await row.getByRole('button', { name: 'Actions for Rosa Tamm' }).click();
   await page.getByRole('button', { name: 'Copy a new password link' }).click();
   const dialog = page.getByRole('dialog');
@@ -167,7 +183,7 @@ test('an admin requires a second step: asked at the next sign-in, and a link cle
   await dialog.getByRole('button', { name: 'Make the link' }).click();
   await expect(dialog.getByLabel('Password link')).toHaveValue(/\/app\/reset-password\?token=/);
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await expect(row.getByText('Password only')).toBeVisible();
+  await expect(row.getByText('Password only').filter({ visible: true })).toBeVisible();
 });
 
 test('a passkey signs in without the password', async ({ page, fresh, browserName }) => {
@@ -190,16 +206,20 @@ test('a passkey signs in without the password', async ({ page, fresh, browserNam
   await page.goto(`${fresh.url}/app/account`);
   const panel = page.getByRole('region', { name: 'Signing in' });
   await panel.getByRole('button', { name: 'Add a passkey' }).click();
-  await expect(panel.getByRole('status')).toContainText('Added');
-  const passkeys = panel.getByRole('list', { name: 'Your passkeys' });
+  const dialog = page.getByRole('dialog', { name: 'Passkeys' });
+  await dialog.getByRole('button', { name: 'Add a passkey' }).click();
+  await expect(dialog.getByRole('status')).toContainText('Added');
+  const passkeys = dialog.getByRole('list', { name: 'Your passkeys' });
   await expect(passkeys.getByText('Chrome on', { exact: false })).toBeVisible();
   await axe(page);
 
-  // Rename it.
-  await passkeys.getByRole('button', { name: /^Rename/ }).click();
+  // Rename it, and the overview names it too.
+  await passkeys.getByRole('button', { name: /^Edit/ }).click();
   await passkeys.getByLabel('Name').fill('Work laptop');
   await passkeys.getByRole('button', { name: 'Save' }).click();
   await expect(passkeys.getByText('Work laptop')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(panel.getByText('1: Work laptop')).toBeVisible();
 
   // Nobody touches the key yet: it would answer the email field's suggestions by itself.
   const touch = (enabled: boolean) =>
@@ -221,6 +241,30 @@ test('a passkey signs in without the password', async ({ page, fresh, browserNam
 
   // Removing it leaves the password.
   await page.goto(`${fresh.url}/app/account`);
-  await passkeys.getByRole('button', { name: 'Remove Work laptop' }).click();
+  await panel.getByRole('button', { name: 'Manage passkeys' }).click();
+  await passkeys.getByRole('button', { name: 'Edit Work laptop' }).click();
+  await passkeys.getByRole('button', { name: 'Remove' }).click();
   await expect(passkeys).toBeHidden();
+});
+
+test('a new password replaces the old one, from the account overview', async ({ page, fresh }) => {
+  await signIn(page, fresh.url, OWNER.email, OWNER.password);
+  await expect(page.getByRole('heading', { name: 'Your decks' })).toBeVisible();
+  await page.goto(`${fresh.url}/app/account`);
+  const panel = page.getByRole('region', { name: 'Signing in' });
+  await panel.getByRole('button', { name: 'Change password' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change password' });
+  await axe(page);
+  await dialog.getByLabel('Current password').fill('not the right one');
+  await dialog.getByLabel('New password').fill('another long fictional one');
+  await dialog.getByRole('button', { name: 'Change password' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Check your current password');
+  await dialog.getByLabel('Current password').fill(OWNER.password);
+  await dialog.getByRole('button', { name: 'Change password' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(panel.getByRole('status')).toContainText('Password changed');
+
+  await signOut(page);
+  await signIn(page, fresh.url, OWNER.email, 'another long fictional one');
+  await expect(page.getByRole('heading', { name: 'Your decks' })).toBeVisible();
 });

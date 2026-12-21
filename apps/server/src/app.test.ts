@@ -27,6 +27,10 @@ import {
 import { prepareImage } from '@daymark/storage/sharp';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { backups, type BackupRecord } from './backup-api';
+import type { PlayStore } from './play';
+import { tokenMayReach } from './tokens';
+import { checkRefunds } from './unlock-api';
 import { createApp } from './app';
 import { SESSION_IDLE_SECONDS, createAuth, ensureOwner, loadSecret, type Auth } from './auth';
 import { joining } from './test-accounts';
@@ -261,6 +265,243 @@ describe('the update notice', () => {
       newer: true,
     });
     expect(asked).toEqual([false, true]);
+  });
+});
+
+describe('the one-time unlock (M52)', () => {
+  /** A fake Google Play: tokens named `paid-…` are paid orders, `wait` is pending. */
+  const play: PlayStore = {
+    product: 'unlock',
+    verify: (token) =>
+      Promise.resolve(
+        token.startsWith('paid-')
+          ? { ok: true as const, orderId: `GPA.${token}` }
+          : {
+              ok: false as const,
+              reason: token === 'wait' ? ('pending' as const) : ('unknown' as const),
+            },
+      ),
+    voided: () => Promise.resolve(['GPA.paid-1']),
+  };
+  const sell = () =>
+    call(admin, 'PATCH', '/api/settings', {
+      unlock: { on: true, storageMb: 1024 },
+      quotas: { storageMb: 30, decks: null, photos: null, videos: null },
+    });
+
+  it('changes nothing until an admin turns it on, and keeps inviting free for those who did', async () => {
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', play });
+    const deck = (await call(ana, 'POST', '/api/decks', { name: 'Harbour days' })).body as Deck;
+    expect(
+      (
+        await call(ana, 'POST', `/api/decks/${deck.id}/members`, {
+          email: 'ben@example.com',
+          role: 'editor',
+        })
+      ).status,
+    ).toBe(201);
+    expect((await call(ana, 'GET', '/api/account/unlock')).body).toMatchObject({
+      on: false,
+      unlocked: null,
+      playProduct: null,
+    });
+    await sell();
+    expect((await call(ana, 'GET', '/api/account/unlock')).body).toMatchObject({
+      on: true,
+      unlocked: 'kept',
+    });
+    // Ben never invited anyone: looking is free, editing needs the unlock.
+    const his = (await call(ben, 'POST', '/api/decks', { name: 'Ben’s' })).body as Deck;
+    expect(
+      (await call(ben, 'POST', `/api/decks/${his.id}/invites`, { role: 'viewer' })).status,
+    ).toBe(201);
+    const refused = await call(ben, 'POST', `/api/decks/${his.id}/invites`, { role: 'editor' });
+    expect(refused.status).toBe(403);
+    expect(refused.body).toMatchObject({ code: 'unlock' });
+    expect(
+      (
+        await call(ben, 'POST', `/api/decks/${his.id}/members`, {
+          email: 'ana@example.com',
+          role: 'owner',
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await call(
+          admin,
+          'POST',
+          `/api/decks/${((await call(admin, 'POST', '/api/decks', { name: 'Cy’s' })).body as Deck).id}/invites`,
+          { role: 'editor' },
+        )
+      ).status,
+    ).toBe(201);
+  });
+
+  it('unlocks with a purchase Google Play confirms, once, and locks again on a refund', async () => {
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', play });
+    await sell();
+    expect((await call(ben, 'GET', '/api/account/usage')).body).toMatchObject({
+      quotas: { storageMb: 30 },
+    });
+    expect(
+      (await call(ben, 'POST', '/api/account/unlock/play', { purchaseToken: 'nope' })).status,
+    ).toBe(402);
+    expect(
+      (await call(ben, 'POST', '/api/account/unlock/play', { purchaseToken: 'wait' })).body,
+    ).toMatchObject({ code: 'pending' });
+    expect(
+      (await call(ben, 'POST', '/api/account/unlock/play', { purchaseToken: 'paid-1' })).body,
+    ).toMatchObject({ unlocked: 'paid', playProduct: 'unlock' });
+    expect((await call(ben, 'GET', '/api/account/usage')).body).toMatchObject({
+      quotas: { storageMb: 1024 },
+    });
+    expect(
+      (await call(ana, 'POST', '/api/account/unlock/play', { purchaseToken: 'paid-1' })).status,
+    ).toBe(409);
+    expect(await checkRefunds(db, play, Date.now())).toBe(1);
+    expect((await call(ben, 'GET', '/api/account/unlock')).body).toMatchObject({ unlocked: null });
+  });
+
+  it('can’t be bought where it isn’t sold', async () => {
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', play });
+    expect(
+      (await call(ben, 'POST', '/api/account/unlock/play', { purchaseToken: 'paid-2' })).status,
+    ).toBe(503);
+  });
+
+  it('is given and taken back by admins, never a bought one', async () => {
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', play });
+    await sell();
+    expect(
+      (await call(ana, 'PUT', `/api/admin/users/${ben.id}/unlock`, { unlocked: true })).status,
+    ).toBe(404);
+    expect(
+      (await call(admin, 'PUT', `/api/admin/users/${ben.id}/unlock`, { unlocked: true })).body,
+    ).toEqual({ unlocked: 'granted' });
+    expect(
+      (await call(admin, 'PUT', `/api/admin/users/${ben.id}/unlock`, { unlocked: false })).body,
+    ).toEqual({ unlocked: null });
+    await call(ana, 'POST', '/api/account/unlock/play', { purchaseToken: 'paid-3' });
+    expect(
+      (await call(admin, 'PUT', `/api/admin/users/${ana.id}/unlock`, { unlocked: false })).status,
+    ).toBe(409);
+  });
+
+  it('lets the Android app’s token read it and hand in a purchase, nothing more', () => {
+    expect(tokenMayReach('read', 'GET', '/api/account/unlock')).toBe(true);
+    expect(tokenMayReach('write', 'POST', '/api/account/unlock/play')).toBe(true);
+    expect(tokenMayReach('read', 'POST', '/api/account/unlock/play')).toBe(false);
+    expect(tokenMayReach('write', 'PUT', '/api/account/unlock')).toBe(false);
+  });
+});
+
+describe('backups (M54)', () => {
+  it('shows admins how the last went, runs one now, and goes back only with a typed word', async () => {
+    // Ahead of the clock, so the admin made just now joined inside the 30 days.
+    const NOW = Date.now() + 20 * 86_400_000;
+    let saved: { last: BackupRecord | null; lastGood: number | null } = {
+      last: null,
+      lastGood: null,
+    };
+    const restored: number[] = [];
+    let fail = false;
+    app = createApp({
+      db,
+      auth,
+      baseUrl: BASE,
+      mode: 'multi-user',
+      backups: backups({
+        kind: 'cloudflare',
+        keepDays: 30,
+        restoreDays: 30,
+        perform: () =>
+          fail
+            ? Promise.reject(new Error('bucket away'))
+            : Promise.resolve({ databaseBytes: 10, photographs: 2 }),
+        load: () => Promise.resolve(saved),
+        save: (state) => {
+          saved = state;
+          return Promise.resolve();
+        },
+        restore: (at) => {
+          restored.push(at);
+          return Promise.resolve();
+        },
+        undo: () => Promise.resolve(restored.length > 0),
+        lastRestore: () => Promise.resolve(null),
+        now: () => NOW,
+      }),
+    });
+    expect(await (await app.request('/privacy')).text()).toContain('for up to 30 days');
+    expect((await call(ana, 'GET', '/api/admin/backups')).status).toBe(404);
+    expect((await call(ana, 'POST', '/api/admin/backups')).status).toBe(404);
+    expect((await call(admin, 'GET', '/api/admin/backups')).body).toMatchObject({
+      kind: 'cloudflare',
+      last: null,
+      restoreDays: 30,
+    });
+    expect((await call(admin, 'POST', '/api/admin/backups')).body).toMatchObject({
+      at: NOW,
+      ok: true,
+      photographs: 2,
+    });
+    fail = true;
+    const failed = await call(admin, 'POST', '/api/admin/backups');
+    expect(failed.status).toBe(500);
+    expect((await call(admin, 'GET', '/api/admin/backups')).body).toMatchObject({
+      last: { ok: false, error: 'bucket away' },
+      lastGood: NOW,
+    });
+    const at = '2027-01-09T12:00:00Z';
+    expect(
+      (await call(ana, 'POST', '/api/admin/backups/restore', { at, confirm: 'restore' })).status,
+    ).toBe(404);
+    expect(
+      (await call(admin, 'POST', '/api/admin/backups/restore', { at, confirm: 'yes' })).status,
+    ).toBe(400);
+    expect(
+      (
+        await call(admin, 'POST', '/api/admin/backups/restore', {
+          at: new Date(NOW - 40 * 86_400_000).toISOString(),
+          confirm: 'restore',
+        })
+      ).status,
+    ).toBe(400);
+    // Before the admin's own account was made, they couldn't sign in afterwards.
+    const joined = await call(admin, 'POST', '/api/admin/backups/restore', {
+      at: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+      confirm: 'restore',
+    });
+    expect(joined.status).toBe(400);
+    expect(restored).toEqual([]);
+    expect(
+      (await call(admin, 'POST', '/api/admin/backups/restore', { at, confirm: 'restore' })).status,
+    ).toBe(202);
+    expect(restored).toEqual([Date.parse(at)]);
+    expect((await call(admin, 'POST', '/api/admin/backups/undo', { confirm: 'yes' })).status).toBe(
+      400,
+    );
+    expect(
+      (await call(ana, 'POST', '/api/admin/backups/undo', { confirm: 'restore' })).status,
+    ).toBe(404);
+    expect(
+      (await call(admin, 'POST', '/api/admin/backups/undo', { confirm: 'restore' })).status,
+    ).toBe(202);
+  });
+
+  it('says there are none when the server makes none', async () => {
+    expect((await call(admin, 'GET', '/api/admin/backups')).body).toMatchObject({ kind: 'none' });
+    expect(await (await app.request('/privacy')).text()).not.toContain('backup every night');
+    expect((await call(admin, 'POST', '/api/admin/backups')).status).toBe(409);
+    expect(
+      (
+        await call(admin, 'POST', '/api/admin/backups/restore', {
+          at: '2027-01-09T12:00:00Z',
+          confirm: 'restore',
+        })
+      ).status,
+    ).toBe(409);
   });
 });
 

@@ -27,6 +27,7 @@ import type {
   ApiToken,
   HeldDeck,
   QuotaStatus,
+  UnlockStatus,
   Quotas,
   ReportAction,
   ReportCreate,
@@ -114,6 +115,8 @@ export type Person = Me & {
   providers: Provider[];
   secondStep: SecondStep;
   decks: number;
+  /** The one-time unlock (M52). */
+  unlocked: 'paid' | 'granted' | 'kept' | null;
   lastSignInAt: string | null;
   createdAt: string;
 };
@@ -135,6 +138,27 @@ export type UpdateStatus = {
   checkedAt: string | null;
   url: string | null;
   error?: string;
+};
+/** One backup's outcome (M54). */
+export type BackupRecord = {
+  at: number;
+  ok: boolean;
+  error?: string;
+  databaseBytes?: number;
+  photographs?: number;
+  copied?: number;
+  restored?: number;
+  pending?: number;
+};
+/** The admins' view of this Daymark's backups. */
+export type BackupStatus = {
+  kind: 'cloudflare' | 'node' | 'none';
+  last: BackupRecord | null;
+  lastGood: number | null;
+  keepDays: number | null;
+  restoreDays: number | null;
+  running: boolean;
+  lastRestore: { madeAt: number; to: number } | null;
 };
 export type Session = { id: string; token: string; userAgent?: string | null; createdAt: string };
 export type Issue = { path: string; message: string };
@@ -261,6 +285,10 @@ export const api = {
   disconnect: (id: string) => request<null>('DELETE', `/api/account/providers/${id}`),
   confirmEmail: () => request<null>('POST', '/api/account/confirm-email'),
   // Passkeys and the authenticator app (M31).
+  myRemoval: () =>
+    request<{ decks: number; uploads: number; lastAdmin: boolean }>('GET', '/api/account/removal'),
+  deleteMyAccount: (password?: string) =>
+    request<null>('POST', '/api/account/delete', { password }),
   signInMethods: () => request<SignInMethods>('GET', '/api/account/sign-in'),
   passkeyOptions: () =>
     request<Record<string, unknown>>('GET', '/api/auth/passkey/generate-register-options'),
@@ -289,6 +317,9 @@ export const api = {
   withdrawInvitation: (id: string) => request<null>('DELETE', `/api/admin/invites/${id}`),
   disable: (id: string) => request<Person>('POST', `/api/admin/users/${id}/disable`),
   approve: (id: string) => request<Person>('POST', `/api/admin/users/${id}/approve`),
+  /** Gives someone the unlock, or takes back one an admin gave (M52). */
+  setUnlocked: (id: string, unlocked: boolean) =>
+    request<{ unlocked: Person['unlocked'] }>('PUT', `/api/admin/users/${id}/unlock`, { unlocked }),
   enable: (id: string) => request<Person>('POST', `/api/admin/users/${id}/enable`),
   setRole: (id: string, role: UserRole) =>
     request<Person>('PUT', `/api/admin/users/${id}/role`, { role }),
@@ -391,6 +422,12 @@ export const api = {
     request<{ from: string; to: string; decks: Record<string, number> }>('GET', '/api/views'),
   deckViews: (id: string) => request<{ days: ViewDay[] }>('GET', `/api/decks/${id}/views`),
   updateStatus: () => request<UpdateStatus>('GET', '/api/admin/update'),
+  // Backups (M54).
+  backups: () => request<BackupStatus>('GET', '/api/admin/backups'),
+  backUp: () => request<BackupRecord>('POST', '/api/admin/backups'),
+  restoreBackup: (at: string, confirm: string) =>
+    request<{ restoringTo: string }>('POST', '/api/admin/backups/restore', { at, confirm }),
+  undoRestore: (confirm: string) => request<null>('POST', '/api/admin/backups/undo', { confirm }),
 
   // Shared decks (M23): members, adding by email, one-time links, joining and leaving.
   members: (deck: string) =>
@@ -479,6 +516,7 @@ export const api = {
       `/api/guest-photos/${encodeURIComponent(ref)}/photos/${encodeURIComponent(id)}`,
     ),
   myUsage: () => request<QuotaStatus>('GET', '/api/account/usage'),
+  myUnlock: () => request<UnlockStatus>('GET', '/api/account/unlock'),
   usage: () => request<{ quotas: Quotas; usage: Record<string, Usage> }>('GET', '/api/admin/usage'),
 };
 

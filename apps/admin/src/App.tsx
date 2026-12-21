@@ -187,6 +187,7 @@ export function App() {
       </Suspense>
     );
   }
+  const settings = /^\/settings(?:\/([^/]*))?$/.exec(path);
   const editing = /^\/decks\/([^/]+)$/.exec(path);
   return (
     <>
@@ -223,8 +224,13 @@ export function App() {
             onChanged={() => void load()}
             onSignOut={() => void signOut()}
           />
-        ) : path === '/settings' && state.me.role === 'admin' ? (
-          <Settings me={state.me} instance={state.instance} onSignOut={() => void signOut()} />
+        ) : settings && state.me.role === 'admin' ? (
+          <Settings
+            me={state.me}
+            instance={state.instance}
+            part={settings[1]}
+            onSignOut={() => void signOut()}
+          />
         ) : (
           <Dashboard
             key={path === '/archive' ? 'archive' : 'decks'}

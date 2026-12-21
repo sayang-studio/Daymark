@@ -2,11 +2,22 @@
 // Static files come from the assets binding before this runs. Everything else goes to one
 // Durable Object, which keeps the SQLite database and runs the same Hono app as Node, so the
 // queries, sessions and rate limits behave as on one server.
+import { libraryHasKey, uploadKeysInUse, type Db } from '@daymark/db';
 import { openDurableDatabase } from '@daymark/db/durable';
-import { fontFile, r2Store, woffFaces, type R2BucketLike } from '@daymark/storage';
+import {
+  fontFile,
+  r2Store,
+  woffFaces,
+  type ObjectStore,
+  type R2BucketLike,
+} from '@daymark/storage';
 import { DurableObject } from 'cloudflare:workers';
 
 import { createApp } from './app';
+import { backups, type BackupControl, type BackupRecord, type RestoreRecord } from './backup-api';
+import { KEEP_DAYS, runCloudBackup, writeDump, type SqlRun } from './cf-backup';
+import { playStore } from './play';
+import { REFUNDS_EVERY, checkRefunds } from './unlock-api';
 import { createAuth, ensureOwner } from './auth';
 import {
   imagesCardRenderer,
@@ -31,6 +42,8 @@ import { nextWebhookAt, sendDueWebhooks } from './webhooks';
 type Env = {
   DAYMARK: DurableObjectNamespace;
   MEDIA: R2BucketLike;
+  /** The second bucket backups go to (M54); without it, the Worker makes none. */
+  BACKUP?: R2BucketLike;
   IMAGES: ImagesBinding;
   /** The Media Transformations binding, when wrangler.jsonc adds it: video backgrounds (M27). */
   VIDEO?: MediaBinding;
@@ -69,10 +82,83 @@ async function readAssets(env: Env, baseUrl: URL) {
   };
 }
 
-async function start(ctx: DurableObjectState, env: Env) {
+/** The SQL of the object's own database, for the nightly dump. */
+function sqlOf(ctx: DurableObjectState): SqlRun {
+  const sql = (
+    ctx.storage as unknown as {
+      sql: { exec(query: string): { columnNames: string[]; raw(): Iterable<unknown[]> } };
+    }
+  ).sql;
+  return (query) => {
+    const cursor = sql.exec(query);
+    return { columns: cursor.columnNames, rows: cursor.raw() };
+  };
+}
+
+/** Backups to the BACKUP bucket (M54), recorded in the object's storage; `null` without one. */
+function cloudBackups(
+  ctx: DurableObjectState,
+  env: Env,
+  db: Db,
+  store: ObjectStore,
+  undoable: Undoable,
+): BackupControl | null {
+  if (!env.BACKUP) return null;
+  const target = r2Store(env.BACKUP);
+  return {
+    kind: 'cloudflare',
+    keepDays: KEEP_DAYS,
+    restoreDays: KEEP_DAYS,
+    perform: async () => {
+      const done = await runCloudBackup({
+        run: sqlOf(ctx),
+        log: (line) => console.log(line),
+        media: store,
+        target,
+        now: Date.now(),
+        inUse: (folders) => {
+          const used = uploadKeysInUse(
+            db,
+            folders.filter((f) => f.startsWith('uploads/')),
+          );
+          for (const f of folders)
+            if (f.startsWith('library/') && libraryHasKey(db, f)) used.add(f);
+          return used;
+        },
+      });
+      return {
+        databaseBytes: done.database.bytes,
+        photographs: done.photographs,
+        copied: done.copied,
+        restored: done.restored,
+        pending: done.pending,
+      };
+    },
+    load: async () =>
+      (await ctx.storage.get<{ last: BackupRecord | null; lastGood: number | null }>('backup')) ?? {
+        last: null,
+        lastGood: null,
+      },
+    save: (state) => ctx.storage.put('backup', state),
+    restore: undoable.restore,
+    undo: undoable.undo,
+    lastRestore: async () => {
+      const saved = await target.get(UNDO);
+      if (!saved) return null;
+      const { madeAt, to } = JSON.parse(new TextDecoder().decode(saved.body)) as RestoreRecord;
+      return Date.now() - madeAt < KEEP_DAYS * 86_400_000 ? { madeAt, to } : null;
+    },
+    now: Date.now,
+  };
+}
+
+/** Going back to an earlier time and undoing it, which the object itself does. */
+type Undoable = { restore: (at: number) => Promise<void>; undo: () => Promise<boolean> };
+
+async function start(ctx: DurableObjectState, env: Env, undoable: Undoable) {
   const config = loadConfig(variables(env));
   if (config.backup) {
-    // The Durable Object keeps 30 days of point-in-time recovery itself (docs/self-hosting.md).
+    // The Worker backs up to its BACKUP bucket instead (docs/self-hosting.md).
     console.warn('DAYMARK_BACKUP_* is for the Node server; on Cloudflare it is ignored.');
   }
   const db = await openDurableDatabase(ctx.storage);
@@ -124,7 +210,12 @@ async function start(ctx: DurableObjectState, env: Env) {
     return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
   });
   const store = r2Store(env.MEDIA);
+  const play = config.play ? playStore(config.play, (r) => fetch(r)) : null;
+  const backup = backups(cloudBackups(ctx, env, db, store, undoable));
+  if (!env.BACKUP) console.warn('No BACKUP bucket is bound: this Daymark makes no backups.');
   const app = createApp({
+    backups: backup,
+    play,
     db,
     auth,
     baseUrl: config.baseUrl,
@@ -164,20 +255,42 @@ async function start(ctx: DurableObjectState, env: Env) {
     subject: config.pushSubject,
     mailer,
     store,
+    backup,
+    play,
   };
 }
 
 /** The uploads nothing shows are swept once a day (M46). */
 const SWEEP_EVERY = 24 * 3600_000;
 
+/** Backups run once a day (M54), like the sweep. */
+const BACKUP_EVERY = 24 * 3600_000;
+/** The last going back to an earlier time, kept in the backup bucket: the object's own is rolled back. */
+const UNDO = 'state/undo.json';
+
+/**
+ * When the next backup is due: at once with none yet, soon while photographs wait to be copied,
+ * else a day after the last, whether it worked or not (Back up now is for sooner).
+ */
+function backupDueAt(last: BackupRecord | null | undefined): number {
+  if (!last) return 0;
+  if (last.ok && last.pending) return last.at + 10 * 60_000;
+  return last.at + BACKUP_EVERY;
+}
+
 /** A minute: soon after a change, the alarm looks for moments the change made due. */
 const SOON = 60_000;
 
 export class Daymark extends DurableObject<Env> {
   #app: ReturnType<typeof start> | null = null;
+  /** Set by a restore: the next alarm ends the object, so it starts again at the bookmark. */
+  #restarting = false;
 
   #started() {
-    this.#app ??= start(this.ctx, this.env).catch((error: unknown) => {
+    this.#app ??= start(this.ctx, this.env, {
+      restore: (at) => this.#restore(at),
+      undo: () => this.#undo(),
+    }).catch((error: unknown) => {
       this.#app = null;
       throw error;
     });
@@ -204,7 +317,12 @@ export class Daymark extends DurableObject<Env> {
   // Webhooks (M29) and reminders (M24): the alarm wakes the object when the next moment of a
   // deck with a webhook or the next reminder is due, sends them, and sets itself again.
   override async alarm(): Promise<void> {
-    const { db, baseUrl, vapid, secret, box, subject, mailer, store } = await this.#started();
+    if (this.#restarting) {
+      this.ctx.abort('Restoring an earlier time');
+      return;
+    }
+    const { db, baseUrl, vapid, secret, box, subject, mailer, store, backup, play } =
+      await this.#started();
     try {
       // Plain `fetch`: a Worker can't reach a private network, so the name check in
       // `webhookTargetProblem` is all a local address needs here.
@@ -240,8 +358,61 @@ export class Daymark extends DurableObject<Env> {
           },
         );
       }
+      const refundsAt = (await this.ctx.storage.get<number>('refundsAt')) ?? 0;
+      if (play && refundsAt + REFUNDS_EVERY <= now) {
+        // A failed check waits as long as a good one: Google isn't asked in a tight loop.
+        await checkRefunds(db, play, now).catch((error: unknown) => {
+          logError('Refunds', error);
+        });
+        await this.ctx.storage.put('refundsAt', now);
+      }
+      if (backup.control && backupDueAt((await backup.status()).last) <= now) {
+        const done = await backup.run();
+        if (!done.ok) logError('Backup', done.error);
+      }
     } finally {
       await this.#schedule({ db, mailer }, null);
+    }
+  }
+
+  // Point-in-time recovery (M54): the bookmark takes effect when the object next starts, which
+  // an alarm a moment later forces, after this request has had its answer.
+  // Before it, a dump of the database as it is goes to the backup bucket, and the bookmark that
+  // undoes it is kept there too: the object's own storage goes back with everything else.
+  async #restore(at: number) {
+    const backup = this.env.BACKUP ? r2Store(this.env.BACKUP) : null;
+    if (backup) await writeDump(sqlOf(this.ctx), backup, Date.now());
+    await this.#goTo(await this.ctx.storage.getBookmarkForTime(at), at);
+  }
+
+  async #undo(): Promise<boolean> {
+    const backup = this.env.BACKUP ? r2Store(this.env.BACKUP) : null;
+    const saved = backup ? await backup.get(UNDO) : null;
+    if (!saved) return false;
+    const { bookmark, madeAt } = JSON.parse(new TextDecoder().decode(saved.body)) as {
+      bookmark: string;
+      madeAt: number;
+    };
+    await this.#goTo(bookmark, madeAt);
+    return true;
+  }
+
+  /** Restores the bookmark at the next start, which an alarm forces a few seconds on. */
+  async #goTo(bookmark: string, to: number) {
+    const undo = await this.ctx.storage.onNextSessionRestoreBookmark(bookmark);
+    this.#restarting = true;
+    try {
+      if (this.env.BACKUP) {
+        const record = { bookmark: undo, madeAt: Date.now(), to };
+        await r2Store(this.env.BACKUP).put(
+          UNDO,
+          new TextEncoder().encode(JSON.stringify(record)),
+          'application/json',
+        );
+      }
+    } finally {
+      // Whatever happens, the object must start again for the restore to be what everyone sees.
+      await this.ctx.storage.setAlarm(Date.now() + 3000);
     }
   }
 
@@ -249,6 +420,8 @@ export class Daymark extends DurableObject<Env> {
     { db, mailer }: Pick<Awaited<ReturnType<typeof start>>, 'db' | 'mailer'>,
     soon: number | null,
   ) {
+    // A restore's alarm must stay as it is: it is what starts the object again.
+    if (this.#restarting) return;
     const t = Date.now();
     const next = Math.min(
       nextWebhookAt(db, t) ?? Infinity,
@@ -257,6 +430,21 @@ export class Daymark extends DurableObject<Env> {
       (mailer ? nextSummaryAt(db) : null) ?? Infinity,
       // A sweep that failed tries again an hour on, never in a tight loop.
       Math.max(((await this.ctx.storage.get<number>('sweptAt')) ?? t) + SWEEP_EVERY, t + 3600_000),
+      // Refunds of the unlock (M52), where Google Play purchases are checked.
+      this.env.DAYMARK_PLAY_SERVICE_ACCOUNT && this.env.DAYMARK_PLAY_PACKAGE
+        ? Math.max(
+            ((await this.ctx.storage.get<number>('refundsAt')) ?? 0) + REFUNDS_EVERY,
+            t + 3600_000,
+          )
+        : Infinity,
+      this.env.BACKUP
+        ? Math.max(
+            backupDueAt(
+              (await this.ctx.storage.get<{ last: BackupRecord | null }>('backup'))?.last,
+            ),
+            t + 60_000,
+          )
+        : Infinity,
     );
     const at = Math.min(next, soon ?? Infinity);
     if (at === Infinity) await this.ctx.storage.deleteAlarm();

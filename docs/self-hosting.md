@@ -106,6 +106,9 @@ variables are set by `compose.yml` itself.
 | `DAYMARK_MAIL_FROM`                | `DAYMARK_SMTP_FROM`     | The sender for Cloudflare Email Sending on Workers; it must be an address on a domain set up there.                                                                              |
 | `DAYMARK_PUSH_CONTACT`             | none                    | Optional: an email address the browsers' push services may write to about your notifications.                                                                                    |
 | `DAYMARK_CONTACT_EMAIL`            | none                    | Optional: where people write about their data. The privacy policy at `/privacy` shows it; without it, it says to ask the admin.                                                  |
+| `DAYMARK_PLAY_PACKAGE`             | none                    | Selling the one-time unlock in the Android app (M52): the app's package name. Needs the service account below.                                                                   |
+| `DAYMARK_PLAY_PRODUCT`             | `unlock`                | The one-time product's id in Play Console.                                                                                                                                       |
+| `DAYMARK_PLAY_SERVICE_ACCOUNT`     | none                    | A Google Cloud service account's JSON key with access to the app's orders; the server asks Google whether a purchase was paid. A secret.                                         |
 | `DAYMARK_BACKUP_BUCKET`            | none                    | Optional nightly backups to this S3-compatible bucket; needs the three variables below. Unset, none are made.                                                                    |
 | `DAYMARK_BACKUP_ENDPOINT`          | none                    | The backup bucket's S3 service. Use another place than the images' own storage.                                                                                                  |
 | `DAYMARK_BACKUP_ACCESS_KEY_ID`     | none                    | Its access key; the key needs to list, write and delete in the bucket.                                                                                                           |
@@ -120,6 +123,7 @@ variables are set by `compose.yml` itself.
 | `DAYMARK_GOOGLE_CLIENT_ID`         | none                    | With `DAYMARK_GOOGLE_CLIENT_SECRET`: “Continue with Google” on the sign-in screen. See [Sign in with Google, Facebook or GitHub](#sign-in-with-google-facebook-or-github).       |
 | `DAYMARK_FACEBOOK_APP_ID`          | none                    | With `DAYMARK_FACEBOOK_APP_SECRET`: “Continue with Facebook”.                                                                                                                    |
 | `DAYMARK_GITHUB_CLIENT_ID`         | none                    | With `DAYMARK_GITHUB_CLIENT_SECRET`: “Continue with GitHub”.                                                                                                                     |
+| `DAYMARK_PROVIDERS_OFF`            | none                    | Providers to leave out though their keys are set: `facebook`, or several with commas.                                                                                            |
 | `DAYMARK_FFMPEG`                   | `ffmpeg`                | The `ffmpeg` that prepares video backgrounds, with `ffprobe` beside it; `off` turns video uploads off. The image has it.                                                         |
 | `DAYMARK_RELEASE`                  | set by the image        | The release this build is, such as `v1.2.0`, for the update notice. A build from source leaves it unset.                                                                         |
 
@@ -136,7 +140,8 @@ even while sign-up is off), make them an admin, disable them (they are signed ou
 and their shared decks look missing until you enable them again) or delete them with their decks
 and uploads. **Copy a new password link** there makes a link someone uses once, within a day, to
 choose a new password. Everyone changes their own name, email and password under **Your account**
-in the account menu.
+in the account menu, and may delete their account there, with its decks and uploads, after giving
+their password; the only admin can't.
 
 None of this needs mail. With `DAYMARK_SMTP_HOST` and `DAYMARK_SMTP_FROM` set, the sign-in screen
 also offers **Forgot it?**, which mails such a link, and reminders go by mail as well. A new email
@@ -147,7 +152,7 @@ on your machine, run a mail catcher such as Mailpit and point `DAYMARK_SMTP_HOST
 
 ### Joining by oneself
 
-Registration (in **Settings → Accounts**) is **Invitation only** at first. With mail set up, an
+Registration (in **Settings → Joining**) is **Invitation only** at first. With mail set up, an
 admin may make it **Open** (anyone may make an account) or **With approval** (anyone may ask, and
 an admin approves them in People), and may limit it to some email domains. Everyone who joins by
 themselves confirms their address by a link in the mail before the account works; invitations
@@ -175,6 +180,10 @@ disconnect providers under **Your account → Signing in**. An account made this
 sign-in link, has no password. Daymark keeps no tokens from the provider. A required second step
 still follows.
 
+To pause a provider without deleting its keys, for example while Meta reviews your app, name it in
+`DAYMARK_PROVIDERS_OFF`. Accounts connected to it stay connected but can't sign in with it
+meanwhile, so make sure those people have another way in.
+
 Google and Meta ask for a privacy policy before an app may sign in anyone: give them
 `https://daymark.example.com/privacy`, which every Daymark serves, and for Meta's data deletion
 instructions `https://daymark.example.com/privacy#delete`. Set `DAYMARK_CONTACT_EMAIL` so the page
@@ -183,7 +192,7 @@ gives an address to write to.
 ### Passkeys and two-step sign-in
 
 Under **Your account → Signing in** everyone may add passkeys and turn on a code from an
-authenticator app, with ten recovery codes shown once. In **Settings → Signing in** an admin may
+authenticator app, with ten recovery codes shown once. In **Settings → Second step** an admin may
 require a second step for admins or for everyone; people without one are asked to add it after
 their next sign-in. Someone who lost their phone signs in with a recovery code, or an admin makes
 them a password link, which also turns off their app and removes their passkeys.
@@ -363,8 +372,9 @@ It signs in only with a personal access token (above), sent as `Authorization: B
 there is no OAuth sign-in, so clients that only connect through OAuth (such as web connectors)
 can't use it. A read-only token gets the read tools only. Each tool acts as the API does for the
 token's person: their decks and roles, surprises kept covered for viewers, never an admin's
-rights. One person may make 120 calls a minute. Once it is on, **Your account → Access tokens**
-shows the lines to paste, with the address from `DAYMARK_BASE_URL`:
+rights. One person may make 120 calls a minute. Once it is on, **Your account → Use with
+Claude** sets up Claude Code or Claude Desktop: it makes a token and shows what to paste, with the
+address from `DAYMARK_BASE_URL`:
 
 ```bash
 claude mcp add --transport http daymark https://days.example.com/mcp --header "Authorization: Bearer dmk_…"
@@ -515,6 +525,7 @@ pnpm install && pnpm build
 cd apps/server
 npx wrangler login
 npx wrangler r2 bucket create daymark-media
+npx wrangler r2 bucket create daymark-backups
 npx wrangler secret put DAYMARK_SECRET
 ```
 
@@ -540,9 +551,9 @@ in the Worker's settings in the Cloudflare dashboard, where they stay across dep
 (`keep_vars`), or as secrets with `wrangler secret put`. The
 `DAYMARK_DATA_DIR`, storage and proxy variables don't apply, since the bindings take their place
 and Cloudflare gives the visitor's address. The `DAYMARK_SMTP_*` variables don't apply either: the Worker
-sends mail through Cloudflare Email Sending instead. Set up a sending domain in Email Sending,
-uncomment the `send_email` binding in `wrangler.jsonc` and set `DAYMARK_MAIL_FROM` to an address on
-that domain; without them, nothing is mailed and admins copy password links by hand. On the Workers
+sends mail through Cloudflare Email Sending instead. Set up a sending domain in Email Sending
+and set `DAYMARK_MAIL_FROM` to an address on that domain (`wrangler.jsonc` has the `send_email`
+binding); without it, nothing is mailed and admins copy password links by hand. On the Workers
 Free plan, Email Sending only delivers to addresses you verified. Without mail, people join by
 invitation (and may then sign in with a provider too). The provider keys (`DAYMARK_GOOGLE_CLIENT_ID`
 and the rest) work as in Docker; set them as secrets. `DAYMARK_UNSPLASH_KEY` and
@@ -569,10 +580,32 @@ managed robots.txt is on for your domain, Cloudflare adds its own lines to it (o
 where Daymark's is missing): open `/robots.txt` after deploying and check it says what you want.
 
 **Upgrade** by building and deploying a newer version; the Durable Object applies database
-migrations on its first request. **Back up** by exporting your decks from the dashboard: the
-database lives inside Cloudflare (its Durable Objects documentation describes point-in-time
-recovery). The `DAYMARK_BACKUP_*` variables are for the Node server; the Worker ignores them and
-logs a warning.
+migrations on its first request.
+
+**Backups.** Once a day the Worker writes a copy of the database to the `daymark-backups` bucket
+(`db/<time>.sql.gz`, SQL text) and copies every photograph it doesn't have yet (`media/…`). Dumps
+are kept for 30 days, and a photograph for 30 days after it left `daymark-media`. Admins see the
+last backup under **Settings → Backups**, with **Back up now**. The `DAYMARK_BACKUP_*` variables
+are for the Node server; the Worker ignores them and logs a warning. Without the `BACKUP` binding,
+it makes no backups.
+
+**Going back to an earlier time.** Cloudflare keeps 30 days of the database's history. Under
+**Settings → Backups → Go back to an earlier time**, an admin chooses a moment and types
+`restore`: the whole Daymark (accounts, decks, settings, sessions) returns to how it was then, and
+photographs the database shows again are copied back from `daymark-backups`. A dump of the database
+as it was is written first, and the same page offers to undo it for 30 days. It can't go back to a
+moment before the admin's own account was made.
+
+**Moving to your own server** from a dump: download one and make a database file of it, then put
+it in the data folder as in [Back up and restore](#back-up-and-restore), and the photographs into the storage:
+
+```bash
+npx wrangler r2 object get daymark-backups/db/20270110T030000Z.sql.gz --remote --file dump.sql.gz
+gunzip -c dump.sql.gz | sqlite3 daymark.db
+```
+
+The secret isn't in the dump: set the same `DAYMARK_SECRET` on the new server, or everyone signs in
+again and webhooks need their secrets anew.
 
 To try the Worker on your machine, offline, with a local Durable Object, R2 and Images:
 
