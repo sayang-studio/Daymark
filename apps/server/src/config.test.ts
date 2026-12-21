@@ -101,6 +101,23 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ DAYMARK_SECRET: 'short' })).toThrow(/DAYMARK_SECRET/);
   });
 
+  it('leaves out a provider named in DAYMARK_PROVIDERS_OFF, keys and all', () => {
+    const keys = {
+      DAYMARK_FACEBOOK_APP_ID: 'fb-id',
+      DAYMARK_FACEBOOK_APP_SECRET: 'fb-secret',
+      DAYMARK_GITHUB_CLIENT_ID: 'gh-id',
+      DAYMARK_GITHUB_CLIENT_SECRET: 'gh-secret',
+    };
+    expect(Object.keys(loadConfig(keys).providers)).toEqual(['facebook', 'github']);
+    expect(
+      Object.keys(loadConfig({ ...keys, DAYMARK_PROVIDERS_OFF: 'Facebook' }).providers),
+    ).toEqual(['github']);
+    expect(loadConfig({ ...keys, DAYMARK_PROVIDERS_OFF: 'facebook, github' }).providers).toEqual(
+      {},
+    );
+    expect(() => loadConfig({ DAYMARK_PROVIDERS_OFF: 'myspace' })).toThrow(/myspace/);
+  });
+
   it('turns on a sign-in provider only with both of its keys', () => {
     expect(loadConfig({}).providers).toEqual({});
     const config = loadConfig({

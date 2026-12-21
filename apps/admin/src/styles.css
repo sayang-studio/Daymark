@@ -3191,33 +3191,73 @@ textarea.field {
   font-weight: 500;
   font-size: 17px;
 }
-.method-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-.method-head h3 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 500;
-}
-.method-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-  border-top: 1px solid var(--wash);
-}
-.method-split {
-  border-top: 1px solid var(--line);
-  padding-top: 18px;
+.method {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+/* An overview: a line for each thing, its state under the name and one button beside it. */
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rows > * {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 64px;
+  padding: 10px 0;
+}
+.rows > * + *,
+.rows.ruled {
+  border-top: 1px solid var(--line);
+}
+.rows.ruled {
+  border-bottom: 1px solid var(--line);
+}
+.row-text {
+  flex: 1 1 0;
+  min-width: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow-wrap: anywhere;
+}
+.row-text strong {
+  font-size: 16px;
+  font-weight: 500;
+}
+.row-text .hint.ok {
+  color: var(--ok);
+}
+.rows .notice {
+  flex-basis: 100%;
+}
+.rows-panel {
+  gap: 0;
+  padding: 14px 24px;
+}
+.rows-panel h2 {
+  margin: 10px 0 0;
+}
+.rows-panel h3 {
+  margin: 18px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--soft);
+}
+.rows-panel .notice {
+  margin: 12px 0;
+}
+/* A form inside a dialog's body: the body has the padding already. */
+.dialog-body form {
+  padding: 0;
+}
+.dialog .passkey-form {
+  flex: 1;
+  gap: 12px;
 }
 .chip.ok {
   background: var(--ok-wash);
