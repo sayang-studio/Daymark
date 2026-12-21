@@ -61,10 +61,10 @@ test('someone joins, confirms their address, waits for approval and signs in by 
   const adaPage = await ada.newPage();
   await adaPage.goto('/app/settings');
   const row = adaPage.getByRole('row', { name: new RegExp(RUNA.name) });
-  await expect(row.getByText('Waiting for approval')).toBeVisible();
+  await expect(row.getByText('Waiting for approval').filter({ visible: true })).toBeVisible();
   await row.getByRole('button', { name: `Actions for ${RUNA.name}` }).click();
   await adaPage.getByRole('button', { name: 'Approve' }).click();
-  await expect(row.getByText('Waiting for approval')).toBeHidden();
+  await expect(row.getByText('Waiting for approval').filter({ visible: true })).toBeHidden();
 
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your decks' })).toBeVisible();

@@ -307,7 +307,8 @@ function TokenDialog({
   }
 
   return (
-    <Dialog label={title} onClose={onClose}>
+    // Closed halfway, the token would be made and never shown.
+    <Dialog label={title} onClose={() => !busy && onClose()}>
       <form onSubmit={(e) => void create(e)}>
         <h2>{title}</h2>
         {claude && (
@@ -371,7 +372,7 @@ function TokenDialog({
         </div>
         {problem}
         <div className="dialog-actions">
-          <button className="btn btn-quiet" type="button" onClick={onClose}>
+          <button className="btn btn-quiet" type="button" disabled={busy} onClick={onClose}>
             Cancel
           </button>
           <button className="btn btn-primary" type="submit" disabled={busy}>

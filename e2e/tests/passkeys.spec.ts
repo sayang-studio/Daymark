@@ -158,7 +158,7 @@ test('an admin requires a second step: asked at the next sign-in, and a link cle
   // The owner sees it, and a password link for Rosa says it turns the app off.
   await page.reload();
   const row = page.getByRole('row', { name: /Rosa Tamm/ });
-  await expect(row.getByText('App', { exact: true })).toBeVisible();
+  await expect(row.getByText('App', { exact: true }).filter({ visible: true })).toBeVisible();
   await row.getByRole('button', { name: 'Actions for Rosa Tamm' }).click();
   await page.getByRole('button', { name: 'Copy a new password link' }).click();
   const dialog = page.getByRole('dialog');
@@ -167,7 +167,7 @@ test('an admin requires a second step: asked at the next sign-in, and a link cle
   await dialog.getByRole('button', { name: 'Make the link' }).click();
   await expect(dialog.getByLabel('Password link')).toHaveValue(/\/app\/reset-password\?token=/);
   await dialog.getByRole('button', { name: 'Done' }).click();
-  await expect(row.getByText('Password only')).toBeVisible();
+  await expect(row.getByText('Password only').filter({ visible: true })).toBeVisible();
 });
 
 test('a passkey signs in without the password', async ({ page, fresh, browserName }) => {
