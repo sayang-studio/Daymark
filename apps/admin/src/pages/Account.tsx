@@ -104,9 +104,9 @@ export function Account({
           </div>
         </div>
       </main>
-      {deleting && methods && (
+      {deleting && (methods ?? signIn.error) && (
         <DeleteAccountDialog
-          hasPassword={methods.password}
+          hasPassword={methods?.password ?? true}
           onClose={() => {
             setDeleting(false);
             if (location.hash) history.replaceState(null, '', location.pathname);
