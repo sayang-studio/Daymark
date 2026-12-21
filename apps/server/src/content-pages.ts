@@ -299,6 +299,8 @@ export type PrivacyOptions = {
   providers: readonly Provider[];
   /** How long backups keep a copy of what was deleted (M54), or `undefined` with no backups. */
   backupDays?: number | undefined;
+  /** Whether the one-time unlock is sold here (M52), so the page says what a purchase keeps. */
+  unlock?: boolean | undefined;
 };
 
 /** The site's privacy policy; it stays up with the landing page off, since sign-in links to it. */
@@ -349,7 +351,11 @@ ${providers}
 <h2>The Android app.</h2>
 <p>Daymark for Android works without an account: decks you make on the phone, and the photographs you add to them, made smaller and without the place they were taken, stay on the phone and are sent nowhere. It has no analytics, ads or trackers, and reads nothing else on your phone.</p>
 <p>Sign in, and the app talks only to the Daymark you chose, this one or your own. It sends your sign-in, the decks and moments you write and the photographs you choose, and a deck from the phone only when you move it to your account. It keeps a copy of your account’s decks on the phone, so you can read them offline and on your home screen, and a key that signs you in, kept in Android’s secure storage. Signing out removes the key and that copy; the decks made on the phone stay. A widget keeps the last moments it showed until you remove it or the app.</p>
-<p>Android’s own backup, when it is on, keeps the decks made on the phone and their photographs, in your Google account as Android does it, so a new phone can have them back. It never keeps the key that signs you in, or the copy of your account’s decks. Removing the app removes everything it kept on the phone.</p>
+${
+  privacy.unlock
+    ? '<p>Buy the unlock in the app and Google Play takes the payment; Daymark never sees your card. This Daymark asks Google whether the purchase was paid, and keeps its order number and a fingerprint of the purchase with your account, to unlock it and to lock it again if the payment is refunded.</p>\n'
+    : ''
+}<p>Android’s own backup, when it is on, keeps the decks made on the phone and their photographs, in your Google account as Android does it, so a new phone can have them back. It never keeps the key that signs you in, or the copy of your account’s decks. Removing the app removes everything it kept on the phone.</p>
 </section>
 <section class="wrap policy">
 <h2>Who sees it.</h2>

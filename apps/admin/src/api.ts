@@ -27,6 +27,7 @@ import type {
   ApiToken,
   HeldDeck,
   QuotaStatus,
+  UnlockStatus,
   Quotas,
   ReportAction,
   ReportCreate,
@@ -114,6 +115,8 @@ export type Person = Me & {
   providers: Provider[];
   secondStep: SecondStep;
   decks: number;
+  /** The one-time unlock (M52). */
+  unlocked: 'paid' | 'granted' | 'kept' | null;
   lastSignInAt: string | null;
   createdAt: string;
 };
@@ -314,6 +317,9 @@ export const api = {
   withdrawInvitation: (id: string) => request<null>('DELETE', `/api/admin/invites/${id}`),
   disable: (id: string) => request<Person>('POST', `/api/admin/users/${id}/disable`),
   approve: (id: string) => request<Person>('POST', `/api/admin/users/${id}/approve`),
+  /** Gives someone the unlock, or takes back one an admin gave (M52). */
+  setUnlocked: (id: string, unlocked: boolean) =>
+    request<{ unlocked: Person['unlocked'] }>('PUT', `/api/admin/users/${id}/unlock`, { unlocked }),
   enable: (id: string) => request<Person>('POST', `/api/admin/users/${id}/enable`),
   setRole: (id: string, role: UserRole) =>
     request<Person>('PUT', `/api/admin/users/${id}/role`, { role }),
@@ -510,6 +516,7 @@ export const api = {
       `/api/guest-photos/${encodeURIComponent(ref)}/photos/${encodeURIComponent(id)}`,
     ),
   myUsage: () => request<QuotaStatus>('GET', '/api/account/usage'),
+  myUnlock: () => request<UnlockStatus>('GET', '/api/account/unlock'),
   usage: () => request<{ quotas: Quotas; usage: Record<string, Usage> }>('GET', '/api/admin/usage'),
 };
 

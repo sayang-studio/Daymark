@@ -16,6 +16,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { createApp } from './app';
 import { backups, type BackupControl, type BackupRecord, type RestoreRecord } from './backup-api';
 import { KEEP_DAYS, runCloudBackup, writeDump, type SqlRun } from './cf-backup';
+import { playStore } from './play';
+import { REFUNDS_EVERY, checkRefunds } from './unlock-api';
 import { createAuth, ensureOwner } from './auth';
 import {
   imagesCardRenderer,
@@ -208,10 +210,12 @@ async function start(ctx: DurableObjectState, env: Env, undoable: Undoable) {
     return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
   });
   const store = r2Store(env.MEDIA);
+  const play = config.play ? playStore(config.play, (r) => fetch(r)) : null;
   const backup = backups(cloudBackups(ctx, env, db, store, undoable));
   if (!env.BACKUP) console.warn('No BACKUP bucket is bound: this Daymark makes no backups.');
   const app = createApp({
     backups: backup,
+    play,
     db,
     auth,
     baseUrl: config.baseUrl,
@@ -252,6 +256,7 @@ async function start(ctx: DurableObjectState, env: Env, undoable: Undoable) {
     mailer,
     store,
     backup,
+    play,
   };
 }
 
@@ -316,7 +321,7 @@ export class Daymark extends DurableObject<Env> {
       this.ctx.abort('Restoring an earlier time');
       return;
     }
-    const { db, baseUrl, vapid, secret, box, subject, mailer, store, backup } =
+    const { db, baseUrl, vapid, secret, box, subject, mailer, store, backup, play } =
       await this.#started();
     try {
       // Plain `fetch`: a Worker can't reach a private network, so the name check in
@@ -352,6 +357,14 @@ export class Daymark extends DurableObject<Env> {
             logError('Upload sweep', error);
           },
         );
+      }
+      const refundsAt = (await this.ctx.storage.get<number>('refundsAt')) ?? 0;
+      if (play && refundsAt + REFUNDS_EVERY <= now) {
+        // A failed check waits as long as a good one: Google isn't asked in a tight loop.
+        await checkRefunds(db, play, now).catch((error: unknown) => {
+          logError('Refunds', error);
+        });
+        await this.ctx.storage.put('refundsAt', now);
       }
       if (backup.control && backupDueAt((await backup.status()).last) <= now) {
         const done = await backup.run();
@@ -417,6 +430,13 @@ export class Daymark extends DurableObject<Env> {
       (mailer ? nextSummaryAt(db) : null) ?? Infinity,
       // A sweep that failed tries again an hour on, never in a tight loop.
       Math.max(((await this.ctx.storage.get<number>('sweptAt')) ?? t) + SWEEP_EVERY, t + 3600_000),
+      // Refunds of the unlock (M52), where Google Play purchases are checked.
+      this.env.DAYMARK_PLAY_SERVICE_ACCOUNT && this.env.DAYMARK_PLAY_PACKAGE
+        ? Math.max(
+            ((await this.ctx.storage.get<number>('refundsAt')) ?? 0) + REFUNDS_EVERY,
+            t + 3600_000,
+          )
+        : Infinity,
       this.env.BACKUP
         ? Math.max(
             backupDueAt(

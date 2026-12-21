@@ -92,15 +92,17 @@ export function CopyLink({ id, label, link }: { id: string; label: string; link:
   );
 }
 
-type Action = 'role' | 'disable' | 'password' | 'delete' | 'approve';
+type Action = 'role' | 'disable' | 'password' | 'delete' | 'approve' | 'unlock';
 
 function PersonMenu({
   person,
   self,
+  unlocking,
   onAction,
 }: {
   person: Person;
   self: boolean;
+  unlocking: boolean;
   onAction: (action: Action) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -146,6 +148,11 @@ function PersonMenu({
         <div className="menu-list">
           {person.awaitingApproval && item('Approve', 'approve')}
           {item(person.role === 'admin' ? 'Make a member' : 'Make admin', 'role')}
+          {/* Only an unlock an admin gave can be taken back; a bought one stays (M52). */}
+          {unlocking &&
+            person.role !== 'admin' &&
+            (person.unlocked === null || person.unlocked === 'granted') &&
+            item(person.unlocked ? 'Take back the unlock' : 'Give the unlock', 'unlock')}
           {/* An account made with a provider or a link has no password to reset (M35). */}
           {person.password && item('Copy a new password link', 'password')}
           {!self && item(person.disabled ? 'Enable' : 'Disable', 'disable')}
@@ -392,6 +399,15 @@ function RoleChips({ person: p }: { person: Person }) {
         {p.role === 'admin' ? 'Admin' : 'Member'}
       </span>
       {p.disabled && <span className="chip off">Disabled</span>}
+      {p.unlocked && (
+        <span className="chip ok nowrap">
+          {p.unlocked === 'paid'
+            ? 'Unlocked'
+            : p.unlocked === 'granted'
+              ? 'Unlock given'
+              : 'Unlock kept'}
+        </span>
+      )}
       {p.awaitingApproval && <span className="chip lock nowrap">Waiting for approval</span>}
       {p.mustConfirmEmail && !p.emailConfirmed && (
         <span className="chip off nowrap">Email not confirmed</span>
@@ -417,9 +433,12 @@ export function People({
   me,
   single,
   quotas = NO_QUOTAS,
+  unlocking = false,
 }: {
   me: Me;
   single: boolean;
+  /** Whether the unlock is sold here (M52), so admins can give it. */
+  unlocking?: boolean;
   /** With any limit set (M38), each row shows what the person keeps against it. */
   quotas?: Quotas;
 }) {
@@ -459,6 +478,12 @@ export function People({
       if (action === 'approve') {
         await api.approve(person.id);
         announce(`${person.name} can sign in now`);
+        await load();
+        return;
+      }
+      if (action === 'unlock') {
+        await api.setUnlocked(person.id, person.unlocked === null);
+        announce(person.unlocked === null ? `${person.name} has the unlock` : 'Unlock taken back');
         await load();
         return;
       }
@@ -570,7 +595,12 @@ export function People({
                   )}
                   <td className="wide-only nowrap">{lastSeen(p.lastSignInAt)}</td>
                   <td className="menu-cell">
-                    <PersonMenu person={p} self={p.id === me.id} onAction={(a) => void act(p, a)} />
+                    <PersonMenu
+                      person={p}
+                      self={p.id === me.id}
+                      unlocking={unlocking}
+                      onAction={(a) => void act(p, a)}
+                    />
                   </td>
                 </tr>
               ))}

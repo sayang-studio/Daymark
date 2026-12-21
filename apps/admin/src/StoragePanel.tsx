@@ -1,5 +1,11 @@
 // The account's “Your storage” (M38): what this person keeps here, against the quotas admins set.
-import { MAKE_ROOM, formatBytes, hasQuotas, type QuotaStatus } from '@daymark/core';
+import {
+  MAKE_ROOM,
+  formatBytes,
+  hasQuotas,
+  type QuotaStatus,
+  type UnlockStatus,
+} from '@daymark/core';
 import { useEffect, useState } from 'react';
 
 import { api } from './api';
@@ -11,9 +17,11 @@ const count = (n: number, limit: number | null) =>
 
 export function StoragePanel() {
   const [status, setStatus] = useState<QuotaStatus | null>(null);
+  const [unlock, setUnlock] = useState<UnlockStatus | null>(null);
   useEffect(() => {
     // Without an answer the panel stays away: it only informs.
     api.myUsage().then(setStatus, () => undefined);
+    api.myUnlock().then(setUnlock, () => undefined);
   }, []);
   if (!status) return null;
   const { usage, quotas } = status;
@@ -66,6 +74,21 @@ export function StoragePanel() {
         Photographs you upload count here, whichever deck shows them.
         {hasQuotas(quotas) ? ` ${MAKE_ROOM}` : ''}
       </p>
+      {unlock?.on && (
+        <p className="hint" style={{ margin: 0 }}>
+          {unlockWords(unlock)}
+        </p>
+      )}
     </section>
   );
+}
+
+/** What the one-time unlock (M52) means for this person. */
+export function unlockWords(unlock: UnlockStatus): string {
+  const room = formatBytes(unlock.storageMb * MB);
+  if (unlock.unlocked === 'paid') {
+    return `Daymark is unlocked: ${room} of room, and you can invite people to edit your decks.`;
+  }
+  if (unlock.unlocked) return `You can invite people to edit your decks, with ${room} of room.`;
+  return `Need more room, or someone to edit with you? A one-time purchase in the Android app unlocks ${room} and inviting others to edit. Sharing a link to look is always free.`;
 }

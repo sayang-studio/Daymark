@@ -232,6 +232,13 @@ time uses the object's point-in-time recovery (`getBookmarkForTime`). `backup-ap
 both, under `/api/admin/backups`. The update notice (`update.ts`) reads GitHub's tags for Daymark only while the
 `updateCheck` setting is on, at most daily, cached in memory.
 
+**The one-time unlock (M52).** Limits come from `quotasFor` in `packages/core`, which gives an
+unlocked account the unlock's room; `members.ts` refuses invitations to edit from someone who
+isn't unlocked. `play.ts` asks Google Play whether a purchase token was paid, with a service
+account's signed JWT and only `fetch` and WebCrypto, and lists refunds; `unlock-api.ts` records a
+purchase once in the `purchases` table and locks an account again on a refund. Everything stays
+off until the `unlock` setting is on and `DAYMARK_PLAY_*` is configured.
+
 **API and integrations (M29).** `/api/v1` (`next.ts`) is the public, versioned API: what is next
 in a deck as JSON, text or an e-ink PNG painted by `packages/storage/src/eink.ts`; `openapi.ts`
 writes the OpenAPI document from the zod schemas and the `/api/docs` page. Webhooks (`webhooks.ts`)

@@ -10,6 +10,8 @@ import {
   MemberAddSchema,
   MemberRoleSchema,
   type DeckRole,
+  UNLOCK_TO_INVITE,
+  mayInviteEditors,
 } from '@daymark/core';
 import {
   forgetLostSubscribers,
@@ -26,6 +28,9 @@ import {
   withdrawDeckInvite,
   type Db,
   type User,
+  getSettings,
+  getUser,
+  unlockedOf,
 } from '@daymark/db';
 import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
@@ -75,6 +80,17 @@ export function memberApi({
   const api = new Hono<Env>();
   const deckId = (c: Context<Env>) => c.req.param('deck') ?? '';
   const notFound = () => new HTTPException(404, { message: 'Not found' });
+  // Inviting someone to edit or own a deck needs the unlock where it is sold (M52); looking is free,
+  // and admins have no limits.
+  const mayGive = (c: Context<Env>, role: DeckRole) => {
+    if (role === 'viewer') return;
+    const me = getUser(db, c.get('user').id);
+    if (me?.role === 'admin' || mayInviteEditors(getSettings(db), unlockedOf(db, me?.id ?? ''))) {
+      return;
+    }
+    const res = Response.json({ error: UNLOCK_TO_INVITE, code: 'unlock' }, { status: 403 });
+    throw new HTTPException(403, { res });
+  };
 
   // Every member sees who else is on the deck; only owners see the open links.
   api.get('/decks/:deck/members', (c) => {
@@ -89,12 +105,14 @@ export function memberApi({
   api.post('/decks/:deck/members', async (c) => {
     const { email, role } = await body(c, MemberAddSchema);
     requireRole(db, c, 'owner');
+    mayGive(c, role);
     return c.json(addMemberByEmail(db, deckId(c), email, role), 201);
   });
 
   api.put('/decks/:deck/members/:user', async (c) => {
     const { role } = await body(c, MemberRoleSchema);
     requireRole(db, c, 'owner');
+    mayGive(c, role);
     if (!setMemberRole(db, deckId(c), c.req.param('user'), role)) throw notFound();
     return c.body(null, 204);
   });
@@ -113,6 +131,7 @@ export function memberApi({
   api.post('/decks/:deck/invites', async (c) => {
     const { role } = await body(c, DeckInviteCreateSchema);
     requireRole(db, c, 'owner');
+    mayGive(c, role);
     if (mode === 'single-owner') {
       throw new HTTPException(400, { message: 'This Daymark has one owner' });
     }

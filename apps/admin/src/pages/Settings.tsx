@@ -17,6 +17,7 @@ import { Link, navigate } from '../router';
 import { ThemePicker, withTheme } from '../ThemePicker';
 import { Icon, RowText, Switch, announce } from '../ui';
 import { TopBar } from './Dashboard';
+import { UnlockPanel } from '../UnlockPanel';
 import { Limits, Reports } from './Moderation';
 import { People } from './People';
 
@@ -389,11 +390,18 @@ export function Settings({
     const single = instance.mode === 'single-owner';
     switch (id) {
       case 'people':
-        return <People me={me} single={single} quotas={settings.quotas} />;
+        return (
+          <People me={me} single={single} quotas={settings.quotas} unlocking={settings.unlock.on} />
+        );
       case 'reports':
         return <Reports me={me.id} email={me.email} />;
       case 'limits':
-        return <Limits quotas={settings.quotas} onSave={(quotas) => save({ quotas })} />;
+        return (
+          <>
+            <Limits quotas={settings.quotas} onSave={(quotas) => save({ quotas })} />
+            <UnlockPanel unlock={settings.unlock} onSave={(unlock) => save({ unlock })} />
+          </>
+        );
       case 'backups':
         return <BackupsPanel />;
       case 'updates':
