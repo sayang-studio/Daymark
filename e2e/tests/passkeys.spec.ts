@@ -72,6 +72,11 @@ async function setUpApp(page: Page, password: string) {
   const codes = await list.getByRole('listitem').allTextContents();
   expect(codes).toHaveLength(10);
   await axe(page);
+  // They show only once, so Escape doesn't take them away.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(list).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Done' })).toBeHidden();
   await page.getByRole('button', { name: 'I’ve saved them' }).click();
   return { key, codes };
 }
@@ -86,8 +91,19 @@ test('a code from an authenticator app, and a recovery code when the phone is lo
   const panel = page.getByRole('region', { name: 'Signing in' });
   await expect(panel.getByText('Off', { exact: true })).toBeVisible();
   await panel.getByRole('button', { name: 'Set up the authenticator app' }).click();
-  const { key, codes } = await setUpApp(page, OWNER.password);
+  const { key } = await setUpApp(page, OWNER.password);
   await expect(panel.getByText('10 of 10 recovery codes left')).toBeVisible();
+
+  // New codes replace the old ones, and stay up until they are saved too.
+  await panel.getByRole('button', { name: 'Manage the authenticator app' }).click();
+  await page.getByRole('button', { name: 'Make new recovery codes' }).click();
+  await page.getByLabel('Your password').fill(OWNER.password);
+  await page.getByRole('button', { name: 'Make new codes' }).click();
+  const fresher = page.getByRole('list', { name: 'Recovery codes' }).getByRole('listitem');
+  await expect(fresher).toHaveCount(10);
+  await expect(page.getByRole('button', { name: 'Done' })).toBeHidden();
+  const codes = await fresher.allTextContents();
+  await page.getByRole('button', { name: 'I’ve saved them' }).click();
 
   // Next time, the password is not enough.
   await signOut(page);

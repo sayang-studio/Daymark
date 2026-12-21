@@ -255,6 +255,7 @@ export function AppMethod({
   onChanged,
   startNow = false,
   onClose,
+  onCodes,
 }: {
   methods: SignInMethods;
   onChanged: () => void;
@@ -262,6 +263,8 @@ export function AppMethod({
   startNow?: boolean;
   /** Set in the account's dialog, which has the heading and closes when a change is done. */
   onClose?: () => void;
+  /** Whether recovery codes are on screen, which show only once: the dialog stays open for them. */
+  onCodes?: (showing: boolean) => void;
 }) {
   const [flow, setFlow] = useState<AppFlow>(
     startNow && methods.password ? { step: 'password', purpose: 'start' } : { step: 'idle' },
@@ -309,6 +312,9 @@ export function AppMethod({
     }
     // Once, when the add-a-second-step screen opens.
   }, []);
+
+  const showing = flow.step === 'codes';
+  useEffect(() => onCodes?.(showing), [showing, onCodes]);
 
   const on = methods.app;
   const cancel = () => {
@@ -966,7 +972,6 @@ function SignInRows({
           onChanged={reload}
           onClose={() => {
             close();
-            // Closed with Escape at the recovery codes, the app is on all the same.
             reload();
           }}
         />
@@ -986,12 +991,19 @@ function AppDialog({
 }) {
   // As it was when opened: turning the app on reloads the methods while the dialog is up.
   const [startNow] = useState(!methods.app);
+  const [codes, setCodes] = useState(false);
   return (
-    <Dialog label="Authenticator app" onClose={onClose} keepOnBackdrop>
+    <Dialog label="Authenticator app" onClose={onClose} keepOnBackdrop locked={codes}>
       <div className="dialog-body">
         <h2>Authenticator app</h2>
-        <AppMethod methods={methods} startNow={startNow} onChanged={onChanged} onClose={onClose} />
-        {methods.app && (
+        <AppMethod
+          methods={methods}
+          startNow={startNow}
+          onChanged={onChanged}
+          onClose={onClose}
+          onCodes={setCodes}
+        />
+        {methods.app && !codes && (
           <div className="dialog-actions">
             <button className="btn btn-quiet" type="button" onClick={onClose}>
               Done

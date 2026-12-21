@@ -171,6 +171,7 @@ export function Dialog({
   wide = false,
   className = '',
   keepOnBackdrop = false,
+  locked = false,
 }: {
   label: string;
   onClose: () => void;
@@ -180,6 +181,8 @@ export function Dialog({
   className?: string;
   /** Stays open when the page behind it is clicked, for something shown only once. */
   keepOnBackdrop?: boolean;
+  /** Closes only by its own buttons, for something lost once it closes. */
+  locked?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -197,10 +200,14 @@ export function Dialog({
         // A file input's own `cancel` bubbles here too (Firefox fires it); only Escape closes.
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
-        onClose();
+        if (!locked) onClose();
+      }}
+      onClose={(e) => {
+        // Chrome closes at a second Escape whatever `cancel` says; a locked one opens again.
+        if (locked && e.target === ref.current && ref.current.isConnected) ref.current.showModal();
       }}
       onClick={(e) => {
-        if (e.target === ref.current && !keepOnBackdrop) onClose();
+        if (e.target === ref.current && !keepOnBackdrop && !locked) onClose();
       }}
     >
       {children}
