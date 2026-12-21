@@ -51,7 +51,7 @@ test('a visitor greets a moment and the owner approves it', async ({
   });
 
   // Ada, an admin, allows guest books, then opens one on her deck.
-  await page.goto('/app/settings');
+  await page.goto('/app/settings/guests');
   const guests = page.getByRole('region', { name: 'Guests' });
   const allow = guests.getByRole('button', { name: 'Allow guest books' });
   await expect(allow).toHaveAttribute('aria-pressed', 'false');

@@ -53,7 +53,7 @@ test('a visitor adds photos to a moment and the owner approves one', async ({
   });
 
   // Ada, an admin, allows photos from guests, then asks for them on her deck.
-  await page.goto('/app/settings');
+  await page.goto('/app/settings/guests');
   const allow = page
     .getByRole('region', { name: 'Guests' })
     .getByRole('button', { name: 'Allow photos from guests' });

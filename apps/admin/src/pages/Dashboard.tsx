@@ -71,7 +71,7 @@ export function TopBar({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
               <Link
                 className="navlink"
                 to="/settings"
-                aria-current={path === '/settings' ? 'page' : undefined}
+                aria-current={path.startsWith('/settings') ? 'page' : undefined}
               >
                 Settings
               </Link>

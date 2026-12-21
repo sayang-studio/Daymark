@@ -3,10 +3,11 @@
 import { useState, type FormEvent } from 'react';
 
 import { api, type Instance, type Me } from '../api';
-import { RowText, SignInPanel, StatusLine, useSignInMethods, type Status } from '../SignInPanel';
+import { DeleteAccountDialog } from '../DeleteAccount';
+import { SignInPanel, StatusLine, useSignInMethods, type Status } from '../SignInPanel';
 import { StoragePanel } from '../StoragePanel';
 import { TokensPanel } from '../TokensPanel';
-import { announce, Dialog } from '../ui';
+import { announce, Dialog, RowText } from '../ui';
 import { TopBar } from './Dashboard';
 
 const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
@@ -29,6 +30,8 @@ export function Account({
   const signIn = useSignInMethods();
   const { methods } = signIn;
   const [editing, setEditing] = useState(false);
+  // The Android app and the privacy page link straight to deleting the account.
+  const [deleting, setDeleting] = useState(() => location.hash === '#delete');
   const [profile, setProfile] = useState<Status>(null);
   const [busy, setBusy] = useState(false);
   const [confirmStatus, setConfirmStatus] = useState<Status>(null);
@@ -92,17 +95,24 @@ export function Account({
           <TokensPanel instance={instance} />
 
           <div className="account-foot">
-            <span className="hint">
-              {me.role === 'admin'
-                ? 'Another admin can delete your account in Settings.'
-                : 'To delete your account, ask an admin of this Daymark.'}
-            </span>
             <button className="btn btn-quiet" onClick={onSignOut}>
               Sign out
+            </button>
+            <button className="btn btn-plain danger-text" onClick={() => setDeleting(true)}>
+              Delete my account
             </button>
           </div>
         </div>
       </main>
+      {deleting && (methods ?? signIn.error) && (
+        <DeleteAccountDialog
+          hasPassword={methods?.password ?? true}
+          onClose={() => {
+            setDeleting(false);
+            if (location.hash) history.replaceState(null, '', location.pathname);
+          }}
+        />
+      )}
       {editing && (
         <ProfileDialog
           me={me}

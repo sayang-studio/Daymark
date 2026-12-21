@@ -12,7 +12,7 @@ import {
 } from './api';
 import { addPasskey, cancelled, passkeysWork } from './passkeys';
 import { download, qrSvg } from './qr';
-import { announce, Dialog } from './ui';
+import { announce, Dialog, RowText } from './ui';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -36,7 +36,7 @@ export function StatusLine({ status }: { status: Status }) {
   return null;
 }
 
-const wrongPassword = (err: unknown) =>
+export const wrongPassword = (err: unknown) =>
   err instanceof ApiError && err.status === 400 && /password/i.test(err.message);
 
 /** What went wrong adding a passkey, in words; `null` when the person just closed the sheet. */
@@ -648,28 +648,6 @@ export function useSignInMethods() {
     void load();
   }, []);
   return { methods, error, reload: () => void load() };
-}
-
-/** A line's name and, under it, how it stands. */
-export function RowText({
-  title,
-  status,
-  id,
-  ok = false,
-}: {
-  title: string;
-  status: ReactNode;
-  id?: string;
-  ok?: boolean;
-}) {
-  return (
-    <div className="row-text">
-      <strong>{title}</strong>
-      <span className={ok ? 'hint ok' : 'hint'} id={id}>
-        {status}
-      </span>
-    </div>
-  );
 }
 
 /**

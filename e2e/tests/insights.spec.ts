@@ -55,7 +55,7 @@ test('admins find the update check in settings, off until they turn it on', asyn
   owner,
 }) => {
   void owner;
-  await page.goto('/app/settings');
+  await page.goto('/app/settings/updates');
   const updates = page.getByRole('region', { name: 'Updates' });
   await expect(updates.getByRole('button', { name: 'Tell me about new versions' })).toHaveAttribute(
     'aria-pressed',

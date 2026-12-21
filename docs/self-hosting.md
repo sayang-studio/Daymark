@@ -137,7 +137,8 @@ even while sign-up is off), make them an admin, disable them (they are signed ou
 and their shared decks look missing until you enable them again) or delete them with their decks
 and uploads. **Copy a new password link** there makes a link someone uses once, within a day, to
 choose a new password. Everyone changes their own name, email and password under **Your account**
-in the account menu.
+in the account menu, and may delete their account there, with its decks and uploads, after giving
+their password; the only admin can't.
 
 None of this needs mail. With `DAYMARK_SMTP_HOST` and `DAYMARK_SMTP_FROM` set, the sign-in screen
 also offers **Forgot it?**, which mails such a link, and reminders go by mail as well. A new email
@@ -148,7 +149,7 @@ on your machine, run a mail catcher such as Mailpit and point `DAYMARK_SMTP_HOST
 
 ### Joining by oneself
 
-Registration (in **Settings → Accounts**) is **Invitation only** at first. With mail set up, an
+Registration (in **Settings → Joining**) is **Invitation only** at first. With mail set up, an
 admin may make it **Open** (anyone may make an account) or **With approval** (anyone may ask, and
 an admin approves them in People), and may limit it to some email domains. Everyone who joins by
 themselves confirms their address by a link in the mail before the account works; invitations
@@ -188,7 +189,7 @@ gives an address to write to.
 ### Passkeys and two-step sign-in
 
 Under **Your account → Signing in** everyone may add passkeys and turn on a code from an
-authenticator app, with ten recovery codes shown once. In **Settings → Signing in** an admin may
+authenticator app, with ten recovery codes shown once. In **Settings → Second step** an admin may
 require a second step for admins or for everyone; people without one are asked to add it after
 their next sign-in. Someone who lost their phone signs in with a recovery code, or an admin makes
 them a password link, which also turns off their app and removes their passkeys.

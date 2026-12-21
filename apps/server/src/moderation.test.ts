@@ -398,7 +398,7 @@ describe('the daily summary', () => {
     expect(summary?.to).toBe('root@example.com');
     expect(summary?.subject).toBe('2 new reports on Daymark');
     expect(summary?.text).toContain('“Win a cruise”: Spam or a scam (1), Hateful');
-    expect(summary?.text).toContain('http://localhost:3000/app/settings#reports');
+    expect(summary?.text).toContain('http://localhost:3000/app/settings/reports');
     expect(JSON.stringify(summary)).not.toMatch(SECRET);
     expect(JSON.stringify(summary)).not.toMatch(/Cy|Dee|own words/);
     // Nothing new: nothing sent, and the day starts again.

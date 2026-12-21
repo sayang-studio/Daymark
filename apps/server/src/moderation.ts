@@ -499,7 +499,7 @@ export async function sendReportSummaries({
               .join(', ')}`,
         ),
         '',
-        `Review them in Settings: ${new URL('/app/settings#reports', baseUrl).href}`,
+        `Review them in Settings: ${new URL('/app/settings/reports', baseUrl).href}`,
         '',
         'You get this because you asked for a daily summary there; switch it off in the same place.',
       ].join('\n'),

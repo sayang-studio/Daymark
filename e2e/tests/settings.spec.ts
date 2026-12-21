@@ -1,4 +1,5 @@
 // The admins' settings screen.
+import { expectNoSeriousA11yIssues } from '../support/axe';
 import { expect, test, unique } from '../support/fixtures';
 
 test('the settings screen keeps registration closed without mail, lists domains and switches image sources', async ({
@@ -14,6 +15,12 @@ test('the settings screen keeps registration closed without mail, lists domains 
   try {
     await page.goto('/app/settings');
     await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+    // The overview says how each part stands and opens its page; back returns to it.
+    await expect(page.getByRole('link', { name: /^Photographs/ })).toContainText('Uploads');
+    await expectNoSeriousA11yIssues(page);
+    await page.getByRole('link', { name: /^Joining/ }).click();
+    await expect(page).toHaveURL(/\/app\/settings\/joining$/);
+    await expect(page.getByRole('heading', { name: 'Joining', level: 1 })).toBeVisible();
 
     // Without mail, people join by invitation only (M35): the other choices wait for it.
     await expect(page.getByText('Mail isn’t set up on this Daymark')).toBeVisible();
@@ -24,13 +31,16 @@ test('the settings screen keeps registration closed without mail, lists domains 
     await domains.fill('Example.test\n@example.org');
     await page.getByRole('button', { name: 'Save domains' }).click();
     await expect(page.getByRole('button', { name: 'Save domains' })).toBeDisabled();
+    await page.reload();
+    await expect(domains).toHaveValue('example.test\nexample.org');
+    await page.getByRole('link', { name: '← Settings' }).click();
+    await page.getByRole('link', { name: /^Photographs/ }).click();
     const uploads = page.getByRole('button', { name: 'Uploads', exact: true });
     await uploads.click();
     await expect(uploads).toHaveAttribute('aria-pressed', 'false');
 
-    // Saved, not just shown: a reload keeps both.
+    // Saved, not just shown: a reload keeps it.
     await page.reload();
-    await expect(domains).toHaveValue('example.test\nexample.org');
     await expect(uploads).toHaveAttribute('aria-pressed', 'false');
     const instance = await page.request.get('/api/instance');
     expect(await instance.json()).toMatchObject({ signUp: 'closed', signUpDomains: true });
@@ -46,4 +56,11 @@ test('the settings screen keeps registration closed without mail, lists domains 
       imageSources: before.imageSources,
     });
   }
+});
+
+test('an old mail’s link to the reports opens their page', async ({ page, owner }) => {
+  await owner.settings();
+  await page.goto('/app/settings#reports');
+  await expect(page).toHaveURL(/\/app\/settings\/reports$/);
+  await expect(page.getByRole('heading', { name: 'Reports', level: 1 })).toBeVisible();
 });
