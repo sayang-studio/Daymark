@@ -58,6 +58,7 @@ export {
 } from './export';
 
 export * from './api';
+export * from './unlock';
 
 export type { DeckTemplate, TemplateId, TemplateMoment } from './templates';
 export {

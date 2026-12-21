@@ -75,8 +75,29 @@ export const users = sqliteTable('users', {
    * mailed, set to the moment it was switched on.
    */
   reportSummaryAt: integer('report_summary_at', { mode: 'timestamp_ms' }),
+  /**
+   * The one-time unlock (M52): bought, given by an admin, or kept by someone who invited editors
+   * before it was sold; null for none. A refund clears a bought one.
+   */
+  unlocked: text('unlocked', { enum: ['paid', 'granted', 'kept'] }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
+});
+
+/**
+ * Purchases of the unlock (M52), one per store order: a purchase unlocks one account only, and a
+ * refund found later locks it again. Kept when the account goes, so the order can't be used twice.
+ */
+export const purchases = sqliteTable('purchases', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+  store: text('store', { enum: ['play'] }).notNull(),
+  orderId: text('order_id').notNull().unique(),
+  /** SHA-256 of the store's purchase token, so the same token is never taken twice. */
+  tokenHash: text('token_hash').notNull().unique(),
+  productId: text('product_id').notNull(),
+  refundedAt: integer('refunded_at', { mode: 'timestamp_ms' }),
+  createdAt: createdAt(),
 });
 
 export const sessions = sqliteTable(

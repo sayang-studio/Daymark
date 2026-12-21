@@ -15,6 +15,7 @@ import { addLibraryImage, deleteCollection, listCollections, listLibrary } from 
 import { claimInvite, createInvite, findOpenInvite } from './invites';
 import { authenticateToken, listTokens } from './tokens';
 import { getUser, listUsers } from './users';
+import { unlockedOf } from './unlock';
 import { clearSecondStep, keepOpenSessions, recoveryCodesLeft, secondStepOf } from './second-step';
 import { approveUser, emailConfirmed, joinStateOf, markJoining, signInAccounts } from './sign-up';
 import { deckViewDays, recordView, viewTotals } from './views';
@@ -1141,6 +1142,31 @@ describe('the Android app’s sign-ins (M49)', () => {
     expect(authenticateToken(db, 'h1:abc', now)?.user.id).toBe('u1');
     // Using it never gives a personal token an end it didn't have.
     expect(listTokens(db, 'u1')[0]?.expiresAt).toBeNull();
+    close();
+  });
+});
+
+describe('the one-time unlock (M52)', () => {
+  it('keeps every account, none of them unlocked', () => {
+    const journal = JSON.parse(
+      readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'),
+    ) as Journal;
+    const at = journal.entries.findIndex((e) => e.tag.endsWith('_unlock'));
+    expect(at).toBeGreaterThan(0);
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, at) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'user', 0, 1, 1)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    expect(getUser(db, 'u1')?.name).toBe('Ana');
+    expect(unlockedOf(db, 'u1')).toBeNull();
     close();
   });
 });

@@ -35,6 +35,14 @@ export {
 } from './decks';
 export type { User, UserSummary } from './users';
 export {
+  keepInviters,
+  recordPurchase,
+  refundPurchase,
+  setUnlocked,
+  unlockedOf,
+  type PurchaseOutcome,
+} from './unlock';
+export {
   countAdmins,
   countUsers,
   createUser,

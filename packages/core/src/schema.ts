@@ -403,6 +403,16 @@ export const EmailDomainSchema = z
 export const RegistrationSchema = z.enum(['open', 'approval', 'closed']);
 
 /** What admins change at runtime; how the instance is deployed stays in the environment. */
+/**
+ * The one-time unlock (M52), off by default: while on, more than the usual room for photographs
+ * and inviting people to edit need it. A self-hosted Daymark leaves it off.
+ */
+export const UnlockSettingSchema = z.object({
+  on: z.boolean(),
+  /** Room for photographs with the unlock, in MB. */
+  storageMb: z.number().int().min(1).max(10_000_000),
+});
+
 export const InstanceSettingsSchema = z.object({
   registration: RegistrationSchema,
   /**
@@ -431,6 +441,7 @@ export const InstanceSettingsSchema = z.object({
   guestBooks: z.boolean(),
   /** Whether owners may let guests add photographs (M33). */
   guestPhotos: z.boolean(),
+  unlock: UnlockSettingSchema,
 });
 
 export type Id = z.infer<typeof IdSchema>;
@@ -486,4 +497,5 @@ export const DEFAULT_SETTINGS: InstanceSettings = {
   mcp: false,
   guestBooks: false,
   guestPhotos: false,
+  unlock: { on: false, storageMb: 1024 },
 };
