@@ -26,7 +26,7 @@ test('let search engines find a deck', async ({ page, owner, api, browser, dayma
     await guest.goto(path);
     expect(await robots()).toBe('noindex, nofollow');
 
-    await page.goto('/app/settings');
+    await page.goto('/app/settings/front-page');
     const allow = page.getByRole('button', { name: 'Let owners open decks to search engines' });
     await expect(allow).toHaveAttribute('aria-pressed', 'false');
     await allow.click();

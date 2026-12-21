@@ -489,21 +489,15 @@ export function People({
   };
 
   return (
-    <section className="panel form-panel" aria-labelledby="people">
-      <div className="panel-head">
+    <section className="panel form-panel" aria-label="People">
+      {!single && (
         <div>
-          <h2 id="people">People</h2>
-          <span className="hint">
-            Everyone with an account here. Only you and other admins see this.
-          </span>
-        </div>
-        {!single && (
           <button className="btn btn-primary" onClick={() => setDialog({ kind: 'invite' })}>
             <Icon name="plus" />
             Invite someone
           </button>
-        )}
-      </div>
+        </div>
+      )}
       {error && (
         <p className="notice error" role="alert">
           {error}

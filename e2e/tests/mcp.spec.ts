@@ -20,7 +20,7 @@ test('an admin switches on the MCP endpoint, and a token from the account screen
     await page.goto('/app/account');
     await expect(page.getByRole('heading', { name: 'Use with Claude' })).toHaveCount(0);
 
-    await page.goto('/app/settings');
+    await page.goto('/app/settings/assistants');
     const assistants = page.getByRole('region', { name: 'AI assistants' });
     const toggle = assistants.getByRole('button', { name: 'MCP endpoint for AI assistants' });
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');

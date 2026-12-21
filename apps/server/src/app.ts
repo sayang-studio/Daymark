@@ -1377,6 +1377,7 @@ export function createApp({
     store,
     body,
     oneAtATime,
+    adminsOneAtATime: serially(),
     mailer,
     signIn: (c, email, password) =>
       forward(c, jsonRequest(c, '/api/auth/sign-in/email', { email, password })),

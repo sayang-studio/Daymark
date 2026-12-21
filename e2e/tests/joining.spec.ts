@@ -59,7 +59,7 @@ test('someone joins, confirms their address, waits for approval and signs in by 
 
   // Ada approves Runa in People.
   const adaPage = await ada.newPage();
-  await adaPage.goto('/app/settings');
+  await adaPage.goto('/app/settings/people');
   const row = adaPage.getByRole('row', { name: new RegExp(RUNA.name) });
   await expect(row.getByText('Waiting for approval').filter({ visible: true })).toBeVisible();
   await row.getByRole('button', { name: `Actions for ${RUNA.name}` }).click();
@@ -107,4 +107,46 @@ test('a new email takes effect once the link sent to it is opened', async ({
   await expect(page).toHaveURL(/\/app\/account$/);
   await expect(profile.getByText('ada.new@example.test', { exact: true })).toBeVisible();
   await ada.close();
+});
+
+test('someone deletes their own account, and the only admin can’t', async ({ browser, fresh }) => {
+  const ada = await browser.newContext({ baseURL: fresh.url });
+  const api = new Api(ada.request, fresh.url);
+  await api.signIn();
+  const { link } = (await (
+    await ada.request.post('/api/admin/invites', {
+      data: { role: 'user' },
+      headers: { origin: fresh.url },
+    })
+  ).json()) as { link: string };
+  const noor = { name: 'Noor Vik', email: 'noor@example.test', password: 'a long fictional one' };
+  const theirs = await browser.newContext({ baseURL: fresh.url });
+  const page = await theirs.newPage();
+  await theirs.request.post(`/api/invites/${link.split('/').at(-1) ?? ''}`, {
+    data: noor,
+    headers: { origin: fresh.url },
+  });
+  const deck = await new Api(theirs.request, fresh.url).createDeck({ name: 'Noor’s summer' });
+
+  await page.goto('/app/account');
+  await page.getByRole('button', { name: 'Delete my account' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Delete your account' });
+  await expect(dialog).toContainText('1 deck');
+  await expectNoSeriousA11yIssues(page);
+  await dialog.getByLabel('Your password').fill('not the right one');
+  await dialog.getByRole('button', { name: 'Delete my account' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Check your password');
+  await dialog.getByLabel('Your password').fill(noor.password);
+  await dialog.getByRole('button', { name: 'Delete my account' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  expect((await ada.request.get(`/d/${deck.id}`)).status()).toBe(404);
+
+  // The link the Android app and the privacy page use opens the dialog at once.
+  const admin = await ada.newPage();
+  await admin.goto('/app/account#delete');
+  const refused = admin.getByRole('dialog', { name: 'Delete your account' });
+  await expect(refused).toContainText('You are the only admin');
+  await expect(refused.getByRole('button', { name: 'Delete my account' })).toHaveCount(0);
+  await ada.close();
+  await theirs.close();
 });

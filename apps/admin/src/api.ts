@@ -261,6 +261,10 @@ export const api = {
   disconnect: (id: string) => request<null>('DELETE', `/api/account/providers/${id}`),
   confirmEmail: () => request<null>('POST', '/api/account/confirm-email'),
   // Passkeys and the authenticator app (M31).
+  myRemoval: () =>
+    request<{ decks: number; uploads: number; lastAdmin: boolean }>('GET', '/api/account/removal'),
+  deleteMyAccount: (password?: string) =>
+    request<null>('POST', '/api/account/delete', { password }),
   signInMethods: () => request<SignInMethods>('GET', '/api/account/sign-in'),
   passkeyOptions: () =>
     request<Record<string, unknown>>('GET', '/api/auth/passkey/generate-register-options'),

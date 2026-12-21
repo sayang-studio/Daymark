@@ -70,8 +70,8 @@ milestone first, with the same tags.
 | [M48 Sayang touches](milestones/m48.md) | Done | 2 | Mochi on the missing-deck page and in the site footer, and a softer, rounder app icon |
 | [M49 Daymark for Android](milestones/m49.md) | In progress | 13 | An Android app for Google Play to see, make and edit decks, with home screen widgets, for any Daymark server |
 | [M50 Home Assistant integration](milestones/m50.md) | In progress | 3 | A HACS integration with each deck's next moment, days left, calendar and picture in Home Assistant |
-| [M51 Sign-up with approval](milestones/m51.md) | Planned | 5 | Anyone may ask for an account on daymark.fobr.dk and the owner approves it, with mail, quotas and a way to delete your own account |
-| [M52 Open sign-up with a one-time unlock](milestones/m52.md) | Planned |  | Anyone may make an account on daymark.fobr.dk without approval, and a small one-time payment opens photo uploads and inviting others to work on a deck |
+| [M51 Open sign-up](milestones/m51.md) | In progress | 5 | Anyone may make an account on daymark.fobr.dk, with 30 MB for photographs and a way to delete it themselves |
+| [M52 A one-time unlock](milestones/m52.md) | Planned |  | A small one-time payment on daymark.fobr.dk opens more room for photographs and inviting others to work on a deck |
 | [M53 The Android app without an account](milestones/m53.md) | Planned |  | Make decks and moments that live on the phone alone, with photographs and widgets, and bring them along when you sign in later |
 
 <!-- milestones:end -->

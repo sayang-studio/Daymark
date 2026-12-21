@@ -19,7 +19,16 @@ for (const width of [360, 412]) {
       isMobile: async ({ browserName }, use) => use(browserName !== 'firefox'),
     });
 
-    for (const path of ['/app/', '/app/library', '/app/account', '/app/settings']) {
+    for (const path of [
+      '/app/',
+      '/app/library',
+      '/app/account',
+      '/app/settings',
+      '/app/settings/people',
+      '/app/settings/joining',
+      '/app/settings/limits',
+      '/app/settings/look',
+    ]) {
       test(`${path} fits and its account menu opens on screen`, async ({ page, owner }) => {
         await owner.settings();
         await page.goto(path);
@@ -61,17 +70,18 @@ for (const width of [360, 412]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     });
 
-    test('the quotas end at their button, and an address in People stays in one piece', async ({
+    test('the limits end at their button, and an address in People stays in one piece', async ({
       page,
       owner,
     }) => {
       await owner.settings();
-      await page.goto('/app/settings');
-      const quotas = page.getByRole('region', { name: 'Quotas' });
+      await page.goto('/app/settings/limits');
+      const quotas = page.getByRole('region', { name: 'Limits' });
       const panel = await box(quotas);
-      const save = await box(quotas.getByRole('button', { name: 'Save quotas' }));
+      const save = await box(quotas.getByRole('button', { name: 'Save limits' }));
       expect(panel.y + panel.height - (save.y + save.height)).toBeLessThan(40);
 
+      await page.goto('/app/settings/people');
       const address = page.getByRole('region', { name: 'People' }).locator('.person-email').first();
       const lines = await address.evaluate((el) => {
         const range = document.createRange();

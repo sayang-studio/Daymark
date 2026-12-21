@@ -357,10 +357,10 @@ ${providers}
 <h2>Deleting your data.</h2>
 <ol class="steps">
 <li>Delete a deck in the management app and its moments and photographs go with it.</li>
-<li>To delete your whole account, with every deck you own and everything you uploaded, ${contact}. The admin deletes it under People in the management app, and it is gone at once.</li>
+<li>To delete your whole account, with every deck you own and everything you uploaded, sign in and choose <a href="/app/account#delete">Delete my account</a> under Your account. It is gone at once. Can’t sign in? To have it deleted for you, ${contact}.</li>
 ${removeApp}
 </ol>
-<p>For anything else about your data, ${contact}. Daymark is open source: <a href="${SOURCE}">read exactly what it does</a>.</p>
+<p>For anything else about your data, ${contact}.</p>
 </section>
 </main>
 ${siteFooter()}

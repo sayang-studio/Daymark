@@ -136,12 +136,12 @@ test('an admin requires a second step: asked at the next sign-in, and a link cle
   // Sign-in is rate limited (three tries in ten seconds), so this test signs in twice in all.
   await signIn(page, fresh.url, OWNER.email, OWNER.password);
   await expect(page.getByRole('heading', { name: 'Your decks' })).toBeVisible();
-  await page.goto(`${fresh.url}/app/settings`);
+  await page.goto(`${fresh.url}/app/settings/second-step`);
   await page.getByRole('radio', { name: /^Everyone/ }).check();
   await expect(page.getByRole('radio', { name: /^Everyone/ })).toBeChecked();
   // The owner's own session goes on: nobody is stopped mid-session.
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Second step', level: 1 })).toBeVisible();
 
   // A member joins by invitation, in a browser of their own, and is asked for a second step.
   const made = await page.request.post(`${fresh.url}/api/admin/invites`, {
@@ -172,7 +172,7 @@ test('an admin requires a second step: asked at the next sign-in, and a link cle
   await theirs.close();
 
   // The owner sees it, and a password link for Rosa says it turns the app off.
-  await page.reload();
+  await page.goto(`${fresh.url}/app/settings/people`);
   const row = page.getByRole('row', { name: /Rosa Tamm/ });
   await expect(row.getByText('App', { exact: true }).filter({ visible: true })).toBeVisible();
   await row.getByRole('button', { name: 'Actions for Rosa Tamm' }).click();
