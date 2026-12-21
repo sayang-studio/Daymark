@@ -31,13 +31,22 @@ test('a token made in the account screen reads decks from a script, then stops w
 
   await page.goto('/app/account');
   const panel = page.getByRole('region', { name: 'Access tokens' });
-  await panel.getByLabel('Name').fill(name);
-  await panel.getByLabel('Access').selectOption({ label: 'Read only' });
-  await panel.getByLabel('Runs out after').selectOption({ label: '30 days' });
   await panel.getByRole('button', { name: 'Make a token' }).click();
-  const secret = panel.getByLabel(/copy it now/);
+  const making = page.getByRole('dialog', { name: 'Make a token' });
+  await making.getByLabel('Name').fill(name);
+  await making.getByLabel('Access').selectOption({ label: 'Read only' });
+  await making.getByLabel('Runs out after').selectOption({ label: '30 days' });
+  await making.getByRole('button', { name: 'Make a token' }).click();
+  const made = page.getByRole('dialog', { name: 'Copy your token' });
+  const secret = made.getByLabel(name);
   await expect(secret).toHaveValue(/^dmk_/);
   const token = await secret.inputValue();
+  await axeUnlessFirefox(page, browserName);
+  // Shown once, so a click beside the dialog doesn't throw it away.
+  await page.mouse.click(5, 5);
+  await expect(secret).toBeVisible();
+  await made.getByRole('button', { name: 'Done' }).click();
+  await expect(made).toHaveCount(0);
   const row = panel.getByRole('listitem').filter({ hasText: name });
   await expect(row).toContainText('Read only');
   await expect(row).toContainText('Never used');
