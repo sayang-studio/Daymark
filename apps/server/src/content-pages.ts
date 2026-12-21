@@ -297,6 +297,8 @@ export type PrivacyOptions = {
   contactEmail?: string | undefined;
   /** The sign-in providers switched on here, each with its own paragraph. */
   providers: readonly Provider[];
+  /** How long backups keep a copy of what was deleted (M54), or `undefined` with no backups. */
+  backupDays?: number | undefined;
 };
 
 /** The site's privacy policy; it stays up with the landing page off, since sign-in links to it. */
@@ -360,7 +362,11 @@ ${providers}
 <li>To delete your whole account, with every deck you own and everything you uploaded, sign in and choose <a href="/app/account#delete">Delete my account</a> under Your account. It is gone at once. Can’t sign in? To have it deleted for you, ${contact}.</li>
 ${removeApp}
 </ol>
-<p>For anything else about your data, ${contact}.</p>
+${
+  privacy.backupDays
+    ? `<p>This Daymark makes a backup every night, in case something goes wrong. What you delete stays in those backups for up to ${String(privacy.backupDays)} days, unread, and is then gone for good.</p>\n`
+    : ''
+}<p>For anything else about your data, ${contact}.</p>
 </section>
 </main>
 ${siteFooter()}

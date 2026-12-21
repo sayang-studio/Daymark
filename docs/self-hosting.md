@@ -522,6 +522,7 @@ pnpm install && pnpm build
 cd apps/server
 npx wrangler login
 npx wrangler r2 bucket create daymark-media
+npx wrangler r2 bucket create daymark-backups
 npx wrangler secret put DAYMARK_SECRET
 ```
 
@@ -576,10 +577,32 @@ managed robots.txt is on for your domain, Cloudflare adds its own lines to it (o
 where Daymark's is missing): open `/robots.txt` after deploying and check it says what you want.
 
 **Upgrade** by building and deploying a newer version; the Durable Object applies database
-migrations on its first request. **Back up** by exporting your decks from the dashboard: the
-database lives inside Cloudflare (its Durable Objects documentation describes point-in-time
-recovery). The `DAYMARK_BACKUP_*` variables are for the Node server; the Worker ignores them and
-logs a warning.
+migrations on its first request.
+
+**Backups.** Once a day the Worker writes a copy of the database to the `daymark-backups` bucket
+(`db/<time>.sql.gz`, SQL text) and copies every photograph it doesn't have yet (`media/…`). Dumps
+are kept for 30 days, and a photograph for 30 days after it left `daymark-media`. Admins see the
+last backup under **Settings → Backups**, with **Back up now**. The `DAYMARK_BACKUP_*` variables
+are for the Node server; the Worker ignores them and logs a warning. Without the `BACKUP` binding,
+it makes no backups.
+
+**Going back to an earlier time.** Cloudflare keeps 30 days of the database's history. Under
+**Settings → Backups → Go back to an earlier time**, an admin chooses a moment and types
+`restore`: the whole Daymark (accounts, decks, settings, sessions) returns to how it was then, and
+photographs the database shows again are copied back from `daymark-backups`. A dump of the database
+as it was is written first, and the same page offers to undo it for 30 days. It can't go back to a
+moment before the admin's own account was made.
+
+**Moving to your own server** from a dump: download one and make a database file of it, then put
+it in the data folder as in [Back up and restore](#back-up-and-restore), and the photographs into the storage:
+
+```bash
+npx wrangler r2 object get daymark-backups/db/20270110T030000Z.sql.gz --remote --file dump.sql.gz
+gunzip -c dump.sql.gz | sqlite3 daymark.db
+```
+
+The secret isn't in the dump: set the same `DAYMARK_SECRET` on the new server, or everyone signs in
+again and webhooks need their secrets anew.
 
 To try the Worker on your machine, offline, with a local Durable Object, R2 and Images:
 

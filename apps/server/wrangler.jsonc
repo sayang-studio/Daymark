@@ -14,7 +14,12 @@
   },
   "durable_objects": { "bindings": [{ "name": "DAYMARK", "class_name": "Daymark" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Daymark"] }],
-  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "daymark-media" }],
+  // BACKUP (M54) holds a nightly copy of the database and every photograph, kept for 30 days;
+  // make it once with `npx wrangler r2 bucket create daymark-backups`.
+  "r2_buckets": [
+    { "binding": "MEDIA", "bucket_name": "daymark-media" },
+    { "binding": "BACKUP", "bucket_name": "daymark-backups" },
+  ],
   "images": { "binding": "IMAGES" },
   // Video backgrounds (M27) need the Media Transformations binding, in open beta: uncomment it
   // once your account has Media Transformations. Without it, video uploads stay off.

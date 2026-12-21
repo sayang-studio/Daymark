@@ -1,5 +1,5 @@
 // Runs Daymark on Node: opens the database and storage, then serves the app.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +20,8 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { createApp } from './app';
 import { createAuth, ensureOwner, loadSecret, madeSecret } from './auth';
 import { isCommand, runCommand } from './cli';
-import { runBackup, scheduleBackups } from './backup';
+import { runBackup, scheduleBackups, type BackupResult } from './backup';
+import { backups, type BackupRecord } from './backup-api';
 import { loadConfig } from './config';
 import { logError } from './log';
 import { sealStoredSecrets, secretBox } from './secrets';
@@ -100,6 +101,49 @@ if (config.ffmpeg && !ffmpeg) {
   console.log(`No ffmpeg found at ${config.ffmpeg}: video backgrounds are switched off.`);
 }
 const webhookFetcher = pinnedFetcher();
+// Nightly backups, when a backup bucket is configured; admins see the last and can run one (M54).
+const backup = config.backup;
+let written: BackupResult | null = null;
+// Kept beside the database, so Settings → Backups still knows the last one after a restart.
+const recordFile = join(config.dataDir, 'backup-status.json');
+let record: { last: BackupRecord | null; lastGood: number | null } = { last: null, lastGood: null };
+try {
+  record = JSON.parse(readFileSync(recordFile, 'utf8')) as typeof record;
+} catch {
+  // None yet.
+}
+const nodeBackups = backups(
+  backup
+    ? {
+        kind: 'node',
+        keepDays: backup.keep,
+        restoreDays: null,
+        perform: async () => {
+          written = await runBackup({
+            snapshot: serialize,
+            media: store,
+            target: s3Store(backup),
+            prefix: backup.prefix,
+            keep: backup.keep,
+            now: Date.now(),
+            release: config.release,
+          });
+          return { photographs: written.files };
+        },
+        load: () => Promise.resolve(record),
+        save: (state) => {
+          record = state;
+          writeFileSync(recordFile, JSON.stringify(state));
+          return Promise.resolve();
+        },
+        restore: null,
+        undo: null,
+        lastRestore: () => Promise.resolve(null),
+        now: Date.now,
+      }
+    : null,
+);
+
 const app = createApp({
   webhookFetcher,
   vapid,
@@ -124,6 +168,7 @@ const app = createApp({
   providers: config.providers,
   contactEmail: config.contactEmail,
   updateStatus: updateChecker({ current: config.release }),
+  backups: nodeBackups,
   ...(adminIndex ? { adminIndex } : {}),
   staticFiles: serveStatic({
     root: publicDir,
@@ -162,22 +207,12 @@ void (async () => {
   }
 })();
 
-// Nightly backups, when a backup bucket is configured.
-const backup = config.backup;
 const stopBackups = backup
-  ? scheduleBackups(
-      () =>
-        runBackup({
-          snapshot: serialize,
-          media: store,
-          target: s3Store(backup),
-          prefix: backup.prefix,
-          keep: backup.keep,
-          now: Date.now(),
-          release: config.release,
-        }),
-      backup.hour,
-    )
+  ? scheduleBackups(async () => {
+      const done = await nodeBackups.run();
+      if (!done.ok || !written) throw new Error(done.error ?? 'nothing written');
+      return written;
+    }, backup.hour)
   : () => undefined;
 if (backup) {
   console.log(
