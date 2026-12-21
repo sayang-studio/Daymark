@@ -65,10 +65,12 @@ milestone first, with the same tags.
 | [M43 Image library overhaul](milestones/m43.md) | Done | 2 | Collections become real records that are made first, renamed, ordered and given a cover, with images that belong to them by key and a searchable picker instead of a text field |
 | [M44 Deck photographs](milestones/m44.md) | Done | 1 | One set of photographs for the whole deck, shown as a slideshow that keeps running behind every moment without photographs of its own |
 | [M45 MCP tools, round two](milestones/m45.md) | Done | 1 | MCP tools to finish a deck from an assistant — remove, order and edit photographs, the library, edit_deck and moment order |
-| [M46 1.0 polish](milestones/m46.md) | Done | 6 | The bugs, gaps and security findings an owner or visitor would notice, gathered from every milestone's Later before the first release |
+| [M46 1.0 polish](milestones/m46.md) | Done | 5 | The bugs, gaps and security findings an owner or visitor would notice, gathered from every milestone's Later before the first release |
 | [M47 After 1.0](milestones/m47.md) | Planned |  | Ideas and scale work for after the first release, gathered from every milestone's Later |
 | [M48 Sayang touches](milestones/m48.md) | Done | 2 | Mochi on the missing-deck page and in the site footer, and a softer, rounder app icon |
-| [M49 Daymark for Android](milestones/m49.md) | In progress | 13 | An Android app for Google Play to see, make and edit decks, with home screen widgets, for any Daymark server |
+| [M49 Daymark for Android](milestones/m49.md) | In progress | 12 | An Android app for Google Play to see, make and edit decks, with home screen widgets, for any Daymark server |
 | [M50 Home Assistant integration](milestones/m50.md) | In progress | 3 | A HACS integration with each deck's next moment, days left, calendar and picture in Home Assistant |
+| [M51 Sign-up with approval](milestones/m51.md) | Planned | 5 | Anyone may ask for an account on daymark.fobr.dk and the owner approves it, with mail, quotas and a way to delete your own account |
+| [M52 Open sign-up with a paid unlock](milestones/m52.md) | Planned |  | Anyone may make an account on daymark.fobr.dk for free, and a small payment opens photo uploads and inviting others to work on a deck |
 
 <!-- milestones:end -->
