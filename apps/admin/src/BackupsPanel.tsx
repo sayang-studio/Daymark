@@ -37,6 +37,7 @@ export function BackupsPanel() {
   const [at, setAt] = useState(() => localValue(Date.now() - 3600_000));
   const [word, setWord] = useState('');
   const [going, setGoing] = useState<string | null>(null);
+  const [undoWord, setUndoWord] = useState('');
 
   const load = () =>
     api.backups().then(setStatus, (err: unknown) => {
@@ -62,13 +63,27 @@ export function BackupsPanel() {
 
   const restore = async (e: FormEvent) => {
     e.preventDefault();
-    setError(null);
     const moment = new Date(at).getTime();
     if (Number.isNaN(moment)) return setError('Choose a date and time.');
+    await goBack(async () => {
+      const { restoringTo } = await api.restoreBackup(new Date(moment).toISOString(), word);
+      return restoringTo;
+    });
+  };
+
+  const undo = (e: FormEvent, to: number) => {
+    e.preventDefault();
+    void goBack(async () => {
+      await api.undoRestore(undoWord);
+      return new Date(to).toISOString();
+    });
+  };
+
+  const goBack = async (call: () => Promise<string>) => {
+    setError(null);
     setBusy(true);
     try {
-      const { restoringTo } = await api.restoreBackup(new Date(moment).toISOString(), word);
-      setGoing(restoringTo);
+      setGoing(await call());
       // The server starts again at the earlier time in a moment; then photographs the database
       // shows again are copied back from the backup.
       await new Promise((resolve) => setTimeout(resolve, 8000));
@@ -119,6 +134,9 @@ export function BackupsPanel() {
               {last.databaseBytes !== undefined && ` · database ${size(last.databaseBytes)}`}
               {last.photographs !== undefined && ` · ${String(last.photographs)} photograph files`}
               {last.restored ? ` · ${String(last.restored)} put back` : ''}
+              {last.pending
+                ? ` · ${String(last.pending)} more to copy, which goes on in a few minutes`
+                : ''}
             </p>
           ) : (
             <p className="notice error" role="status">
@@ -143,21 +161,54 @@ export function BackupsPanel() {
           </button>
         </div>
       </section>
+      {status.lastRestore && !going && (
+        <section className="panel form-panel" aria-label="Undo going back">
+          <h2 className="rows-title">Undo going back</h2>
+          <p style={{ margin: 0 }}>
+            On {when(status.lastRestore.madeAt)} this Daymark went back to{' '}
+            {when(status.lastRestore.to)}. Undoing it brings back everything as it was just before.
+          </p>
+          <form
+            className="stacked"
+            onSubmit={(e) => undo(e, status.lastRestore?.madeAt ?? Date.now())}
+          >
+            <div className="field-group">
+              <label className="lbl" htmlFor="undo-word">
+                Type <strong>restore</strong> to undo it
+              </label>
+              <input
+                id="undo-word"
+                className="field"
+                autoComplete="off"
+                value={undoWord}
+                onChange={(e) => setUndoWord(e.target.value)}
+              />
+            </div>
+            <button
+              className="btn btn-danger"
+              type="submit"
+              disabled={busy || undoWord !== 'restore'}
+            >
+              Undo going back
+            </button>
+          </form>
+        </section>
+      )}
       {status.restoreDays !== null && (
         <section className="panel form-panel" aria-label="Go back to an earlier time">
           <h2 className="rows-title">Go back to an earlier time</h2>
           <p style={{ margin: 0 }}>
             The whole Daymark returns to how it was then: every account, deck, moment and setting.
-            Whatever changed since is undone, for everyone. To undo this too, go back again to a
-            time just before you did it. Choose a time in the last {String(status.restoreDays)}{' '}
-            days.
+            Whatever changed since is undone, for everyone. A copy of the database as it is now is
+            saved first, and you can undo it here afterwards. Choose a time in the last{' '}
+            {String(status.restoreDays)} days, after your own account was made.
           </p>
           {going ? (
             <p className="notice" role="status">
               Going back to {when(Date.parse(going))}. This page reloads in a moment.
             </p>
           ) : (
-            <form onSubmit={(e) => void restore(e)}>
+            <form className="stacked" onSubmit={(e) => void restore(e)}>
               <div className="field-group">
                 <label className="lbl" htmlFor="restore-at">
                   Date and time, on this device’s clock

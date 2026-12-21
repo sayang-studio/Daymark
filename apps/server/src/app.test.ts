@@ -267,7 +267,8 @@ describe('the update notice', () => {
 
 describe('backups (M54)', () => {
   it('shows admins how the last went, runs one now, and goes back only with a typed word', async () => {
-    const NOW = Date.parse('2027-01-10T12:00:00Z');
+    // Ahead of the clock, so the admin made just now joined inside the 30 days.
+    const NOW = Date.now() + 20 * 86_400_000;
     let saved: { last: BackupRecord | null; lastGood: number | null } = {
       last: null,
       lastGood: null,
@@ -296,6 +297,8 @@ describe('backups (M54)', () => {
           restored.push(at);
           return Promise.resolve();
         },
+        undo: () => Promise.resolve(restored.length > 0),
+        lastRestore: () => Promise.resolve(null),
         now: () => NOW,
       }),
     });
@@ -329,16 +332,31 @@ describe('backups (M54)', () => {
     expect(
       (
         await call(admin, 'POST', '/api/admin/backups/restore', {
-          at: '2026-11-01T00:00:00Z',
+          at: new Date(NOW - 40 * 86_400_000).toISOString(),
           confirm: 'restore',
         })
       ).status,
     ).toBe(400);
+    // Before the admin's own account was made, they couldn't sign in afterwards.
+    const joined = await call(admin, 'POST', '/api/admin/backups/restore', {
+      at: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+      confirm: 'restore',
+    });
+    expect(joined.status).toBe(400);
     expect(restored).toEqual([]);
     expect(
       (await call(admin, 'POST', '/api/admin/backups/restore', { at, confirm: 'restore' })).status,
     ).toBe(202);
     expect(restored).toEqual([Date.parse(at)]);
+    expect((await call(admin, 'POST', '/api/admin/backups/undo', { confirm: 'yes' })).status).toBe(
+      400,
+    );
+    expect(
+      (await call(ana, 'POST', '/api/admin/backups/undo', { confirm: 'restore' })).status,
+    ).toBe(404);
+    expect(
+      (await call(admin, 'POST', '/api/admin/backups/undo', { confirm: 'restore' })).status,
+    ).toBe(202);
   });
 
   it('says there are none when the server makes none', async () => {

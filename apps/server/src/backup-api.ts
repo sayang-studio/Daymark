@@ -19,7 +19,12 @@ export type BackupRecord = {
   photographs?: number;
   copied?: number;
   restored?: number;
+  /** Photographs still to copy, which the next run, soon after, goes on with. */
+  pending?: number;
 };
+
+/** The last going back to an earlier time: when it was done and to when. */
+export type RestoreRecord = { madeAt: number; to: number };
 
 export type BackupStatus = {
   /** `none` when this Daymark makes no backups of its own. */
@@ -31,6 +36,8 @@ export type BackupStatus = {
   keepDays: number | null;
   restoreDays: number | null;
   running: boolean;
+  /** The last going back, which can be undone, or `null`. */
+  lastRestore: RestoreRecord | null;
 };
 
 export type BackupControl = {
@@ -44,6 +51,9 @@ export type BackupControl = {
   save: (state: { last: BackupRecord; lastGood: number | null }) => Promise<void>;
   /** Brings the whole database back to how it was at `at`; answers before it happens. */
   restore: ((at: number) => Promise<void>) | null;
+  /** Undoes the last going back; `false` when there is none to undo. */
+  undo: (() => Promise<boolean>) | null;
+  lastRestore: () => Promise<RestoreRecord | null>;
   now: () => number;
 };
 
@@ -70,6 +80,7 @@ export function backups(control: BackupControl | null): Backups {
           keepDays: null,
           restoreDays: null,
           running: false,
+          lastRestore: null,
         };
       }
       const { last, lastGood } = await control.load();
@@ -80,6 +91,7 @@ export function backups(control: BackupControl | null): Backups {
         keepDays: control.keepDays,
         restoreDays: control.restoreDays,
         running: running !== null,
+        lastRestore: await control.lastRestore(),
       };
     },
     run() {
@@ -110,7 +122,16 @@ const RestoreSchema = z.object({
 });
 
 /** `/api/admin/backups`: admins only. */
-export function backupApi({ backups, body }: { backups: Backups; body: Body }) {
+export function backupApi({
+  backups,
+  body,
+  joinedAt,
+}: {
+  backups: Backups;
+  body: Body;
+  /** When an account was made: going back before it would lock that admin out. */
+  joinedAt: (userId: string) => number | null;
+}) {
   const api = new Hono<Env>();
   api.use('*', async (c, next) => {
     if (c.get('user').role !== 'admin') throw new HTTPException(404, { message: 'Not found' });
@@ -134,6 +155,12 @@ export function backupApi({ backups, body }: { backups: Backups; body: Body }) {
     if (when > now - 60_000) {
       throw new HTTPException(400, { message: 'Choose a time at least a minute ago.' });
     }
+    const joined = joinedAt(c.get('user').id);
+    if (joined !== null && when < joined) {
+      throw new HTTPException(400, {
+        message: `Choose a time after your account was made (${new Date(joined).toISOString().slice(0, 16).replace('T', ' ')} UTC), or you couldn’t sign in afterwards.`,
+      });
+    }
     if (when < now - control.restoreDays * 86_400_000) {
       throw new HTTPException(400, {
         message: `Choose a time in the last ${String(control.restoreDays)} days.`,
@@ -146,6 +173,18 @@ export function backupApi({ backups, body }: { backups: Backups; body: Body }) {
       throw new HTTPException(503, { message: `Couldn’t go back: ${messageOf(error)}` });
     }
     return c.json({ restoringTo: new Date(when).toISOString() }, 202);
+  });
+  api.post('/backups/undo', async (c) => {
+    const control = backups.control;
+    await body(c, RestoreSchema.pick({ confirm: true }));
+    let undone: boolean;
+    try {
+      undone = (await control?.undo?.()) ?? false;
+    } catch (error) {
+      throw new HTTPException(503, { message: `Couldn’t undo it: ${messageOf(error)}` });
+    }
+    if (!undone) throw new HTTPException(409, { message: 'There is nothing to undo.' });
+    return c.body(null, 202);
   });
   return api;
 }

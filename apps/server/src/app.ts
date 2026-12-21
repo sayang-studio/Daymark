@@ -62,6 +62,7 @@ import {
   type User,
   forgetUnconfirmed,
   guestPhotoKeys,
+  listUsers,
 } from '@daymark/db';
 import {
   calendarEvent,
@@ -1842,7 +1843,17 @@ export function createApp({
     }),
   );
   api.route('/', usageApi(db, quotas));
-  api.route('/admin', backupApi({ backups: backupsGiven ?? backups(null), body }));
+  api.route(
+    '/admin',
+    backupApi({
+      backups: backupsGiven ?? backups(null),
+      body,
+      joinedAt: (id) =>
+        listUsers(db)
+          .find((u) => u.id === id)
+          ?.createdAt.getTime() ?? null,
+    }),
+  );
   api.route('/admin', moderationApi({ db, auth, baseUrl, mailer, body, now }));
   api.route('/', accountApi(people));
   api.route('/', tokenApi({ db, body, now, hashToken }));

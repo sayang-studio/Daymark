@@ -1,5 +1,5 @@
 // Runs Daymark on Node: opens the database and storage, then serves the app.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -104,7 +104,14 @@ const webhookFetcher = pinnedFetcher();
 // Nightly backups, when a backup bucket is configured; admins see the last and can run one (M54).
 const backup = config.backup;
 let written: BackupResult | null = null;
+// Kept beside the database, so Settings → Backups still knows the last one after a restart.
+const recordFile = join(config.dataDir, 'backup-status.json');
 let record: { last: BackupRecord | null; lastGood: number | null } = { last: null, lastGood: null };
+try {
+  record = JSON.parse(readFileSync(recordFile, 'utf8')) as typeof record;
+} catch {
+  // None yet.
+}
 const nodeBackups = backups(
   backup
     ? {
@@ -126,9 +133,12 @@ const nodeBackups = backups(
         load: () => Promise.resolve(record),
         save: (state) => {
           record = state;
+          writeFileSync(recordFile, JSON.stringify(state));
           return Promise.resolve();
         },
         restore: null,
+        undo: null,
+        lastRestore: () => Promise.resolve(null),
         now: Date.now,
       }
     : null,

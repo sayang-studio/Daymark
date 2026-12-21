@@ -5,8 +5,8 @@ import type { ObjectStore } from '@daymark/storage';
 
 import { backupStamp } from './backup';
 
-/** One SQL statement's result: column names and rows of plain values. */
-export type SqlRun = (query: string) => { columns: string[]; rows: unknown[][] };
+/** One SQL statement's result: column names and its rows of plain values, read one at a time. */
+export type SqlRun = (query: string) => { columns: string[]; rows: Iterable<unknown[]> };
 
 /** How long dumps and the photographs of deleted moments are kept: Cloudflare's own window. */
 export const KEEP_DAYS = 30;
@@ -39,24 +39,56 @@ function literal(value: unknown): string {
  * dump.sql` makes a database file of it that the Node server opens.
  */
 export function dumpDatabase(run: SqlRun): string {
-  const out = ['PRAGMA foreign_keys=OFF;', 'BEGIN TRANSACTION;'];
-  const schema = run(
-    "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, name",
-  ).rows as [string, string, string][];
-  for (const [type, name, sql] of schema) {
-    out.push(`${sql};`);
-    if (type !== 'table') continue;
-    for (const row of run(`SELECT * FROM ${quote(name)}`).rows) {
-      out.push(`INSERT INTO ${quote(name)} VALUES(${row.map(literal).join(',')});`);
-    }
-  }
-  out.push('COMMIT;', '');
-  return out.join('\n');
+  return [...dumpLines(run)].join('');
 }
 
-async function gzip(text: string): Promise<Uint8Array> {
-  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+/** The dump a line at a time, so a large database never sits in memory as text. */
+function* dumpLines(run: SqlRun): Generator<string> {
+  yield 'PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\n';
+  const schema = [
+    ...run(
+      "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND substr(name, 1, 7) != 'sqlite_' AND substr(name, 1, 4) != '_cf_' ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, name",
+    ).rows,
+  ] as [string, string, string][];
+  for (const [type, name, sql] of schema) {
+    yield `${sql};\n`;
+    if (type !== 'table') continue;
+    for (const row of run(`SELECT * FROM ${quote(name)}`).rows) {
+      yield `INSERT INTO ${quote(name)} VALUES(${row.map(literal).join(',')});\n`;
+    }
+  }
+  yield 'COMMIT;\n';
+}
+
+/** The dump gzipped as it is written. */
+async function gzippedDump(run: SqlRun): Promise<Uint8Array> {
+  const lines = dumpLines(run);
+  const encoder = new TextEncoder();
+  const source = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      // Some hundred lines a chunk keeps the stream busy without holding much at once.
+      let chunk = '';
+      for (let i = 0; i < 200; i++) {
+        const next = lines.next();
+        if (next.done) {
+          if (chunk) controller.enqueue(encoder.encode(chunk));
+          controller.close();
+          return;
+        }
+        chunk += next.value;
+      }
+      controller.enqueue(encoder.encode(chunk));
+    },
+  });
+  const zipped = source.pipeThrough(new CompressionStream('gzip'));
+  return new Uint8Array(await new Response(zipped).arrayBuffer());
+}
+
+/** Writes a dump alone, such as just before going back to an earlier time. */
+export async function writeDump(run: SqlRun, target: ObjectStore, now: number): Promise<string> {
+  const key = `db/${backupStamp(now)}.sql.gz`;
+  await target.put(key, await gzippedDump(run), 'application/gzip');
+  return key;
 }
 
 export type CloudBackupResult = {
@@ -69,6 +101,8 @@ export type CloudBackupResult = {
   photographs: number;
   /** Photographs the database shows but the media bucket lost, copied back from the backup. */
   restored: number;
+  /** Photographs still to copy: a run copies at most `maxCopies`, and the next goes on. */
+  pending: number;
   /** Dumps and photographs older than the keep window, deleted. */
   removed: number;
 };
@@ -83,6 +117,8 @@ export type CloudBackupOptions = {
   /** Of these storage folders (`uploads/<owner>/<id>`, a library key), those still shown. */
   inUse: (folders: string[]) => Set<string>;
   keepDays?: number;
+  /** At most this many photographs copied a run, to stay within a Worker's limits. */
+  maxCopies?: number;
 };
 
 const folderOf = (key: string) => key.slice(0, key.lastIndexOf('/'));
@@ -97,8 +133,9 @@ export async function runCloudBackup(options: CloudBackupOptions): Promise<Cloud
   const { run, media, target, now, inUse } = options;
   const keep = (options.keepDays ?? KEEP_DAYS) * DAY;
   const key = `db/${backupStamp(now)}.sql.gz`;
-  const dump = await gzip(dumpDatabase(run));
+  const dump = await gzippedDump(run);
   await target.put(key, dump, 'application/gzip');
+  const maxCopies = options.maxCopies ?? 500;
 
   const source = new Set<string>();
   const copy = new Set<string>();
@@ -108,8 +145,13 @@ export async function runCloudBackup(options: CloudBackupOptions): Promise<Cloud
   }
 
   let copied = 0;
+  let pending = 0;
   for (const k of source) {
     if (copy.has(k)) continue;
+    if (copied >= maxCopies) {
+      pending++;
+      continue;
+    }
     const object = await media.get(k);
     // Deleted since it was listed.
     if (!object) continue;
@@ -157,6 +199,7 @@ export async function runCloudBackup(options: CloudBackupOptions): Promise<Cloud
     copied,
     photographs: copy.size - expired.length,
     restored,
+    pending,
     removed: expired.length + old.length,
   };
 }

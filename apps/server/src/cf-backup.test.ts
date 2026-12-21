@@ -29,7 +29,7 @@ function runner(sqlite: Database.Database): SqlRun {
     const statement = sqlite.prepare(query);
     return {
       columns: statement.columns().map((c) => c.name),
-      rows: statement.raw().all() as unknown[][],
+      rows: statement.raw().iterate() as Iterable<unknown[]>,
     };
   };
 }
@@ -99,6 +99,20 @@ describe('runCloudBackup', () => {
     const second = await runCloudBackup({ run, media, target, now: NOW + DAY, inUse: none });
     expect(second.copied).toBe(0);
     expect(second.photographs).toBe(2);
+  });
+
+  it('copies at most maxCopies a run and says how many wait', async () => {
+    const first = await runCloudBackup({ run, media, target, now: NOW, inUse: none, maxCopies: 1 });
+    expect([first.copied, first.pending]).toEqual([1, 1]);
+    const next = await runCloudBackup({
+      run,
+      media,
+      target,
+      now: NOW + 1,
+      inUse: none,
+      maxCopies: 1,
+    });
+    expect([next.copied, next.pending, next.photographs]).toEqual([1, 0, 2]);
   });
 
   it('keeps a deleted photograph for 30 days, then deletes it', async () => {

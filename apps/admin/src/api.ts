@@ -145,6 +145,7 @@ export type BackupRecord = {
   photographs?: number;
   copied?: number;
   restored?: number;
+  pending?: number;
 };
 /** The admins' view of this Daymark's backups. */
 export type BackupStatus = {
@@ -154,6 +155,7 @@ export type BackupStatus = {
   keepDays: number | null;
   restoreDays: number | null;
   running: boolean;
+  lastRestore: { madeAt: number; to: number } | null;
 };
 export type Session = { id: string; token: string; userAgent?: string | null; createdAt: string };
 export type Issue = { path: string; message: string };
@@ -419,6 +421,7 @@ export const api = {
   backUp: () => request<BackupRecord>('POST', '/api/admin/backups'),
   restoreBackup: (at: string, confirm: string) =>
     request<{ restoringTo: string }>('POST', '/api/admin/backups/restore', { at, confirm }),
+  undoRestore: (confirm: string) => request<null>('POST', '/api/admin/backups/undo', { confirm }),
 
   // Shared decks (M23): members, adding by email, one-time links, joining and leaving.
   members: (deck: string) =>

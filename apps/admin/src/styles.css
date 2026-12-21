@@ -1065,6 +1065,15 @@ textarea.field {
   gap: 20px;
 }
 /* Inside a panel, a column, the basis above would be a height. */
+.form-panel > form.stacked {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: flex-start;
+}
+.form-panel > form.stacked > .field-group {
+  align-self: stretch;
+}
 .form-panel > .form-col {
   flex: none;
 }

@@ -589,8 +589,9 @@ it makes no backups.
 **Going back to an earlier time.** Cloudflare keeps 30 days of the database's history. Under
 **Settings → Backups → Go back to an earlier time**, an admin chooses a moment and types
 `restore`: the whole Daymark (accounts, decks, settings, sessions) returns to how it was then, and
-photographs the database shows again are copied back from `daymark-backups`. It can be undone by
-going back again to a moment just before it.
+photographs the database shows again are copied back from `daymark-backups`. A dump of the database
+as it was is written first, and the same page offers to undo it for 30 days. It can't go back to a
+moment before the admin's own account was made.
 
 **Moving to your own server** from a dump: download one and make a database file of it, then put
 it in the data folder as in [Back up and restore](#back-up-and-restore), and the photographs into the storage:
