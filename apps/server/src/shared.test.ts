@@ -560,19 +560,33 @@ describe('deleting an account', () => {
     const alone = (
       await call('/api/decks', { method: 'POST', cookie: ana.cookie, json: { name: 'Solo' } })
     ).body as MemberDeck;
-    // Two of Ana's uploads: the shared deck shows one, which stays when her account goes.
+    // Three of Ana's uploads: the shared deck shows one, which stays when her account goes. The
+    // others go: one nothing shows, and one in the deck that is hers alone.
     const shown = `uploads/${ana.id}/11111111-1111-4111-8111-111111111111`;
     const unused = `uploads/${ana.id}/22222222-2222-4222-8222-222222222222`;
+    const solo = `uploads/${ana.id}/33333333-3333-4333-8333-333333333333`;
     const webp = new Uint8Array([1, 2, 3]);
     await store.put(`${shown}/640.webp`, webp, 'image/webp');
     await store.put(`${unused}/640.webp`, webp, 'image/webp');
+    await store.put(`${solo}/640.webp`, webp, 'image/webp');
+    const evening = await call(`/api/decks/${alone.id}/events`, {
+      method: 'POST',
+      cookie: ana.cookie,
+      json: {
+        headline: 'A quiet evening',
+        localDateTime: '2031-09-01T19:00',
+        timeZone: 'Europe/Copenhagen',
+        images: [{ source: { kind: 'upload', key: solo } }],
+      },
+    });
+    expect(evening.status).toBe(201);
     await call(`/api/decks/${deck.id}/events/${event.id}`, {
       method: 'PATCH',
       cookie: ana.cookie,
       json: { images: [{ source: { kind: 'upload', key: shown } }] },
     });
     const removal = await call(`/api/admin/users/${ana.id}/removal`, { cookie: admin.cookie });
-    expect(removal.body).toMatchObject({ decks: 1, uploads: 1 });
+    expect(removal.body).toMatchObject({ decks: 1, uploads: 2 });
     expect(
       (await call(`/api/admin/users/${ana.id}`, { method: 'DELETE', cookie: admin.cookie })).status,
     ).toBe(204);
