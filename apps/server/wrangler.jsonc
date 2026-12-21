@@ -10,7 +10,9 @@
   "assets": {
     "directory": "dist/public",
     "binding": "ASSETS",
-    "run_worker_first": ["/assets/landing/video/*"],
+    // The management app's page comes from the Worker, with its security headers (CSP, framing);
+    // served as a static file at /app/ it would have none.
+    "run_worker_first": ["/assets/landing/video/*", "/app", "/app/", "/app/index.html"],
   },
   "durable_objects": { "bindings": [{ "name": "DAYMARK", "class_name": "Daymark" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Daymark"] }],
