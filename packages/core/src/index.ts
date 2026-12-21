@@ -148,6 +148,7 @@ export type {
   Usage,
 } from './moderation';
 export {
+  MAKE_ROOM,
   NO_QUOTAS,
   REPORT_NOTE_MAX,
   REPORT_REASONS,

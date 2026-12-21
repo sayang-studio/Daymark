@@ -460,7 +460,7 @@ describe('quotas', () => {
     expect(over.body).toMatchObject({
       code: 'quota',
       error:
-        'This photograph would go over your storage: 424 KB left of 1 MB. Ask an admin for more room.',
+        'This photograph would go over your storage: 424 KB left of 1 MB. Delete photographs or decks you no longer need: their room comes back in about a week.',
     });
     expect(await store.list(`uploads/${cy.id}`)).toHaveLength(1);
     expect((await upload(root)).status).toBe(201);

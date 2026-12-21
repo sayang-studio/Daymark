@@ -393,12 +393,15 @@ export function quotaGuard(db: Db, store: ObjectStore | null) {
     const files = store ? await store.sizes(uploadFolder(userId)) : [];
     return { ...uploadUsage(files), decks: decksMadeBy(db, userId) };
   };
-  const limited = (user: User) => user.role !== 'admin' && hasQuotas(getSettings(db).quotas);
+  // Asked of the account itself: a token, the Android app's included, acts as an ordinary person,
+  // and an admin's photographs from the phone have no limit either.
+  const isAdmin = (user: User) => getUser(db, user.id)?.role === 'admin';
+  const limited = (user: User) => hasQuotas(getSettings(db).quotas) && !isAdmin(user);
   return {
     usage,
     /** A person's usage and limits, for their account; an admin has none. */
     async status(user: User): Promise<QuotaStatus> {
-      const quotas = user.role === 'admin' ? NO_QUOTAS : getSettings(db).quotas;
+      const quotas = isAdmin(user) ? NO_QUOTAS : getSettings(db).quotas;
       return { usage: await usage(user.id), quotas };
     },
     /** Refuses with 413 (storage) or 403 (a count) and the words why, when adding goes over. */
