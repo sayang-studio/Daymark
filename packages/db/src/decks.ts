@@ -15,7 +15,7 @@ import type {
   MemberDeck,
   ThemeOverride,
 } from '@daymark/core';
-import { and, asc, eq, inArray, isNull, max, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, max, or, sql, type SQLWrapper } from 'drizzle-orm';
 
 import type { Db } from './client';
 import { deckRole, insertMember, memberDeckIds, memberships, reachDeck } from './members';
@@ -861,16 +861,30 @@ export function reorderEvents(db: Db, userId: string, deckId: string, ids: strin
 
 /**
  * The uploads under `folder` that some moment still shows (`uploads/<owner>/<id>` keys): when an
- * account goes, the decks it shared with others may still use its pictures (M23).
+ * account goes, the decks it shared with others may still use its pictures (M23). Counting before
+ * it goes, `leaving` names the account: decks it alone owns go with it, so they keep nothing.
  */
-export function uploadsInUse(db: Db, folder: string): Set<string> {
+export function uploadsInUse(
+  db: Db,
+  folder: string,
+  { leaving }: { leaving?: string } = {},
+): Set<string> {
+  const stays = (deckId: SQLWrapper) =>
+    leaving === undefined
+      ? undefined
+      : sql`${deckId} not in (
+          select d.id from decks d where d.owner_id = ${leaving} and not exists (
+            select 1 from deck_members m
+            where m.deck_id = d.id and m.role = 'owner' and m.user_id <> ${leaving}))`;
   const rows = db
     .select({ key: sql<string>`json_extract(${images.source}, '$.key')` })
     .from(images)
+    .innerJoin(events, eq(events.id, images.eventId))
     .where(
       and(
         sql`json_extract(${images.source}, '$.kind') = 'upload'`,
         sql`json_extract(${images.source}, '$.key') LIKE ${`${folder}/%`}`,
+        stays(events.deckId),
       ),
     )
     .all();
@@ -882,6 +896,7 @@ export function uploadsInUse(db: Db, folder: string): Set<string> {
       and(
         sql`json_extract(${deckImages.source}, '$.kind') = 'upload'`,
         sql`json_extract(${deckImages.source}, '$.key') LIKE ${`${folder}/%`}`,
+        stays(deckImages.deckId),
       ),
     )
     .all();
@@ -889,7 +904,12 @@ export function uploadsInUse(db: Db, folder: string): Set<string> {
   const waiting = db
     .select({ key: sql<string>`json_extract(${guestPosts.photo}, '$.key')` })
     .from(guestPosts)
-    .where(sql`json_extract(${guestPosts.photo}, '$.key') LIKE ${`${folder}/%`}`)
+    .where(
+      and(
+        sql`json_extract(${guestPosts.photo}, '$.key') LIKE ${`${folder}/%`}`,
+        stays(guestPosts.deckId),
+      ),
+    )
     .all();
   return new Set([...rows, ...behind, ...waiting].map((r) => r.key));
 }

@@ -233,7 +233,7 @@ type Kept = Pick<PeopleOptions, 'db' | 'store'>;
 
 /** The files that go with an account: its uploads, but none a deck shared with others still shows. */
 async function uploadsOf({ db, store }: Kept, id: string): Promise<string[]> {
-  const kept = uploadsInUse(db, uploadFolder(id));
+  const kept = uploadsInUse(db, uploadFolder(id), { leaving: id });
   const files = store ? await store.list(uploadFolder(id)) : [];
   return files.filter((key) => !kept.has(key.split('/').slice(0, 3).join('/')));
 }
