@@ -347,6 +347,9 @@ summary marks. `apps/server/src/moderation.ts` has the signed-in report routes (
 never a token), the admins' queue under `/api/admin/reports`, `quotaGuard` (usage from the
 store's `sizes` of `uploads/<user>/` and the decks a person made, checked before a deck, upload or
 import) and `sendReportSummaries`, which runs after the reminders on the same timer and alarm.
+`quotaGuard` asks the account itself whether it is an admin's, since a token acts as an ordinary
+person; a token, the Android app's included, may read `/api/account/usage` and nothing else under
+the account.
 
 ## Security
 

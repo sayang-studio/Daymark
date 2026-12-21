@@ -100,6 +100,13 @@ export const NO_QUOTAS: Quotas = { storageMb: null, decks: null, photos: null, v
 
 const MB = 1024 * 1024;
 
+/**
+ * How to make room, wherever a limit shows. Uploads nothing shows any more are deleted a week
+ * after they were made at the earliest (`sweepUploads` in the server), and count until then.
+ */
+export const MAKE_ROOM =
+  'Delete photographs or decks you no longer need: their room comes back in about a week.';
+
 /** Bytes as people read them: `412 MB`, `1.2 GB`, `640 KB`. */
 export function formatBytes(bytes: number): string {
   if (bytes >= 1024 * MB) return `${(bytes / 1024 / MB).toFixed(1).replace(/\.0$/, '')} GB`;
@@ -128,13 +135,13 @@ export function quotaProblem(
   },
 ): string | null {
   if (adding.deck && quotas.decks !== null && usage.decks + 1 > quotas.decks) {
-    return `You have ${String(usage.decks)} of ${String(quotas.decks)} decks. Delete one or ask an admin for more.`;
+    return `You have ${String(usage.decks)} of ${String(quotas.decks)} decks. Delete one to make room.`;
   }
   if (adding.video && quotas.videos !== null && usage.videos + 1 > quotas.videos) {
-    return `You have ${String(usage.videos)} of ${String(quotas.videos)} videos. Remove one or ask an admin for more.`;
+    return `You have ${String(usage.videos)} of ${String(quotas.videos)} videos. ${MAKE_ROOM}`;
   }
   if (adding.photo && quotas.photos !== null && usage.photos + 1 > quotas.photos) {
-    return `You have ${String(usage.photos)} of ${String(quotas.photos)} photographs. Ask an admin for more.`;
+    return `You have ${String(usage.photos)} of ${String(quotas.photos)} photographs. ${MAKE_ROOM}`;
   }
   if (adding.bytes !== undefined && quotas.storageMb !== null) {
     const limit = quotas.storageMb * MB;
@@ -144,7 +151,7 @@ export function quotaProblem(
         (adding.file ?? (adding.video ? 'video' : 'photo')) === 'video'
           ? 'This video'
           : 'This photograph';
-      return `${what} would go over your storage: ${formatBytes(left)} left of ${formatBytes(limit)}. Ask an admin for more room.`;
+      return `${what} would go over your storage: ${formatBytes(left)} left of ${formatBytes(limit)}. ${MAKE_ROOM}`;
     }
   }
   return null;

@@ -203,6 +203,30 @@ describe('the app’s token', () => {
     ).toBe(403);
   });
 
+  it('reads how much room its person has left, and keeps an admin free of limits', async () => {
+    await call('/api/settings', {
+      method: 'PATCH',
+      as: admin,
+      json: { quotas: { storageMb: 30, decks: 1, photos: null, videos: null } },
+    });
+    const anas = await appToken(ana);
+    const admins = await appToken(admin);
+    expect((await call('/api/account/usage', { token: anas })).body).toMatchObject({
+      usage: { decks: 0 },
+      quotas: { storageMb: 30 },
+    });
+    expect((await call('/api/account/usage', { token: admins })).body).toMatchObject({
+      quotas: { storageMb: null, decks: null },
+    });
+    const deck = (token: string) =>
+      call('/api/decks', { method: 'POST', token, json: { name: 'Winter' } });
+    expect([(await deck(admins)).status, (await deck(admins)).status]).toEqual([201, 201]);
+    expect([(await deck(anas)).status, (await deck(anas)).status]).toEqual([201, 403]);
+    // Nothing else under the account, and nothing but reading.
+    expect((await call('/api/account/removal', { token: anas })).status).toBe(403);
+    expect((await call('/api/account/usage', { method: 'POST', token: anas })).status).toBe(403);
+  });
+
   it('is listed under Access tokens by the phone’s name, and can be signed out there', async () => {
     const token = await appToken(ana);
     const list = (await call('/api/tokens', { as: ana })).body as ApiToken[];

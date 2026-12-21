@@ -89,8 +89,12 @@ const SESSION_ONLY = [
   /^\/api\/import(\/|$)/,
 ];
 
+/** What a person keeps here and how much room is left: the Android app shows it. */
+const USAGE = '/api/account/usage';
+
 /** Whether a token of `scope` may make this request; `read` only looks. */
 export function tokenMayReach(scope: TokenScope, method: string, path: string): boolean {
+  if (path === USAGE) return method === 'GET' || method === 'HEAD';
   if (SESSION_ONLY.some((pattern) => pattern.test(path))) return false;
   return scope === 'write' || method === 'GET' || method === 'HEAD';
 }

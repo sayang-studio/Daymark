@@ -1,5 +1,5 @@
 // The account's “Your storage” (M38): what this person keeps here, against the quotas admins set.
-import { formatBytes, type QuotaStatus } from '@daymark/core';
+import { MAKE_ROOM, formatBytes, hasQuotas, type QuotaStatus } from '@daymark/core';
 import { useEffect, useState } from 'react';
 
 import { api } from './api';
@@ -64,7 +64,7 @@ export function StoragePanel() {
       </dl>
       <p className="hint" style={{ margin: 0 }}>
         Photographs you upload count here, whichever deck shows them.
-        {limit !== null || quotas.decks !== null ? ' Ask an admin for more room.' : ''}
+        {hasQuotas(quotas) ? ` ${MAKE_ROOM}` : ''}
       </p>
     </section>
   );
