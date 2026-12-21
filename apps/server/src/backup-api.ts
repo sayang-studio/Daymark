@@ -69,6 +69,9 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 /** Wraps a control so a backup runs one at a time and every outcome is recorded. */
 export function backups(control: BackupControl | null): Backups {
   let running: Promise<BackupRecord> | null = null;
+  let startedAt = 0;
+  // A run that never ends (a stalled request) mustn't stop every backup after it.
+  const STALE = 15 * 60_000;
   return {
     control,
     async status() {
@@ -96,6 +99,8 @@ export function backups(control: BackupControl | null): Backups {
     },
     run() {
       if (!control) return Promise.reject(new Error('This Daymark makes no backups.'));
+      if (running && control.now() - startedAt > STALE) running = null;
+      startedAt = running ? startedAt : control.now();
       running ??= (async () => {
         const at = control.now();
         const { lastGood } = await control.load();

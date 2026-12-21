@@ -60,27 +60,23 @@ function* dumpLines(run: SqlRun): Generator<string> {
   yield 'COMMIT;\n';
 }
 
-/** The dump gzipped as it is written. */
+/**
+ * The dump, gzipped. The database is read to the end first: a Durable Object's cursor must not
+ * wait across the compression's turns, which left the first live backup hanging (2026-12-21).
+ */
 async function gzippedDump(run: SqlRun): Promise<Uint8Array> {
-  const lines = dumpLines(run);
   const encoder = new TextEncoder();
-  const source = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      // Some hundred lines a chunk keeps the stream busy without holding much at once.
-      let chunk = '';
-      for (let i = 0; i < 200; i++) {
-        const next = lines.next();
-        if (next.done) {
-          if (chunk) controller.enqueue(encoder.encode(chunk));
-          controller.close();
-          return;
-        }
-        chunk += next.value;
-      }
-      controller.enqueue(encoder.encode(chunk));
-    },
-  });
-  const zipped = source.pipeThrough(new CompressionStream('gzip'));
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let chunk = '';
+  for (const line of dumpLines(run)) {
+    chunk += line;
+    if (chunk.length > 64_000) {
+      chunks.push(encoder.encode(chunk));
+      chunk = '';
+    }
+  }
+  chunks.push(encoder.encode(chunk));
+  const zipped = new Blob(chunks).stream().pipeThrough(new CompressionStream('gzip'));
   return new Uint8Array(await new Response(zipped).arrayBuffer());
 }
 
@@ -119,6 +115,8 @@ export type CloudBackupOptions = {
   keepDays?: number;
   /** At most this many photographs copied a run, to stay within a Worker's limits. */
   maxCopies?: number;
+  /** Says how far a run got, for the Worker's log. */
+  log?: (line: string) => void;
 };
 
 const folderOf = (key: string) => key.slice(0, key.lastIndexOf('/'));
@@ -135,6 +133,7 @@ export async function runCloudBackup(options: CloudBackupOptions): Promise<Cloud
   const key = `db/${backupStamp(now)}.sql.gz`;
   const dump = await gzippedDump(run);
   await target.put(key, dump, 'application/gzip');
+  options.log?.(`Backup: wrote ${key} (${String(dump.byteLength)} bytes)`);
   const maxCopies = options.maxCopies ?? 500;
 
   const source = new Set<string>();
@@ -160,6 +159,7 @@ export async function runCloudBackup(options: CloudBackupOptions): Promise<Cloud
     copied++;
   }
 
+  options.log?.(`Backup: copied ${String(copied)} photograph files, ${String(pending)} wait`);
   const missing = [...copy].filter((k) => !source.has(k));
   const shown = inUse([...new Set(missing.map(folderOf))]);
   let restored = 0;
