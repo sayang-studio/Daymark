@@ -547,9 +547,9 @@ in the Worker's settings in the Cloudflare dashboard, where they stay across dep
 (`keep_vars`), or as secrets with `wrangler secret put`. The
 `DAYMARK_DATA_DIR`, storage and proxy variables don't apply, since the bindings take their place
 and Cloudflare gives the visitor's address. The `DAYMARK_SMTP_*` variables don't apply either: the Worker
-sends mail through Cloudflare Email Sending instead. Set up a sending domain in Email Sending,
-uncomment the `send_email` binding in `wrangler.jsonc` and set `DAYMARK_MAIL_FROM` to an address on
-that domain; without them, nothing is mailed and admins copy password links by hand. On the Workers
+sends mail through Cloudflare Email Sending instead. Set up a sending domain in Email Sending
+and set `DAYMARK_MAIL_FROM` to an address on that domain (`wrangler.jsonc` has the `send_email`
+binding); without it, nothing is mailed and admins copy password links by hand. On the Workers
 Free plan, Email Sending only delivers to addresses you verified. Without mail, people join by
 invitation (and may then sign in with a provider too). The provider keys (`DAYMARK_GOOGLE_CLIENT_ID`
 and the rest) work as in Docker; set them as secrets. `DAYMARK_UNSPLASH_KEY` and

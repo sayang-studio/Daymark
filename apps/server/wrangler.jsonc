@@ -20,9 +20,9 @@
   // once your account has Media Transformations. Without it, video uploads stay off.
   // "media": { "binding": "VIDEO" },
   // Mail (M38) through Cloudflare Email Sending: password links, reminders and the admins' daily
-  // summary of reports. Uncomment once a sending domain is set up in Email Sending, and set
-  // DAYMARK_MAIL_FROM to an address on it. Without the binding, the Worker sends no mail.
-  // "send_email": [{ "name": "EMAIL" }],
+  // summary of reports. It sends only once DAYMARK_MAIL_FROM names an address on a domain set up
+  // in Email Sending; until then the Worker sends nothing and says so in its log.
+  "send_email": [{ "name": "EMAIL" }],
   "observability": { "enabled": true },
   // One address only: Daymark builds links and cookies for DAYMARK_BASE_URL, so the Worker answers
   // on your own domain, not also on workers.dev or preview addresses. Without a domain, set both
