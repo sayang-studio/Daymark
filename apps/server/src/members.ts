@@ -175,7 +175,7 @@ export function memberApi({
         429,
       );
     }
-    const uncountAddress = mailer ? inviteMails.fail(email) : null;
+    if (mailer) inviteMails.fail(email);
     const { invite, link } = await makeInvite(c, role, mailer ? email : null);
     if (!mailer) return c.json({ invite, link, mailed: false }, 201);
     const deck = getDeck(db, c.get('user').id, deckId(c));
@@ -191,8 +191,8 @@ export function memberApi({
         }),
       );
     } catch {
+      inviteMails.release(email);
       withdrawDeckInvite(db, deckId(c), invite.id);
-      uncountAddress?.();
       if (mailId) uncountInviteMail(db, mailId);
       return c.json({ error: 'The mail couldn’t be sent. Try again later.' }, 502);
     }

@@ -48,7 +48,7 @@ import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 
-import { attemptLimiter } from './access';
+import { addressKey, attemptLimiter } from './access';
 import type { Mail, Mailer } from './mail';
 import { requireRole } from './members';
 import { reminderPage, type PageAssets } from './pages';
@@ -442,7 +442,7 @@ export function visitorReminderApi({
     if (input.moment && !deck.events.some((e) => e.id === input.moment && e.visible)) {
       return c.json({ error: 'Not found' }, 404);
     }
-    const ip = visitorIp(c);
+    const ip = addressKey(visitorIp(c));
     if (tries.blocked(ip)) return c.json({ error: 'Too many tries. Wait a little.' }, 429);
     tries.fail(ip);
     const t = new Date(now());

@@ -3,7 +3,14 @@ import { scryptSync } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
-import { hashPassword, unlockToken, upgradedHash, validUnlock, verifyPassword } from './access';
+import {
+  addressKey,
+  hashPassword,
+  unlockToken,
+  upgradedHash,
+  validUnlock,
+  verifyPassword,
+} from './access';
 
 const SECRET = 'a-test-secret-that-is-long-enough';
 
@@ -47,5 +54,22 @@ describe('deck passwords (M46)', () => {
       false,
     );
     expect(await verifyPassword('x', ['bcrypt', 'AAAA', 'AAAA'].join('$'))).toBe(false);
+  });
+});
+
+describe('addressKey', () => {
+  it('counts IPv6 by its /64, however it is written, and IPv4 as it is', () => {
+    expect(addressKey('203.0.113.7')).toBe('203.0.113.7');
+    expect(addressKey('unknown')).toBe('unknown');
+    expect(addressKey('2001:db8:1:1::1')).toBe('2001:db8:1:1::/64');
+    expect(addressKey('2001:0DB8:0001:0001:ffff:0:0:9')).toBe('2001:db8:1:1::/64');
+    expect(addressKey('2001:db8::1')).toBe('2001:db8:0:0::/64');
+    expect(addressKey('fe80::1%en0')).toBe('fe80:0:0:0::/64');
+    expect(addressKey('::1')).toBe('0:0:0:0::/64');
+  });
+
+  it('counts an IPv4 address on a dual-stack socket as that address', () => {
+    expect(addressKey('::ffff:203.0.113.7')).toBe('203.0.113.7');
+    expect(addressKey('::ffff:cb00:7107')).toBe('203.0.113.7');
   });
 });

@@ -125,6 +125,31 @@ export function validUnlock(
 }
 
 /**
+ * What a visitor's address is counted as in a rate limit: an IPv6 address by its /64, the smallest
+ * network a provider hands out, so nobody gets fresh tries by moving within their own. Only a key:
+ * Better Auth gets the address itself and cuts it the same way.
+ */
+export function addressKey(ip: string): string {
+  const url = `http://[${ip.replace(/%.*$/, '')}]/`;
+  if (!ip.includes(':') || !URL.canParse(url)) return ip;
+  // The URL parser writes every form of an address the same way: lower case, `::` for the zeros.
+  const [head = '', tail] = new URL(url).hostname.slice(1, -1).split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail ? tail.split(':') : [];
+  const zeros = Array<string>(8 - left.length - right.length).fill('0');
+  const groups = [...left, ...zeros, ...right];
+  // An IPv4 address as a dual-stack socket shows it (`::ffff:192.0.2.1`) is that IPv4 address.
+  if (groups.slice(0, 6).join(':') === '0:0:0:0:0:ffff') {
+    return groups
+      .slice(6)
+      .map((g) => parseInt(g, 16))
+      .flatMap((n) => [n >> 8, n & 255])
+      .join('.');
+  }
+  return `${groups.slice(0, 4).join(':')}::/64`;
+}
+
+/**
  * Counts wrong passwords per visitor and deck in memory: `limit` tries per `windowMs`. Enough to
  * stop guessing on a single server; restarts reset it.
  */
@@ -136,21 +161,20 @@ export function attemptLimiter(limit = 10, windowMs = 15 * 60 * 1000, now = () =
       if (!entry || entry.until <= now()) return false;
       return entry.count >= limit;
     },
-    /** Counts one, and answers how to take exactly that one back. */
-    fail(key: string): () => void {
+    fail(key: string): void {
       const t = now();
-      let entry = seen.get(key);
-      if (!entry || entry.until <= t) {
-        entry = { count: 0, until: t + windowMs };
-        seen.set(key, entry);
-      }
-      const counted = entry;
-      counted.count++;
+      const entry = seen.get(key);
+      if (!entry || entry.until <= t) seen.set(key, { count: 1, until: t + windowMs });
+      else entry.count++;
       // Keep the map small: forget old entries now and then.
       if (seen.size > 10_000) {
         for (const [k, v] of seen) if (v.until <= t) seen.delete(k);
       }
-      return () => void counted.count--;
+    },
+    /** Takes one back, when what was counted beforehand came to nothing. */
+    release(key: string): void {
+      const entry = seen.get(key);
+      if (entry && entry.count > 0) entry.count--;
     },
     clear(key: string): void {
       seen.delete(key);

@@ -736,6 +736,17 @@ describe('changing one’s email with mail (M46)', () => {
     expect(sent.filter((m) => m.subject.startsWith('Confirm your new email'))).toHaveLength(3);
   }, 20_000);
 
+  it('says of three addresses an hour whether they are taken, and no more', async () => {
+    await call(admin, 'PATCH', '/api/settings', { signUpDomains: ['example.com'] });
+    const change = async (email: string) =>
+      (await call(ana, 'PUT', '/api/account/email', { email, password: PASSWORD })).status;
+    // An address from the wrong domain tells nothing about accounts, so it isn't counted.
+    for (let i = 0; i < 4; i++) expect(await change('ana@elsewhere.test')).toBe(400);
+    for (let i = 0; i < 3; i++) expect(await change('cy@example.com')).toBe(409);
+    expect(await change('cy@example.com')).toBe(429);
+    expect(await change('free@example.com')).toBe(429);
+  }, 20_000);
+
   it('never changes it through Better Auth’s own route, which asks for no password', async () => {
     const res = await app.request('/api/auth/change-email', {
       method: 'POST',

@@ -3,7 +3,7 @@ import type { DeckInvitation, DeckMember, DeckRole, Membership } from '@daymark/
 import { and, asc, count, eq, inArray, isNotNull, isNull, max, ne, or, sql } from 'drizzle-orm';
 
 import type { Db } from './client';
-import { madeByAnOwner, open } from './invites';
+import { listed, open } from './invites';
 import { deckMembers, decks, invites, users } from './schema';
 
 // Shared decks (M23). Access to a deck in the management app follows its members, never
@@ -311,7 +311,7 @@ export function listDeckInvites(db: Db, deckId: string, now: Date): DeckInvitati
   return db
     .select()
     .from(invites)
-    .where(and(eq(invites.deckId, deckId), or(open(now), and(waitingToJoin, madeByAnOwner))))
+    .where(and(eq(invites.deckId, deckId), listed(now, waitingToJoin)))
     .orderBy(asc(invites.createdAt))
     .all()
     .map(toDeckInvitation);
