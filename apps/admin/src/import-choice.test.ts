@@ -66,5 +66,10 @@ describe('import choices', () => {
       timeZone: 'Europe/Lisbon',
     };
     expect(shownTime(trip, NOW, 'en-GB')).toMatch(/^Fri,? 14 May 2027,? (at )?09:15$/);
+    const midnight = { ...trip, localDateTime: '2027-05-14T00:00' };
+    expect(shownTime(midnight, NOW, 'en-GB')).toMatch(/^Fri,? 14 May 2027$/);
+    expect(shownTime({ ...midnight, timed: true }, NOW, 'en-GB')).toMatch(
+      /^Fri,? 14 May 2027,? (at )?00:00$/,
+    );
   });
 });

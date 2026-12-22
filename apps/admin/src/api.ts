@@ -350,12 +350,13 @@ export const api = {
   duplicateDeck: (id: string) => request<MemberDeck>('POST', `/api/decks/${id}/duplicate`),
   yearReview: (year: number) => request<MemberDeck>('POST', '/api/decks/year-review', { year }),
   reorderDecks: (ids: string[]) => request<null>('PUT', '/api/decks/order', { ids }),
-  /** A deck's export file, and the name the server gave it. */
+  /** A deck's export file, the name the server gave it and whether it is too large to import. */
   exportDeck: async (id: string) => {
     const res = await fetch(`/api/decks/${id}/export`, { credentials: 'same-origin' });
     if (!res.ok) throw errorFrom(res.status, await res.json().catch(() => null));
     const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1];
-    return { blob: await res.blob(), name: name ?? 'deck.daymark.zip' };
+    const tooLarge = res.headers.get('x-daymark-too-large');
+    return { blob: await res.blob(), name: name ?? 'deck.daymark.zip', tooLarge };
   },
   importDeck: async (file: File) => {
     const res = await fetch('/api/decks/import', {

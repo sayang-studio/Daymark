@@ -56,7 +56,7 @@ export function shownTime(c: ImportCandidate, now: number, locale?: string): str
   const next = c.repeat
     ? occurrence({ ...c, repeat: c.repeat }, now).localDateTime
     : c.localDateTime;
-  const wholeDay = next.slice(11, 16) === '00:00';
+  const wholeDay = !c.timed && next.slice(11, 16) === '00:00';
   return new Intl.DateTimeFormat(locale, {
     weekday: 'short',
     day: 'numeric',

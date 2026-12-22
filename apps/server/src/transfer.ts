@@ -45,6 +45,18 @@ export const MAX_IMPORT_BYTES = 100 * 1024 * 1024;
 export const MAX_IMPORT_IMAGES = 400;
 const LIMITS = { maxEntries: 2500, maxBytes: 200 * 1024 * 1024 };
 
+/**
+ * Set on an export Daymark wouldn't take in again as one file: `size` or `photos`. The file is
+ * whole, so its owner still gets it, and is told.
+ */
+export const TOO_LARGE_HEADER = 'X-Daymark-Too-Large';
+
+/** What about an export goes over what an import takes, if anything does. */
+export function importLimit(bytes: number, photographs: number): 'size' | 'photos' | null {
+  if (bytes > MAX_IMPORT_BYTES) return 'size';
+  return photographs > MAX_IMPORT_IMAGES ? 'photos' : null;
+}
+
 const LARGEST_FIRST = [...WIDTHS].reverse();
 
 /** A file name for the download: the deck's name, kept to letters, digits and dashes. */
@@ -67,7 +79,7 @@ export async function exportArchive(
   deck: Deck,
   store: ObjectStore | null,
   now: Date,
-): Promise<Uint8Array<ArrayBuffer>> {
+): Promise<{ archive: Uint8Array<ArrayBuffer>; photographs: number }> {
   const files: ZipEntry[] = [];
   const fileOfKey = new Map<string, string>();
   const videoOfKey = new Map<string, ExportVideoFile[]>();
@@ -119,7 +131,10 @@ export async function exportArchive(
     (image) => (image.source.kind === 'url' ? [] : (videoOfKey.get(image.source.key) ?? [])),
   );
   const json = new TextEncoder().encode(JSON.stringify(doc, null, 2));
-  return zip([{ name: 'deck.json', data: json }, ...files]);
+  return {
+    archive: zip([{ name: 'deck.json', data: json }, ...files]),
+    photographs: fileOfKey.size,
+  };
 }
 
 /** Export and import, mounted under `/api` behind sign-in. */
@@ -136,7 +151,9 @@ export function transferApi(
     requireRole(db, c, 'editor');
     const deck = getDeck(db, c.get('user').id, c.req.param('deck'));
     if (!deck) throw new HTTPException(404, { message: 'Not found' });
-    const archive = await exportArchive(deck, store, new Date());
+    const { archive, photographs } = await exportArchive(deck, store, new Date());
+    const over = importLimit(archive.byteLength, photographs);
+    if (over) c.header(TOO_LARGE_HEADER, over);
     c.header('Content-Type', 'application/zip');
     c.header('Content-Disposition', `attachment; filename="${exportFileName(deck.name)}"`);
     c.header('Cache-Control', 'no-store');
@@ -147,12 +164,16 @@ export function transferApi(
     const user = c.get('user');
     // A new deck, and each of its files, count against the importer's quota (M38).
     await quotas?.check(user, { deck: true });
-    // Each photograph counts one, as an upload would; a clip counts its moment as one video.
+    // Each photograph counts one, as an upload would, and so does each video: its poster counts
+    // as the video it belongs to, and the clips beside it only for their bytes.
     const allow = quotas
       ? (n: number) => quotas.check(user, { bytes: n, photo: true, file: 'photo' })
       : undefined;
+    const allowPoster = quotas
+      ? (n: number) => quotas.check(user, { bytes: n, video: true, file: 'video' })
+      : undefined;
     const allowClip = quotas
-      ? (n: number, first: boolean) => quotas.check(user, { bytes: n, video: first, file: 'video' })
+      ? (n: number) => quotas.check(user, { bytes: n, file: 'video' })
       : undefined;
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     // Unpack only what the deck names: first `deck.json`, then its photographs.
@@ -202,35 +223,37 @@ export function transferApi(
     // Each file once, in the importer's own upload folder; undone if anything fails.
     const keyOfFile = new Map<string, string>();
     try {
+      const videoOfFile = new Map<string, NonNullable<ExportImage['video']>>();
+      for (const i of all) {
+        if (i.source.kind !== 'file' || !i.video || videoOfFile.has(i.source.file)) continue;
+        const playable = i.video.files.filter((clip) => {
+          const data = files.get(clip.file);
+          return data && data.byteLength <= MAX_VIDEO_BYTES && containerOf(data) === clip.format;
+        });
+        if (playable.length > 0) videoOfFile.set(i.source.file, { ...i.video, files: playable });
+      }
+      const videoOfKey = new Map<string, ImageInput['video']>();
       for (const file of wanted) {
         const data = files.get(file);
         if (!data) continue;
-        keyOfFile.set(file, (await save(uploadFolder(user.id), data, allow)).key);
-      }
-      // The clips go in as they are, beside their poster: no ffmpeg needed to import one.
-      const videoOfKey = new Map<string, ImageInput['video']>();
-      for (const i of all) {
-        if (i.source.kind !== 'file' || !i.video) continue;
-        const key = keyOfFile.get(i.source.file);
-        if (!key || videoOfKey.has(key) || !store) continue;
-        const kept = [];
-        for (const clip of i.video.files) {
-          const data = files.get(clip.file);
-          if (!data || data.byteLength > MAX_VIDEO_BYTES || containerOf(data) !== clip.format) {
-            continue;
-          }
-          await allowClip?.(data.byteLength, kept.length === 0);
-          await store.put(videoKey(key, clip.size, clip.format), data, VIDEO_TYPES[clip.format]);
-          kept.push(clip);
+        const video = store ? videoOfFile.get(file) : undefined;
+        const { key } = await save(uploadFolder(user.id), data, video ? allowPoster : allow);
+        keyOfFile.set(file, key);
+        if (!video || !store) continue;
+        // The clips go in as they are, straight after their poster: no ffmpeg needed to import
+        // one, and the next photograph's count finds a video here, not one more photograph.
+        for (const clip of video.files) {
+          const body = files.get(clip.file);
+          if (!body) continue;
+          await allowClip?.(body.byteLength);
+          await store.put(videoKey(key, clip.size, clip.format), body, VIDEO_TYPES[clip.format]);
         }
-        if (kept.length > 0) {
-          videoOfKey.set(key, {
-            kind: i.video.kind,
-            seconds: i.video.seconds,
-            sizes: [...new Set(kept.map((c) => c.size))],
-            formats: [...new Set(kept.map((c) => c.format))],
-          });
-        }
+        videoOfKey.set(key, {
+          kind: video.kind,
+          seconds: video.seconds,
+          sizes: [...new Set(video.files.map((c) => c.size))],
+          formats: [...new Set(video.files.map((c) => c.format))],
+        });
       }
       const image = (i: ExportImage): ImageInput[] => {
         const details = {
