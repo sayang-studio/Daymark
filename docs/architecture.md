@@ -295,7 +295,11 @@ token. Codes (`app_codes`) and tokens (`api_tokens`, kind `app`) are stored hash
 as a read-and-write access token, ends after 90 days without use, with a password reset, with a password change or sign-out that
 ends other sessions, or by
 `DELETE /api/app/session`, and shows under Access tokens. `/api/instance` says `appSignIn`, so the
-app can tell a server too old for it.
+app can tell a server too old for it. A server on the local network needs Android 17's own
+permission (`ACCESS_LOCAL_NETWORK`, shown as “Nearby devices”) since the app targets SDK 37:
+`apps/mobile/src/platform/network.ts` asks for it only then, never for a public
+address. Without it, a server of one's own that doesn't answer brings up a note about that setting
+(`src/screens/NetworkHint.tsx`).
 
 Without an account (M53) the app keeps decks of its own in `phone/decks.json` and their
 photographs in `phone/photos/` in its files, checked by the core schemas, as images with an
