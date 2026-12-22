@@ -352,7 +352,9 @@ function nextOf(
     first + MAX_DAYS,
     Math.max(today, first) + 7 * interval * (without.size + 2),
   );
-  for (let day = first; day <= last && done < count; day++) {
+  // Only a count needs the times already gone.
+  const from = count === Infinity ? Math.max(first, today) : first;
+  for (let day = from; day <= last && done < count; day++) {
     // The first time always counts, also on a day the rule doesn't name.
     if (day !== first && !on(day)) continue;
     done++;
