@@ -385,14 +385,14 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   };
 
   // A moment's own page (M15) names it in the path. A number there would open whichever moment has
-  // that place by then, so its other moments go by id.
+  // that place by then, so its other moments go by id; a covered one has none here (coveredMoment).
   const ownPage = moments.some(isOwnPage);
   const addressOf = (i: number) => {
     const moment = moments[i];
-    if (!ownPage || !moment) return `#${String(i + 1)}`;
+    if (!ownPage || !moment?.dataset.id) return `#${String(i + 1)}`;
     return isOwnPage(moment)
       ? location.pathname + location.search
-      : `#${encodeURIComponent(moment.dataset.id ?? '')}`;
+      : `#${encodeURIComponent(moment.dataset.id)}`;
   };
 
   const setActive = (i: number) => {
