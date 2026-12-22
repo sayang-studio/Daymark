@@ -78,7 +78,7 @@ export function revealReload(last: Reload | null, t: number): Reload | null {
 }
 
 /** A reload that waits its turn: a page asks once for each reveal, so it keeps at it itself. */
-let waiting: ReturnType<typeof window.setTimeout> | null = null;
+let waiting: number | null = null;
 
 /**
  * Loads the page again for a reveal, a moment after it so a server clock a little behind has
