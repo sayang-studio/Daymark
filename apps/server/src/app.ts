@@ -1436,15 +1436,21 @@ export function createApp({
 
   // Sign-in and confirming links mailed to one address, however many places ask (the limit per IP
   // Better Auth keeps stays too). The window is as long as a sign-in link lives, so whoever is past
-  // it still has one that works; each kind counts alone, for the same reason. Past it the answer
-  // looks the same and nothing is sent. Sign-up isn't counted here: refusing one would leave an
+  // it was sent one that still works, unless it was used; each kind counts alone. What wasn't
+  // accepted isn't counted. Past the cap the answer looks the same and nothing is sent. Sign-up isn't counted here: refusing one would leave an
   // earlier, unconfirmed sign-up by someone else in place of the address owner's.
   const linkMails = attemptLimiter(3, MAGIC_LINK_MINUTES * 60_000, now);
-  const maySendLink = (kind: 'sign-in' | 'confirm', email: string) => {
+  const sendLink = async (
+    kind: 'sign-in' | 'confirm',
+    email: string,
+    send: () => Promise<Response>,
+  ) => {
     const address = `${kind}:${email.trim().toLowerCase()}`;
-    if (linkMails.blocked(address)) return false;
+    if (linkMails.blocked(address)) return Response.json({ status: true });
     linkMails.fail(address);
-    return true;
+    const res = await send();
+    if (!res.ok) linkMails.release(address);
+    return res;
   };
 
   // Asking for a password link by mail works only when mail is configured; the link always opens
@@ -1536,16 +1542,13 @@ export function createApp({
     if (!mailer) return c.json({ error: 'Not found' }, 404);
     // Anything but the address is dropped: where the link leads is the server's to say.
     const { email } = await body(c, z.object({ email: z.email().max(254) }));
-    if (!maySendLink('sign-in', email)) return c.json({ status: true });
-    return forward(
-      c,
-      jsonRequest(c, '/api/auth/sign-in/magic-link', {
-        email: email.trim().toLowerCase(),
-        callbackURL: '/app',
-        newUserCallbackURL: '/app/start',
-        errorCallbackURL: SIGN_IN_PAGE,
-      }),
-    );
+    const request = jsonRequest(c, '/api/auth/sign-in/magic-link', {
+      email: email.trim().toLowerCase(),
+      callbackURL: '/app',
+      newUserCallbackURL: '/app/start',
+      errorCallbackURL: SIGN_IN_PAGE,
+    });
+    return sendLink('sign-in', email, () => forward(c, request));
   });
   // A sign-in link whose account may not sign in yet (approval, or an address to confirm) ends on
   // the sign-in page with the reason, as a provider's callback does, not on a JSON answer.
@@ -1566,14 +1569,11 @@ export function createApp({
   app.post('/api/auth/send-verification-email', async (c) => {
     if (!mailer) return c.json({ error: 'Not found' }, 404);
     const { email } = await body(c, z.object({ email: z.email().max(254) }));
-    if (!maySendLink('confirm', email)) return c.json({ status: true });
-    return forward(
-      c,
-      jsonRequest(c, '/api/auth/send-verification-email', {
-        email: email.trim().toLowerCase(),
-        callbackURL: `${SIGN_IN_PAGE}?confirmed=1`,
-      }),
-    );
+    const request = jsonRequest(c, '/api/auth/send-verification-email', {
+      email: email.trim().toLowerCase(),
+      callbackURL: `${SIGN_IN_PAGE}?confirmed=1`,
+    });
+    return sendLink('confirm', email, () => forward(c, request));
   });
 
   // Google, Facebook and GitHub (M35): only those with keys, and always back to the app.

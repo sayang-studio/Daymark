@@ -26,6 +26,8 @@ let close: () => void;
 let auth: Auth;
 let app: ReturnType<typeof createApp>;
 let sent: Mail[];
+/** The mail server is down. */
+let mailDown: boolean;
 let clock: number;
 let admin: Who;
 
@@ -128,10 +130,12 @@ async function withGithub(cookie: string | null = null, path = '/api/auth/sign-i
 function start({ mail = true }: { mail?: boolean } = {}) {
   ({ db, close } = openDatabase({ path: ':memory:' }));
   sent = [];
+  mailDown = false;
   clock = Date.UTC(2031, 5, 1);
   const mailer = mail
     ? {
         send: (m: Mail) => {
+          if (mailDown) return Promise.reject(new Error('down'));
           sent.push(m);
           return Promise.resolve();
         },
@@ -1096,6 +1100,16 @@ describe('adding someone to a deck by email', () => {
     );
     expect(all.filter((r) => r.status === 201)).toHaveLength(3);
     expect(linksTo('lou@example.com')).toHaveLength(3);
+  });
+
+  it('doesn’t count invitations that could not be mailed', async () => {
+    const deck = await deckOf(admin);
+    mailDown = true;
+    for (let i = 0; i < 4; i++) {
+      expect((await invite(admin, deck, 'lou@example.com')).status).toBe(502);
+    }
+    mailDown = false;
+    expect((await invite(admin, deck, 'lou@example.com')).status).toBe(201);
   });
 
   it('keeps the inviter’s name and the deck’s to one line in the mail', async () => {

@@ -339,6 +339,8 @@ describe('deck invitations', () => {
     db.run(sql`update users set banned = 1 where id = ${ana.id}`);
     expect(findDeckInvite(db, 'by-ana', now)).toBeNull();
     expect(joinDeck(db, 'by-ana', dot.id, now)).toBeNull();
+    // Another owner still sees it, and can withdraw it.
+    expect(listDeckInvites(db, deck.id, now)).toHaveLength(1);
     db.run(sql`update users set banned = 0 where id = ${ana.id}`);
     expect(findDeckInvite(db, 'by-ana', now)).not.toBeNull();
   });

@@ -171,6 +171,11 @@ export function attemptLimiter(limit = 10, windowMs = 15 * 60 * 1000, now = () =
         for (const [k, v] of seen) if (v.until <= t) seen.delete(k);
       }
     },
+    /** Takes one back, when what was counted beforehand came to nothing. */
+    release(key: string): void {
+      const entry = seen.get(key);
+      if (entry && entry.count > 0) entry.count--;
+    },
     clear(key: string): void {
       seen.delete(key);
     },

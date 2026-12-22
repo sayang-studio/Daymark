@@ -169,6 +169,7 @@ export function memberApi({
         }),
       );
     } catch {
+      inviteMails.release(email);
       withdrawDeckInvite(db, deckId(c), invite.id);
       return c.json({ error: 'The mail couldn’t be sent. Try again later.' }, 502);
     }

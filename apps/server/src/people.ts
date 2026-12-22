@@ -537,14 +537,6 @@ export function accountApi({ db, auth, body, mailer, store, adminsOneAtATime }: 
     const next = email.trim().toLowerCase();
     const taken = () =>
       c.json({ error: 'An account already uses that email', code: 'email-taken' }, 409);
-    // Counted before looking, so nobody can go through addresses to see which have an account.
-    if (mailer && next !== me.email) {
-      if (changeMails.blocked(me.id)) {
-        return c.json({ error: 'Too many changes. Wait an hour and try again.' }, 429);
-      }
-      changeMails.fail(me.id);
-    }
-    if (next !== me.email && emailTaken(db, next)) return taken();
     // Admins pick whom to let in, so the instance's email domains bind everyone else (M46).
     if (next !== me.email && me.role !== 'admin') {
       if (!domainAllowed(next, getSettings(db).signUpDomains)) {
@@ -554,6 +546,14 @@ export function accountApi({ db, auth, body, mailer, store, adminsOneAtATime }: 
         );
       }
     }
+    // Counted before looking, so nobody can go through addresses to see which have an account.
+    if (mailer && next !== me.email) {
+      if (changeMails.blocked(me.id)) {
+        return c.json({ error: 'Too many changes. Wait an hour and try again.' }, 429);
+      }
+      changeMails.fail(me.id);
+    }
+    if (next !== me.email && emailTaken(db, next)) return taken();
     // With mail, the address changes only once a link sent to it is opened (M46).
     if (mailer && next !== me.email) {
       await auth.api.changeEmail({

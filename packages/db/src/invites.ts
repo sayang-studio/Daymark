@@ -1,6 +1,6 @@
 // Queries for invitations, to the instance and to a deck.
 import type { DeckRole, UserRole } from '@daymark/core';
-import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, or, sql, type SQL } from 'drizzle-orm';
 
 import type { Db } from './db';
 import { invites } from './schema';
@@ -48,20 +48,29 @@ export function createInvite(
 
 /**
  * A deck's link (M23) works only while the person who made it is still an owner of the deck:
- * removing, demoting or deleting them closes their links too, and so does disabling their account,
- * until it is enabled again. An admin's invitation closes with a disabled account as well.
+ * removing, demoting or deleting them closes their links too.
  */
-export const madeByAnOwner = sql`(${invites.deckId} IS NULL OR EXISTS (SELECT 1 FROM deck_members m WHERE m.deck_id = ${invites.deckId} AND m.user_id = ${invites.createdBy} AND m.role = 'owner')) AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = ${invites.createdBy} AND coalesce(u.banned, 0) = 1)`;
+const ownersLink = sql`(${invites.deckId} IS NULL OR EXISTS (SELECT 1 FROM deck_members m WHERE m.deck_id = ${invites.deckId} AND m.user_id = ${invites.createdBy} AND m.role = 'owner'))`;
+
+/** Disabling an account closes its links as well, an admin's too, until it is enabled again. */
+export const madeByAnOwner = sql`${ownersLink} AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = ${invites.createdBy} AND coalesce(u.banned, 0) = 1)`;
 
 export const open = (now: Date) =>
   and(isNull(invites.usedAt), gt(invites.expiresAt, now), madeByAnOwner);
+
+/**
+ * What the lists show: also the links of a disabled account, which work again if it is enabled, so
+ * someone else can withdraw them.
+ */
+export const listed = (now: Date, orUsed?: SQL) =>
+  and(or(and(isNull(invites.usedAt), gt(invites.expiresAt, now)), orUsed), ownersLink);
 
 /** Admins' invitations nobody has accepted yet and that haven't run out, oldest first. */
 export function listOpenInvites(db: Db, now: Date): Invite[] {
   return db
     .select()
     .from(invites)
-    .where(and(open(now), isNull(invites.deckId)))
+    .where(and(listed(now), isNull(invites.deckId)))
     .orderBy(asc(invites.createdAt))
     .all()
     .map(toInvite);

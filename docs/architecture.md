@@ -443,7 +443,9 @@ requests; invitation links tighter) and per person or token after (all requests;
 imports, webhook tests, photo search, reports, invitations, joining and new tokens tighter).
 Routes keep their own narrower limits: a deck's password, greetings, guests' photos, visitors'
 reminders, the MCP endpoint. An IPv6 visitor counts by their /64 (`addressKey` in `access.ts`), as
-in Better Auth. Mail to an address someone types is also capped per address. All are fixed windows in
+in Better Auth. Invitations, reminder
+confirmations, password links, sign-in links and repeated confirmation links are also capped per
+address they go to; a changed address per account; the mail a sign-up sends only per visitor. All are fixed windows in
 memory: one server's, or the one Durable Object's on Workers, where Cloudflare may drop them when
 nobody has used the site for a minute or two.
 
