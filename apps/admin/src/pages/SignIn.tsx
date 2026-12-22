@@ -416,6 +416,8 @@ export function SignIn({
               type="email"
               autoComplete={signingUp ? 'username' : 'username webauthn'}
               required
+              // It appears only once the server asks for it: go on from there.
+              autoFocus={several}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />

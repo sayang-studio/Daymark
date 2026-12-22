@@ -17,12 +17,14 @@ const oneLine = (s: string) =>
 /**
  * A name for a mail to an address its owner may never have given us: one line, without the words a
  * mail app could turn into a link (`https://…`, `name@…`, `example.com`). Initials keep their dots,
- * and “Lisbon: 24/12, 18:30” its colons and slash.
+ * and dates and times (“Lisbon: 24.12.2026, 18:30”) theirs.
  */
 function nameWithoutLinks(name: string): string {
   const words = oneLine(name.replace(/\p{Cf}/gu, '')).split(/\s+/u);
-  const link = /\/\/|[\\@]|:(?!$|\p{N})|[.。．｡․﹒](?:\p{N}|[\p{L}\p{M}\p{N}]{2})/u;
-  return words.filter((word) => !link.test(word)).join(' ');
+  const link =
+    /\/\/|[\\@]|(?<!\p{N}):(?!$)|:(?!$|\p{N})|[.。．｡․﹒](?:\p{N}|[\p{L}\p{M}\p{N}]{2})/u;
+  const date = /^\p{N}{1,4}\.\p{N}{1,2}(?:\.\p{N}{4})?\p{P}*$/u;
+  return words.filter((word) => date.test(word) || !link.test(word)).join(' ');
 }
 
 /** The message that carries a password link, in the management app's plain words. */
@@ -94,7 +96,7 @@ export function accountExistsMail(to: string, signIn: string, host: string): Mai
       '',
       signIn,
       '',
-      'If you forgot your password, ask for a new one there. If it wasn’t you, ignore this mail: nothing has changed.',
+      'Sign in the way you did before, or with a new password if you forgot yours. If it wasn’t you, ignore this mail: nothing has changed.',
     ].join('\n'),
   };
 }

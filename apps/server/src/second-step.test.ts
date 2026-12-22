@@ -122,6 +122,26 @@ describe('a code from an authenticator app', () => {
     expect(last()).toBeGreaterThan(0);
   });
 
+  it('counts as signed in with the password alone on a device that is trusted', async () => {
+    const { uri } = await addApp(ana);
+    const first = await signIn('ana@example.com');
+    const pending = cookies(first.res).find((c) => c.startsWith('daymark.two_factor=')) ?? '';
+    const code = { code: totp(uri), trustDevice: true };
+    const done = await call(pending, 'POST', '/api/auth/two-factor/verify-totp', code);
+    const trusted = cookies(done.res).find((c) => c.startsWith('daymark.trust_device=')) ?? '';
+    db.run(sql`update users set last_sign_in_at = null`);
+    const again = await call(trusted, 'POST', '/api/auth/sign-in/email', {
+      email: 'ana@example.com',
+      password: PASSWORD,
+    });
+    expect(sessionCookie(again.res)).not.toBeNull();
+    expect(
+      db.get<{ at: number | null }>(
+        sql`select last_sign_in_at as at from users where email = 'ana@example.com'`,
+      )?.at,
+    ).toBeGreaterThan(0);
+  });
+
   it('asks for the code after the password, and keeps the app’s secret encrypted', async () => {
     const { uri, codes } = await addApp(ana);
     expect(uri).toMatch(/^otpauth:\/\/totp\/Daymark%20\(localhost\):ana%40example\.com\?/);
