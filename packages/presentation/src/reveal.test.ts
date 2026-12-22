@@ -57,7 +57,8 @@ describe('a covered moment', () => {
   it('shows the doors, when it opens and a countdown to that, and nothing of its own', () => {
     expect(html).not.toMatch(/SECRET/);
     // Not even its id, which the other moments carry for their addresses.
-    expect(html).not.toContain(`data-id="${deck.events[0]?.id ?? ''}"`);
+    expect(html).toContain('data-id="door-17"');
+    expect(html).not.toContain('door-18');
     const section = /<section class="dm-moment dm-covered[^]*?<\/section>/.exec(html)?.[0] ?? '';
     expect(section).toContain(`data-instant="${String(REVEAL)}"`);
     expect(section).toContain('data-covered');
