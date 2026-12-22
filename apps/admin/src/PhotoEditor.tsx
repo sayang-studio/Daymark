@@ -14,7 +14,7 @@ import { createPortal } from 'react-dom';
 import { api } from './api';
 import { LibraryPicker } from './LibraryPicker';
 import { PhotoSearch } from './lazy';
-import { filesThatFit, mediaUrl, videoPick } from './media';
+import { filesThatFit, mediaUrl, photoKeys, videoPick } from './media';
 import { PhotoDialog } from './PhotoDialog';
 import { useReorder } from './reorder';
 import { Icon, Photo, announce } from './ui';
@@ -148,10 +148,9 @@ export function PhotoEditor({
       );
     }
   };
-  const imageIds = images.map((i) => i.id);
-  const reorderImages = useReorder(imageIds, (ids) => {
-    const byId = new Map(images.map((i, n) => [i.id, inputs[n]]));
-    onChange(ids.flatMap((id) => byId.get(id) ?? []));
+  const keys = photoKeys(images);
+  const reorderImages = useReorder(keys, (order) => {
+    onChange(order.flatMap((key) => inputs[keys.indexOf(key)] ?? []));
   });
 
   const err = (key: string) =>
@@ -174,7 +173,7 @@ export function PhotoEditor({
       {images.length > 0 ? (
         <ul className="images" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {images.map((image, i) => (
-            <li key={image.id} className="img" {...reorderImages.itemProps(image.id)}>
+            <li key={keys[i]} className="img" {...reorderImages.itemProps(keys[i] ?? '')}>
               <button
                 type="button"
                 className="open"
@@ -192,7 +191,7 @@ export function PhotoEditor({
                 onKeyDown={(e) => {
                   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
                     e.preventDefault();
-                    reorderImages.move(image.id, e.key === 'ArrowLeft' ? -1 : 1);
+                    reorderImages.move(keys[i] ?? '', e.key === 'ArrowLeft' ? -1 : 1);
                   }
                 }}
               >

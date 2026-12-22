@@ -73,29 +73,29 @@ test('photos past what a memory holds are named, and the album is put in order',
   );
   await expect(memory.getByText('40 of 40')).toBeVisible();
 
-  await memory.getByRole('button', { name: 'Remove photo 2 from the day' }).press('Alt+ArrowLeft');
-  await expect(
-    memory.getByRole('button', { name: /^Photo 1 from the day: Box 2\./ }),
-  ).toBeVisible();
+  // Two presses in a row move the same photo two places: focus goes with it, a save later too.
+  const first = memory.getByRole('button', { name: 'Remove photo 1 from the day' });
+  await memory.getByRole('button', { name: 'Remove photo 3 from the day' }).focus();
+  await page.keyboard.press('Alt+ArrowLeft');
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(first).toBeFocused();
   await expect(page.getByRole('status').filter({ hasText: 'All changes saved' })).toBeVisible();
-  const saved = (await owner.deck(deck.id)) as unknown as {
-    events: { memory?: { images: { alt?: string }[] } }[];
+  const order = async () => {
+    const saved = (await owner.deck(deck.id)) as unknown as {
+      events: { memory?: { images: { alt?: string }[] } }[];
+    };
+    return saved.events[0]?.memory?.images.slice(0, 3).map((i) => i.alt);
   };
-  expect(saved.events[0]?.memory?.images.slice(0, 3).map((i) => i.alt)).toEqual([
-    'Box 2',
-    'Box 1',
-    'Box 3',
-  ]);
+  await expect.poll(order).toEqual(['Box 3', 'Box 1', 'Box 2']);
+  await expect(first).toBeFocused();
 
-  // The ids are the server's by now, so a drag right after a save moves the right photo.
+  // And with the mouse.
   await mouseDrag(
     page,
-    memory.getByRole('button', { name: /^Photo 3 from the day: Box 3\./ }),
-    memory.getByRole('button', { name: /^Photo 1 from the day: Box 2\./ }),
-  );
-  await expect(
+    memory.getByRole('button', { name: /^Photo 3 from the day: Box 2\./ }),
     memory.getByRole('button', { name: /^Photo 1 from the day: Box 3\./ }),
-  ).toBeVisible();
+  );
+  await expect.poll(order).toEqual(['Box 2', 'Box 3', 'Box 1']);
 });
 
 test('a print refused at the last moment says why instead of saving the refusal', async ({

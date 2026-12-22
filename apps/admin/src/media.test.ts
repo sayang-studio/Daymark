@@ -1,7 +1,7 @@
 // Tests for picked files: a clip and its still (M27), and those there is no room for.
 import { describe, expect, it } from 'vitest';
 
-import { filesThatFit, mediaUrl, videoPick } from './media';
+import { filesThatFit, mediaUrl, photoKeys, videoPick } from './media';
 
 const file = (name: string, type: string) => new File(['x'], name, { type });
 
@@ -53,5 +53,14 @@ describe('filesThatFit', () => {
     expect(filesThatFit(files(12), 0, HOLDS).leftOut).toBe(
       `${HOLDS}. Left out: day-1.jpg, day-2.jpg, day-3.jpg, day-4.jpg, day-5.jpg and 7 more.`,
     );
+  });
+});
+
+describe('photoKeys', () => {
+  it('stay with a photograph in any order, and tell two of the same apart', () => {
+    const a = { source: { kind: 'url' as const, url: 'https://example.com/a.jpg' } };
+    const b = { source: { kind: 'upload' as const, key: 'uploads/u/b' } };
+    expect(photoKeys([a, b])).toEqual(photoKeys([b, a]).reverse());
+    expect(new Set(photoKeys([a, a, b])).size).toBe(3);
   });
 });
