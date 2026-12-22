@@ -136,3 +136,9 @@ export const ZONES: readonly string[] = (() => {
 
 /** The browser's own time zone. */
 export const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** What to say of an export that Daymark can't take in again, by which of its limits it passes. */
+export function tooLargeToImport(deck: string, limit: string): string {
+  const most = limit === 'photos' ? '400 photographs' : '100 MB';
+  return `${deck} is exported with everything in it, but it is too large to import again: Daymark takes at most ${most} in one file. To move it to another Daymark, split the deck in two first.`;
+}

@@ -4,7 +4,7 @@
 // a skipped count instead of an error. Times become a wall clock plus an IANA zone.
 
 import { occurrence, type Repeat } from './recurrence';
-import { isLocalDateTime, isTimeZone, offsetAt, type LocalDateTime } from './time';
+import { isLocalDateTime, isTimeZone, offsetAt, zonedToInstant, type LocalDateTime } from './time';
 
 /** What the owner uploads or links. */
 export type ImportKind = 'ics' | 'csv' | 'vcf';
@@ -23,6 +23,8 @@ export type ImportCandidate = {
   localDateTime: LocalDateTime;
   timeZone: string;
   repeat: Repeat | null;
+  /** Midnight is its time of day: the calendar doesn't hold it as a whole day. */
+  timed?: true;
   /** Its next time is over: a one-off moment in the past. */
   past: boolean;
   /** The deck already holds a moment with this headline on this day. */
@@ -190,10 +192,13 @@ function ianaZone(tzid: string, locations: Map<string, string>): string | null {
 
 type IcsTime = { localDateTime: LocalDateTime; timeZone: string; note: string | null };
 
+/** Where times without a zone of their own belong: floating ones, and whole days and UTC ones. */
+type FallbackZones = { floating: string; own: string };
+
 /** DTSTART as a wall clock plus an IANA zone: whole days, UTC, a TZID or floating. */
 function icsTime(
   prop: Property,
-  fallbackZone: string,
+  zones: FallbackZones,
   locations: Map<string, string>,
 ): IcsTime | null {
   const value = prop.value.trim();
@@ -201,7 +206,7 @@ function icsTime(
   if (date) {
     const local = `${date[1] ?? ''}-${date[2] ?? ''}-${date[3] ?? ''}T00:00`;
     return isLocalDateTime(local)
-      ? { localDateTime: local, timeZone: fallbackZone, note: null }
+      ? { localDateTime: local, timeZone: zones.own, note: null }
       : null;
   }
   const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(Z?)$/i.exec(value);
@@ -219,20 +224,39 @@ function icsTime(
   if (m[7]) {
     // UTC: the same instant, on the owner's (or the calendar's) wall clock.
     const instant = Date.UTC(y, mo - 1, d, h, mi, s);
-    return { localDateTime: wallClock(instant, fallbackZone), timeZone: fallbackZone, note: null };
+    return { localDateTime: wallClock(instant, zones.own), timeZone: zones.own, note: null };
   }
   const tzid = prop.params.get('TZID');
-  if (tzid === undefined) return { localDateTime: local, timeZone: fallbackZone, note: null };
+  if (tzid === undefined) return { localDateTime: local, timeZone: zones.floating, note: null };
   const zone = ianaZone(tzid, locations);
   if (zone) return { localDateTime: local, timeZone: zone, note: null };
   return {
     localDateTime: local,
-    timeZone: fallbackZone,
-    note: `Time zone “${clip(tzid, 40)}” not known; read in ${fallbackZone}`,
+    timeZone: zones.floating,
+    note: `Time zone “${clip(tzid, 40)}” not known; read in ${zones.floating}`,
   };
 }
 
-type Rule = { freq: string; interval: number; bounded: boolean; byDay: boolean };
+const UTC_NAMES = new Set([
+  'UTC',
+  'Etc/UTC',
+  'Etc/UCT',
+  'Etc/Universal',
+  'Etc/Zulu',
+  'Zulu',
+  'UCT',
+]);
+
+const UTC_ZONES: FallbackZones = { floating: 'UTC', own: 'UTC' };
+const UTC_START: Property = { name: 'DTSTART', params: new Map(), value: '' };
+
+type Rule = {
+  freq: string;
+  interval: number;
+  bounded: boolean;
+  byDay: boolean;
+  parts: Map<string, string>;
+};
 
 function readRule(value: string): Rule {
   const parts = new Map(
@@ -244,6 +268,7 @@ function readRule(value: string): Rule {
   return {
     freq: parts.get('FREQ') ?? '',
     interval: Number(parts.get('INTERVAL') ?? '1') || 1,
+    parts,
     bounded: parts.has('COUNT') || parts.has('UNTIL'),
     // Any of these picks other days than the first one's, which Daymark's repeat can't say.
     byDay:
@@ -276,6 +301,97 @@ function repeatOf(rule: Rule): { repeat: Repeat | null; note: string | null } {
   return { repeat: null, note: `Repeats ${words} in the calendar; brought in once` };
 }
 
+const WEEK = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+/** The parts of a daily or weekly rule `nextOf` can follow; with any other it doesn't guess. */
+const FOLLOWED = new Set(['FREQ', 'INTERVAL', 'BYDAY', 'WKST', 'COUNT', 'UNTIL']);
+/** The most days walked for one rule: about a century, all sums. */
+const MAX_DAYS = 40_000;
+
+/** 31 December 9999, the last day a moment can have. */
+const LAST_DAY = 2_932_896;
+
+const dayNumber = (local: string) =>
+  Math.round(
+    Date.UTC(Number(local.slice(0, 4)), Number(local.slice(5, 7)) - 1, Number(local.slice(8, 10))) /
+      86_400_000,
+  );
+
+/** A day or a UTC time as `EXDATE` names it: `20261208`, or `20261208T180000Z`. */
+const stampOf = (iso: string) => iso.replace(/[-:]|\.\d+/g, '');
+
+/** What a value like `EXDATE`'s leaves out: UTC times whole, any other by its day. */
+const leftOut = (prop: Property | undefined): string[] =>
+  (prop?.value.toUpperCase().split(',') ?? []).map((v) =>
+    v.trim().endsWith('Z') ? v.trim() : v.trim().slice(0, 8),
+  );
+
+/**
+ * The next time of an event that repeats daily or weekly, or null when it has none left or the
+ * rule says more than days of the week. `without` holds the times the calendar left out or moved
+ * (`leftOut`). The rule counts days in `timeZone`: for a series in UTC, that is UTC.
+ */
+function nextOf(
+  { localDateTime, timeZone }: Pick<IcsTime, 'localDateTime' | 'timeZone'>,
+  { freq, interval, parts }: Rule,
+  without: ReadonlySet<string>,
+  now: number,
+): LocalDateTime | null {
+  if (freq !== 'DAILY' && freq !== 'WEEKLY') return null;
+  if ([...parts.keys()].some((k) => k && !FOLLOWED.has(k))) return null;
+  if (!Number.isInteger(interval) || interval < 1) return null;
+  // Nobody's calendar starts before 1900, and the years below 100 aren't what they seem here.
+  if (localDateTime < '1900') return null;
+  const first = dayNumber(localDateTime);
+  const weekday = (day: number) => (((day + 4) % 7) + 7) % 7; // Day 0, 1 January 1970: a Thursday.
+  const named = parts
+    .get('BYDAY')
+    ?.split(',')
+    .map((d) => WEEK.indexOf(d.trim()));
+  if (named?.includes(-1)) return null;
+  const days = new Set(named ?? (freq === 'WEEKLY' ? [weekday(first)] : [0, 1, 2, 3, 4, 5, 6]));
+  const weekStart = Math.max(0, WEEK.indexOf(parts.get('WKST') ?? 'MO'));
+  const firstWeek = first - ((weekday(first) - weekStart + 7) % 7);
+  const on = (day: number) =>
+    days.has(weekday(day)) &&
+    (freq === 'DAILY'
+      ? (day - first) % interval === 0
+      : Math.floor((day - firstWeek) / 7) % interval === 0);
+
+  const count = parts.has('COUNT') ? Number(parts.get('COUNT')) : Infinity;
+  const until = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z?))?$/.exec(
+    parts.get('UNTIL') ?? '',
+  );
+  if (parts.has('UNTIL') && !until) return null;
+  const today = dayNumber(wallClock(now, timeZone));
+  if (today - first > MAX_DAYS) return null;
+  let done = 0;
+  // One interval past today is far enough for the next time, unless days are left out.
+  const last = Math.min(
+    first + MAX_DAYS,
+    LAST_DAY,
+    Math.max(today, first) + 7 * interval * (without.size + 2),
+  );
+  // Only a count needs the times already gone.
+  const from = count === Infinity ? Math.max(first, today) : first;
+  for (let day = from; day <= last && done < count; day++) {
+    // The first time always counts, also on a day the rule doesn't name.
+    if (day !== first && !on(day)) continue;
+    done++;
+    if (day < today) continue;
+    const date = new Date(day * 86_400_000).toISOString().slice(0, 10);
+    const local = `${date}${localDateTime.slice(10)}`;
+    const instant = zonedToInstant(local, timeZone);
+    if (until) {
+      const [, y, mo, d, h, mi, s, utc] = until;
+      const end = `${y ?? ''}-${mo ?? ''}-${d ?? ''}T${h ?? '23'}:${mi ?? '59'}:${s ?? '59'}`;
+      if (utc ? instant > Date.parse(`${end}Z`) : local > end) return null;
+    }
+    if (instant < now || without.has(stampOf(date))) continue;
+    if (!without.has(stampOf(new Date(instant).toISOString()))) return local;
+  }
+  return null;
+}
+
 /** Events from an iCalendar file. Nothing it names elsewhere (attachments, zone URLs) is fetched. */
 export function readIcs(text: string, options: ImportOptions): ImportPreview {
   if (!/BEGIN:VCALENDAR/i.test(text.slice(0, 4096))) {
@@ -287,6 +403,8 @@ export function readIcs(text: string, options: ImportOptions): ImportPreview {
   let calendarZone: string | null = null;
   const locations = new Map<string, string>();
   const events: Map<string, Property>[] = [];
+  /** The times each event's calendar left out of its rule. */
+  const without = new Map<Map<string, Property>, Set<string>>();
   const stack: string[] = [];
   let current: Map<string, Property> | null = null;
   let tzid: string | null = null;
@@ -324,13 +442,50 @@ export function readIcs(text: string, options: ImportOptions): ImportPreview {
     } else if (inside === 'VTIMEZONE') {
       if (prop.name === 'TZID') tzid = prop.value.trim();
       if (prop.name === 'X-LIC-LOCATION' && tzid) locations.set(tzid, prop.value.trim());
+    } else if (inside === 'VEVENT' && current && prop.name === 'EXDATE') {
+      // Days left out may come on one line or on several.
+      const days = without.get(current) ?? new Set();
+      for (const day of leftOut(prop)) days.add(day);
+      without.set(current, days);
     } else if (inside === 'VEVENT' && current && !current.has(prop.name)) {
       // An alarm or other part inside the event has its own properties; only the event's count.
       current.set(prop.name, prop);
     }
   }
 
-  const fallbackZone = calendarZone ?? options.timeZone;
+  const floating = calendarZone ?? options.timeZone;
+  // A calendar kept in UTC (Google's public holidays) says nothing about where its days are: a
+  // whole day there is the owner's day, not one that begins at midnight in Greenwich.
+  const zones = { floating, own: UTC_NAMES.has(floating) ? options.timeZone : floating };
+  // The times of a series that were changed, moved or cancelled, by the series' UID.
+  const changed = new Map<string, Map<string, Property>[]>();
+  for (const event of events) {
+    const uid = event.get('UID')?.value.trim();
+    if (!uid || !event.has('RECURRENCE-ID')) continue;
+    const others = changed.get(uid);
+    if (others) others.push(event);
+    else changed.set(uid, [event]);
+  }
+  /** The next time of an event whose rule Daymark can't repeat; null when none is known. */
+  const nextTime = (event: Map<string, Property>, time: IcsTime, rule: Rule) => {
+    const others = changed.get(event.get('UID')?.value.trim() ?? '') ?? [];
+    const out = new Set(without.get(event));
+    const times: LocalDateTime[] = [];
+    for (const other of others) {
+      for (const day of leftOut(other.get('RECURRENCE-ID'))) out.add(day);
+      const start = other.get('DTSTART');
+      if (!start || other.get('STATUS')?.value.trim().toUpperCase() === 'CANCELLED') continue;
+      const moved = icsTime(start, zones, locations);
+      if (!moved) continue;
+      const at = zonedToInstant(moved.localDateTime, moved.timeZone);
+      if (at >= options.now) times.push(wallClock(at, time.timeZone));
+    }
+    const value = event.get('DTSTART')?.value.trim() ?? '';
+    const utc = /Z$/i.test(value) && icsTime({ ...UTC_START, value }, UTC_ZONES, locations);
+    const next = nextOf(utc || time, rule, out, options.now);
+    if (next) times.push(utc ? wallClock(zonedToInstant(next, 'UTC'), time.timeZone) : next);
+    return times.sort()[0] ?? null;
+  };
   const seen = new Set<string>();
   const candidates: ImportCandidate[] = [];
   for (const [index, event] of events.entries()) {
@@ -341,7 +496,7 @@ export function readIcs(text: string, options: ImportOptions): ImportPreview {
       skipped++;
       continue;
     }
-    const time = icsTime(start, fallbackZone, locations);
+    const time = icsTime(start, zones, locations);
     if (!time) {
       skipped++;
       continue;
@@ -353,9 +508,12 @@ export function readIcs(text: string, options: ImportOptions): ImportPreview {
     }
     if (uid) seen.add(uid);
     const rruleProp = event.get('RRULE');
-    const { repeat, note: ruleNote } = rruleProp
-      ? repeatOf(readRule(rruleProp.value))
-      : { repeat: null, note: null };
+    const rule = rruleProp ? readRule(rruleProp.value) : null;
+    const { repeat, note: ruleNote } = rule ? repeatOf(rule) : { repeat: null, note: null };
+    // One that comes in once does so at its next time; the first is often long past.
+    if (rule && !repeat) {
+      time.localDateTime = nextTime(event, time, rule) ?? time.localDateTime;
+    }
     // A UTC start repeats at the same UTC time in the calendar, but here at the same wall clock.
     const utcNote =
       repeat && /Z$/i.test(start.value.trim())
@@ -370,6 +528,9 @@ export function readIcs(text: string, options: ImportOptions): ImportPreview {
       localDateTime: time.localDateTime,
       timeZone: time.timeZone,
       repeat,
+      ...(/T00:00(:00)?$/.test(time.localDateTime) && /T/i.test(start.value)
+        ? { timed: true as const }
+        : {}),
       past: false,
       duplicate: false,
       note: [time.note, ruleNote, utcNote].filter(Boolean).join('. ') || null,

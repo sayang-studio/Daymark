@@ -125,6 +125,192 @@ describe('readImport: iCalendar', () => {
     expect(byName.Choir?.note).toMatch(/weekly/);
   });
 
+  it('reads whole days and UTC times of a calendar kept in UTC in the owner’s zone', () => {
+    // Google's public holidays say X-WR-TIMEZONE:UTC: midnight UTC would be 01:00 in Copenhagen.
+    const { candidates } = readImport(
+      'ics',
+      ics(
+        'X-WR-TIMEZONE:UTC',
+        vevent('UID:1', 'SUMMARY:Holiday', 'DTSTART;VALUE=DATE:20270704'),
+        vevent('UID:2', 'SUMMARY:Call', 'DTSTART:20270705T100000Z'),
+        vevent('UID:3', 'SUMMARY:Floating', 'DTSTART:20270706T100000'),
+      ),
+      opts,
+    );
+    expect(candidates.map((c) => [c.localDateTime, c.timeZone])).toEqual([
+      ['2027-07-04T00:00', CPH],
+      ['2027-07-05T12:00', CPH],
+      ['2027-07-06T10:00', 'UTC'],
+    ]);
+  });
+
+  it('says when midnight is a time of day, not a whole day', () => {
+    const { candidates } = readImport(
+      'ics',
+      ics(
+        vevent('UID:1', 'SUMMARY:Whole day', 'DTSTART;VALUE=DATE:20270704'),
+        vevent('UID:2', 'SUMMARY:Midnight', 'DTSTART:20270705T000000'),
+      ),
+      opts,
+    );
+    expect(candidates.map((c) => c.timed ?? false)).toEqual([false, true]);
+  });
+
+  describe('a rule Daymark can’t repeat', () => {
+    // NOW is Sunday 6 December 2026, 13:00 in Copenhagen.
+    const next = (...props: string[]) =>
+      only(readImport('ics', ics(vevent('UID:r', 'SUMMARY:Choir', ...props)), opts));
+    it.each([
+      ['weekly', ['DTSTART:20200107T190000', 'RRULE:FREQ=WEEKLY'], '2026-12-08T19:00'],
+      [
+        'on some days',
+        ['DTSTART:20200107T190000', 'RRULE:FREQ=WEEKLY;BYDAY=TU,MO'],
+        '2026-12-07T19:00',
+      ],
+      // Every other week from Tuesday 24 November 2026: 8 December, not 1 or 15.
+      [
+        'every other week',
+        ['DTSTART:20261124T190000', 'RRULE:FREQ=WEEKLY;INTERVAL=2'],
+        '2026-12-08T19:00',
+      ],
+      [
+        'every other week, later',
+        ['DTSTART:20261201T190000', 'RRULE:FREQ=WEEKLY;INTERVAL=2'],
+        '2026-12-15T19:00',
+      ],
+      // Weeks start on Monday unless the rule says otherwise: from Monday this Sunday is off.
+      [
+        'weeks from Sunday',
+        ['DTSTART:20261124T190000', 'RRULE:FREQ=WEEKLY;INTERVAL=2;WKST=SU;BYDAY=TU,SU'],
+        '2026-12-06T19:00',
+      ],
+      ['daily, later today', ['DTSTART:20200107T190000', 'RRULE:FREQ=DAILY'], '2026-12-06T19:00'],
+      [
+        'daily, already over today',
+        ['DTSTART:20200107T080000', 'RRULE:FREQ=DAILY'],
+        '2026-12-07T08:00',
+      ],
+      [
+        'every third day',
+        ['DTSTART:20261201T190000', 'RRULE:FREQ=DAILY;INTERVAL=3'],
+        '2026-12-07T19:00',
+      ],
+      [
+        'still running by count',
+        ['DTSTART:20261124T190000', 'RRULE:FREQ=WEEKLY;COUNT=3'],
+        '2026-12-08T19:00',
+      ],
+      [
+        'without a day left out',
+        [
+          'DTSTART:20200107T190000',
+          'RRULE:FREQ=WEEKLY',
+          'EXDATE:20261208T190000,20261222T190000',
+          'EXDATE:20261215T190000',
+        ],
+        '2026-12-29T19:00',
+      ],
+      ['not begun yet', ['DTSTART:20270105T190000', 'RRULE:FREQ=WEEKLY'], '2027-01-05T19:00'],
+    ])('comes in at its next time: %s', (_, props, local) => {
+      const c = next(...props);
+      expect(c).toMatchObject({ localDateTime: local, repeat: null, past: false });
+      expect(c.note).toMatch(/brought in once/);
+    });
+
+    it.each([
+      [
+        'its count is up',
+        ['DTSTART:20261124T190000', 'RRULE:FREQ=WEEKLY;COUNT=2'],
+        '2026-11-24T19:00',
+      ],
+      [
+        'its end has passed',
+        ['DTSTART:20200107T190000', 'RRULE:FREQ=WEEKLY;UNTIL=20200301T180000Z'],
+        '2020-01-07T19:00',
+      ],
+      [
+        'its last day has passed',
+        ['DTSTART:20200107T190000', 'RRULE:FREQ=DAILY;UNTIL=20261206'],
+        null,
+      ],
+      [
+        'the rule is more than days of the week',
+        ['DTSTART:20200107T190000', 'RRULE:FREQ=DAILY;BYMONTH=1'],
+        '2020-01-07T19:00',
+      ],
+      [
+        'the rule is unreadable',
+        ['DTSTART:20200107T190000', 'RRULE:FREQ=WEEKLY;BYDAY=XX'],
+        '2020-01-07T19:00',
+      ],
+      [
+        'it began before anyone kept a calendar',
+        ['DTSTART:00010107T190000', 'RRULE:FREQ=DAILY'],
+        '0001-01-07T19:00',
+      ],
+    ])('keeps its first time when %s', (_, props, local) => {
+      // UNTIL a date counts that whole day in, so today's time is still to come.
+      expect(next(...props).localDateTime).toBe(local ?? '2026-12-06T19:00');
+    });
+
+    it('names the days of a UTC series in UTC, also across daylight saving', () => {
+      // Mondays 23:00 UTC are Tuesdays at midnight in Copenhagen; 01:00 there in summer.
+      const c = next(
+        'DTSTART:20260706T230000Z',
+        'RRULE:FREQ=WEEKLY;BYDAY=MO',
+        'EXDATE:20261207T230000Z',
+      );
+      expect(c).toMatchObject({ localDateTime: '2026-12-15T00:00', timeZone: CPH });
+    });
+
+    it('reads a rule at the end of time, and one with very many days left out, at once', () => {
+      expect(
+        next('DTSTART:99991231T090000', 'RRULE:FREQ=DAILY', 'EXDATE:99991231T090000').localDateTime,
+      ).toBe('9999-12-31T09:00');
+      const many = 'EXDATE:20260107\r\n'.repeat(100_000).trimEnd();
+      const t = performance.now();
+      expect(next('DTSTART:20200107T190000', 'RRULE:FREQ=WEEKLY', many).localDateTime).toBe(
+        '2026-12-08T19:00',
+      );
+      // Joining line by line took many seconds; the bound leaves room for a busy machine.
+      expect(performance.now() - t).toBeLessThan(3000);
+    });
+
+    it('offers the next time where the calendar moved it', () => {
+      const c = only(
+        readImport(
+          'ics',
+          ics(
+            vevent('UID:r', 'SUMMARY:Choir', 'DTSTART:20200107T190000', 'RRULE:FREQ=WEEKLY'),
+            vevent('UID:r', 'RECURRENCE-ID:20261208T190000', 'DTSTART:20261210T200000'),
+          ),
+          opts,
+        ),
+      );
+      expect(c.localDateTime).toBe('2026-12-10T20:00');
+    });
+
+    it('passes over a time the calendar cancelled', () => {
+      const c = only({
+        candidates: readImport(
+          'ics',
+          ics(
+            vevent('UID:r', 'SUMMARY:Choir', 'DTSTART:20200107T190000', 'RRULE:FREQ=WEEKLY'),
+            vevent(
+              'UID:r',
+              'SUMMARY:Choir',
+              'RECURRENCE-ID:20261208T190000',
+              'DTSTART:20261208T190000',
+              'STATUS:CANCELLED',
+            ),
+          ),
+          opts,
+        ).candidates,
+      });
+      expect(c.localDateTime).toBe('2026-12-15T19:00');
+    });
+  });
+
   it('unfolds lines, undoes escapes and takes the place as the eyebrow', () => {
     const c = only(
       readImport(

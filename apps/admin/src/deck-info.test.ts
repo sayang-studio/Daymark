@@ -12,6 +12,7 @@ import {
   nextMoment,
   placeOf,
   splitLocal,
+  tooLargeToImport,
 } from './deck-info';
 
 const NOW = Date.parse('2026-12-04T12:00:00Z');
@@ -123,5 +124,12 @@ describe('deck summaries', () => {
     expect(splitLocal('2027-01-09T19:00')).toEqual({ date: '2027-01-09', time: '19:00' });
     expect(joinLocal('2027-01-09', '')).toBe('2027-01-09T00:00');
     expect(placeOf('Asia/Kuala_Lumpur')).toBe('Kuala Lumpur');
+  });
+});
+
+describe('tooLargeToImport', () => {
+  it('says which limit an export passes', () => {
+    expect(tooLargeToImport('Winter', 'size')).toMatch(/^Winter is exported.*at most 100 MB/);
+    expect(tooLargeToImport('Winter', 'photos')).toMatch(/at most 400 photographs/);
   });
 });

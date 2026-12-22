@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { unzip, type Deck, type UploadedImage } from '@daymark/core';
-import type { Db, User } from '@daymark/db';
+import { createEvents, updateSettings, type Db, type User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import {
   VideoError,
   folderStore,
+  variantKey,
   videoKey,
   type ObjectStore,
   type VideoPreparer,
@@ -22,6 +23,7 @@ import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
 import { joining } from './test-accounts';
 import { byteRange } from './media';
+import { importLimit } from './transfer';
 
 const BASE = new URL('http://localhost:3000');
 const SECRET = 'a test secret that is long enough to sign sessions';
@@ -362,5 +364,65 @@ describe('on the deck page', () => {
     expect(prepared).toEqual([]);
     const served = await app.request(`/media/${newKey}?f=mp4&w=1920`);
     expect(new TextDecoder().decode(await served.arrayBuffer())).toContain('1920');
+  });
+
+  it('counts an imported clip and its poster as one video, never as a photograph', async () => {
+    const { deck } = await deckWith({});
+    const res = await request(`/api/decks/${deck.id}/export`, { cookie: ana.cookie });
+    const archive = new Uint8Array(await res.arrayBuffer());
+    const cy = await signUp('cy@example.com', 'Cy');
+    const bring = async (quotas: { photos: number | null; videos: number | null }) => {
+      updateSettings(db, { quotas: { storageMb: null, decks: null, ...quotas } });
+      const imported = await app.request('/api/decks/import', {
+        method: 'POST',
+        headers: { origin: BASE.origin, cookie: cy.cookie, 'content-type': 'application/zip' },
+        body: archive,
+      });
+      return {
+        status: imported.status,
+        body: (await imported.json()) as Deck & { error?: string },
+      };
+    };
+    // Cy keeps one photograph, the most allowed, and no video yet: the video comes in, but once.
+    await store.put(variantKey(`uploads/${cy.id}/own`, 640), new Uint8Array(1), 'image/webp');
+    const first = await bring({ photos: 1, videos: 1 });
+    expect(first.status).toBe(201);
+    expect(first.body.events[0]?.images[0]?.video?.sizes).toEqual([960, 1920]);
+    const stored = await store.list(`uploads/${cy.id}`);
+    const second = await bring({ photos: 1, videos: 1 });
+    expect(second.status).toBe(403);
+    expect(second.body.error).toMatch(/1 of 1 videos/);
+    expect(await store.list(`uploads/${cy.id}`)).toEqual(stored);
+  });
+
+  it('says when an export is more than an import takes', async () => {
+    const { deck } = await deckWith({});
+    const over = async () => {
+      const res = await request(`/api/decks/${deck.id}/export`, { cookie: ana.cookie });
+      expect(res.status).toBe(200);
+      return res.headers.get('x-daymark-too-large');
+    };
+    expect(await over()).toBeNull();
+    // The clip's poster and twenty moments with twenty photographs each: 401.
+    const keys = Array.from({ length: 400 }, (_, n) => `uploads/${ana.id}/p${String(n)}`);
+    await Promise.all(
+      keys.map((key) => store.put(variantKey(key, 640), new Uint8Array(1), 'image/webp')),
+    );
+    createEvents(
+      db,
+      ana.id,
+      deck.id,
+      Array.from({ length: 20 }, (_, n) => ({
+        localDateTime: '2027-07-02T09:00',
+        timeZone: 'Europe/Copenhagen',
+        headline: `Day ${String(n)}`,
+        images: keys
+          .slice(n * 20, n * 20 + 20)
+          .map((key) => ({ source: { kind: 'upload' as const, key } })),
+      })),
+    );
+    expect(await over()).toBe('photos');
+    expect(importLimit(100 * 1024 * 1024, 400)).toBeNull();
+    expect(importLimit(100 * 1024 * 1024 + 1, 400)).toBe('size');
   });
 });

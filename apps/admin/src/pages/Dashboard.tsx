@@ -11,7 +11,16 @@ import {
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 
 import { api, type Me } from '../api';
-import { daysUntil, deckChips, deckMeta, deckPath, HERE, inDays, nextMoment } from '../deck-info';
+import {
+  daysUntil,
+  deckChips,
+  deckMeta,
+  deckPath,
+  HERE,
+  inDays,
+  nextMoment,
+  tooLargeToImport,
+} from '../deck-info';
 import { newDeck, usableLibrary, type Start } from '../first-deck';
 import { DeckSettings, ImportDialog, MembersDialog, PrintDialog, ShareDialog } from '../lazy';
 import { TemplatePicker } from '../TemplatePicker';
@@ -620,13 +629,14 @@ export function Dashboard({
       } else if (action === 'share') setSharing(deck);
       else if (action === 'print') setPrinting(deck);
       else if (action === 'export') {
-        const { blob, name } = await api.exportDeck(deck.id);
+        const { blob, name, tooLarge } = await api.exportDeck(deck.id);
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
         a.download = name;
         a.click();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (tooLarge) setImported(tooLargeToImport(deck.name, tooLarge));
         announce(`${deck.name} exported`);
       } else if (action === 'duplicate') {
         const copy = await api.duplicateDeck(deck.id);
