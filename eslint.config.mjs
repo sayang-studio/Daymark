@@ -10,6 +10,7 @@ export default defineConfig([
     '**/node_modules/',
     '**/coverage/',
     '**/.wrangler/',
+    '**/.cloudflare/',
     'legacy/',
     '.claude/worktrees/',
     // The native project, made by `expo prebuild`.

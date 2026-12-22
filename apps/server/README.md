@@ -9,7 +9,7 @@ endpoint (`/mcp`), sign-in with Better Auth, public deck pages (`/d/…`), embed
 - `src/main.ts` on Node, with `@daymark/db/sqlite`, `@daymark/storage/sharp` and
   `@daymark/storage/ffmpeg`: what the Docker image runs.
 - `src/worker.ts` on Cloudflare Workers, with a Durable Object, R2 and Cloudflare's Images and
-  Media bindings (`wrangler.jsonc`).
+  Media bindings (`cloudflare.config.ts`, for Cloudflare's `cf` CLI).
 
 Every setting is listed in [`docker/.env.example`](../../docker/.env.example); how to run it is in
 [`docs/self-hosting.md`](../../docs/self-hosting.md), and how the pieces fit in
@@ -20,7 +20,8 @@ Every setting is listed in [`docker/.env.example`](../../docker/.env.example); h
 ```sh
 pnpm --filter @daymark/server build    # dist/: main.js, the migrations and public/ (deck script, fonts, the management app)
 pnpm --filter @daymark/server start    # node dist/main.js
-pnpm --filter @daymark/server dev:worker
+pnpm --filter @daymark/server dev:worker          # the Worker locally (cf-wrangler dev), at :8787
+DAYMARK_BASE_URL=https://… pnpm --filter @daymark/server run deploy:worker   # build and deploy with cf
 ```
 
 ## Testing

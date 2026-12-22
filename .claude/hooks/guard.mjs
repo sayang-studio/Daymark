@@ -24,6 +24,14 @@ export const RULES = [
     'deleting a live Worker, bucket, database or secret',
   ],
   [/\bwrangler\s+r2\s+object\s+delete\b/, 'deleting objects from the live bucket'],
+  // Cloudflare's `cf` CLI reaches the whole account: any of its delete, purge or invalidate commands,
+  // such as `cf workers delete`, `cf durable-objects … delete`, `cf r2 objects delete` or `cf cache
+  // purge`, and the secrets' bulk-edit, which can drop them. Only where cf is the program run, so
+  // `grep cf` or `pnpm add cf` pass.
+  [
+    /(?:^|[;&|(]\s*|\b(?:exec|npx|dlx|pnpm|yarn|bunx?|xargs|sudo|time|then|do|else)\s+|\/|=\S*\s+)(?:cf|cloudflare)(?:@\S*)?\s+(?:-\S+\s+)*(?:[a-z][\w-]*\s+){0,3}(?:delete|bulk-delete|bulk-edit|purge[\w-]*|invalidate[\w-]*)(?=\s|$|[;&|)])/,
+    'deleting or purging something live in the Cloudflare account',
+  ],
   [/\bgh\s+repo\s+(?:delete|archive)\b/, 'deleting or archiving a repository'],
   [/\bgh\s+repo\s+edit\b.*--visibility\b/, 'changing a repository’s visibility'],
   [/\bgh\s+secret\s+(?:delete|remove)\b/, 'deleting a repository secret'],

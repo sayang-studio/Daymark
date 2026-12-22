@@ -13,8 +13,9 @@
     "test": "vitest run",
     "build": "node build.mjs",
     "start": "node dist/main.js",
-    "dev:worker": "wrangler dev --var DAYMARK_BASE_URL:http://localhost:8787",
-    "deploy:worker": "wrangler deploy"
+    "dev:worker": "CF_SEND_TELEMETRY=false cf-wrangler dev",
+    "deploy:worker": "CF_SEND_TELEMETRY=false cf build --mode production && CF_SEND_TELEMETRY=false cf deploy --prebuilt --no-provision",
+    "deploy:worker:dry": "CF_SEND_TELEMETRY=false cf build --mode production && CF_SEND_TELEMETRY=false cf deploy --prebuilt --dry-run --no-provision"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",
@@ -44,6 +45,7 @@
     "@types/node": "^24.19.5",
     "@types/nodemailer": "^8.0.2",
     "better-auth": "^1.7.30",
+    "cf": "^1.1.0",
     "drizzle-orm": "^0.45.4",
     "esbuild": "^0.28.2",
     "hono": "^5.0.2",
