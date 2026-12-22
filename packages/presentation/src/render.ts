@@ -452,7 +452,7 @@ const doors = (seal = '') =>
 
 /**
  * A moment still covered (M25): the doors, when it opens and a countdown to that. The presented
- * event holds nothing of the moment itself, so nothing here can give it away.
+ * event holds nothing of the moment itself, so nothing here can give it away. Its id stays out too.
  */
 export function coveredMoment(
   event: PresentedEvent,
@@ -465,7 +465,7 @@ export function coveredMoment(
   const when = revealedOn(event.instant, event.timeZone, now);
   const view = countdownView(event.instant, now);
   const counter = counterHtml({ ...event, headline: 'the reveal' }, now, view);
-  return `<section class="dm-moment dm-covered dm-cd-${t.countdown}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-id="${esc(event.id)}" data-index="${String(index)}" data-instant="${String(event.instant)}" data-covered data-label="the reveal" data-state="${countdown(event.instant, now).arrived ? 'arrived' : 'counting'}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}, ${when}`)}" style="${themeStyle(t)}">
+  return `<section class="dm-moment dm-covered dm-cd-${t.countdown}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}" data-covered data-label="the reveal" data-state="${countdown(event.instant, now).arrived ? 'arrived' : 'counting'}" aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}, ${when}`)}" style="${themeStyle(t)}">
 <div class="dm-stage dm-cover" aria-hidden="true">${doors(esc(revealDay(event)))}</div>
 <div class="dm-content">
 <p class="dm-eyebrow">${esc(event.headline)}</p>
