@@ -75,6 +75,12 @@ describe('the other mails that carry a name someone chose', () => {
     expect(mail.subject).toBe('Lou invited you to a Daymark deck');
     expect(mail.text).toContain('Lou invited you to “Summer” on Daymark');
     expect(mail.text.match(/https?:\S+/g)).toEqual([LINK]);
+    const usual = deckInviteMail('mia@example.com', {
+      ...invite,
+      from: 'Lou',
+      deck: 'Mia & Jonas: 24/12, 18:30',
+    });
+    expect(usual.text).toContain('“Mia & Jonas: 24/12, 18:30”');
     const bare = deckInviteMail('mia@example.com', {
       ...invite,
       from: 'evil.example',

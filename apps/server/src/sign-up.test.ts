@@ -276,7 +276,8 @@ describe('signing up on one’s own', () => {
     expect(res.status).toBe(200);
     expect(sessionCookie(res.res)).toBeNull();
     expect((await signIn('cy@example.com')).status).toBe(200);
-    expect(linksTo('cy@example.com')).toEqual([]);
+    // The one mail holds no link that confirms or signs in: only the sign-in page's address.
+    expect(linksTo('cy@example.com').map(String)).toEqual(['http://localhost:3000/app/sign-in']);
     // To the letter: nothing in the answer tells the two apart.
     expect((await signUp('new@example.com')).body).toEqual(res.body);
   });
@@ -1132,14 +1133,14 @@ describe('adding someone to a deck by email', () => {
     expect((await invite(admin, deck, 'lou@example.com')).status).toBe(201);
   });
 
-  it('keeps the inviter’s name and the deck’s to one line in the mail', async () => {
+  it('keeps the inviter’s name and the deck’s to one line in the mail, without addresses', async () => {
     const deck = String(
       (await call(admin, 'POST', '/api/decks', { name: 'Summer\r\nBcc: x@example.com' })).body?.id,
     );
     await invite(admin, deck, 'lou@example.com');
     const mail = sent.find((m) => m.to === 'lou@example.com');
     expect(mail?.subject).not.toMatch(/[\r\n]/);
-    expect(mail?.text).toContain('“Summer Bcc: x@example.com”');
+    expect(mail?.text).toContain('“Summer Bcc:”');
   });
 
   it('mails only so many invitations a day for one person, from all their decks and at once', async () => {

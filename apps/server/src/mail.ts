@@ -16,11 +16,12 @@ const oneLine = (s: string) =>
 
 /**
  * A name for a mail to an address its owner may never have given us: one line, without the words a
- * mail app could turn into a link (`https://…`, `name@…`, `example.com`). Initials keep their dots.
+ * mail app could turn into a link (`https://…`, `name@…`, `example.com`). Initials keep their dots,
+ * and “Lisbon: 24/12, 18:30” its colons and slash.
  */
 function nameWithoutLinks(name: string): string {
   const words = oneLine(name.replace(/\p{Cf}/gu, '')).split(/\s+/u);
-  const link = /[/\\@:]|[.。．｡․﹒](?:\p{N}|[\p{L}\p{M}\p{N}]{2})/u;
+  const link = /\/\/|[\\@]|:(?!$|\p{N})|[.。．｡․﹒](?:\p{N}|[\p{L}\p{M}\p{N}]{2})/u;
   return words.filter((word) => !link.test(word)).join(' ');
 }
 
