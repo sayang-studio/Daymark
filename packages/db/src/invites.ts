@@ -48,9 +48,10 @@ export function createInvite(
 
 /**
  * A deck's link (M23) works only while the person who made it is still an owner of the deck:
- * removing, demoting or deleting them closes their links too.
+ * removing, demoting or deleting them closes their links too, and so does disabling their account,
+ * until it is enabled again. An admin's invitation closes with a disabled account as well.
  */
-export const madeByAnOwner = sql`(${invites.deckId} IS NULL OR EXISTS (SELECT 1 FROM deck_members m WHERE m.deck_id = ${invites.deckId} AND m.user_id = ${invites.createdBy} AND m.role = 'owner'))`;
+export const madeByAnOwner = sql`(${invites.deckId} IS NULL OR EXISTS (SELECT 1 FROM deck_members m WHERE m.deck_id = ${invites.deckId} AND m.user_id = ${invites.createdBy} AND m.role = 'owner')) AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = ${invites.createdBy} AND coalesce(u.banned, 0) = 1)`;
 
 export const open = (now: Date) =>
   and(isNull(invites.usedAt), gt(invites.expiresAt, now), madeByAnOwner);

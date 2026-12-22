@@ -265,6 +265,25 @@ describe('signing up on one’s own', () => {
     expect(sessionCookie(res.res)).toBeNull();
     expect((await signIn('cy@example.com')).status).toBe(200);
     expect(linksTo('cy@example.com')).toEqual([]);
+    // To the letter: nothing in the answer tells the two apart.
+    expect((await signUp('new@example.com')).body).toEqual(res.body);
+  });
+
+  it('mails one address three links of a kind in a quarter of an hour, answering alike after', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    await signUp('juno@example.com');
+    for (const path of ['send-verification-email', 'sign-in/magic-link']) {
+      sent = [];
+      const ask = () => call(null, 'POST', `/api/auth/${path}`, { email: 'Juno@example.com' });
+      const answers = [];
+      for (let i = 0; i < 4; i++) answers.push(await ask());
+      expect(answers.map((a) => a.status)).toEqual([200, 200, 200, 200]);
+      expect(answers[3]?.body).toEqual(answers[0]?.body);
+      expect(linksTo('juno@example.com')).toHaveLength(3);
+      clock += 15 * 60_000;
+      await ask();
+      expect(linksTo('juno@example.com')).toHaveLength(4);
+    }
   });
 
   it('starts an unconfirmed sign-up over, so an earlier password never rides on the owner’s link', async () => {
@@ -1067,6 +1086,15 @@ describe('adding someone to a deck by email', () => {
       status: 429,
       body: { code: 'invite-mails' },
     });
+    expect(linksTo('lou@example.com')).toHaveLength(3);
+  });
+
+  it('counts invitations sent together, not only one after another', async () => {
+    const deck = await deckOf(admin);
+    const all = await Promise.all(
+      Array.from({ length: 8 }, () => invite(admin, deck, 'lou@example.com')),
+    );
+    expect(all.filter((r) => r.status === 201)).toHaveLength(3);
     expect(linksTo('lou@example.com')).toHaveLength(3);
   });
 

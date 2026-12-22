@@ -1152,6 +1152,23 @@ describe('public deck pages', () => {
     expect(statuses.filter((s) => s === 429)).toHaveLength(2);
   });
 
+  it('counts everyone in one IPv6 network as one visitor', async () => {
+    await deckWith({ access: 'password', password: 'snowfall', slug: 'six' });
+    const from = (ip: string) => unlock('six', 'wrong', { 'x-forwarded-for': ip });
+    for (let i = 0; i < 10; i++) {
+      expect((await from(`2001:db8:1:1::${String(i + 1)}`)).status).toBe(401);
+    }
+    expect((await from('2001:db8:1:1:aaaa::1')).status).toBe(429);
+    expect((await from('2001:db8:1:2::1')).status).toBe(401);
+  });
+
+  it('never closes the gate for others when the password is left empty', async () => {
+    await deckWith({ access: 'password', password: 'snowfall', slug: 'empty' });
+    await deckWith({ access: 'password', password: 'blossoms', slug: 'other' });
+    for (let i = 0; i < 9; i++) expect((await unlock('empty', '')).status).toBe(401);
+    expect((await unlock('other', 'blossoms')).status).toBe(303);
+  });
+
   async function ics(as: Who | null, path: string, cookie?: string) {
     const headers: Record<string, string> = {};
     if (as || cookie) headers.cookie = [as?.cookie, cookie].filter(Boolean).join('; ');

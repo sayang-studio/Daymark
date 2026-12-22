@@ -561,8 +561,8 @@ builds and shows the bindings without deploying.
 Open that address and create the first account. `DAYMARK_MODE` and the first owner
 (`DAYMARK_OWNER_EMAIL`, with `DAYMARK_OWNER_PASSWORD` as a secret) work as in Docker. Settings
 that aren't secrets (`DAYMARK_MODE`, `DAYMARK_OWNER_EMAIL`, `DAYMARK_OWNER_NAME`,
-`DAYMARK_MAIL_FROM`, `DAYMARK_PROVIDERS_OFF`, `DAYMARK_PUSH_CONTACT`, `DAYMARK_PLAY_PACKAGE`,
-`DAYMARK_PLAY_PRODUCT`, `DAYMARK_RELEASE`) are read from the environment when you deploy, like
+`DAYMARK_MAIL_FROM`, `DAYMARK_CONTACT_EMAIL`, `DAYMARK_PROVIDERS_OFF`, `DAYMARK_PUSH_CONTACT`,
+`DAYMARK_PLAY_PACKAGE`, `DAYMARK_PLAY_PRODUCT`, `DAYMARK_RELEASE`) are read from the environment when you deploy, like
 `DAYMARK_BASE_URL`: give them on every deploy, as `cf` replaces the Worker's variables with these
 and keeps none set in the dashboard. Secrets set with `wrangler secret put … --name daymark` stay
 across deploys. The

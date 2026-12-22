@@ -115,6 +115,7 @@ import { z } from 'zod';
 
 import {
   JOIN_ERRORS,
+  MAGIC_LINK_MINUTES,
   SIGN_IN_PAGE,
   serially,
   sessionUser,
@@ -124,6 +125,7 @@ import {
 } from './auth';
 import {
   UNLOCK_SECONDS,
+  addressKey,
   attemptLimiter,
   hashPassword,
   unlockCookieName,
@@ -474,7 +476,8 @@ export function createApp({
   const addressLimits = rateLimits(ADDRESS_RULES);
   app.use('/api/*', async (c, next) => {
     const ip = visitorIp(c);
-    const wait = ip === 'unknown' ? null : addressLimits(ip, c.req.method, c.req.path, now());
+    const wait =
+      ip === 'unknown' ? null : addressLimits(addressKey(ip), c.req.method, c.req.path, now());
     if (wait !== null) return tooMany(c, wait);
     await next();
   });
@@ -1234,7 +1237,7 @@ export function createApp({
     ) {
       return c.html(missingPage(assets), 404);
     }
-    const who = `${visitorIp(c)}|${deck.id}`;
+    const who = `${addressKey(visitorIp(c))}|${deck.id}`;
     // Counted before checking, so parallel guesses can't slip past the limit.
     if (attempts.blocked(who) || verifying >= MAX_VERIFYING) {
       return gate(c, found, 'Too many tries. Wait a quarter of an hour and try again.', 429);
@@ -1242,12 +1245,12 @@ export function createApp({
     attempts.fail(who);
     const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
     const password = typeof form.password === 'string' ? form.password.slice(0, 128) : '';
+    const wrong = () =>
+      gate(c, found, 'That isn’t the password. Check it with whoever shared the deck.', 401);
+    if (!password) return wrong();
     verifying++;
-    const right =
-      !!password && (await verifyPassword(password, found.passwordHash).finally(() => verifying--));
-    if (!right) {
-      return gate(c, found, 'That isn’t the password. Check it with whoever shared the deck.', 401);
-    }
+    const right = await verifyPassword(password, found.passwordHash).finally(() => verifying--);
+    if (!right) return wrong();
     attempts.clear(who);
     // A hash from before 1.0 moves up to today's cost now that the password is known (M46); it
     // keeps its salt, so cookies signed since 1.0 stay good; older ones (signed over the whole
@@ -1431,6 +1434,19 @@ export function createApp({
     return next();
   });
 
+  // Sign-in and confirming links mailed to one address, however many places ask (the limit per IP
+  // Better Auth keeps stays too). The window is as long as a sign-in link lives, so whoever is past
+  // it still has one that works; each kind counts alone, for the same reason. Past it the answer
+  // looks the same and nothing is sent. Sign-up isn't counted here: refusing one would leave an
+  // earlier, unconfirmed sign-up by someone else in place of the address owner's.
+  const linkMails = attemptLimiter(3, MAGIC_LINK_MINUTES * 60_000, now);
+  const maySendLink = (kind: 'sign-in' | 'confirm', email: string) => {
+    const address = `${kind}:${email.trim().toLowerCase()}`;
+    if (linkMails.blocked(address)) return false;
+    linkMails.fail(address);
+    return true;
+  };
+
   // Asking for a password link by mail works only when mail is configured; the link always opens
   // the management app, whatever the request names.
   // An address gets a few password links an hour, however many places ask (the limit per
@@ -1510,7 +1526,8 @@ export function createApp({
         }),
       );
       if (state === 'setup' && res.ok) return people.signIn(c, email, password);
-      return res;
+      // Better Auth's answer differs in small ways for an address that has an account; this doesn't.
+      return res.ok ? c.json({ token: null, user: null }) : res;
     }),
   );
 
@@ -1519,6 +1536,7 @@ export function createApp({
     if (!mailer) return c.json({ error: 'Not found' }, 404);
     // Anything but the address is dropped: where the link leads is the server's to say.
     const { email } = await body(c, z.object({ email: z.email().max(254) }));
+    if (!maySendLink('sign-in', email)) return c.json({ status: true });
     return forward(
       c,
       jsonRequest(c, '/api/auth/sign-in/magic-link', {
@@ -1548,6 +1566,7 @@ export function createApp({
   app.post('/api/auth/send-verification-email', async (c) => {
     if (!mailer) return c.json({ error: 'Not found' }, 404);
     const { email } = await body(c, z.object({ email: z.email().max(254) }));
+    if (!maySendLink('confirm', email)) return c.json({ status: true });
     return forward(
       c,
       jsonRequest(c, '/api/auth/send-verification-email', {

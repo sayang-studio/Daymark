@@ -45,7 +45,7 @@ const RETURN_ERRORS: Record<string, string> = {
   DOMAIN_NOT_ALLOWED:
     'That address can’t join here: this Daymark takes new people only from some email domains.',
   account_not_linked:
-    'You already have an account with that address. Sign in with it, then connect the provider under Your account.',
+    'There’s already an account with that address. Ask for a sign-in link by email, or use its password, then connect the provider under Your account.',
   "email_doesn't_match": 'That account uses another email address.',
 };
 const RETURN_FALLBACK = 'That didn’t work. Try again, or sign in another way.';
