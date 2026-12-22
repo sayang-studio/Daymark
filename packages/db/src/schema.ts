@@ -446,8 +446,8 @@ export const invites = sqliteTable(
 );
 
 /**
- * Deck invitations mailed in the last day (M51), one row each, to limit how many a person sends:
- * who and when, never to whom. Apart from `invites`, so withdrawing one or deleting its deck gives
+ * Deck invitations mailed (M51), one row each, to limit how many a person sends in 24 hours: who
+ * and when, never to whom. Older rows go when the next one is counted. Apart from `invites`, so withdrawing one or deleting its deck gives
  * none back.
  */
 export const inviteMails = sqliteTable(
