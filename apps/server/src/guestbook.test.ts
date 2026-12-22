@@ -3,6 +3,7 @@
 import type { DeckGuestBook, GuestPost, MemberDeck, PublicGuestBook } from '@daymark/core';
 import type { Db, User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
+import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
@@ -288,6 +289,39 @@ describe('reactions', () => {
       cookie: ben.cookie,
     });
     expect((await book()).body.moments[lakeId]?.reactions.cheers).toBe(1);
+  });
+
+  it('can be taken back by the one who left it, also once the guest book is closed', async () => {
+    await openGuestBook();
+    await react(ben, 'love');
+    await react(cy, 'love');
+    await deckPatch(ana, { guestBook: { on: false, autoApprove: true } });
+    expect((await react(ben, 'cheers')).status).toBe(404);
+    const gone = await call(`/api/guestbook/${deckId}/${lakeId}/reaction`, {
+      method: 'DELETE',
+      cookie: ben.cookie,
+    });
+    expect(gone.status).toBe(204);
+    // The same answer for a moment that isn't there, and only ever one's own reaction.
+    const none = await call(`/api/guestbook/${deckId}/${surpriseId}x/reaction`, {
+      method: 'DELETE',
+      cookie: ben.cookie,
+    });
+    expect(none.status).toBe(204);
+    expect((await queue(ana)).body.reactions[lakeId]).toMatchObject({ love: 1, cheers: 0 });
+  });
+
+  it('leave the counts with a disabled account, and come back with it', async () => {
+    await openGuestBook();
+    await react(ben, 'love');
+    await react(cy, 'love');
+    const disable = (disabled: boolean) =>
+      db.run(sql`update users set banned = ${disabled ? 1 : 0} where id = ${cy.id}`);
+    disable(true);
+    expect((await book()).body.moments[lakeId]?.reactions.love).toBe(1);
+    expect((await queue(ana)).body.reactions[lakeId]?.love).toBe(1);
+    disable(false);
+    expect((await book()).body.moments[lakeId]?.reactions.love).toBe(2);
   });
 });
 
