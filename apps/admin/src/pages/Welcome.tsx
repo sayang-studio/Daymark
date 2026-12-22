@@ -87,7 +87,8 @@ type DeckInvite = { name: string; role: DeckRole; invitedBy: string | null };
 
 /**
  * `/app/invite/<token>`: someone an admin invited makes their account (M21), or someone invited to
- * a deck (M23) joins it, signed in already, by signing in, or by making an account for it.
+ * a deck (M23) joins it, signed in already, by signing in, or by making an account for it, which
+ * waits until its address is confirmed where mail is set up.
  */
 export function AcceptInvite({
   token,
@@ -107,6 +108,8 @@ export function AcceptInvite({
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The account is made and waits for its address, and maybe for an admin. */
+  const [mailed, setMailed] = useState<{ email: string; approval: boolean } | null>(null);
 
   useEffect(() => {
     api.invitation(token).then(
@@ -129,7 +132,15 @@ export function AcceptInvite({
         await join();
         return;
       }
-      await api.acceptInvitation(token, { name: name.trim(), email: email.trim(), password });
+      const made = await api.acceptInvitation(token, {
+        name: name.trim(),
+        email: email.trim(),
+        password,
+      });
+      if (made.confirm) {
+        setMailed({ email: made.confirm, approval: made.approval === true });
+        return;
+      }
       // A deck's invitation opens the deck; an admin's, the guided first deck.
       navigate(deck ? '/' : '/start', true);
       onSignedIn();
@@ -156,6 +167,22 @@ export function AcceptInvite({
 
   if (state === 'loading') return <p className="loading">Loading…</p>;
   if (state === 'gone') return <Expired />;
+  if (mailed) {
+    return (
+      <SignInShell>
+        <Heading
+          title="Check your mail"
+          subtitle={`We sent a link to ${mailed.email}. Open it to confirm your address; it works for 24 hours.`}
+        />
+        <p className="notice" role="status">
+          {mailed.approval
+            ? 'Once your address is confirmed, an admin lets you in.'
+            : `Then sign in with your password, and you’ll find ${deck?.name ?? 'the deck'} among your decks.`}
+        </p>
+        <BackToSignIn />
+      </SignInShell>
+    );
+  }
   const heading = deck ? (
     <Heading
       title={`Join ${deck.name}`}

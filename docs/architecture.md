@@ -310,7 +310,11 @@ Shared decks (`apps/server/src/members.ts`, M23): `requireRole` answers 404 to s
 on the deck and 403 (`code: 'role'`) to a member whose role is too low. `/api/decks/<id>/members`
 lists, adds by email, changes and removes members (anyone may remove themself, except the maker);
 `/api/decks/<id>/invites` makes and withdraws one-time links; `/api/join/<token>` adds a signed-in
-person, and `/api/invites/<token>` lets someone without an account make one for the deck.
+person, and `/api/invites/<token>` lets someone without an account make one for the deck. With mail
+set up that account carries `mustConfirmEmail`, and `awaitingApproval` where registration asks for
+approval and no admin made the link: the answer is then 202 with `confirm`, without a session.
+The account joins the deck when its address is confirmed (`emailConfirmed`); until then the link
+stays on the deck's list, where an owner may withdraw it.
 
 People (`apps/server/src/people.ts`): admins list, invite, disable, promote and delete people
 through `/api/admin/*`, which answers 404 to anyone else and calls the admin plugin underneath;
@@ -334,7 +338,7 @@ social providers (Google, Facebook, GitHub, from `config.providers`) and, with m
 `/api/auth/sign-up/email`, `sign-in/social`, `link-social`, `sign-in/magic-link` and
 `send-verification-email`: they check the bot guard and the email domains and fix where every
 callback leads; `unlink-account` answers 404, and `/api/account/providers/<id>` unlinks instead.
-A user carries `mustConfirmEmail` (joined by themselves and not confirmed yet) and
+A user carries `mustConfirmEmail` (joined by themselves or by a deck's link and not confirmed yet) and
 `awaitingApproval`; the session-create hook refuses a session to either, so no way in skips them.
 The account hooks drop a provider's tokens before they are stored. A provider or a link that
 signs in an account with an authenticator app gets the same challenge as a password: the session

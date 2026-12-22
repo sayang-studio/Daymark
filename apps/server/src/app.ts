@@ -1870,7 +1870,7 @@ export function createApp({
   api.route('/', accountApi(people));
   api.route('/', tokenApi({ db, body, now, hashToken }));
   api.route('/', appAuthorizeApi({ db, body, now, hashToken }));
-  api.route('/', memberApi({ db, baseUrl, mode, now, body, hashToken }));
+  api.route('/', memberApi({ db, baseUrl, mode, now, body, hashToken, mail: !!mailer }));
   api.route('/', webhookApi({ db, baseUrl, now, fetcher: webhookFetcher, box, body }));
   // A calendar link is read like a webhook is called: never to a local network (M39).
   const checkNewDeck = (user: User) => quotas.check(user, { deck: true });

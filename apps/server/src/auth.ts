@@ -542,7 +542,8 @@ export function createAuth({
         create: {
           // The first account is the instance's admin; in single-owner mode it is the only one.
           // Admins' accounts (the owner from the environment, invitations) are made through
-          // `createUser`; every other way is someone joining on their own (M35): it needs open
+          // `createUser`, which says itself what an account from a deck's link still waits for
+          // (`people.ts`); every other way is someone joining on their own (M35): it needs open
           // registration and an allowed domain, waits for an unconfirmed address, and for an
           // admin where registration asks for approval.
           before: (user, ctx) => {
@@ -560,8 +561,8 @@ export function createAuth({
                   ...user,
                   name,
                   role: existing === 0 ? 'admin' : (user.role ?? 'user'),
-                  mustConfirmEmail: false,
-                  awaitingApproval: false,
+                  mustConfirmEmail: existing > 0 && user.mustConfirmEmail === true,
+                  awaitingApproval: existing > 0 && user.awaitingApproval === true,
                 },
               });
             }

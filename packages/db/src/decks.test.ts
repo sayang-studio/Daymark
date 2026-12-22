@@ -57,6 +57,7 @@ beforeEach(() => {
   ({ db, close } = openDatabase({ path: ':memory:' }));
   ana = createUser(db, { email: 'ana@example.com', name: 'Ana', role: 'user' });
   ben = createUser(db, { email: 'ben@example.com', name: 'Ben', role: 'user' });
+  db.update(users).set({ emailVerified: true }).run();
 });
 afterEach(() => close());
 

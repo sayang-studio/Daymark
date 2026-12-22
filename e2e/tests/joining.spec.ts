@@ -85,6 +85,42 @@ test('someone joins, confirms their address, waits for approval and signs in by 
   await ada.close();
 });
 
+test('an account made from a deck’s link waits for its address', async ({
+  page,
+  browser,
+  fresh,
+  mail,
+}) => {
+  const ada = await browser.newContext({ baseURL: fresh.url });
+  const adaApi = new Api(ada.request, fresh.url);
+  await adaApi.signIn();
+  const deck = await adaApi.createDeck({ name: 'Midsummer at Lund' });
+  const made = await ada.request.post(`/api/decks/${deck.id}/invites`, {
+    data: { role: 'viewer' },
+    headers: { origin: fresh.url },
+  });
+  const { link } = (await made.json()) as { link: string };
+  await ada.close();
+
+  const tove = { name: 'Tove Lund', email: 'tove@example.test', password: 'one more made-up one' };
+  await page.goto(link);
+  await expect(page.getByRole('heading', { name: 'Join Midsummer at Lund' })).toBeVisible();
+  await page.getByLabel('Your name').fill(tove.name);
+  await page.getByLabel('Email').fill(tove.email);
+  await page.getByLabel('Password').fill(tove.password);
+  await page.getByRole('button', { name: 'Make my account and join' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your mail' })).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('Midsummer at Lund');
+  await expectNoSeriousA11yIssues(page);
+
+  await page.goto(await mail.linkTo(tove.email, /confirm/));
+  await expect(page.getByText('Your address is confirmed. Sign in to continue.')).toBeVisible();
+  await page.getByLabel('Email').fill(tove.email);
+  await page.getByLabel('Password').fill(tove.password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByText(`Shared by ${OWNER.name} · you view`)).toBeVisible();
+});
+
 test('a new email takes effect once the link sent to it is opened', async ({
   browser,
   fresh,

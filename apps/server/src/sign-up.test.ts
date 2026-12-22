@@ -735,3 +735,183 @@ describe('invitations', () => {
     expect((await signIn('sam@example.com')).status).toBe(200);
   });
 });
+
+describe('a deck’s invitation links, with mail', () => {
+  /** Ben, who is no admin, has a deck of his own and signs in. */
+  async function ben(): Promise<Who> {
+    const via = await joining(auth, db, 'ben@example.com', 'Ben', PASSWORD);
+    const cookie = sessionCookie((await call(null, 'POST', via.path, via.json)).res) ?? '';
+    return { ...((await call(cookie, 'GET', '/api/me')).body as User), cookie };
+  }
+  async function deckOf(who: Who): Promise<string> {
+    return String((await call(who, 'POST', '/api/decks', { name: 'Summer' })).body?.id);
+  }
+  async function linkTo(deck: string, who: Who): Promise<string> {
+    const made = await call(who, 'POST', `/api/decks/${deck}/invites`, { role: 'viewer' });
+    return new URL(String(made.body?.link)).pathname.split('/').pop() ?? '';
+  }
+  const accept = (token: string, email: string, password = PASSWORD) =>
+    call(null, 'POST', `/api/invites/${token}`, { name: 'Sam', email, password });
+  const settings = (patch: Record<string, unknown>) => call(admin, 'PATCH', '/api/settings', patch);
+
+  it('make an account that works only once its address is confirmed', async () => {
+    const who = await ben();
+    const res = await accept(await linkTo(await deckOf(who), who), 'Sam@example.com');
+    expect(res).toMatchObject({
+      status: 202,
+      body: { confirm: 'sam@example.com', approval: false },
+    });
+    expect(sessionCookie(res.res)).toBeNull();
+    expect(userRow('sam@example.com')).toMatchObject({ email_verified: 0, must_confirm_email: 1 });
+    expect(await signIn('sam@example.com')).toMatchObject({
+      status: 403,
+      body: { code: 'EMAIL_NOT_CONFIRMED' },
+    });
+    // The mailed link confirms it, and the deck is there.
+    await open(linksTo('sam@example.com')[0] ?? BASE);
+    const cookie = sessionCookie((await signIn('sam@example.com')).res);
+    const decks = (await call(cookie, 'GET', '/api/decks')).body as unknown as { name: string }[];
+    expect(decks.map((d) => d.name)).toEqual(['Summer']);
+  });
+
+  it('ask for it when an admin made the link too', async () => {
+    const res = await accept(await linkTo(await deckOf(admin), admin), 'sam@example.com');
+    expect(res.status).toBe(202);
+    expect((await signIn('sam@example.com')).status).toBe(403);
+  });
+
+  it('never keep an address from whoever owns it, nor get decks shared with it', async () => {
+    const mallory = await ben();
+    const token = await linkTo(await deckOf(mallory), mallory);
+    await accept(token, 'rosa@example.com', 'a password Rosa never chose');
+    const deck = await deckOf(admin);
+    expect(
+      await call(admin, 'POST', `/api/decks/${deck}/members`, {
+        email: 'rosa@example.com',
+        role: 'editor',
+      }),
+    ).toMatchObject({ status: 409, body: { code: 'no-account' } });
+    // Rosa asks for a sign-in link: it proves the address, and the other password is gone.
+    sent = [];
+    await call(null, 'POST', '/api/auth/sign-in/magic-link', { email: 'rosa@example.com' });
+    const back = await open(linksTo('rosa@example.com')[0] ?? BASE);
+    expect(sessionCookie(back.res)).not.toBeNull();
+    expect((await signIn('rosa@example.com', 'a password Rosa never chose')).status).toBe(401);
+    const added = await call(admin, 'POST', `/api/decks/${deck}/members`, {
+      email: 'rosa@example.com',
+      role: 'editor',
+    });
+    expect(added.status).toBe(201);
+  });
+
+  it('start an unconfirmed account over, so nobody’s earlier password works', async () => {
+    const who = await ben();
+    const deck = await deckOf(who);
+    await accept(await linkTo(deck, who), 'sam@example.com', 'somebody else’s password');
+    expect((await accept(await linkTo(deck, who), 'sam@example.com')).status).toBe(202);
+    await open(linksTo('sam@example.com').at(-1) ?? BASE);
+    expect((await signIn('sam@example.com', 'somebody else’s password')).status).toBe(401);
+    expect((await signIn('sam@example.com')).status).toBe(200);
+  });
+
+  it('join the deck on confirming, never before, and can be withdrawn until then', async () => {
+    const who = await ben();
+    const deck = await deckOf(who);
+    const token = await linkTo(deck, who);
+    await accept(token, 'sam@example.com');
+    const seen = async () =>
+      (await call(who, 'GET', `/api/decks/${deck}/members`)).body as {
+        members: { name: string }[];
+        invites: { id: string }[];
+      };
+    const waiting = await seen();
+    expect(waiting.members.map((m) => m.name)).toEqual(['Ben']);
+    expect(waiting.invites).toHaveLength(1);
+    expect((await call(null, 'GET', `/api/invites/${token}`)).status).toBe(404);
+    const id = waiting.invites[0]?.id ?? '';
+    expect((await call(who, 'DELETE', `/api/decks/${deck}/invites/${id}`)).status).toBe(204);
+    await open(linksTo('sam@example.com')[0] ?? BASE);
+    expect((await signIn('sam@example.com')).status).toBe(200);
+    expect((await seen()).members.map((m) => m.name)).toEqual(['Ben']);
+  });
+
+  it('open again when someone else signs up with the address first', async () => {
+    const who = await ben();
+    const token = await linkTo(await deckOf(who), who);
+    await accept(token, 'sam@example.com');
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    expect(
+      (await signUp('sam@example.com', { password: 'a password Sam never chose' })).status,
+    ).toBe(200);
+    // The sign-up joins nothing, and Sam's link still works.
+    expect((await accept(token, 'sam@example.com')).status).toBe(202);
+    await open(linksTo('sam@example.com').at(-1) ?? BASE);
+    const cookie = sessionCookie((await signIn('sam@example.com')).res);
+    const decks = (await call(cookie, 'GET', '/api/decks')).body as unknown as unknown[];
+    expect(decks).toHaveLength(1);
+  });
+
+  it('mail an address three times an hour at most', async () => {
+    const who = await ben();
+    const deck = await deckOf(who);
+    for (let i = 0; i < 3; i++) {
+      expect((await accept(await linkTo(deck, who), 'lou@example.com')).status).toBe(202);
+    }
+    const token = await linkTo(deck, who);
+    expect((await accept(token, 'lou@example.com')).status).toBe(429);
+    expect(linksTo('lou@example.com')).toHaveLength(3);
+    // The link itself isn't used up.
+    expect((await call(null, 'GET', `/api/invites/${token}`)).status).toBe(200);
+  });
+
+  it('keep to the email domains and approval, unless an admin made them', async () => {
+    const who = await ben();
+    const theirs = await deckOf(who);
+    const admins = await deckOf(admin);
+    expect(
+      (await settings({ registration: 'approval', signUpDomains: ['example.org'] })).status,
+    ).toBe(200);
+
+    const token = await linkTo(theirs, who);
+    expect(await accept(token, 'sam@example.com')).toMatchObject({
+      status: 403,
+      body: { code: 'DOMAIN_NOT_ALLOWED' },
+    });
+    expect(userRow('sam@example.com')).toBeUndefined();
+    // Refused, the link still works for an address that may join.
+    expect(await accept(token, 'sam@example.org')).toMatchObject({
+      status: 202,
+      body: { approval: true },
+    });
+    await open(linksTo('sam@example.org')[0] ?? BASE);
+    expect(await signIn('sam@example.org')).toMatchObject({
+      status: 403,
+      body: { code: 'AWAITING_APPROVAL' },
+    });
+
+    expect(await accept(await linkTo(admins, admin), 'lou@example.com')).toMatchObject({
+      status: 202,
+      body: { approval: false },
+    });
+    await open(linksTo('lou@example.com')[0] ?? BASE);
+    expect((await signIn('lou@example.com')).status).toBe(200);
+  });
+
+  it('work at once without mail, where nobody can confirm an address', async () => {
+    close();
+    start({ mail: false });
+    const first = await joining(auth, db, 'cy@example.com', 'Cy', PASSWORD);
+    const cookie = sessionCookie((await call(null, 'POST', first.path, first.json)).res) ?? '';
+    const cy = { ...((await call(cookie, 'GET', '/api/me')).body as User), cookie };
+    const deck = await deckOf(cy);
+    const res = await accept(await linkTo(deck, cy), 'sam@example.com');
+    expect(res.status).toBe(200);
+    expect(sessionCookie(res.res)).not.toBeNull();
+    const other = await deckOf(cy);
+    const added = await call(cy, 'POST', `/api/decks/${other}/members`, {
+      email: 'sam@example.com',
+      role: 'viewer',
+    });
+    expect(added.status).toBe(201);
+  });
+});

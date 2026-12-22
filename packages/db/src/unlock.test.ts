@@ -97,6 +97,7 @@ describe('keepInviters', () => {
     const sam = person('Sam');
     const kim = person('Kim');
     const lou = person('Lou');
+    db.update(users).set({ emailVerified: true }).run();
     const shared = createDeck(db, ada, { name: 'Harbour days' });
     addMemberByEmail(db, shared.id, 'sam@example.com', 'editor');
     const looked = createDeck(db, kim, { name: 'Looking only' });
