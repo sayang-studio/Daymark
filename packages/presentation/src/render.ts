@@ -452,7 +452,7 @@ const doors = (seal = '') =>
 
 /**
  * A moment still covered (M25): the doors, when it opens and a countdown to that. The presented
- * event holds nothing of the moment itself, so nothing here can give it away.
+ * event holds nothing of the moment itself, so nothing here can give it away. Its id stays out too.
  */
 export function coveredMoment(
   event: PresentedEvent,
@@ -529,7 +529,7 @@ function moment(
         `<span class="dm-spark" style="left:${String(left)}%;bottom:${String(bottom)}px;animation-delay:${String(delay)}s"></span>`,
     )
     .join('');
-  return `<section class="dm-moment dm-cd-${t.countdown} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)}${dayData(event)} data-state="${state}"${event.past ? ' data-past' : ''} data-slide-seconds="${String(t.slideSeconds)}"${revealed} aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
+  return `<section class="dm-moment dm-cd-${t.countdown} ${motionClasses(t)}${active ? ' is-active' : ''}" id="moment-${String(index + 1)}" data-id="${esc(event.id)}" data-index="${String(index)}" data-instant="${String(event.instant)}"${repeatData(event)}${dayData(event)} data-state="${state}"${event.past ? ' data-past' : ''} data-slide-seconds="${String(t.slideSeconds)}"${revealed} aria-roledescription="moment" aria-label="${esc(`${String(index + 1)} of ${String(total)}: ${event.headline}`)}" style="${style}">
 ${backdrop ? '' : `<div class="dm-stage">${slides(event.images, eager, imageUrl, imageSrcset, videoUrl)}</div>\n<div class="dm-scrim"></div>\n`}${veil}<div class="dm-sparks" aria-hidden="true">${sparks}</div>
 <div class="dm-content">
 ${event.eyebrow ? `<p class="dm-eyebrow">${words(event, 'eyebrow')}</p>` : ''}
@@ -617,7 +617,7 @@ export function renderDeck(deck: PresentedDeck, options: RenderOptions): string 
   const chrome = first ? themeStyle(first.theme) : '';
   const head = `<header class="dm-top">
 <div class="dm-title"><h1 class="dm-name">${esc(deck.name)}</h1>${total > 0 ? `<span class="dm-pos" data-pos>${pad2(opening + 1)} / ${pad2(total)}</span>` : ''}</div>
-${controls ? `<div class="dm-actions">${guestPhotos && total > 0 ? guestPhotoLink(guestPhotos, opening, esc) : ''}${guestBook && total > 0 ? guestBookButton() : ''}${reminders && total > 0 ? remindButton() : ''}${calendar && total > 0 ? calendarButton() : ''}${total > 1 ? `<button type="button" class="dm-ghost" data-all aria-haspopup="dialog" aria-label="All moments">${ICON.list}<span class="dm-ghost-label" aria-hidden="true">All moments</span></button>` : ''}${reportHref ? `<a class="dm-icon dm-report" href="${esc(reportHref)}" aria-label="Report this deck" title="Report this deck">${ICON.flag}</a>` : ''}</div>` : '<p class="dm-kiosk-status" data-kiosk-status role="status" hidden></p>'}
+${controls ? `<div class="dm-actions">${guestPhotos && total > 0 ? guestPhotoLink(guestPhotos, opening, esc) : ''}${guestBook && total > 0 ? guestBookButton() : ''}${reminders && total > 0 ? remindButton() : ''}${calendar && first ? calendarButton(first.covered ? null : esc(calendar.links(first).ics)) : ''}${total > 1 ? `<button type="button" class="dm-ghost" data-all aria-haspopup="dialog" aria-label="All moments">${ICON.list}<span class="dm-ghost-label" aria-hidden="true">All moments</span></button>` : ''}${reportHref ? `<a class="dm-icon dm-report" href="${esc(reportHref)}" aria-label="Report this deck" title="Report this deck">${ICON.flag}</a>` : ''}</div>` : '<p class="dm-kiosk-status" data-kiosk-status role="status" hidden></p>'}
 </header>`;
   if (total === 0) {
     return `<div class="${deckClass}" data-daymark-deck${kioskData}>${head}<div class="dm-stage"><div class="dm-fallback"></div></div><div class="dm-scrim"></div><div class="dm-empty"><p>Nothing to count down to yet.</p></div></div>`;

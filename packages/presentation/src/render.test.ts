@@ -509,9 +509,10 @@ describe('add to calendar', () => {
     expect(html).not.toContain('Add to calendar');
   });
 
-  it('puts a labelled button in the header and a sheet with a panel per moment', () => {
+  it('puts a labelled link in the header that works without a script, and a sheet with a panel per moment', () => {
+    // The browser swaps it for a button that opens the sheet (calendar.ts).
     expect(withCalendar).toContain(
-      '<button type="button" class="dm-ghost" data-cal aria-haspopup="dialog" aria-label="Add to calendar">',
+      '<a class="dm-ghost" data-cal href="/d/winter/calendar/b.ics" aria-label="Add to calendar">',
     );
     expect(withCalendar.match(/data-cal-for="/g)).toHaveLength(3);
     // Only the moment the deck opens on shows until the browser picks the one in view.

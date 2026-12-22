@@ -43,7 +43,7 @@ milestone first, with the same tags.
 | [M21 User management](milestones/m21.md) | Done | 4 | Admins invite, disable and delete users and reset passwords; password reset by mail as an optional integration |
 | [M22 Owner insights and backups](milestones/m22.md) | Done | 4 | View counts per deck without tracking, scheduled backups to S3, and a notice in the app when a new version is out |
 | [M23 Shared decks](milestones/m23.md) | Done | 2 | Invite a co-owner or an editor to a deck, so couples, families and friends build it together |
-| [M24 Reminders](milestones/m24.md) | Done | 4 | Optional reminders such as “one week to go” by web push or mail, for owners and for visitors who subscribe to a deck |
+| [M24 Reminders](milestones/m24.md) | Done | 5 | Optional reminders such as “one week to go” by web push or mail, for owners and for visitors who subscribe to a deck |
 | [M25 Reveals](milestones/m25.md) | Done | 3 | Moments that stay hidden until a chosen date, for advent calendars and surprise trips |
 | [M26 After the day](milestones/m26.md) | Done | 2 | A moment that has arrived can become a memory with its own album and “40 days ago”; past decks can be archived |
 | [M27 Video and live backgrounds](milestones/m27.md) | Done | 2 | Short video loops and Live Photos as moment backgrounds, with a still fallback and nothing moving under reduced motion |

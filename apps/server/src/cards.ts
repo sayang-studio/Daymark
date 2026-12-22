@@ -13,7 +13,13 @@ import {
 import { variantKey, type CardRenderer, type CardSpec, type ObjectStore } from '@daymark/storage';
 
 /** What a card shows, and the stored photograph it is painted on. */
-export type CardInput = { spec: CardSpec; photoKey: string | null; zone: string | null };
+export type CardInput = {
+  spec: CardSpec;
+  photoKey: string | null;
+  zone: string | null;
+  /** The covered moment on the card (M25), whose reveal outdates it. */
+  covered?: PresentedEvent | null;
+};
 
 /**
  * The card of a deck (its opening moment) or of one of its moments. A password deck's card is
@@ -58,6 +64,7 @@ export function cardInput(
     },
     photoKey: source && source.kind !== 'url' ? variantKey(source.key, 1280) : null,
     zone: event?.timeZone ?? null,
+    covered: event?.covered ? event : null,
   };
 }
 
@@ -71,10 +78,20 @@ export async function cardVersion(input: CardInput): Promise<string> {
   return [...digest.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** How long a cache may keep a card: until its days-left words change, and at most an hour. */
+/** `max` seconds, or fewer when a covered moment (M25) opens sooner: no cache keeps its cover. */
+export function untilReveal(event: PresentedEvent | null, now: number, max: number): number {
+  if (!event?.covered) return max;
+  return Math.max(1, Math.min(max, Math.ceil((event.instant - now) / 1000)));
+}
+
+/**
+ * How long a cache may keep a card: until its days-left words change or its moment is revealed,
+ * and at most an hour.
+ */
 export function cardMaxAge(input: CardInput, now: number): number {
   if (!input.zone) return 3600;
-  return Math.max(60, Math.min(3600, Math.floor((nextDayStart(input.zone, now) - now) / 1000)));
+  const day = Math.floor((nextDayStart(input.zone, now) - now) / 1000);
+  return untilReveal(input.covered ?? null, now, Math.max(60, Math.min(3600, day)));
 }
 
 /**

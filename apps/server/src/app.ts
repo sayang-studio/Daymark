@@ -138,7 +138,7 @@ import { PROVIDERS, type Mode, type ProviderKeys } from './config';
 import { joinForms } from './join';
 import type { Mailer } from './mail';
 import { appAuthorizeApi, appTokenApi } from './app-sign-in';
-import { cardInput, cardMaxAge, cardPainter, cardVersion } from './cards';
+import { cardInput, cardMaxAge, cardPainter, cardVersion, untilReveal } from './cards';
 import { embedScript } from './embed-script';
 import type { UpdateStatus } from './update';
 import { accountApi, adminApi, inviteApi, type PeopleOptions } from './people';
@@ -1194,7 +1194,7 @@ export function createApp({
         404,
       );
     }
-    c.header('Cache-Control', `public, max-age=${String(EMBED_MAX_AGE)}`);
+    c.header('Cache-Control', `public, max-age=${String(untilReveal(event, t, EMBED_MAX_AGE))}`);
     return c.html(
       embedPage({
         ...options,

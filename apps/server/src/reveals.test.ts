@@ -188,6 +188,15 @@ describe('before the reveal', () => {
     expect(embed.body).toContain('dm-embed-cover');
   });
 
+  it('lets no cache keep the embed or a card past the reveal', async () => {
+    const maxAge = async (path: string) =>
+      Number(/max-age=(\d+)/.exec((await text(path)).headers.get('cache-control') ?? '')?.[1]);
+    const paths = [`/e/surprise/${tripId}`, `/d/surprise/${tripId}/card.jpg`];
+    expect(await Promise.all(paths.map(maxAge))).toEqual([300, 3600]);
+    clock = REVEAL - 90_500;
+    expect(await Promise.all(paths.map(maxAge))).toEqual([91, 91]);
+  });
+
   it('leaves it out of the calendar feed, and has no calendar file for it', async () => {
     const feed = await text('/d/surprise/calendar.ics');
     expect(feed.status).toBe(200);

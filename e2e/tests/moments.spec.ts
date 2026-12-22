@@ -88,8 +88,74 @@ test('a password deck’s moment link shows the gate and a neutral card', async 
 
   await guest.getByLabel('Password').fill('pastel de nata');
   await guest.getByRole('button', { name: 'Open deck' }).click();
-  // Back on the moment's own address (the deck script may add the moment's number as a hash).
-  await expect(guest).toHaveURL(new RegExp(`/d/${deck.id}/${moment.id}(#\\d+)?$`));
+  // Back on the moment's own address.
+  await expect(guest).toHaveURL(new RegExp(`/d/${deck.id}/${moment.id}$`));
   await expect(guest.getByRole('heading', { name: 'Off to the coast' })).toBeVisible();
   await guest.context().close();
+});
+
+test('a moment’s page keeps an address that opens on the same moment after the order changes', async ({
+  owner,
+  browser,
+  daymark,
+}) => {
+  const deck = await owner.createDeck({
+    name: unique('Three swims'),
+    access: 'link',
+    moments: [
+      { headline: 'Lake swim', localDateTime: '2031-06-01T08:00' },
+      { headline: 'Sea swim', localDateTime: '2031-07-01T08:00' },
+    ],
+  });
+  const [lake, sea] = deck.events;
+  if (!lake || !sea) throw new Error('No moments');
+  const guest = await visitor(browser, daymark.url);
+  await guest.goto(`/d/${deck.id}/${sea.id}`);
+  await expect(guest.getByRole('button', { name: 'Go to Sea swim' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  expect(new URL(guest.url()).hash).toBe('');
+  await guest.getByRole('button', { name: 'Go to Lake swim' }).click();
+  await expect(guest).toHaveURL(new RegExp(`/d/${deck.id}/${sea.id}#${lake.id}$`));
+  const copied = guest.url();
+
+  // The lake swim moves past the sea swim: by number the link would open the wrong one now.
+  await owner.updateEvent(deck.id, lake.id, { localDateTime: '2031-08-01T08:00' });
+  const other = await visitor(browser, daymark.url);
+  await other.goto(copied);
+  await expect(other.getByRole('button', { name: 'Go to Lake swim' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await other.getByRole('button', { name: 'Go to Sea swim' }).click();
+  await expect(other).toHaveURL(new RegExp(`/d/${deck.id}/${sea.id}$`));
+  await guest.context().close();
+  await other.context().close();
+});
+
+test('“Add to calendar” gives the opening moment’s file without JavaScript', async ({
+  owner,
+  browser,
+  daymark,
+}) => {
+  const deck = await owner.createDeck({
+    name: unique('Fjord week'),
+    access: 'link',
+    moments: [{ headline: 'Night train', localDateTime: '2031-06-01T21:00' }],
+  });
+  const context = await browser.newContext({ baseURL: daymark.url, javaScriptEnabled: false });
+  const guest = await context.newPage();
+  await guest.goto(`/d/${deck.id}`);
+  const downloading = guest.waitForEvent('download');
+  await guest.getByRole('link', { name: 'Add to calendar' }).click();
+  expect((await downloading).suggestedFilename()).toBe('night-train.ics');
+  await context.close();
+
+  // With it, the same place is the button that opens the sheet.
+  const scripted = await visitor(browser, daymark.url);
+  await scripted.goto(`/d/${deck.id}`);
+  await scripted.getByRole('button', { name: 'Add to calendar' }).press('Enter');
+  await expect(scripted.getByRole('dialog', { name: 'Add to calendar' })).toBeVisible();
+  await scripted.context().close();
 });

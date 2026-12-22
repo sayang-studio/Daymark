@@ -1,8 +1,9 @@
 // Reveals (M25) as the presentation draws them: the cover, the doors that open once, and the
 // embed and calendar sheet of a covered moment. Nothing of the moment may reach the HTML.
 import { DEFAULT_SETTINGS, presentDeck, type Deck } from '@daymark/core';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { reloadForReveal, revealReload } from './browser';
 import { calendarSheet } from './calendar';
 import { renderEmbed } from './embed';
 import { esc, renderDeck } from './render';
@@ -55,6 +56,9 @@ describe('a covered moment', () => {
 
   it('shows the doors, when it opens and a countdown to that, and nothing of its own', () => {
     expect(html).not.toMatch(/SECRET/);
+    // Not even its id, which the other moments carry for their addresses.
+    expect(html).toContain('data-id="door-17"');
+    expect(html).not.toContain('door-18');
     const section = /<section class="dm-moment dm-covered[^]*?<\/section>/.exec(html)?.[0] ?? '';
     expect(section).toContain(`data-instant="${String(REVEAL)}"`);
     expect(section).toContain('data-covered');
@@ -100,6 +104,16 @@ describe('a covered moment', () => {
   });
 });
 
+describe('the calendar button of a deck opening on a cover', () => {
+  it('has no file to link to', () => {
+    const presented = presentDeck({ ...deck, events: deck.events.slice(1) }, DEFAULT_SETTINGS, NOW);
+    const links = () => ({ ics: '/never.ics', google: '', outlook: '' });
+    const html = renderDeck(presented, { now: NOW, imageUrl, calendar: { links, feed: null } });
+    expect(html).toContain('<button type="button" class="dm-ghost" data-cal ');
+    expect(html).not.toContain('/never.ics');
+  });
+});
+
 describe('a moment that was covered', () => {
   it('carries closed doors for the browser to open once', () => {
     const presented = presentDeck(deck, DEFAULT_SETTINGS, NOW);
@@ -121,5 +135,69 @@ describe('a moment that was covered', () => {
     const html = renderDeck(plain, { now: NOW, imageUrl });
     expect(html).not.toContain('dm-veil');
     expect(html).not.toContain('data-revealed');
+  });
+});
+
+describe('reloading for a reveal', () => {
+  it('waits longer each time the cover is still there, up to ten minutes', () => {
+    // The browser's clock is an hour ahead of the server's: it asks again and again meanwhile.
+    let last = revealReload(null, NOW);
+    const loads = [0];
+    for (let s = 1; s <= 3600; s += 1) {
+      const next = revealReload(last, NOW + s * 1000);
+      if (!next) continue;
+      last = next;
+      loads.push(s / 60);
+    }
+    expect(loads).toEqual([0, 1, 3, 7, 15, 25, 35, 45, 55]);
+  });
+
+  it('starts over for a reveal long after the last one', () => {
+    const last = { at: NOW, wait: 600_000 };
+    expect(revealReload(last, NOW + 3600_000)).toEqual({ at: NOW + 3600_000, wait: 60_000 });
+    // A clock set back mustn't hold it up either.
+    expect(revealReload(last, NOW - 5000)).toEqual({ at: NOW - 5000, wait: 60_000 });
+  });
+
+  describe('in one tab', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+
+    it('asks again by itself when it was too soon, and once the browser is back online', () => {
+      vi.useFakeTimers({ now: NOW });
+      const kept = new Map<string, string>();
+      const loads: number[] = [];
+      let online: () => void = () => undefined;
+      const net = { onLine: true };
+      vi.stubGlobal('navigator', net);
+      vi.stubGlobal('sessionStorage', {
+        getItem: (k: string) => kept.get(k) ?? null,
+        setItem: (k: string, v: string) => kept.set(k, v),
+      });
+      vi.stubGlobal('window', {
+        setTimeout: (f: () => void, ms: number) => setTimeout(f, ms),
+        addEventListener: (_: string, f: () => void) => (online = f),
+      });
+      // Each load finds the cover still there, and asks once, as the page does.
+      vi.stubGlobal('location', {
+        reload: () => {
+          loads.push(Math.round((Date.now() - NOW) / 60_000));
+          reloadForReveal();
+        },
+      });
+      reloadForReveal();
+      vi.advanceTimersByTime(3600_000);
+      expect(loads).toEqual([0, 1, 3, 7, 15, 25, 35, 45, 55]);
+
+      net.onLine = false;
+      vi.advanceTimersByTime(3600_000);
+      const before = loads.length;
+      net.onLine = true;
+      online();
+      vi.advanceTimersByTime(2000);
+      expect(loads.length).toBe(before + 1);
+    });
   });
 });
