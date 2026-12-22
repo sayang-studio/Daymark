@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
-import { joining } from './test-accounts';
+import { addToDeck, joining } from './test-accounts';
 
 const BASE = new URL('http://localhost:3000');
 const SECRET = 'a test secret that is long enough to sign sessions';
@@ -236,11 +236,7 @@ describe('archive', () => {
     expect(early.status).toBe(400);
 
     const done = await deckWith(past);
-    await call(`/api/decks/${done.id}/members`, {
-      method: 'POST',
-      cookie: ana.cookie,
-      json: { email: 'ben@example.com', role: 'editor' },
-    });
+    addToDeck(db, done.id, 'ben@example.com', 'editor');
     const byEditor = await call(`/api/decks/${done.id}`, {
       method: 'PATCH',
       cookie: ben.cookie,

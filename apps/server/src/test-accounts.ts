@@ -1,6 +1,7 @@
 // For tests only: since M35 joining on one's own needs a confirmed address, so tests make every
 // account after the first as an admin's invitation does, then sign in with it.
-import { countUsers, type Db } from '@daymark/db';
+import { addMemberByEmail, countUsers, type Db } from '@daymark/db';
+import type { DeckRole } from '@daymark/core';
 
 import type { Auth } from './auth';
 
@@ -22,4 +23,12 @@ export async function joining(
     body: { email, password, name, role: 'user', data: { emailVerified: true } },
   });
   return { path: '/api/auth/sign-in/email', json: { email, password } };
+}
+
+/**
+ * Puts someone with an account on a deck at once, as accepting an invitation would: adding by
+ * email sends an invitation since the security review of 2026-12-22, which tests needn't walk.
+ */
+export function addToDeck(db: Db, deckId: string, email: string, role: DeckRole): void {
+  addMemberByEmail(db, deckId, email, role, { unconfirmed: true });
 }

@@ -74,3 +74,35 @@ export function magicLinkMail(to: string, link: string, host: string, minutes: n
     ].join('\n'),
   };
 }
+
+/**
+ * An invitation to a deck by email (M23): a link the person opens to join it, or to make an
+ * account for it. The deck's owner learns nothing about the address until it is accepted.
+ */
+export function deckInviteMail(
+  to: string,
+  invite: { from: string; deck: string; role: string; link: string; host: string; days: number },
+): Mail {
+  // Names come from people: one line each, and short, in a subject or a sentence.
+  const plain = (s: string) =>
+    s
+      .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
+      .trim()
+      .slice(0, 80);
+  const from = plain(invite.from) || 'Someone';
+  const deck = plain(invite.deck) || 'a deck';
+  return {
+    to,
+    subject: `${from} invited you to a Daymark deck`,
+    text: [
+      'Hello,',
+      '',
+      `${from} invited you to “${deck}” on Daymark (${invite.host}), as ${invite.role}. Open this link to join it, or to make an account for it:`,
+      '',
+      invite.link,
+      '',
+      `It works once, for ${String(invite.days)} days. If you don’t know them or don’t want to join, ignore this mail: nothing happens without it.`,
+    ].join('\n'),
+    headers: { 'Auto-Submitted': 'auto-generated' },
+  };
+}

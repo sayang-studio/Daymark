@@ -430,6 +430,8 @@ export function visitorReminderApi({
   // Ten subscriptions per visitor in a quarter of an hour; mail asks are fewer still.
   const tries = attemptLimiter(10);
   const mails = attemptLimiter(3, 60 * 60 * 1000);
+  // And an address gets a few such mails a day, from every deck and visitor together.
+  const perAddress = attemptLimiter(3, 24 * 60 * 60 * 1000);
 
   api.post('/decks/:ref/reminders', async (c) => {
     c.header('Cache-Control', 'no-store');
@@ -475,6 +477,9 @@ export function visitorReminderApi({
     const email = input.email.toLowerCase();
     // Someone else typing a subscribed address must not swap its reminders for a pending ask.
     if (confirmedVisitor(db, deck.id, email)) return c.json({ sent: true }, 202);
+    // Past its limit the answer is the same, and nothing is sent.
+    if (perAddress.blocked(email)) return c.json({ sent: true }, 202);
+    perAddress.fail(email);
     const row = addVisitorReminder(db, {
       deckId: deck.id,
       eventId: input.moment,

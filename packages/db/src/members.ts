@@ -269,20 +269,29 @@ type InviteRow = typeof invites.$inferSelect;
 const toDeckInvitation = (row: InviteRow): DeckInvitation => ({
   id: row.id,
   role: row.deckRole ?? 'viewer',
+  email: row.email,
   createdAt: row.createdAt.toISOString(),
   expiresAt: row.expiresAt.toISOString(),
 });
 
 export function createDeckInvite(
   db: Db,
-  input: { deckId: string; role: DeckRole; tokenHash: string; createdBy: string; expiresAt: Date },
+  input: {
+    deckId: string;
+    role: DeckRole;
+    tokenHash: string;
+    createdBy: string;
+    expiresAt: Date;
+    /** The address it was mailed to (M23, adding by email): the account it makes uses it. */
+    email?: string | null;
+  },
 ): DeckInvitation {
   const row = db
     .insert(invites)
     .values({
       id: crypto.randomUUID(),
       tokenHash: input.tokenHash,
-      email: null,
+      email: input.email ?? null,
       role: 'user',
       deckId: input.deckId,
       deckRole: input.role,

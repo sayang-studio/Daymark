@@ -56,16 +56,20 @@ test('an owner adds an editor, who meets a stale save and then leaves', async ({
     moments: [{ headline: 'The party', localDateTime: '2031-06-12T19:30' }],
   });
 
-  // Ada adds Mia by email in the members dialog.
+  // Ada invites Mia by email in the members dialog. This server has no mail, so Ada gets the
+  // link to send; nothing says whether Mia has an account until she accepts.
   await page.goto(`/app/decks/${deck.id}`);
   await page.getByRole('button', { name: 'Members' }).click();
   const dialog = page.getByRole('dialog', { name: 'Members' });
   await dialog.getByLabel('Their email').fill(MIA.email);
-  await dialog.getByRole('button', { name: 'Add' }).click();
-  await expect(dialog.getByLabel('Role for Mia Holm')).toHaveValue('editor');
+  await dialog.getByRole('button', { name: 'Invite' }).click();
+  const link = await dialog.getByLabel('Invitation link').inputValue();
+  expect(link).toContain('/app/invite/');
 
-  // Mia sees the deck on her dashboard, shared by Ada.
+  // Mia opens it signed in, joins, and sees the deck on her dashboard, shared by Ada.
   const miaPage = await pageWith(browser, fresh, mia);
+  await miaPage.goto(link);
+  await miaPage.getByRole('button', { name: 'Join the deck' }).click();
   await miaPage.goto('/app');
   await expect(miaPage.getByText(`Shared by ${OWNER.name} · you edit`)).toBeVisible();
 

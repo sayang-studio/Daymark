@@ -379,6 +379,8 @@ export type DeckMember = {
 export type DeckInvitation = {
   id: string;
   role: DeckRole;
+  /** The address an invitation by email went to; `null` for a link to pass on. */
+  email: string | null;
   createdAt: string;
   expiresAt: string;
 };

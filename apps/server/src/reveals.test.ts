@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
-import { joining } from './test-accounts';
+import { addToDeck, joining } from './test-accounts';
 import { secretBox } from './secrets';
 import { sendDueWebhooks, type Fetcher } from './webhooks';
 
@@ -149,12 +149,7 @@ beforeEach(async () => {
     [ben, 'viewer'],
     [cy, 'editor'],
   ] as const) {
-    const added = await call(`/api/decks/${deck.id}/members`, {
-      method: 'POST',
-      cookie: ana.cookie,
-      json: { email: who.email, role },
-    });
-    expect(added.status).toBe(201);
+    addToDeck(db, deck.id, who.email, role);
   }
 });
 afterEach(() => close());

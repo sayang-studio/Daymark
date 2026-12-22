@@ -1418,9 +1418,20 @@ export function createApp({
 
   // Asking for a password link by mail works only when mail is configured; the link always opens
   // the management app, whatever the request names.
+  // An address gets a few password links an hour, however many places ask (the limit per
+  // IP Better Auth keeps stays too); past that the answer looks the same and sends nothing.
+  const resetMails = attemptLimiter(3, 3600_000);
   app.post('/api/auth/request-password-reset', async (c) => {
     if (!mailer) return c.json({ error: 'Not found' }, 404);
     const { email } = await body(c, z.object({ email: z.email().max(254) }));
+    const address = email.trim().toLowerCase();
+    if (resetMails.blocked(address)) {
+      return c.json({
+        status: true,
+        message: 'If this email exists in our system, check your email for the reset link',
+      });
+    }
+    resetMails.fail(address);
     return forward(c, jsonRequest(c, '/api/auth/request-password-reset', { email }));
   });
 
@@ -1870,7 +1881,7 @@ export function createApp({
   api.route('/', accountApi(people));
   api.route('/', tokenApi({ db, body, now, hashToken }));
   api.route('/', appAuthorizeApi({ db, body, now, hashToken }));
-  api.route('/', memberApi({ db, baseUrl, mode, now, body, hashToken, mail: !!mailer }));
+  api.route('/', memberApi({ db, baseUrl, mode, now, body, hashToken, mailer }));
   api.route('/', webhookApi({ db, baseUrl, now, fetcher: webhookFetcher, box, body }));
   // A calendar link is read like a webhook is called: never to a local network (M39).
   const checkNewDeck = (user: User) => quotas.check(user, { deck: true });

@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
 import { MAX_WAITING } from './guestbook';
-import { joining } from './test-accounts';
+import { addToDeck, joining } from './test-accounts';
 
 const BASE = new URL('http://localhost:3000');
 const SECRET = 'a test secret that is long enough to sign sessions';
@@ -137,11 +137,7 @@ describe('switches', () => {
     expect((await book()).status).toBe(404);
     expect((await greet(ben, 'Hello')).status).toBe(404);
     // Only owners set it, not editors.
-    await call(`/api/decks/${deckId}/members`, {
-      method: 'POST',
-      cookie: ana.cookie,
-      json: { email: 'cy@example.com', role: 'editor' },
-    });
+    addToDeck(db, deckId, 'cy@example.com', 'editor');
     expect((await deckPatch(cy, { guestBook: { on: true, autoApprove: false } })).status).toBe(403);
     expect((await deckPatch(ana, { guestBook: { on: true, autoApprove: false } })).status).toBe(
       200,
@@ -208,11 +204,7 @@ describe('who may write', () => {
 
   it('lets a member of a private deck write on it', async () => {
     await deckPatch(ana, { access: 'private' });
-    await call(`/api/decks/${deckId}/members`, {
-      method: 'POST',
-      cookie: ana.cookie,
-      json: { email: 'ben@example.com', role: 'viewer' },
-    });
+    addToDeck(db, deckId, 'ben@example.com', 'viewer');
     expect((await greet(ben, 'From the family')).status).toBe(201);
     expect((await book(ben)).body.canReport).toBe(false);
   });
@@ -230,11 +222,7 @@ describe('approval', () => {
       expect.objectContaining({ mine: true, status: 'pending', name: 'Ben' }),
     ]);
     // A viewer can't decide; an editor can.
-    await call(`/api/decks/${deckId}/members`, {
-      method: 'POST',
-      cookie: ana.cookie,
-      json: { email: 'cy@example.com', role: 'viewer' },
-    });
+    addToDeck(db, deckId, 'cy@example.com', 'viewer');
     expect((await queue(cy)).status).toBe(403);
     const decided = await call<GuestPost>(`/api/decks/${deckId}/guestbook/${made.body.id}`, {
       method: 'PATCH',
