@@ -61,10 +61,12 @@ describe('cloudflare.config.ts', () => {
   it('takes plain settings from the environment, and never a secret', () => {
     process.env.DAYMARK_BASE_URL = 'https://daymark.example.com';
     process.env.DAYMARK_MODE = 'multi-user';
+    process.env.DAYMARK_CONTACT_EMAIL = 'hello@example.com';
     process.env.DAYMARK_SECRET = 'not-to-be-stored-in-plain-text-0123456789';
     process.env.DAYMARK_GOOGLE_CLIENT_SECRET = 'nor-this';
     const { env } = build('production');
     expect(env.DAYMARK_MODE).toEqual({ type: 'text', value: 'multi-user' });
+    expect(env.DAYMARK_CONTACT_EMAIL).toEqual({ type: 'text', value: 'hello@example.com' });
     expect(env.DAYMARK_SECRET).toBeUndefined();
     expect(env.DAYMARK_GOOGLE_CLIENT_SECRET).toBeUndefined();
   });

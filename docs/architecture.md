@@ -442,8 +442,12 @@ mail and the second step per address. `limits.ts` limits `/api` per address befo
 requests; invitation links tighter) and per person or token after (all requests; uploads and
 imports, webhook tests, photo search, reports, invitations, joining and new tokens tighter).
 Routes keep their own narrower limits: a deck's password, greetings, guests' photos, visitors'
-reminders, the MCP endpoint. All are fixed windows in memory: one server's, or the one Durable
-Object's on Workers.
+reminders, the MCP endpoint. An IPv6 visitor counts by their /64 (`addressKey` in `access.ts`), as
+in Better Auth. Invitations, reminder
+confirmations, password links, sign-in links and repeated confirmation links are also capped per
+address they go to; a changed address per account; the mail a sign-up sends only per visitor. All are fixed windows in
+memory: one server's, or the one Durable Object's on Workers, where Cloudflare may drop them when
+nobody has used the site for a minute or two.
 
 **Fetching addresses.** The server fetches an address someone gave only for a webhook and a
 calendar link: `http(s)` only, no credentials, no names or addresses on a private network

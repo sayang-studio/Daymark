@@ -151,6 +151,8 @@ export function memberApi({
         429,
       );
     }
+    // Counted before anything is awaited, so invitations sent together can't slip past the limit.
+    if (mailer) inviteMails.fail(email);
     const { invite, link } = await makeInvite(c, role, mailer ? email : null);
     if (!mailer) return c.json({ invite, link, mailed: false }, 201);
     const me = getUser(db, c.get('user').id);
@@ -167,10 +169,10 @@ export function memberApi({
         }),
       );
     } catch {
+      inviteMails.release(email);
       withdrawDeckInvite(db, deckId(c), invite.id);
       return c.json({ error: 'The mail couldn’t be sent. Try again later.' }, 502);
     }
-    inviteMails.fail(email);
     return c.json({ invite, link: null, mailed: true }, 201);
   });
 

@@ -1,6 +1,6 @@
 // Tests for members, stale saves and deck invitations.
 import type { EventCreate } from '@daymark/core';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type Db } from './client';
@@ -324,5 +324,24 @@ describe('deck invitations', () => {
     // The maker's own link still works.
     expect(joinDeck(db, 'by-ana', cy.id, now)).toBe(deck.id);
     expect(deckRole(db, cy.id, deck.id)).toBe('owner');
+  });
+
+  it('close while whoever made them is disabled, and open again after', () => {
+    const { deck } = sharedDeck();
+    createDeckInvite(db, {
+      deckId: deck.id,
+      role: 'viewer',
+      tokenHash: 'by-ana',
+      createdBy: ana.id,
+      expiresAt: later,
+    });
+    const now = new Date();
+    db.run(sql`update users set banned = 1 where id = ${ana.id}`);
+    expect(findDeckInvite(db, 'by-ana', now)).toBeNull();
+    expect(joinDeck(db, 'by-ana', dot.id, now)).toBeNull();
+    // Another owner still sees it, and can withdraw it.
+    expect(listDeckInvites(db, deck.id, now)).toHaveLength(1);
+    db.run(sql`update users set banned = 0 where id = ${ana.id}`);
+    expect(findDeckInvite(db, 'by-ana', now)).not.toBeNull();
   });
 });
