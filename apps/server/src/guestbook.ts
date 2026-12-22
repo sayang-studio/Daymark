@@ -34,6 +34,7 @@ import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { z } from 'zod';
 
+import { limiter } from './limits';
 import { removeFiles } from './media';
 import { requireRole } from './members';
 import type { ObjectStore } from '@daymark/storage';
@@ -52,27 +53,6 @@ export const MAX_ON_MOMENT = 500;
 export type GuestAccess = (c: Context) => Promise<{ deck: Deck; isMember: boolean } | null>;
 
 const notFound = () => new HTTPException(404, { message: 'Not found' });
-
-/** A fixed window per person and kind of action, kept in memory like the MCP endpoint's. */
-export function limiter(limit: number, windowMs: number) {
-  const windows = new Map<string, { start: number; count: number }>();
-  return (key: string, now: number): boolean => {
-    const w = windows.get(key);
-    if (!w || now - w.start >= windowMs) {
-      // Keep the map small by forgetting finished windows, never live ones: clearing them all
-      // would let a spray of new addresses reset everyone's count (M42).
-      if (windows.size > 10_000) {
-        for (const [k, v] of windows) if (now - v.start >= windowMs) windows.delete(k);
-        // A bound on memory all the same.
-        if (windows.size > 100_000) windows.clear();
-      }
-      windows.set(key, { start: now, count: 1 });
-      return true;
-    }
-    w.count += 1;
-    return w.count <= limit;
-  };
-}
 
 /** The moments of a deck that have a guest book now: shown to visitors and not covered. */
 export function openMoments(db: Db, deck: Deck, t: number): string[] {

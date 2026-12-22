@@ -1,5 +1,12 @@
 // Queries for decks and their events, scoped to the signed-in person's membership.
-import { MAX_ALBUM, MAX_DECK_IMAGES, MAX_IMAGES, afterDayShow, momentYear } from '@daymark/core';
+import {
+  MAX_ALBUM,
+  MAX_DECK_IMAGES,
+  MAX_IMAGES,
+  MAX_SLUG,
+  afterDayShow,
+  momentYear,
+} from '@daymark/core';
 import type {
   AfterDay,
   Deck,
@@ -381,10 +388,24 @@ export function updateDeck(
     });
   } catch (error) {
     if (isUniqueViolation(error)) {
-      throw new ConflictError('slug-taken', 'That short link is already in use.');
+      const free = patch.slug ? freeSlug(db, patch.slug) : null;
+      throw new ConflictError(
+        'slug-taken',
+        `Another deck uses this short link.${free ? ` “${free}” is free.` : ''}`,
+      );
     }
     throw error;
   }
+}
+
+/** The nearest short link to a taken one that no deck uses (`winter-2`), if one is soon found. */
+function freeSlug(db: Db, taken: string): string | null {
+  for (let n = 2; n <= 50; n++) {
+    const end = `-${String(n)}`;
+    const slug = taken.slice(0, MAX_SLUG - end.length).replace(/-$/, '') + end;
+    if (!db.select({ id: decks.id }).from(decks).where(eq(decks.slug, slug)).get()) return slug;
+  }
+  return null;
 }
 
 /** Deletes a deck, for its owners only. */

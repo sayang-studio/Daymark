@@ -29,6 +29,9 @@ export const StorageKeySchema = z
 export const ImageUrlSchema = z.url({ protocol: /^https$/, error: 'Use an https:// address' });
 
 /** A short link: lower-case letters, digits and single hyphens inside, at most 48 characters. */
+/** The longest short link `SlugSchema` lets through. */
+export const MAX_SLUG = 48;
+
 export const SlugSchema = z
   .string()
   .regex(/^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/, 'Use lower-case letters, digits and hyphens')

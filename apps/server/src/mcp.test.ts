@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
-import { MCP_CALLS_PER_MINUTE, changePhotos, qrPng } from './mcp';
+import { MCP_CALLS_PER_MINUTE, TOOLS, changePhotos, qrPng, toolList } from './mcp';
 import { addToDeck, joining } from './test-accounts';
 
 const BASE = new URL('http://localhost:3000');
@@ -723,5 +723,70 @@ describe('qrPng', () => {
     const png = await qrPng('https://example.com/d/family');
     const view = new DataView(png.buffer, png.byteOffset);
     expect(view.getUint32(16)).toBe(view.getUint32(20));
+  });
+});
+
+describe('with a deck changing meanwhile', () => {
+  const run = (calls: string[], changes: number) => {
+    let reads = 0;
+    const events = [
+      { id: '1', headline: 'One' },
+      { id: '2', headline: 'Two' },
+    ];
+    const move = TOOLS.find((t) => t.name === 'move_moment');
+    return move?.run(
+      { deck: 'd', moment: '2', to: 1 },
+      {
+        baseUrl: new URL('http://localhost:3000'),
+        now: 0,
+        photos: [],
+        call: (method, _path, body) => {
+          if (method === 'GET') {
+            reads++;
+            // Another moment came in between the first reading and the save.
+            return Promise.resolve(
+              Response.json({
+                order: 'manual',
+                events: reads === 1 ? events : [...events, { id: '3', headline: 'Three' }],
+              }),
+            );
+          }
+          calls.push((body as { ids: string[] }).ids.join());
+          return Promise.resolve(
+            calls.length > changes
+              ? new Response(null, { status: 204 })
+              : Response.json({ error: 'List every event' }, { status: 400 }),
+          );
+        },
+      },
+    );
+  };
+
+  it('move_moment reads the order again and tries once more', async () => {
+    const calls: string[] = [];
+    const moved = await run(calls, 1);
+    expect(calls).toEqual(['2,1', '2,1,3']);
+    expect(moved?.isError).toBeFalsy();
+    const twice: string[] = [];
+    expect((await run(twice, 5))?.isError).toBe(true);
+    expect(twice).toHaveLength(2);
+  });
+});
+
+describe('search_photos', () => {
+  it('names only the providers with a key', () => {
+    const env = {
+      baseUrl: new URL('http://localhost:3000'),
+      now: 0,
+      call: () => Promise.resolve(new Response()),
+    };
+    const providers = (photos: ('unsplash' | 'pexels')[]) =>
+      toolList('read', { ...env, photos }).find((t) => t.name === 'search_photos')?.inputSchema
+        .properties;
+    expect(providers(['pexels'])).toMatchObject({ provider: { enum: ['pexels'] } });
+    expect(providers(['unsplash', 'pexels'])).toMatchObject({
+      provider: { enum: ['unsplash', 'pexels'] },
+    });
+    expect(providers([])).toBeUndefined();
   });
 });

@@ -33,6 +33,7 @@ import { logError } from './log';
 import { DEFAULT_ASSETS } from './pages';
 import { withRange } from './ranges';
 import { sealStoredSecrets, secretBox } from './secrets';
+import { checkedConfig, startProblem } from './start-problem';
 import { makeVapidKeys, validVapidKeys } from './push';
 import { sweepUploads } from './media';
 import { nextSummaryAt, sendReportSummaries } from './moderation';
@@ -156,7 +157,7 @@ function cloudBackups(
 type Undoable = { restore: (at: number) => Promise<void>; undo: () => Promise<boolean> };
 
 async function start(ctx: DurableObjectState, env: Env, undoable: Undoable) {
-  const config = loadConfig(variables(env));
+  const config = checkedConfig(() => loadConfig(variables(env)));
   if (config.backup) {
     // The Worker backs up to its BACKUP bucket instead (docs/self-hosting.md).
     console.warn('DAYMARK_BACKUP_* is for the Node server; on Cloudflare it is ignored.');
@@ -301,7 +302,13 @@ export class Daymark extends DurableObject<Env> {
   // blockConcurrencyWhile, where reading the assets binding never finishes. A failed start is
   // tried again by the next request rather than kept.
   override async fetch(request: Request): Promise<Response> {
-    const started = await this.#started();
+    let started: Awaited<ReturnType<typeof start>>;
+    try {
+      started = await this.#started();
+    } catch (error) {
+      logError('Daymark couldn’t start', error);
+      return startProblem(error);
+    }
     const { app } = started;
     const response = await app.fetch(request);
     // A change may add, move or remove a moment, or a webhook: look again soon.

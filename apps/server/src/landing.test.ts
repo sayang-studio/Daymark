@@ -50,13 +50,24 @@ describe('what a deck can do', () => {
       'sign in with',
       'MCP',
       'Upload photographs',
-      'Pick from the image library',
+      'ick from the image library',
+      'pload your own',
     ]) {
       expect(html).not.toContain(missing);
     }
   });
 
   it('words each choice from what is there', () => {
+    const line = (images: Partial<SiteFeatures['images']>) =>
+      /give it a picture[^]*?<p>([^<]*)<\/p>/.exec(
+        page({ images: { ...NONE.images, ...images } }),
+      )?.[1];
+    const kinds = 'travel, holidays, milestones, places and more.';
+    expect(line({ uploads: true, library: true, urls: true })).toBe(
+      `Upload your own photographs, link to one online or pick from the image library: ${kinds}`,
+    );
+    expect(line({ urls: true })).toBe(`Link to a photograph online: ${kinds}`);
+    expect(line({})).toBe(`Travel, holidays, milestones, places and more.`);
     expect(page({ reminders: true })).toContain('reminded by a notification</li>');
     expect(page({ providers: ['github', 'facebook'] })).toContain(
       'sign in with GitHub or Facebook',

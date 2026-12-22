@@ -20,7 +20,8 @@ import { MAX_UPLOAD_BYTES, type ObjectStore } from '@daymark/storage';
 import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 
-import { limiter, openMoments, type GuestAccess } from './guestbook';
+import { openMoments, type GuestAccess } from './guestbook';
+import { limiter } from './limits';
 import { removeFiles, uploadFolder, type ImageSaver } from './media';
 import type { QuotaGuard } from './moderation';
 

@@ -209,6 +209,19 @@ const ticks = (items: (string | false)[]) =>
 const and = (words: string[]) =>
   words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} or ${words.at(-1) ?? ''}`;
 
+const capital = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
+/** The line over the gallery of moments, from the image sources an admin left on. */
+function momentsLine(images: SiteFeatures['images']): string {
+  const ways = [
+    images.uploads && 'upload your own photographs',
+    images.urls && `link to ${images.uploads ? 'one' : 'a photograph'} online`,
+    images.library && 'pick from the image library',
+  ].filter((w): w is string => !!w);
+  const kinds = 'travel, holidays, milestones, places and more.';
+  return capital(ways.length ? `${and(ways)}: ${kinds}` : kinds);
+}
+
 /** The screenshots and what each shows; lines for what this instance has switched off are left out. */
 function features(f: SiteFeatures): string {
   const remindBy = [f.reminders && 'a notification', f.mail && 'an email'].filter(
@@ -410,7 +423,7 @@ ${siteHeader(canJoin, { how: '#how', selfHost: '#self-host' })}
 </section>
 <section class="wrap moments" aria-labelledby="moments-title">
 <div class="moments-head"><div><p class="eyebrow">For every kind of moment</p><h2 id="moments-title">Whatever you are waiting for, give it a picture.</h2></div>
-<p>Upload your own photographs, link to one, or pick from the image library: travel, holidays, milestones, places and more.</p></div>
+<p>${momentsLine(offered.images)}</p></div>
 ${cards(MOMENTS)}
 <details class="more"><summary class="btn btn-quiet"><span class="see">See more moments</span><span class="less">Show fewer</span></summary>
 ${cards(MORE_MOMENTS)}

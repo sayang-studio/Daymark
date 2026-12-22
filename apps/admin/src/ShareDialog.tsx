@@ -21,7 +21,7 @@ import {
 } from '@daymark/core';
 import { useEffect, useMemo, useState } from 'react';
 
-import { ApiError, api } from './api';
+import { api } from './api';
 import { download, qrPng, qrSvg } from './qr';
 import {
   WHOLE_DECK,
@@ -172,12 +172,7 @@ export function ShareDialog({
       onSaved(next);
       return true;
     } catch (err) {
-      const message =
-        err instanceof ApiError && err.code === 'slug-taken'
-          ? 'Another deck uses this short link.'
-          : err instanceof Error
-            ? err.message
-            : 'Couldn’t save.';
+      const message = err instanceof Error ? err.message : 'Couldn’t save.';
       setErrors((e) => ({ ...e, [field]: message }));
       return false;
     } finally {

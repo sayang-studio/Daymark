@@ -582,6 +582,50 @@ describe('webhooks', () => {
     ).toMatchObject({ lastStatus: 503 });
   });
 
+  it('go to the address and secret as they are at each call, not as they were at the start', async () => {
+    const at = (minute: string) => ({
+      ...fado,
+      headline: `At ${minute}`,
+      localDateTime: `2027-01-10T12:${minute}`,
+      timeZone: 'UTC',
+    });
+    const lisbon = await deck(ana, {}, [at('01'), at('02'), at('03')]);
+    const hook = `/api/decks/${lisbon.id}/webhook`;
+    const set = (url: string) => call(hook, { method: 'PUT', cookie: ana.cookie, json: { url } });
+    await set('https://hooks.example.com/a');
+    // The owner changes the address during the first call, and removes the webhook in the second.
+    answer = async () => {
+      if (calls.length === 1) await set('https://hooks.example.com/b');
+      else await call(hook, { method: 'DELETE', cookie: ana.cookie });
+      return new Response('ok');
+    };
+    const now = Date.parse('2027-01-10T12:10:00Z');
+    await sendDueWebhooks({ db, baseUrl: BASE, now, fetcher, box, retryAfterMs: 0 });
+    expect(calls.map((r) => r.url)).toEqual([
+      'https://hooks.example.com/a',
+      'https://hooks.example.com/b',
+    ]);
+  });
+
+  it('aren’t tried again at an address removed while the first try failed', async () => {
+    const lisbon = await deck(ana, {}, [
+      { ...fado, localDateTime: '2027-01-10T12:01', timeZone: 'UTC' },
+    ]);
+    const hook = `/api/decks/${lisbon.id}/webhook`;
+    await call(hook, {
+      method: 'PUT',
+      cookie: ana.cookie,
+      json: { url: 'https://hooks.example.com/a' },
+    });
+    answer = async () => {
+      await call(hook, { method: 'DELETE', cookie: ana.cookie });
+      return new Response('busy', { status: 503 });
+    };
+    const now = Date.parse('2027-01-10T12:02:00Z');
+    await sendDueWebhooks({ db, baseUrl: BASE, now, fetcher, box, retryAfterMs: 0 });
+    expect(calls).toHaveLength(1);
+  });
+
   it('tell which addresses only an admin may use', () => {
     for (const url of [
       'http://localhost:8123/x',

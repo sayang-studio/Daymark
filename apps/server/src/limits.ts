@@ -3,8 +3,6 @@
 // window per person or address, in memory: one server's, or on Workers the one Durable Object's.
 import type { Context } from 'hono';
 
-import { limiter } from './guestbook';
-
 type Rule = {
   /** What the rule is called in a key; one window per rule and person. */
   name: string;
@@ -15,6 +13,27 @@ type Rule = {
 };
 
 const MINUTE = 60_000;
+
+/** A fixed window per key, in memory: true while a key has asked no more than `limit` times. */
+export function limiter(limit: number, windowMs: number) {
+  const windows = new Map<string, { start: number; count: number }>();
+  return (key: string, now: number): boolean => {
+    const w = windows.get(key);
+    if (!w || now - w.start >= windowMs) {
+      // Keep the map small by forgetting finished windows, never live ones: clearing them all
+      // would let a spray of new addresses reset everyone's count (M42).
+      if (windows.size > 10_000) {
+        for (const [k, v] of windows) if (now - v.start >= windowMs) windows.delete(k);
+        // A bound on memory all the same.
+        if (windows.size > 100_000) windows.clear();
+      }
+      windows.set(key, { start: now, count: 1 });
+      return true;
+    }
+    w.count += 1;
+    return w.count <= limit;
+  };
+}
 
 /** Per signed-in person or token, after they are known. */
 export const PERSON_RULES: readonly Rule[] = [
