@@ -7,6 +7,23 @@ export type Mail = { to: string; subject: string; text: string; headers?: Record
 
 export type Mailer = { send(mail: Mail): Promise<void> };
 
+/** Names come from people: one line each, and short, in a subject or a sentence. */
+const oneLine = (s: string) =>
+  s
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
+    .trim()
+    .slice(0, 80);
+
+/**
+ * A name for a mail to an address its owner may never have given us: one line, without the words a
+ * mail app could turn into a link (`https://…`, `name@…`, `example.com`). Initials keep their dots.
+ */
+function nameWithoutLinks(name: string): string {
+  const words = oneLine(name.replace(/\p{Cf}/gu, '')).split(/\s+/u);
+  const link = /[/\\@:]|[.。．｡․﹒](?:\p{N}|[\p{L}\p{M}\p{N}]{2})/u;
+  return words.filter((word) => !link.test(word)).join(' ');
+}
+
 /** The message that carries a password link, in the management app's plain words. */
 export function passwordResetMail(to: string, name: string, link: string, host: string): Mail {
   return {
@@ -26,11 +43,13 @@ export function passwordResetMail(to: string, name: string, link: string, host: 
 
 /** The message that confirms an address (M35): after signing up, or a new address on an account. */
 export function confirmEmailMail(to: string, name: string, link: string, host: string): Mail {
+  // Whoever types the address picks the name too, so it mustn't carry a message of its own.
+  const greeted = nameWithoutLinks(name);
   return {
     to,
     subject: 'Confirm your email for Daymark',
     text: [
-      `Hello${name ? ` ${name}` : ''},`,
+      `Hello${greeted ? ` ${greeted}` : ''},`,
       '',
       `Open this link to confirm that ${to} is yours, for Daymark on ${host}:`,
       '',
@@ -83,14 +102,8 @@ export function deckInviteMail(
   to: string,
   invite: { from: string; deck: string; role: string; link: string; host: string; days: number },
 ): Mail {
-  // Names come from people: one line each, and short, in a subject or a sentence.
-  const plain = (s: string) =>
-    s
-      .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
-      .trim()
-      .slice(0, 80);
-  const from = plain(invite.from) || 'Someone';
-  const deck = plain(invite.deck) || 'a deck';
+  const from = oneLine(invite.from) || 'Someone';
+  const deck = oneLine(invite.deck) || 'a deck';
   return {
     to,
     subject: `${from} invited you to a Daymark deck`,

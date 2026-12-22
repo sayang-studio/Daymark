@@ -186,6 +186,30 @@ describe('the admin API', () => {
     );
     expect(users[0]?.secondStep).toEqual({ app: false, passkeys: 0 });
   });
+
+  it('tells accounts nobody confirmed from those still waiting for their link, changing none', async () => {
+    db.run(
+      sql`update users set email_verified = 0, must_confirm_email = 0 where email = 'ana@example.com'`,
+    );
+    db.run(
+      sql`update users set email_verified = 0, must_confirm_email = 1 where email = 'ben@example.com'`,
+    );
+    const states = async () => {
+      const { body } = await call(admin, 'GET', '/api/admin/users');
+      return Object.fromEntries(
+        (body?.users as Record<string, unknown>[]).map((u) => [
+          u.email,
+          [u.emailConfirmed, u.mustConfirmEmail],
+        ]),
+      );
+    };
+    const first = await states();
+    expect(first).toMatchObject({
+      'ana@example.com': [false, false],
+      'ben@example.com': [false, true],
+    });
+    expect(await states()).toEqual(first);
+  });
 });
 
 describe('invitations', () => {

@@ -12,6 +12,7 @@ import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
 import { MIN_FORM_MS } from './join';
 import type { Mail } from './mail';
+import { INVITE_MAILS_A_DAY } from './members';
 import { LINK_MAILS_A_DAY } from './people';
 import { joining } from './test-accounts';
 
@@ -30,6 +31,8 @@ let sent: Mail[];
 let mailDown: boolean;
 let clock: number;
 let admin: Who;
+/** Starts the server again on the same database: whatever it kept in memory is gone. */
+let restart: () => void;
 
 /** What GitHub says about whoever signs in there next. */
 let github: { id: number; email: string; verified: boolean };
@@ -151,16 +154,21 @@ function start({ mail = true }: { mail?: boolean } = {}) {
     mailer,
     providers,
   });
-  app = createApp({
-    db,
-    auth,
-    baseUrl: BASE,
-    mode: 'multi-user',
-    mailer,
-    providers,
-    secret: SECRET,
-    now: () => clock,
-  });
+  const run = () =>
+    createApp({
+      db,
+      auth,
+      baseUrl: BASE,
+      mode: 'multi-user',
+      mailer,
+      providers,
+      secret: SECRET,
+      now: () => clock,
+    });
+  app = run();
+  restart = () => {
+    app = run();
+  };
 }
 
 /** GitHub's servers, as Better Auth asks them. */
@@ -1120,6 +1128,81 @@ describe('adding someone to a deck by email', () => {
     const mail = sent.find((m) => m.to === 'lou@example.com');
     expect(mail?.subject).not.toMatch(/[\r\n]/);
     expect(mail?.text).toContain('“Summer Bcc: x@example.com”');
+  });
+
+  it('mails only so many invitations a day for one person, from all their decks and at once', async () => {
+    const ben = await person('ben@example.com', 'Ben');
+    const decks = [await deckOf(ben), await deckOf(ben), await deckOf(ben)];
+    // Getting past it: far too many at the same moment, each to a new address, across decks.
+    const rush = await Promise.all(
+      Array.from({ length: INVITE_MAILS_A_DAY * 2 }, (_, i) =>
+        invite(ben, decks[i % decks.length] ?? '', `guest${String(i)}@example.com`),
+      ),
+    );
+    expect(rush.filter((r) => r.status === 201)).toHaveLength(INVITE_MAILS_A_DAY);
+    expect(sent).toHaveLength(INVITE_MAILS_A_DAY);
+    const refused = rush.filter((r) => r.status !== 201);
+    expect(new Set(refused.map((r) => r.status))).toEqual(new Set([429]));
+    expect(refused[0]?.body?.code).toBe('inviter-mails');
+    expect(refused[0]?.body?.error).toContain('30 invitations by email today');
+
+    // Nor by withdrawing invitations, deleting the deck they were for, or making a new one.
+    const first = decks[0] ?? '';
+    const { invites } = (await call(ben, 'GET', `/api/decks/${first}/members`)).body as {
+      invites: { id: string }[];
+    };
+    expect(invites.length).toBeGreaterThan(0);
+    for (const { id } of invites) {
+      expect((await call(ben, 'DELETE', `/api/decks/${first}/invites/${id}`)).status).toBe(204);
+    }
+    expect((await call(ben, 'DELETE', `/api/decks/${first}`)).status).toBeLessThan(300);
+    const fresh = await deckOf(ben);
+    expect((await invite(ben, fresh, 'one-more@example.com')).status).toBe(429);
+    expect(sent).toHaveLength(INVITE_MAILS_A_DAY);
+
+    // Nor by waiting for the server to start again; the count is in the database.
+    restart();
+    clock += 23 * 3600_000;
+    expect((await invite(ben, fresh, 'one-more@example.com')).status).toBe(429);
+    expect(sent).toHaveLength(INVITE_MAILS_A_DAY);
+
+    // A link to send oneself still works, and nobody else is held back.
+    expect(
+      (await call(ben, 'POST', `/api/decks/${fresh}/invites`, { role: 'viewer' })).status,
+    ).toBe(201);
+    const ida = await person('ida@example.com', 'Ida');
+    expect((await invite(ida, await deckOf(ida), 'one-more@example.com')).status).toBe(201);
+
+    // A day after the first ones, Ben may invite again.
+    clock += 2 * 3600_000;
+    expect((await invite(ben, fresh, 'next-day@example.com')).status).toBe(201);
+  });
+
+  it('never limits how many an admin invites', async () => {
+    const deck = await deckOf(admin);
+    for (let i = 0; i <= INVITE_MAILS_A_DAY; i++) {
+      expect((await invite(admin, deck, `guest${String(i)}@example.com`)).status).toBe(201);
+    }
+    expect(sent).toHaveLength(INVITE_MAILS_A_DAY + 1);
+  });
+
+  it('counts only invitations that were mailed', async () => {
+    const ben = await person('ben@example.com', 'Ben');
+    const deck = await deckOf(ben);
+    // Refused for the address, or by the mail server: neither uses up the day.
+    for (let i = 0; i < 3; i++) await invite(ben, deck, 'lou@example.com');
+    for (let i = 0; i < 5; i++) {
+      expect((await invite(ben, deck, 'lou@example.com')).body?.code).toBe('invite-mails');
+    }
+    mailDown = true;
+    for (let i = 0; i < INVITE_MAILS_A_DAY; i++) {
+      expect((await invite(ben, deck, 'max@example.com')).status).toBe(502);
+    }
+    mailDown = false;
+    for (let i = 3; i < INVITE_MAILS_A_DAY; i++) {
+      expect((await invite(ben, deck, `guest${String(i)}@example.com`)).status).toBe(201);
+    }
+    expect((await invite(ben, deck, 'max@example.com')).body?.code).toBe('inviter-mails');
   });
 });
 

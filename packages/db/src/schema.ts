@@ -446,6 +446,23 @@ export const invites = sqliteTable(
 );
 
 /**
+ * Deck invitations mailed (M51), one row each, to limit how many a person sends in 24 hours: who
+ * and when, never to whom. Older rows go when the next one is counted. Apart from `invites`, so withdrawing one or deleting its deck gives
+ * none back.
+ */
+export const inviteMails = sqliteTable(
+  'invite_mails',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    sentAt: integer('sent_at', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('invite_mails_user').on(t.userId, t.sentAt)],
+);
+
+/**
  * How many times visitors opened a deck on a day (M22): daily totals only, nothing about who
  * visited. `day` is the UTC date, `YYYY-MM-DD`; owners' own visits aren't counted.
  */
