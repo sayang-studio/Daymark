@@ -195,6 +195,9 @@ for (const size of LAPTOPS) {
         if (screen.invite) {
           await page.route('**/api/invites/*', (route) => route.fulfill({ json: screen.invite }));
         }
+        await page.route('**/api/password-link', (route) =>
+          route.fulfill({ json: { works: true } }),
+        );
         await page.goto(screen.path);
         await screen.open?.(page);
         await expect(page.getByText(screen.last).last()).toBeVisible();

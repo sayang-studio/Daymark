@@ -276,9 +276,22 @@ describe('signing up on one’s own', () => {
     expect(res.status).toBe(200);
     expect(sessionCookie(res.res)).toBeNull();
     expect((await signIn('cy@example.com')).status).toBe(200);
-    expect(linksTo('cy@example.com')).toEqual([]);
+    // The one mail holds no link that confirms or signs in: only the sign-in page's address.
+    expect(linksTo('cy@example.com').map(String)).toEqual(['http://localhost:3000/app/sign-in']);
     // To the letter: nothing in the answer tells the two apart.
     expect((await signUp('new@example.com')).body).toEqual(res.body);
+  });
+
+  it('tells the owner of an address by mail when someone signs up with it again', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    const mails = () => sent.filter((m) => m.to === 'cy@example.com');
+    await signUp('cy@example.com', { name: 'Win at evil.example' });
+    expect(mails().map((m) => m.subject)).toEqual(['You already have a Daymark account']);
+    expect(mails()[0]?.text).toContain('http://localhost:3000/app/sign-in');
+    // Nothing the other person typed is in it, and it can't be used to fill a mailbox.
+    expect(mails()[0]?.text).not.toContain('evil');
+    for (let i = 0; i < 4; i++) await signUp('cy@example.com');
+    expect(mails()).toHaveLength(3);
   });
 
   it('mails one address three links of a kind in a quarter of an hour, answering alike after', async () => {
@@ -1120,14 +1133,14 @@ describe('adding someone to a deck by email', () => {
     expect((await invite(admin, deck, 'lou@example.com')).status).toBe(201);
   });
 
-  it('keeps the inviter’s name and the deck’s to one line in the mail', async () => {
+  it('keeps the inviter’s name and the deck’s to one line in the mail, without addresses', async () => {
     const deck = String(
       (await call(admin, 'POST', '/api/decks', { name: 'Summer\r\nBcc: x@example.com' })).body?.id,
     );
     await invite(admin, deck, 'lou@example.com');
     const mail = sent.find((m) => m.to === 'lou@example.com');
     expect(mail?.subject).not.toMatch(/[\r\n]/);
-    expect(mail?.text).toContain('“Summer Bcc: x@example.com”');
+    expect(mail?.text).toContain('“Summer Bcc:”');
   });
 
   it('mails only so many invitations a day for one person, from all their decks and at once', async () => {

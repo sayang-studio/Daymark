@@ -37,9 +37,10 @@ import { admin } from 'better-auth/plugins/admin';
 import { magicLink } from 'better-auth/plugins/magic-link';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 
-import { hashPassword, upgradedHash, verifyPassword } from './access';
+import { attemptLimiter, hashPassword, upgradedHash, verifyPassword } from './access';
 import { PROVIDERS, type Mode, type ProviderKeys } from './config';
 import {
+  accountExistsMail,
   changeEmailMail,
   confirmEmailMail,
   magicLinkMail,
@@ -237,6 +238,16 @@ function secondStepPlugin(db: Db, hash: (code: string) => Promise<string | null>
           }),
         },
         {
+          // A password on a device that was trusted at the code step gets in without a new code.
+          // Where the code is still owed, Better Auth took the session back before this.
+          matcher: (ctx) => ctx.path === '/sign-in/email',
+          handler: createAuthMiddleware((ctx) => {
+            const made = ctx.context.newSession;
+            if (made?.user.twoFactorEnabled) markSignedIn(db, made.user.id, new Date());
+            return Promise.resolve();
+          }),
+        },
+        {
           matcher: (ctx) => ctx.path === '/passkey/verify-registration',
           handler: createAuthMiddleware(async (ctx) => {
             const session = ctx.context.session?.session;
@@ -322,6 +333,8 @@ export function createAuth({
     mailer?.send(mail).catch((error: unknown) => {
       console.error(`Mail failed: ${error instanceof Error ? error.name : 'error'}`);
     });
+  // An address gets a few of these a day, however often someone signs up with it.
+  const existsMails = attemptLimiter(3, 24 * 3600_000);
   return betterAuth({
     appName: 'Daymark',
     baseURL: baseUrl.origin,
@@ -366,6 +379,14 @@ export function createAuth({
       // Signing up never signs in (M35): the address is confirmed first. The very first account
       // is signed in by the server's own sign-up route.
       autoSignIn: false,
+      onExistingUserSignUp: async ({ user }) => {
+        if (!mailer || getUser(db, user.id)?.disabled) return;
+        if (existsMails.blocked(user.email)) return;
+        existsMails.fail(user.email);
+        await send(
+          accountExistsMail(user.email, new URL(SIGN_IN_PAGE, baseUrl).href, baseUrl.host),
+        );
+      },
       sendResetPassword: async ({ user, token }) => {
         // Only to an address someone confirmed, and never to an account made without a password
         // (M35), which signs in the way it was made.
@@ -532,8 +553,14 @@ export function createAuth({
               },
             });
           },
-          after: (session) => {
-            markSignedIn(db, session.userId, new Date());
+          // A password, a provider or a link makes a session that Better Auth or the hook above
+          // takes back until the code of someone's app (M31) is right: only then are they in. A
+          // device they trust needs none; secondStepPlugin sees that.
+          after: (session, ctx) => {
+            const path = ctx?.path ?? '';
+            const owesCode =
+              secondStepOf(db, session.userId).app && !/^\/(two-factor|passkey)\//.test(path);
+            if (!owesCode) markSignedIn(db, session.userId, new Date());
             return Promise.resolve();
           },
         },
@@ -679,6 +706,13 @@ export async function makePasswordLink(auth: Auth, baseUrl: URL, userId: string)
     expiresAt: new Date(Date.now() + PASSWORD_LINK_HOURS * 3600 * 1000),
   });
   return passwordLink(baseUrl, token);
+}
+
+/** Whether a password link still works, so the screen can say so before a password is typed. */
+export async function passwordLinkWorks(auth: Auth, token: string): Promise<boolean> {
+  const ctx = await auth.$context;
+  const found = await ctx.internalAdapter.findVerificationValue(`reset-password:${token}`);
+  return !!found && found.expiresAt > new Date();
 }
 
 /** Creates the owner from the environment when the instance has no account yet. */
