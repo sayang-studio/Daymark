@@ -49,10 +49,13 @@ export function PrintDialog({ deck, onClose }: { deck: MemberDeck; onClose: () =
   const chosen = KINDS.find((k) => k.value === options.kind) ?? KINDS[0];
   const pdf = printPath(deck.id, options, 'pdf');
   const svg = printPath(deck.id, options, 'svg');
+  const [fetching, setFetching] = useState(false);
+  const [refused, setRefused] = useState<string | null>(null);
   const empty = moments.length === 0 && options.kind === 'poster';
 
   // The preview is fetched rather than an <img src>, so a refusal can say why.
   useEffect(() => {
+    setRefused(null);
     if (empty) return;
     const abort = new AbortController();
     let url = '';
@@ -80,6 +83,31 @@ export function PrintDialog({ deck, onClose }: { deck: MemberDeck; onClose: () =
       if (url) URL.revokeObjectURL(url);
     };
   }, [svg, empty]);
+
+  // Fetched first, so a refusal (the deck changed since the preview) says why instead of being
+  // saved as the file.
+  const download = async () => {
+    if (fetching) return;
+    setFetching(true);
+    setRefused(null);
+    try {
+      const res = await fetch(pdf, { credentials: 'same-origin' });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error);
+      }
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(await res.blob());
+      link.download =
+        /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'print.pdf';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+    } catch (err) {
+      setRefused((err instanceof Error && err.message) || 'Couldn’t make the PDF. Try again.');
+    } finally {
+      setFetching(false);
+    }
+  };
 
   return (
     <Dialog label="Print" onClose={onClose} wide className="print-dialog">
@@ -189,6 +217,11 @@ export function PrintDialog({ deck, onClose }: { deck: MemberDeck; onClose: () =
             <figcaption className="hint">First page · {options.size.toUpperCase()}</figcaption>
           </figure>
         </div>
+        {refused && (
+          <p className="field-error" role="alert">
+            {refused}
+          </p>
+        )}
         <div className="dialog-actions">
           <button type="button" className="btn btn-quiet" onClick={onClose}>
             Close
@@ -199,10 +232,15 @@ export function PrintDialog({ deck, onClose }: { deck: MemberDeck; onClose: () =
               Download PDF
             </button>
           ) : (
-            <a className="btn btn-primary" href={pdf} download>
+            <button
+              type="button"
+              className="btn btn-primary"
+              aria-disabled={fetching}
+              onClick={() => void download()}
+            >
               <Icon name="download" />
               Download PDF
-            </a>
+            </button>
           )}
         </div>
       </div>

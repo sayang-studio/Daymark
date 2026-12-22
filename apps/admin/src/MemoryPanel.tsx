@@ -14,9 +14,12 @@ import { useRef, useState } from 'react';
 
 import { api } from './api';
 import { LibraryPicker } from './LibraryPicker';
-import { mediaUrl } from './media';
+import { filesThatFit, mediaUrl } from './media';
 import { PhotoDialog } from './PhotoDialog';
+import { useReorder } from './reorder';
 import { Icon, Photo, announce } from './ui';
+
+const HOLDS = `A memory holds at most ${String(MAX_ALBUM)} photos`;
 
 const asInput = ({ source, focus, alt, credit, video }: ImageInput): ImageInput => ({
   source,
@@ -59,7 +62,7 @@ export function MemoryPanel({
 
   const save = (next: { note?: string; images: ImageInput[] }) => {
     if (next.images.length > MAX_ALBUM) {
-      setError(`A memory holds at most ${String(MAX_ALBUM)} photos.`);
+      setError(`${HOLDS}, so ${String(next.images.length - MAX_ALBUM)} didn’t fit.`);
     }
     onChange({ memory: { ...next, images: next.images.slice(0, MAX_ALBUM) } });
   };
@@ -70,14 +73,17 @@ export function MemoryPanel({
   };
 
   const upload = async (files: File[]) => {
-    setError(null);
-    setUploading((n) => n + files.length);
+    const room = MAX_ALBUM - memoryInput(latest.current).images.length;
+    const { take, leftOut } = filesThatFit(files, room, HOLDS);
+    setError(leftOut);
+    setUploading((n) => n + take.length);
     const added: ImageInput[] = [];
-    for (const file of files) {
+    for (const file of take) {
       try {
         added.push({ source: (await api.uploadImage(file)).source });
       } catch (err) {
-        setError(`${file.name}: ${err instanceof Error ? err.message : 'couldn’t upload'}`);
+        const why = `${file.name}: ${err instanceof Error ? err.message : 'couldn’t upload'}`;
+        setError((e) => (e ? `${e} ${why}` : why));
       } finally {
         setUploading((n) => n - 1);
       }
@@ -95,6 +101,15 @@ export function MemoryPanel({
     setUrl('');
     add([{ source: { kind: 'url', url: parsed.data } }]);
   };
+
+  const images = album.map(asInput);
+  const reorder = useReorder(
+    album.map((i) => i.id),
+    (ids) => {
+      const byId = new Map(album.map((i, n) => [i.id, images[n]]));
+      save({ ...memoryInput(event), images: ids.flatMap((id) => byId.get(id) ?? []) });
+    },
+  );
 
   if (!memory) {
     return (
@@ -116,7 +131,6 @@ export function MemoryPanel({
     );
   }
 
-  const images = album.map(asInput);
   const editingImage = editing === null ? undefined : images[editing];
   return (
     // aria-label rather than aria-labelledby: the latter crashes Firefox's accessibility tree here.
@@ -160,7 +174,7 @@ export function MemoryPanel({
             style={{ listStyle: 'none', margin: 0, padding: 0 }}
           >
             {album.map((image, i) => (
-              <li key={image.id} className="img">
+              <li key={image.id} className="img" {...reorder.itemProps(image.id)}>
                 <button
                   type="button"
                   className="open"
@@ -175,6 +189,12 @@ export function MemoryPanel({
                   onClick={() =>
                     save({ ...memoryInput(event), images: images.filter((_, n) => n !== i) })
                   }
+                  onKeyDown={(e) => {
+                    if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                      e.preventDefault();
+                      reorder.move(image.id, e.key === 'ArrowLeft' ? -1 : 1);
+                    }
+                  }}
                 >
                   <Icon name="close" size={12} />
                 </button>

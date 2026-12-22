@@ -24,6 +24,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { ApiError, api, type Me } from '../api';
+import { savedUnheard, type Unanswered } from '../autosave';
 import {
   defaultLocal,
   deckPath,
@@ -108,12 +109,13 @@ const imagesInput = (event: DeckEvent) => toInputs(event.images);
  */
 function useAutosave(
   deckId: string,
-  onSaved: (event: DeckEvent, imagesQueued: boolean) => void,
+  onSaved: (event: DeckEvent, queued: EventPatch) => void,
   versionOf: (id: string) => number | undefined,
   onStale: (id: string, stale: Stale) => void,
 ) {
   const versions = useRef(new Map<string, number>());
   const pending = useRef(new Map<string, EventPatch>());
+  const unanswered = useRef(new Map<string, Unanswered[]>());
   const timer = useRef<number | undefined>(undefined);
   const chain = useRef<Promise<void>>(Promise.resolve());
   const failed = useRef(false);
@@ -131,17 +133,30 @@ function useAutosave(
           version === undefined ? patch : { ...patch, version },
         );
         if (saved.version !== undefined) versions.current.set(id, saved.version);
-        onSaved(saved, pending.current.get(id)?.images !== undefined);
+        unanswered.current.delete(id);
+        onSaved(saved, pending.current.get(id) ?? {});
       } catch (err) {
         const theirs =
           err instanceof ApiError && err.code === 'stale'
             ? (err.body as { event?: DeckEvent } | null)?.event
             : undefined;
+        const lost = unanswered.current.get(id) ?? [];
+        if (theirs) unanswered.current.delete(id);
+        if (theirs?.version !== undefined && savedUnheard(theirs, lost)) {
+          // My own save, whose answer never came: send what is queued again on top of it.
+          versions.current.set(id, theirs.version);
+          pending.current.set(id, { ...patch, ...pending.current.get(id) });
+          continue;
+        }
         if (theirs) {
           // Nothing of mine reached the server: keep it, with anything typed since, for the choice.
           onStale(id, { theirs, mine: { ...patch, ...pending.current.get(id) } });
           pending.current.delete(id);
           continue;
+        }
+        // No answer, or a proxy's: the server may have saved it all the same.
+        if (version !== undefined && !(err instanceof ApiError && err.status < 500)) {
+          unanswered.current.set(id, [...lost, { version, patch }]);
         }
         // Put it back under anything typed since, which is newer.
         pending.current.set(id, { ...patch, ...pending.current.get(id) });
@@ -594,6 +609,10 @@ function MomentForm({
               : 'No photographs yet: the moment shows a warm gradient.'
           }
           listError={errors.images}
+          room={{
+            max: MAX_IMAGES,
+            holds: `A moment holds at most ${String(MAX_IMAGES)} photographs`,
+          }}
           onChange={(images) => change({ images })}
           onAdd={onAddImages}
         />
@@ -883,15 +902,24 @@ export function Editor({
     api.guestBook(deckId).then(setGuestBook, () => setGuestBook(null));
   }, [deckId]);
 
-  // The server's answer only replaces images, which gain ids; text the owner keeps typing stays,
-  // and so do images changed again since the request went out.
-  const onSaved = useCallback((saved: DeckEvent, imagesQueued: boolean) => {
-    if (imagesQueued) return;
+  // The server's answer only replaces images and an album's, which gain ids; text the owner keeps
+  // typing stays, and so do images changed again since the request went out.
+  const onSaved = useCallback((saved: DeckEvent, queued: EventPatch) => {
     setDeck((d) =>
       d
         ? {
             ...d,
-            events: d.events.map((e) => (e.id === saved.id ? { ...e, images: saved.images } : e)),
+            events: d.events.map((e) =>
+              e.id === saved.id
+                ? {
+                    ...e,
+                    ...(queued.images === undefined ? { images: saved.images } : {}),
+                    ...(queued.memory === undefined && e.memory && saved.memory
+                      ? { memory: { ...e.memory, images: saved.memory.images } }
+                      : {}),
+                  }
+                : e,
+            ),
           }
         : d,
     );
