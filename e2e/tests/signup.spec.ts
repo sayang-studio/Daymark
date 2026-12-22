@@ -67,5 +67,5 @@ test('one password for several accounts asks for the email too', async ({ page }
   await expect(page.getByRole('alert')).toHaveText(
     'This Daymark has more than one account. Enter your email too.',
   );
-  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page.getByLabel('Email')).toBeFocused();
 });

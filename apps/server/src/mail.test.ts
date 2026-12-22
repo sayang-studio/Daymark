@@ -81,6 +81,12 @@ describe('the other mails that carry a name someone chose', () => {
       deck: 'Mia & Jonas: 24/12, 18:30',
     });
     expect(usual.text).toContain('“Mia & Jonas: 24/12, 18:30”');
+    const dated = deckInviteMail('mia@example.com', {
+      ...invite,
+      from: 'Lou',
+      deck: 'Jul 24.12.2026 18.30, tel:12345678 10.0.0.1',
+    });
+    expect(dated.text).toContain('“Jul 24.12.2026 18.30,”');
     const bare = deckInviteMail('mia@example.com', {
       ...invite,
       from: 'evil.example',

@@ -238,6 +238,16 @@ function secondStepPlugin(db: Db, hash: (code: string) => Promise<string | null>
           }),
         },
         {
+          // A password on a device that was trusted at the code step gets in without a new code.
+          // Where the code is still owed, Better Auth took the session back before this.
+          matcher: (ctx) => ctx.path === '/sign-in/email',
+          handler: createAuthMiddleware((ctx) => {
+            const made = ctx.context.newSession;
+            if (made?.user.twoFactorEnabled) markSignedIn(db, made.user.id, new Date());
+            return Promise.resolve();
+          }),
+        },
+        {
           matcher: (ctx) => ctx.path === '/passkey/verify-registration',
           handler: createAuthMiddleware(async (ctx) => {
             const session = ctx.context.session?.session;
@@ -544,7 +554,8 @@ export function createAuth({
             });
           },
           // A password, a provider or a link makes a session that Better Auth or the hook above
-          // takes back until the code of someone's app (M31) is right: only then are they in.
+          // takes back until the code of someone's app (M31) is right: only then are they in. A
+          // device they trust needs none; secondStepPlugin sees that.
           after: (session, ctx) => {
             const path = ctx?.path ?? '';
             const owesCode =
