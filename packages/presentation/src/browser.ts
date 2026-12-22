@@ -77,23 +77,40 @@ export function revealReload(last: Reload | null, t: number): Reload | null {
   return { at: t, wait: Math.min(last.wait * 2, 600_000) };
 }
 
+/** A reload that waits its turn: a page asks once for each reveal, so it keeps at it itself. */
+let waiting: ReturnType<typeof window.setTimeout> | null = null;
+
 /**
  * Loads the page again for a reveal, a moment after it so a server clock a little behind has
- * caught up.
+ * caught up. Too soon after the last time, or offline, it does so later by itself.
  */
 export function reloadForReveal(): void {
-  if (!navigator.onLine) return;
+  if (waiting !== null) return;
+  if (!navigator.onLine) {
+    window.addEventListener('online', reloadForReveal, { once: true });
+    return;
+  }
   const key = 'daymark.reveal-reload';
   try {
     const kept = JSON.parse(sessionStorage.getItem(key) ?? 'null') as Partial<Reload> | null;
     const last = kept?.at && kept.wait ? { at: kept.at, wait: kept.wait } : null;
     const next = revealReload(last, Date.now());
-    if (!next) return;
+    if (!next) {
+      const soon = last ? last.at + last.wait - Date.now() : 0;
+      waiting = window.setTimeout(() => {
+        waiting = null;
+        reloadForReveal();
+      }, soon);
+      return;
+    }
     sessionStorage.setItem(key, JSON.stringify(next));
   } catch {
     return;
   }
-  window.setTimeout(() => location.reload(), 1500);
+  waiting = window.setTimeout(() => {
+    waiting = null;
+    location.reload();
+  }, 1500);
 }
 
 /** Swaps the calendar link for a real button once there is a script to open the sheet. */

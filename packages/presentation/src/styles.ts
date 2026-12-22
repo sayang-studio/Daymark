@@ -510,6 +510,8 @@ export const DECK_CSS = `
   padding: 0 20px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--dm-text) 28%, transparent);
+  color: var(--dm-text);
+  text-decoration: none;
   background: color-mix(in srgb, var(--dm-text) 8%, transparent);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);

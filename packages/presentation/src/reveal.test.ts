@@ -1,9 +1,9 @@
 // Reveals (M25) as the presentation draws them: the cover, the doors that open once, and the
 // embed and calendar sheet of a covered moment. Nothing of the moment may reach the HTML.
 import { DEFAULT_SETTINGS, presentDeck, type Deck } from '@daymark/core';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { revealReload } from './browser';
+import { reloadForReveal, revealReload } from './browser';
 import { calendarSheet } from './calendar';
 import { renderEmbed } from './embed';
 import { esc, renderDeck } from './render';
@@ -154,5 +154,47 @@ describe('reloading for a reveal', () => {
     expect(revealReload(last, NOW + 3600_000)).toEqual({ at: NOW + 3600_000, wait: 60_000 });
     // A clock set back mustn't hold it up either.
     expect(revealReload(last, NOW - 5000)).toEqual({ at: NOW - 5000, wait: 60_000 });
+  });
+
+  describe('in one tab', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+
+    it('asks again by itself when it was too soon, and once the browser is back online', () => {
+      vi.useFakeTimers({ now: NOW });
+      const kept = new Map<string, string>();
+      const loads: number[] = [];
+      let online: () => void = () => undefined;
+      const net = { onLine: true };
+      vi.stubGlobal('navigator', net);
+      vi.stubGlobal('sessionStorage', {
+        getItem: (k: string) => kept.get(k) ?? null,
+        setItem: (k: string, v: string) => kept.set(k, v),
+      });
+      vi.stubGlobal('window', {
+        setTimeout: (f: () => void, ms: number) => setTimeout(f, ms),
+        addEventListener: (_: string, f: () => void) => (online = f),
+      });
+      // Each load finds the cover still there, and asks once, as the page does.
+      vi.stubGlobal('location', {
+        reload: () => {
+          loads.push(Math.round((Date.now() - NOW) / 60_000));
+          reloadForReveal();
+        },
+      });
+      reloadForReveal();
+      vi.advanceTimersByTime(3600_000);
+      expect(loads).toEqual([0, 1, 3, 7, 15, 25, 35, 45, 55]);
+
+      net.onLine = false;
+      vi.advanceTimersByTime(3600_000);
+      const before = loads.length;
+      net.onLine = true;
+      online();
+      vi.advanceTimersByTime(2000);
+      expect(loads.length).toBe(before + 1);
+    });
   });
 });
