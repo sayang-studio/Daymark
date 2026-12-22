@@ -258,6 +258,10 @@ const KEPT: readonly [string, string][] = [
     'Your decks, their moments, words and photographs, and the people you share them with. Uploads are kept in this Daymark’s own storage.',
   ],
   [
+    'Invitations you send',
+    'If you invite someone to a deck by email: their address, kept with the deck, and when you sent it, to limit how many invitations one person sends in a day.',
+  ],
+  [
     'What you leave on others’ decks',
     'Greetings, photographs and reactions in a guest book are shown to that deck’s members with your name, and are kept until you or the deck’s maker remove them.',
   ],

@@ -2,7 +2,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { deviceName } from './passkeys';
-import { clearedInWords, lastSeen, secondStepLabel } from './pages/People';
+import {
+  clearedInWords,
+  lastSeen,
+  neverConfirmed,
+  secondStepLabel,
+  unconfirmedInWords,
+} from './pages/People';
 
 describe('lastSeen', () => {
   const now = new Date(2026, 11, 5, 15, 0).getTime();
@@ -11,6 +17,19 @@ describe('lastSeen', () => {
     expect(lastSeen(new Date(2026, 11, 5, 0, 5).toISOString(), now)).toBe('Today');
     expect(lastSeen(new Date(2026, 11, 4, 23, 59).toISOString(), now)).toBe('Yesterday');
     expect(lastSeen(new Date(2026, 10, 28, 12, 0).toISOString(), now)).toBe('28 Nov 2026');
+  });
+});
+
+describe('accounts whose address nobody confirmed (M51)', () => {
+  it('are those that work without it, not those still waiting for their link', () => {
+    expect(neverConfirmed({ emailConfirmed: false, mustConfirmEmail: false })).toBe(true);
+    expect(neverConfirmed({ emailConfirmed: false, mustConfirmEmail: true })).toBe(false);
+    expect(neverConfirmed({ emailConfirmed: true, mustConfirmEmail: false })).toBe(false);
+  });
+  it('are counted above the list, when there are any', () => {
+    expect(unconfirmedInWords(0)).toBeNull();
+    expect(unconfirmedInWords(1)).toMatch(/^1 account uses an address nobody has confirmed/);
+    expect(unconfirmedInWords(3)).toMatch(/^3 accounts use an address nobody has confirmed/);
   });
 });
 

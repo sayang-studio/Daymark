@@ -140,7 +140,8 @@ Admins manage everyone in **Settings → People**: invite someone with a one-tim
 even while sign-up is off), make them an admin, disable them (they are signed out, can't sign in,
 and their shared decks look missing until you enable them again) or delete them with their decks
 and uploads. **Copy a new password link** there makes a link someone uses once, within a day, to
-choose a new password. Everyone changes their own name, email and password under **Your account**
+choose a new password. With mail set up, the list also points out accounts that work although
+nobody confirmed their address. Everyone changes their own name, email and password under **Your account**
 in the account menu, and may delete their account there, with its decks and uploads, after giving
 their password; the only admin can't.
 
@@ -160,7 +161,8 @@ themselves confirms their address by a link in the mail before the account works
 someone who makes an account from a deck's one-time link; an admin's invitations need no
 confirmation. A deck link made by someone who isn't an admin also keeps to the email domains and
 the approval you set. An owner who adds someone to a deck by email sends them an invitation
-they accept, whether or not they have an account; without mail the owner gets the link to send. Without mail, people join by invitation only. With mail, the sign-in screen
+they accept, whether or not they have an account, 30 a day at most unless they are an admin;
+without mail the owner gets the link to send. Without mail, people join by invitation only. With mail, the sign-in screen
 also offers **Email me a sign-in link**: a link that works once, for 15 minutes.
 
 Where a provider or sign-in links are on, the password waits behind **Use a password instead**;

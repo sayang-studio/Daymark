@@ -152,6 +152,12 @@ export const MIGRATIONS = {
         tag: '0024_unlock',
         breakpoints: true,
       },
+      {
+        idx: 25,
+        when: 1797974972373,
+        tag: '0025_invite_mails',
+        breakpoints: true,
+      },
     ],
   },
   migrations: {
@@ -198,5 +204,7 @@ export const MIGRATIONS = {
       "CREATE TABLE `app_codes` (\n\t`code_hash` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`challenge` text NOT NULL,\n\t`expires_at` integer NOT NULL,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nALTER TABLE `api_tokens` ADD `kind` text DEFAULT 'personal' NOT NULL;",
     m0024:
       'CREATE TABLE `purchases` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text,\n\t`store` text NOT NULL,\n\t`order_id` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`product_id` text NOT NULL,\n\t`refunded_at` integer,\n\t`created_at` integer NOT NULL,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `purchases_order_id_unique` ON `purchases` (`order_id`);--> statement-breakpoint\nCREATE UNIQUE INDEX `purchases_token_hash_unique` ON `purchases` (`token_hash`);--> statement-breakpoint\nALTER TABLE `users` ADD `unlocked` text;',
+    m0025:
+      'CREATE TABLE `invite_mails` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`sent_at` integer NOT NULL,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `invite_mails_user` ON `invite_mails` (`user_id`,`sent_at`);',
   },
 };

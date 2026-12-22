@@ -12,7 +12,13 @@ import { MIGRATIONS as BUNDLED } from './bundled-migrations';
 import { openDatabase } from './client';
 import { discoverableDecks, getDeck, listDecks, updateDeck, updateEvent } from './decks';
 import { addLibraryImage, deleteCollection, listCollections, listLibrary } from './library';
-import { claimInvite, createInvite, findOpenInvite } from './invites';
+import {
+  claimInvite,
+  countInviteMail,
+  createInvite,
+  findOpenInvite,
+  uncountInviteMail,
+} from './invites';
 import { authenticateToken, listTokens } from './tokens';
 import { getUser, listUsers } from './users';
 import { unlockedOf } from './unlock';
@@ -1167,6 +1173,48 @@ describe('the one-time unlock (M52)', () => {
     const { db, close } = openDatabase({ path });
     expect(getUser(db, 'u1')?.name).toBe('Ana');
     expect(unlockedOf(db, 'u1')).toBeNull();
+    close();
+  });
+});
+
+describe('the count of mailed invitations (M51)', () => {
+  it('starts empty beside the accounts and invitations there were, and spans 24 hours', () => {
+    const journal = JSON.parse(
+      readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'),
+    ) as Journal;
+    const at = journal.entries.findIndex((e) => e.tag.endsWith('_invite_mails'));
+    expect(at).toBeGreaterThan(0);
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, at) }).close();
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'user', 0, 1, 1),
+                ('u2', 'ben@example.com', 'Ben', 'user', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(
+        `insert into invites (id, token_hash, role, created_by, created_at, expires_at)
+         values ('i1', 'h1', 'user', 'u1', 1, 9000000000000)`,
+      )
+      .run();
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    expect(getUser(db, 'u1')?.name).toBe('Ana');
+    expect(findOpenInvite(db, 'h1', new Date())?.id).toBe('i1');
+    const hour = (h: number) => new Date(Date.UTC(2031, 5, 1, h));
+    expect(countInviteMail(db, 'u1', 2, hour(0))).not.toBeNull();
+    const second = countInviteMail(db, 'u1', 2, hour(20)) ?? '';
+    expect(countInviteMail(db, 'u1', 2, hour(23))).toBeNull();
+    expect(countInviteMail(db, 'u2', 2, hour(23))).not.toBeNull();
+    // One taken back is free again; one leaves the count 24 hours after it went.
+    uncountInviteMail(db, second);
+    expect(countInviteMail(db, 'u1', 2, hour(23))).not.toBeNull();
+    expect(countInviteMail(db, 'u1', 2, hour(23))).toBeNull();
+    expect(countInviteMail(db, 'u1', 2, hour(24))).not.toBeNull();
     close();
   });
 });
