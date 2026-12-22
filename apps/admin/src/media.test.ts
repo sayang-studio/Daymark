@@ -39,7 +39,8 @@ describe('filesThatFit', () => {
     Array.from({ length: n }, (_, i) => file(`day-${String(i + 1)}.jpg`, 'image/jpeg'));
 
   it('takes them all when there is room', () => {
-    expect(filesThatFit(files(3), 3, HOLDS)).toEqual({ take: files(3), leftOut: null });
+    const chosen = files(3);
+    expect(filesThatFit(chosen, 3, HOLDS)).toEqual({ take: chosen, leftOut: null });
   });
 
   it('names the ones left out', () => {
