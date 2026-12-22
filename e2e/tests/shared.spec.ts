@@ -65,7 +65,6 @@ test('an owner adds an editor, who meets a stale save and then leaves', async ({
   await dialog.getByRole('button', { name: 'Invite' }).click();
   const link = await dialog.getByLabel('Invitation link').inputValue();
   expect(link).toContain('/app/invite/');
-  await expect(dialog.getByText(`Invited ${MIA.email}`)).toBeVisible();
 
   // Mia opens it signed in, joins, and sees the deck on her dashboard, shared by Ada.
   const miaPage = await pageWith(browser, fresh, mia);

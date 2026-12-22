@@ -83,13 +83,21 @@ export function deckInviteMail(
   to: string,
   invite: { from: string; deck: string; role: string; link: string; host: string; days: number },
 ): Mail {
+  // Names come from people: one line each, and short, in a subject or a sentence.
+  const plain = (s: string) =>
+    s
+      .replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ')
+      .trim()
+      .slice(0, 80);
+  const from = plain(invite.from) || 'Someone';
+  const deck = plain(invite.deck) || 'a deck';
   return {
     to,
-    subject: `${invite.from} invited you to a Daymark deck`,
+    subject: `${from} invited you to a Daymark deck`,
     text: [
       'Hello,',
       '',
-      `${invite.from} invited you to “${invite.deck}” on Daymark (${invite.host}), as ${invite.role}. Open this link to join it, or to make an account for it:`,
+      `${from} invited you to “${deck}” on Daymark (${invite.host}), as ${invite.role}. Open this link to join it, or to make an account for it:`,
       '',
       invite.link,
       '',

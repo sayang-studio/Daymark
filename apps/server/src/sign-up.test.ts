@@ -1011,6 +1011,16 @@ describe('adding someone to a deck by email', () => {
     });
     expect(linksTo('lou@example.com')).toHaveLength(3);
   });
+
+  it('keeps the inviter’s name and the deck’s to one line in the mail', async () => {
+    const deck = String(
+      (await call(admin, 'POST', '/api/decks', { name: 'Summer\r\nBcc: x@example.com' })).body?.id,
+    );
+    await invite(admin, deck, 'lou@example.com');
+    const mail = sent.find((m) => m.to === 'lou@example.com');
+    expect(mail?.subject).not.toMatch(/[\r\n]/);
+    expect(mail?.text).toContain('“Summer Bcc: x@example.com”');
+  });
 });
 
 describe('password links by mail', () => {

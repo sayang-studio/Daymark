@@ -153,7 +153,6 @@ export function memberApi({
     }
     const { invite, link } = await makeInvite(c, role, mailer ? email : null);
     if (!mailer) return c.json({ invite, link, mailed: false }, 201);
-    inviteMails.fail(email);
     const me = getUser(db, c.get('user').id);
     const deck = getDeck(db, c.get('user').id, deckId(c));
     try {
@@ -171,6 +170,7 @@ export function memberApi({
       withdrawDeckInvite(db, deckId(c), invite.id);
       return c.json({ error: 'The mail couldn’t be sent. Try again later.' }, 502);
     }
+    inviteMails.fail(email);
     return c.json({ invite, link: null, mailed: true }, 201);
   });
 
