@@ -29,6 +29,8 @@ let app: ReturnType<typeof createApp>;
 let sent: Mail[];
 let clock: number;
 let admin: Who;
+/** Starts the server again on the same database: whatever it kept in memory is gone. */
+let restart: () => void;
 /** While true, the mail server refuses everything. */
 let mailDown: boolean;
 
@@ -152,16 +154,21 @@ function start({ mail = true }: { mail?: boolean } = {}) {
     mailer,
     providers,
   });
-  app = createApp({
-    db,
-    auth,
-    baseUrl: BASE,
-    mode: 'multi-user',
-    mailer,
-    providers,
-    secret: SECRET,
-    now: () => clock,
-  });
+  const run = () =>
+    createApp({
+      db,
+      auth,
+      baseUrl: BASE,
+      mode: 'multi-user',
+      mailer,
+      providers,
+      secret: SECRET,
+      now: () => clock,
+    });
+  app = run();
+  restart = () => {
+    app = run();
+  };
 }
 
 /** GitHub's servers, as Better Auth asks them. */
@@ -1122,12 +1129,22 @@ describe('adding someone to a deck by email', () => {
     expect((await invite(ben, fresh, 'one-more@example.com')).status).toBe(429);
     expect(sent).toHaveLength(INVITE_MAILS_A_DAY);
 
+    // Nor by waiting for the server to start again; the count is in the database.
+    restart();
+    clock += 23 * 3600_000;
+    expect((await invite(ben, fresh, 'one-more@example.com')).status).toBe(429);
+    expect(sent).toHaveLength(INVITE_MAILS_A_DAY);
+
     // A link to send oneself still works, and nobody else is held back.
     expect(
       (await call(ben, 'POST', `/api/decks/${fresh}/invites`, { role: 'viewer' })).status,
     ).toBe(201);
     const ida = await person('ida@example.com', 'Ida');
     expect((await invite(ida, await deckOf(ida), 'one-more@example.com')).status).toBe(201);
+
+    // A day after the first ones, Ben may invite again.
+    clock += 2 * 3600_000;
+    expect((await invite(ben, fresh, 'next-day@example.com')).status).toBe(201);
   });
 
   it('never limits how many an admin invites', async () => {

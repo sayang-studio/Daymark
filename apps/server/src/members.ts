@@ -14,6 +14,8 @@ import {
   mayInviteEditors,
 } from '@daymark/core';
 import {
+  countInviteMail,
+  uncountInviteMail,
   forgetLostSubscribers,
   createDeckInvite,
   deckRole,
@@ -44,7 +46,10 @@ import type { TokenHasher } from './secrets';
 
 type Env = { Variables: { user: User } };
 
-/** How many invitations a day one person may have mailed, from all their decks. Admins: no limit. */
+/**
+ * How many invitations one person may have mailed in 24 hours, from all their decks. Admins: no
+ * limit. Counted in the database (`invite_mails`), so a restart gives none back.
+ */
 export const INVITE_MAILS_A_DAY = 30;
 
 const WHO_MAY: Record<DeckRole, string> = {
@@ -106,8 +111,6 @@ export function memberApi({
 
   // An address gets only so many invitations by mail from all decks together (M23).
   const inviteMails = attemptLimiter(3, 24 * 3600_000);
-  // And one person only so many, however many addresses and decks they invite with (M51).
-  const inviterMails = attemptLimiter(INVITE_MAILS_A_DAY, 24 * 3600_000);
   /** A one-time link to the deck in the path, bound to `email` when it is mailed there. */
   const makeInvite = async (c: Context<Env>, role: DeckRole, email: string | null) => {
     const token = randomBytes(32).toString('base64url');
@@ -157,8 +160,13 @@ export function memberApi({
       );
     }
     const me = getUser(db, c.get('user').id);
-    const inviter = me?.role === 'admin' ? null : c.get('user').id;
-    if (mailer && inviter && inviterMails.blocked(inviter)) {
+    // Both are counted before anything is awaited, so requests sent at once can't share the last
+    // one left.
+    const limited = !!mailer && me?.role !== 'admin';
+    const mailId = limited
+      ? countInviteMail(db, c.get('user').id, INVITE_MAILS_A_DAY, new Date(now()))
+      : null;
+    if (limited && !mailId) {
       return c.json(
         {
           error: `You’ve sent ${String(INVITE_MAILS_A_DAY)} invitations by email today, which is the most a day. Try again tomorrow, or make a link and send it yourself.`,
@@ -167,10 +175,7 @@ export function memberApi({
         429,
       );
     }
-    // Counted before anything is awaited, so requests sent at once can't share the last one left.
-    const counted = mailer
-      ? [inviteMails.fail(email), ...(inviter ? [inviterMails.fail(inviter)] : [])]
-      : [];
+    const uncountAddress = mailer ? inviteMails.fail(email) : null;
     const { invite, link } = await makeInvite(c, role, mailer ? email : null);
     if (!mailer) return c.json({ invite, link, mailed: false }, 201);
     const deck = getDeck(db, c.get('user').id, deckId(c));
@@ -187,7 +192,8 @@ export function memberApi({
       );
     } catch {
       withdrawDeckInvite(db, deckId(c), invite.id);
-      for (const takeBack of counted) takeBack();
+      uncountAddress?.();
+      if (mailId) uncountInviteMail(db, mailId);
       return c.json({ error: 'The mail couldn’t be sent. Try again later.' }, 502);
     }
     return c.json({ invite, link: null, mailed: true }, 201);

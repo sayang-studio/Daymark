@@ -315,8 +315,8 @@ on the deck and 403 (`code: 'role'`) to a member whose role is too low. `/api/de
 lists, invites by email (a one-time link bound to the address and mailed there, or without mail
 returned to the owner; never a member straight away, and the same answer whoever has an account),
 changes and removes members (anyone may remove themself, except the maker). One person has at most
-30 invitations a day mailed, from all their decks (429, `code: 'inviter-mails'`), an admin any
-number, and one address gets three (`code: 'invite-mails'`);
+30 invitations mailed in 24 hours, from all their decks (429, `code: 'inviter-mails'`; counted in
+`invite_mails`: who and when, never to whom), an admin any number, and one address gets three (`code: 'invite-mails'`);
 `/api/decks/<id>/invites` makes and withdraws one-time links; `/api/join/<token>` adds a signed-in
 person, and `/api/invites/<token>` lets someone without an account make one for the deck. With mail
 set up that account carries `mustConfirmEmail`, and `awaitingApproval` where registration asks for
@@ -445,7 +445,7 @@ requests; invitation links tighter) and per person or token after (all requests;
 imports, webhook tests, photo search, reports, invitations, joining and new tokens tighter).
 Routes keep their own narrower limits: a deck's password, greetings, guests' photos, visitors'
 reminders, the MCP endpoint. All are fixed windows in memory: one server's, or the one Durable
-Object's on Workers.
+Object's on Workers. Only the mailed deck invitations per person are counted in the database.
 
 **Fetching addresses.** The server fetches an address someone gave only for a webhook and a
 calendar link: `http(s)` only, no credentials, no names or addresses on a private network

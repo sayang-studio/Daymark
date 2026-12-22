@@ -1,9 +1,9 @@
 // Queries for invitations, to the instance and to a deck.
 import type { DeckRole, UserRole } from '@daymark/core';
-import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, isNull, lte, sql } from 'drizzle-orm';
 
 import type { Db } from './db';
-import { invites } from './schema';
+import { inviteMails, invites } from './schema';
 
 export type Invite = {
   id: string;
@@ -111,4 +111,33 @@ export function withdrawInvite(db: Db, id: string): boolean {
     .returning({ id: invites.id })
     .all();
   return gone.length > 0;
+}
+
+const DAY_MS = 24 * 3600_000;
+
+/**
+ * Counts one invitation someone is about to have mailed (M51), and returns its id, or `null` when
+ * they had `limit` in the last 24 hours. Checked and counted in one go, so requests at the same
+ * moment can't share the last one left.
+ */
+export function countInviteMail(db: Db, userId: string, limit: number, now: Date): string | null {
+  return db.transaction((tx) => {
+    tx.delete(inviteMails)
+      .where(lte(inviteMails.sentAt, new Date(now.getTime() - DAY_MS)))
+      .run();
+    const sent = tx
+      .select({ n: count() })
+      .from(inviteMails)
+      .where(eq(inviteMails.userId, userId))
+      .get();
+    if ((sent?.n ?? 0) >= limit) return null;
+    const id = crypto.randomUUID();
+    tx.insert(inviteMails).values({ id, userId, sentAt: now }).run();
+    return id;
+  });
+}
+
+/** Takes back one counted invitation whose mail couldn't be sent. */
+export function uncountInviteMail(db: Db, id: string): void {
+  db.delete(inviteMails).where(eq(inviteMails.id, id)).run();
 }
