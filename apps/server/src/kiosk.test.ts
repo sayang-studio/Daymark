@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
-import { joining } from './test-accounts';
+import { addToDeck, joining } from './test-accounts';
 
 const BASE = new URL('http://localhost:3000');
 const PASSWORD = 'correct horse battery';
@@ -141,11 +141,7 @@ describe('the kiosk page', () => {
     expect(own.html).toContain('dm-kiosk');
     expect(own.html).not.toContain('dm-notice');
     // A member sees it as on the deck page (M23).
-    await call(`/api/decks/${deck.id}/members`, {
-      method: 'POST',
-      cookie: ana.cookie,
-      json: { email: ben.email, role: 'viewer' },
-    });
+    addToDeck(db, deck.id, ben.email, 'viewer');
     expect((await page('/d/aurora?kiosk', ben.cookie)).status).toBe(200);
   });
 

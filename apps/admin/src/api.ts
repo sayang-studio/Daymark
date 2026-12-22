@@ -440,8 +440,13 @@ export const api = {
       'GET',
       `/api/decks/${deck}/members`,
     ),
+  /** Invites someone by email (M23): mailed to them, or without mail a link to pass on. */
   addMember: (deck: string, email: string, role: DeckRole) =>
-    request<DeckMember>('POST', `/api/decks/${deck}/members`, { email, role }),
+    request<{ invite: DeckInvitation; link: string | null; mailed: boolean }>(
+      'POST',
+      `/api/decks/${deck}/members`,
+      { email, role },
+    ),
   setMemberRole: (deck: string, user: string, role: DeckRole) =>
     request<null>('PUT', `/api/decks/${deck}/members/${user}`, { role }),
   removeMember: (deck: string, user: string) =>

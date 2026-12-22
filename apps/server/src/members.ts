@@ -15,7 +15,6 @@ import {
 } from '@daymark/core';
 import {
   forgetLostSubscribers,
-  addMemberByEmail,
   createDeckInvite,
   deckRole,
   getDeck,
@@ -31,12 +30,15 @@ import {
   getSettings,
   getUser,
   unlockedOf,
+  MemberError,
 } from '@daymark/db';
 import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { z } from 'zod';
 
+import { attemptLimiter } from './access';
 import type { Mode } from './config';
+import { deckInviteMail, type Mailer } from './mail';
 import { INVITE_DAYS, byToken } from './people';
 import type { TokenHasher } from './secrets';
 
@@ -47,6 +49,10 @@ const WHO_MAY: Record<DeckRole, string> = {
   editor: 'Only the deck’s owners and editors can do that.',
   viewer: '',
 };
+
+/** A role in words, for a sentence: “an editor”. */
+const roleWords = (role: DeckRole) =>
+  role === 'owner' ? 'an owner' : role === 'editor' ? 'an editor' : 'a viewer';
 
 /**
  * The asker's role on the deck in the path, when it allows `need`: 404 for someone who isn't on
@@ -69,7 +75,7 @@ export function memberApi({
   now,
   body,
   hashToken,
-  mail,
+  mailer = null,
 }: {
   db: Db;
   baseUrl: URL;
@@ -77,8 +83,8 @@ export function memberApi({
   now: () => number;
   body: <S extends z.ZodType>(c: Context, schema: S) => Promise<z.infer<S>>;
   hashToken: TokenHasher;
-  /** Whether mail is set up, so people can confirm their addresses. */
-  mail: boolean;
+  /** Sends invitations by email; without it the owner passes the link on. */
+  mailer?: Mailer | null;
 }) {
   const api = new Hono<Env>();
   const deckId = (c: Context<Env>) => c.req.param('deck') ?? '';
@@ -95,6 +101,22 @@ export function memberApi({
     throw new HTTPException(403, { res });
   };
 
+  // An address gets only so many invitations by mail from all decks together (M23).
+  const inviteMails = attemptLimiter(3, 24 * 3600_000);
+  /** A one-time link to the deck in the path, bound to `email` when it is mailed there. */
+  const makeInvite = async (c: Context<Env>, role: DeckRole, email: string | null) => {
+    const token = randomBytes(32).toString('base64url');
+    const invite = createDeckInvite(db, {
+      deckId: deckId(c),
+      role,
+      email,
+      tokenHash: (await hashToken(token)).current,
+      createdBy: c.get('user').id,
+      expiresAt: new Date(now() + INVITE_DAYS * 24 * 3600 * 1000),
+    });
+    return { invite, link: new URL(`/app/invite/${token}`, baseUrl).href };
+  };
+
   // Every member sees who else is on the deck; only owners see the open links.
   api.get('/decks/:deck/members', (c) => {
     const role = requireRole(db, c, 'viewer');
@@ -105,11 +127,51 @@ export function memberApi({
     });
   });
 
+  // Adding someone by email (M23) always sends an invitation they accept: the answer is the same
+  // whether or not the address has an account here, and the deck reaches their list only once
+  // they join. Without mail the owner gets the link to pass on.
   api.post('/decks/:deck/members', async (c) => {
-    const { email, role } = await body(c, MemberAddSchema);
+    const { email: typed, role } = await body(c, MemberAddSchema);
     requireRole(db, c, 'owner');
     mayGive(c, role);
-    return c.json(addMemberByEmail(db, deckId(c), email, role, { unconfirmed: !mail }), 201);
+    if (mode === 'single-owner') {
+      throw new HTTPException(400, { message: 'This Daymark has one owner' });
+    }
+    const email = typed.trim().toLowerCase();
+    // The members list shows their addresses already, so this says nothing new.
+    if (listMembers(db, deckId(c)).some((m) => m.email.toLowerCase() === email)) {
+      throw new MemberError('already-member', 'They’re already a member of this deck.');
+    }
+    if (mailer && inviteMails.blocked(email)) {
+      return c.json(
+        {
+          error: 'That address got several invitations lately. Try again tomorrow, or send a link.',
+          code: 'invite-mails',
+        },
+        429,
+      );
+    }
+    const { invite, link } = await makeInvite(c, role, mailer ? email : null);
+    if (!mailer) return c.json({ invite, link, mailed: false }, 201);
+    inviteMails.fail(email);
+    const me = getUser(db, c.get('user').id);
+    const deck = getDeck(db, c.get('user').id, deckId(c));
+    try {
+      await mailer.send(
+        deckInviteMail(email, {
+          from: me?.name ?? 'Someone',
+          deck: deck?.name ?? 'a deck',
+          role: roleWords(role),
+          link,
+          host: baseUrl.host,
+          days: INVITE_DAYS,
+        }),
+      );
+    } catch {
+      withdrawDeckInvite(db, deckId(c), invite.id);
+      return c.json({ error: 'The mail couldn’t be sent. Try again later.' }, 502);
+    }
+    return c.json({ invite, link: null, mailed: true }, 201);
   });
 
   api.put('/decks/:deck/members/:user', async (c) => {
@@ -138,16 +200,7 @@ export function memberApi({
     if (mode === 'single-owner') {
       throw new HTTPException(400, { message: 'This Daymark has one owner' });
     }
-    const token = randomBytes(32).toString('base64url');
-    const invite = createDeckInvite(db, {
-      deckId: deckId(c),
-      role,
-      tokenHash: (await hashToken(token)).current,
-      createdBy: c.get('user').id,
-      expiresAt: new Date(now() + INVITE_DAYS * 24 * 3600 * 1000),
-    });
-    const link = new URL(`/app/invite/${token}`, baseUrl).href;
-    return c.json({ invite, link }, 201);
+    return c.json(await makeInvite(c, role, null), 201);
   });
 
   api.delete('/decks/:deck/invites/:id', (c) => {

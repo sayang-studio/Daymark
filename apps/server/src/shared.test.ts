@@ -122,12 +122,30 @@ async function anasDeck() {
   return { deck, event };
 }
 
-async function addMember(deckId: string, email: string, role: 'owner' | 'editor' | 'viewer') {
-  return call(`/api/decks/${deckId}/members`, {
+/**
+ * Ana adds someone by email: an invitation, here without mail a link (2026-12-22), which the
+ * person, when they have an account, opens signed in to join.
+ */
+async function addMember(
+  deckId: string,
+  email: string,
+  role: 'owner' | 'editor' | 'viewer',
+  by: Who = ana,
+) {
+  const res = await call(`/api/decks/${deckId}/members`, {
     method: 'POST',
-    cookie: ana.cookie,
+    cookie: by.cookie,
     json: { email, role },
   });
+  const who = [ana, ben, cy, admin].find((w) => w.email === email);
+  const link = (res.body as { link?: string | null } | null)?.link;
+  if (res.status === 201 && who && link) {
+    const token = new URL(link).pathname.split('/').pop() ?? '';
+    expect((await call(`/api/join/${token}`, { method: 'POST', cookie: who.cookie })).status).toBe(
+      200,
+    );
+  }
+  return res;
 }
 
 async function token(who: Who, scope: 'read' | 'write') {
@@ -315,14 +333,7 @@ describe('roles', () => {
     const as = (path: string, init: Parameters<typeof call>[1] = {}) =>
       call(path, { ...init, cookie: ben.cookie });
     expect((await as(d, { method: 'PATCH', json: { access: 'link' } })).status).toBe(200);
-    expect(
-      (
-        await as(`${d}/members`, {
-          method: 'POST',
-          json: { email: 'cy@example.com', role: 'viewer' },
-        })
-      ).status,
-    ).toBe(201);
+    expect((await addMember(deck.id, 'cy@example.com', 'viewer', ben)).status).toBe(201);
     const demote = await as(`${d}/members/${ana.id}`, { method: 'PUT', json: { role: 'viewer' } });
     expect(demote.status).toBe(403);
     expect(demote.body).toMatchObject({ code: 'maker' });
@@ -355,11 +366,20 @@ describe('roles', () => {
     expect((await call(`/api/decks/${deck.id}`, { cookie: cy.cookie })).status).toBe(404);
   });
 
-  it('only add people who have an account, once', async () => {
+  it('invite by email without saying who has an account, and never a member twice', async () => {
     const { deck } = await anasDeck();
     const nobody = await addMember(deck.id, 'nobody@example.com', 'editor');
-    expect(nobody.status).toBe(409);
-    expect(nobody.body).toMatchObject({ code: 'no-account' });
+    const known = await call(`/api/decks/${deck.id}/members`, {
+      method: 'POST',
+      cookie: ana.cookie,
+      json: { email: 'cy@example.com', role: 'editor' },
+    });
+    for (const res of [nobody, known]) {
+      expect(res.status).toBe(201);
+      expect(Object.keys(res.body ?? {}).sort()).toEqual(['invite', 'link', 'mailed']);
+    }
+    // Cy isn't on it until she opens the link.
+    expect((await call(`/api/decks/${deck.id}`, { cookie: cy.cookie })).status).toBe(404);
     await addMember(deck.id, 'ben@example.com', 'editor');
     expect((await addMember(deck.id, 'ben@example.com', 'viewer')).body).toMatchObject({
       code: 'already-member',

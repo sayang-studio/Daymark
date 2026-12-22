@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
 import { printInput, PrintRefused } from './print';
-import { joining } from './test-accounts';
+import { addToDeck, joining } from './test-accounts';
 
 const BASE = new URL('http://localhost:3000');
 const PASSWORD = 'correct horse battery';
@@ -106,11 +106,7 @@ beforeEach(async () => {
     [ben, 'viewer'],
     [cy, 'editor'],
   ] as const) {
-    await request(`/api/decks/${deck.id}/members`, {
-      method: 'POST',
-      cookie: ana.cookie,
-      json: { email: who.email, role },
-    });
+    addToDeck(db, deck.id, who.email, role);
   }
 });
 afterEach(() => close());

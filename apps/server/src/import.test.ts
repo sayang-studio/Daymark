@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
 import { readCalendarLink } from './import';
-import { joining } from './test-accounts';
+import { addToDeck, joining } from './test-accounts';
 import { pinnedFetcher } from './webhook-node';
 import { LocalAddressError, type Fetcher } from './webhooks';
 
@@ -142,10 +142,7 @@ describe('reading a file', () => {
     expect((res.body as Preview).candidates.map((c) => c.duplicate)).toEqual([true, false]);
     // Someone who isn't a member can't learn of the deck; a viewer can't add to it.
     expect((await readFile(ben, { deck: deck.id })).status).toBe(404);
-    await call(`/api/decks/${deck.id}/members`, {
-      cookie: ana.cookie,
-      json: { email: 'ben@example.com', role: 'viewer' },
-    });
+    addToDeck(db, deck.id, 'ben@example.com', 'viewer');
     expect((await readFile(ben, { deck: deck.id })).status).toBe(403);
   });
 
@@ -378,10 +375,7 @@ describe('saving', () => {
 
   it('closes to a removed member', async () => {
     const deck = await anasDeck();
-    await call(`/api/decks/${deck.id}/members`, {
-      cookie: ana.cookie,
-      json: { email: 'ben@example.com', role: 'editor' },
-    });
+    addToDeck(db, deck.id, 'ben@example.com', 'editor');
     expect(
       (await call('/api/import', { cookie: ben.cookie, json: { deck: deck.id, events: [lisbon] } }))
         .status,

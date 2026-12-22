@@ -308,7 +308,9 @@ photograph. Android's backup keeps `phone/` and never the sign-in key.
 
 Shared decks (`apps/server/src/members.ts`, M23): `requireRole` answers 404 to someone who isn't
 on the deck and 403 (`code: 'role'`) to a member whose role is too low. `/api/decks/<id>/members`
-lists, adds by email, changes and removes members (anyone may remove themself, except the maker);
+lists, invites by email (a one-time link bound to the address and mailed there, or without mail
+returned to the owner; never a member straight away, and the same answer whoever has an account),
+changes and removes members (anyone may remove themself, except the maker);
 `/api/decks/<id>/invites` makes and withdraws one-time links; `/api/join/<token>` adds a signed-in
 person, and `/api/invites/<token>` lets someone without an account make one for the deck. With mail
 set up that account carries `mustConfirmEmail`, and `awaitingApproval` where registration asks for

@@ -52,6 +52,8 @@ export function MembersDialog({
   const [role, setRole] = useState<DeckRole>('editor');
   const [linkRole, setLinkRole] = useState<DeckRole>('editor');
   const [link, setLink] = useState<string | null>(null);
+  // Without mail an invitation by email comes back as a link for the owner to send.
+  const [emailLink, setEmailLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
@@ -86,9 +88,14 @@ export function MembersDialog({
       return;
     }
     void act(async () => {
-      const added = await api.addMember(deck.id, email.trim(), role);
+      const sent = await api.addMember(deck.id, email.trim(), role);
       setEmail('');
-      announce(`${added.name} added as ${roleWords(added.role)}`);
+      setEmailLink(sent.link);
+      announce(
+        sent.mailed
+          ? `Invitation sent to ${sent.invite.email ?? 'them'}`
+          : 'Invitation link made: send it to them',
+      );
     });
   };
 
@@ -193,7 +200,7 @@ export function MembersDialog({
           <div className="field-group">
             <div className="seg" role="group" aria-label="Invite">
               <button type="button" aria-pressed={tab === 'email'} onClick={() => setTab('email')}>
-                Someone with an account
+                By email
               </button>
               <button type="button" aria-pressed={tab === 'link'} onClick={() => setTab('link')}>
                 Anyone, by link
@@ -232,11 +239,20 @@ export function MembersDialog({
                   </select>
                 </div>
                 <button type="submit" className="btn btn-primary" disabled={busy}>
-                  Add
+                  Invite
                 </button>
                 <p className="hint" style={{ margin: 0, flexBasis: '100%' }}>
-                  They see the deck on their dashboard straight away. No account yet? Use a link.
+                  We mail them a link. The deck reaches their dashboard once they accept, with the
+                  account they have here or a new one.
                 </p>
+                {emailLink && (
+                  <div style={{ flexBasis: '100%' }}>
+                    <CopyLink id="deck-email-link" label="Invitation link" link={emailLink} />
+                    <p className="hint" style={{ margin: 0 }}>
+                      This Daymark can’t send mail, so send them this link yourself.
+                    </p>
+                  </div>
+                )}
               </form>
             ) : (
               <div className="invite-box">
@@ -283,8 +299,8 @@ export function MembersDialog({
                 {invites.map((invite) => (
                   <li key={invite.id} className="member-row">
                     <span className="member-who">
-                      A link · as {roleWords(invite.role)} · until{' '}
-                      {UNTIL.format(new Date(invite.expiresAt))}
+                      {invite.email ? `Invited ${invite.email}` : 'A link'} · as{' '}
+                      {roleWords(invite.role)} · until {UNTIL.format(new Date(invite.expiresAt))}
                     </span>
                     <button
                       className="btn btn-quiet"

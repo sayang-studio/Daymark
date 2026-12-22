@@ -208,15 +208,15 @@ export function inviteApi({
           403,
         );
       }
-      const mustConfirmEmail = !!deck && !!mailer;
+      // A deck's invitation mailed to the address (M23, adding by email) proved it already.
+      const mustConfirmEmail = !!deck && !!mailer && !found.email;
       const awaitingApproval = !vouched && signUpState(db, mode, !!mailer) === 'approval';
-      if (mustConfirmEmail) {
-        if (confirmMails.blocked(email)) {
-          return c.json({ error: 'Too many tries. Wait an hour and try again.' }, 429);
-        }
-        // An address someone took and never confirmed is free again, as when signing up (M35).
-        forgetUnconfirmed(db, email);
+      if (mustConfirmEmail && confirmMails.blocked(email)) {
+        return c.json({ error: 'Too many tries. Wait an hour and try again.' }, 429);
       }
+      // An address someone took and never confirmed is free again, as when signing up (M35): its
+      // owner proves it now, by the mail to come or by the invitation that came by mail.
+      if (mustConfirmEmail || found.email) forgetUnconfirmed(db, email);
       if (emailTaken(db, email)) {
         return c.json({ error: 'An account already uses that email', code: 'email-taken' }, 409);
       }

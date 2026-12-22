@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
 import { MCP_CALLS_PER_MINUTE, changePhotos, qrPng } from './mcp';
-import { joining } from './test-accounts';
+import { addToDeck, joining } from './test-accounts';
 
 const BASE = new URL('http://localhost:3000');
 const SECRET = 'a test secret that is long enough to sign sessions';
@@ -325,12 +325,7 @@ describe('tools', () => {
   });
 
   it('never shows a viewer a covered moment, by any tool', async () => {
-    const added = await api('/api/decks/' + deckId + '/members', {
-      method: 'POST',
-      cookie: ana.cookie,
-      json: { email: 'ben@example.com', role: 'viewer' },
-    });
-    expect(added.status).toBe(201);
+    addToDeck(db, deckId, 'ben@example.com', 'viewer');
     const secret = await token(ben, 'write');
     for (const [name, args] of [
       ['list_decks', {}],
@@ -623,11 +618,7 @@ describe('tools, round two (M45)', () => {
     const typed = await tool(secret, 'edit_deck', { deck: deckId, password: 'sneaky one' });
     expect(typed.body?.result?.isError).toBe(true);
     // An editor may rename, not change who opens it.
-    await api(`/api/decks/${deckId}/members`, {
-      method: 'POST',
-      cookie: ana.cookie,
-      json: { email: ben.email, role: 'editor' },
-    });
+    addToDeck(db, deckId, ben.email, 'editor');
     const bens = await token(ben, 'write');
     const renamed = await tool(bens, 'edit_deck', { deck: deckId, name: 'Our family, 2027' });
     expect(renamed.body?.result?.isError).toBeUndefined();

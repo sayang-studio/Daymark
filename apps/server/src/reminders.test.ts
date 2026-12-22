@@ -538,6 +538,31 @@ describe('the bell', () => {
     ).toBe(1);
   });
 
+  it('mails one address a few times a day, from however many visitors, answering alike', async () => {
+    const d = await deck(ana);
+    const ask = async (ip: string) => {
+      const res = await app.request(`/api/public/decks/${d.id}/reminders`, {
+        method: 'POST',
+        headers: {
+          origin: BASE.origin,
+          'content-type': 'application/json',
+          'x-forwarded-for': ip,
+        },
+        body: JSON.stringify({
+          by: 'mail',
+          email: 'stranger@example.com',
+          offsets: ['week'],
+          moment: null,
+        }),
+      });
+      return { status: res.status, body: (await res.json()) as unknown };
+    };
+    for (let i = 1; i <= 5; i++) {
+      expect(await ask(`203.0.113.${String(i)}`)).toEqual({ status: 202, body: { sent: true } });
+    }
+    expect(mails.filter((m) => m.to === 'stranger@example.com')).toHaveLength(3);
+  });
+
   it('refuses reminders that have all passed', async () => {
     const d = await deck(ana);
     clock = Date.parse('2027-02-10T12:00:00Z');

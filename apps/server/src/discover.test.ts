@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
-import { joining } from './test-accounts';
+import { addToDeck, joining } from './test-accounts';
 
 const BASE = new URL('http://localhost:3000');
 const SECRET_KEY = 'a test secret that is long enough to sign sessions';
@@ -121,11 +121,7 @@ beforeEach(async () => {
   ben = await signUp('ben@example.com', 'Ben');
   cy = await signUp('cy@example.com', 'Cy');
   deck = await makeDeck(ana, 'Harbour Lights Festival', [surprise, lanterns], 'harbour');
-  await call(`/api/decks/${deck.id}/members`, {
-    method: 'POST',
-    cookie: ana.cookie,
-    json: { email: cy.email, role: 'editor' },
-  });
+  addToDeck(db, deck.id, cy.email, 'editor');
 });
 afterEach(() => close());
 
