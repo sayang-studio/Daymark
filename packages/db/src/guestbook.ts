@@ -107,6 +107,9 @@ export function guestPostById(db: Db, id: string): (GuestPost & { deckId: string
   return row ? { ...toPost(row.post, row.name), deckId: row.post.deckId } : null;
 }
 
+/** A disabled account's greetings and reactions (M38) leave with it, as its decks do. */
+const enabled = or(isNull(users.banned), eq(users.banned, false));
+
 /** The editor's queue: every post on the deck, newest first, and each moment's reactions. */
 export function deckGuestBook(db: Db, deckId: string): DeckGuestBook {
   const posts = db
@@ -122,7 +125,8 @@ export function deckGuestBook(db: Db, deckId: string): DeckGuestBook {
   for (const r of db
     .select({ eventId: reactions.eventId, reaction: reactions.reaction, n: count() })
     .from(reactions)
-    .where(eq(reactions.deckId, deckId))
+    .innerJoin(users, eq(users.id, reactions.userId))
+    .where(and(eq(reactions.deckId, deckId), enabled))
     .groupBy(reactions.eventId, reactions.reaction)
     .all()) {
     (counted[r.eventId] ??= noReactions())[r.reaction] = r.n;
@@ -227,7 +231,8 @@ export function publicGuestBook(
   for (const r of db
     .select({ eventId: reactions.eventId, reaction: reactions.reaction, n: count() })
     .from(reactions)
-    .where(and(eq(reactions.deckId, deckId), inArray(reactions.eventId, ids)))
+    .innerJoin(users, eq(users.id, reactions.userId))
+    .where(and(eq(reactions.deckId, deckId), inArray(reactions.eventId, ids), enabled))
     .groupBy(reactions.eventId, reactions.reaction)
     .all()) {
     const book = books[r.eventId];
@@ -262,8 +267,7 @@ export function publicGuestBook(
         eq(guestPosts.kind, 'greeting'),
         inArray(guestPosts.eventId, ids),
         shown,
-        // A disabled account's greetings (M38) leave with it, as its decks do.
-        or(isNull(users.banned), eq(users.banned, false)),
+        enabled,
       ),
     )
     .orderBy(asc(guestPosts.createdAt))

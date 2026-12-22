@@ -184,10 +184,10 @@ export function guestBookApi({
     setReaction(db, { deckId: deck.id, eventId, userId: me.id, reaction, at: new Date(t) });
     return c.body(null, 204);
   });
-  api.delete('/guestbook/:ref/:event/reaction', async (c) => {
-    const eventId = c.req.param('event');
-    await target(c, eventId);
-    clearReaction(db, eventId, c.get('user').id);
+  // One's own reaction is taken back whatever became of the guest book, the moment or the deck; the
+  // answer is the same when there was none, so it says nothing about a moment one can't see.
+  api.delete('/guestbook/:ref/:event/reaction', (c) => {
+    clearReaction(db, c.req.param('event'), c.get('user').id);
     return c.body(null, 204);
   });
 
