@@ -33,7 +33,7 @@ overrides:
   # GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff, GHSA-4x64-245j-54h4: css-select 5
   # (react-native-svg) asks for css-what 6.
   css-select>css-what: 8.1.0
-  # GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4: @expo/fingerprint 0.22 asks for ^10.2.6.
+  # GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4: @expo/fingerprint 0.23 asks for ^10.2.6.
   '@expo/fingerprint>minimatch': 11.0.10
   # GHSA-rwwr-mcmf-whxp: xcode's simple-plist (Expo's iOS config plugins) asks for plist 3. plist 5 is
   # ESM only, which simple-plist's require() reaches through Node's require(esm).
