@@ -332,6 +332,9 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     if (clientId && clientSecret && !off.includes(provider))
       providers[provider] = { clientId, clientSecret };
   }
+  // Some push services refuse an http address (a local test), so the contact people see steps in.
+  const pushContact =
+    e.DAYMARK_PUSH_CONTACT ?? (baseUrl.protocol === 'https:' ? undefined : e.DAYMARK_CONTACT_EMAIL);
   return {
     baseUrl,
     dataDir,
@@ -343,7 +346,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     release: e.DAYMARK_RELEASE,
     contactEmail: e.DAYMARK_CONTACT_EMAIL,
     photos: { unsplash: e.DAYMARK_UNSPLASH_KEY, pexels: e.DAYMARK_PEXELS_KEY },
-    pushSubject: e.DAYMARK_PUSH_CONTACT ? `mailto:${e.DAYMARK_PUSH_CONTACT}` : baseUrl.origin,
+    pushSubject: pushContact ? `mailto:${pushContact}` : baseUrl.origin,
     ffmpeg: e.DAYMARK_FFMPEG.toLowerCase() === 'off' ? null : e.DAYMARK_FFMPEG,
     databasePath: join(dataDir, 'daymark.db'),
     mode: e.DAYMARK_MODE,

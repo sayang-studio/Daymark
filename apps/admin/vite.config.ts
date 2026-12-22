@@ -16,6 +16,11 @@ export default defineConfig({
       '/embed.js': 'http://localhost:3000',
       '/fonts': 'http://localhost:3000',
       '/media': 'http://localhost:3000',
+      // The icons and the manifest `index.html` links at the root (apps/server/icons).
+      '/favicon.ico': 'http://localhost:3000',
+      '/icon': 'http://localhost:3000',
+      '/apple-touch-icon.png': 'http://localhost:3000',
+      '/manifest.webmanifest': 'http://localhost:3000',
     },
   },
 });

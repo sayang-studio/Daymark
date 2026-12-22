@@ -1,4 +1,5 @@
 // M40: the landing page promises only what the instance offers.
+import { BASE_FONTS, FONTS } from '@daymark/core';
 import { describe, expect, it } from 'vitest';
 
 import { landingPage } from './landing';
@@ -100,5 +101,18 @@ describe('the 30-second tour', () => {
     expect(html).not.toContain('autoplay');
     expect(html).toContain('"@type":"VideoObject"');
     expect(html).toContain('https://daymark.example/assets/landing/video/intro.mp4');
+  });
+});
+
+describe('the fonts a page loads early', () => {
+  it('are ones the build makes a face of in fonts.css', () => {
+    const files = [
+      ...page(ALL_FEATURES).matchAll(/rel="preload" href="[^"]*\/([^"/]+)\.woff2"/g),
+    ].map((m) => m[1]);
+    expect(files.length).toBeGreaterThan(4);
+    const made = BASE_FONTS.flatMap((id) =>
+      FONTS[id].faces.map(([weight, style]) => `${id}-latin-${String(weight)}-${style}`),
+    );
+    for (const file of files) expect(made).toContain(file);
   });
 });

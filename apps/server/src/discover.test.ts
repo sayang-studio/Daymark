@@ -2,7 +2,7 @@
 // while the instance allows it; then it is in the sitemap and its page may be indexed. Nothing
 // else ever is, a covered moment (M25) never shows, and the owner never loses access.
 import type { Deck } from '@daymark/core';
-import type { Db, User } from '@daymark/db';
+import { addLibraryImage, createCollection, type Db, type User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import type { CardRenderer } from '@daymark/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -160,6 +160,26 @@ describe('with discoverable decks allowed', () => {
   describe('a discoverable deck', () => {
     beforeEach(async () => {
       expect((await patchDeck(ana, deck.id, { discoverable: true })).status).toBe(200);
+    });
+
+    it('without cards, gives only pictures that crawlers may fetch', async () => {
+      app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', now: () => clock });
+      const image = async () =>
+        /<image:loc>([^<]*)/.exec((await text('/sitemap.xml')).body)?.[1] ?? null;
+      expect(await image()).toBe('https://images.example.com/lanterns.jpg');
+      const harbour = createCollection(db, { name: 'Harbour', description: '' });
+      if (harbour === 'taken') throw new Error('taken');
+      const key = 'library/harbour.jpg';
+      addLibraryImage(db, { key, collectionId: harbour.id, alt: '', width: 1600, height: 1000 });
+      const event = deck.events.find((e) => e.headline === lanterns.headline)?.id ?? '';
+      const saved = await call(`/api/decks/${deck.id}/events/${event}`, {
+        method: 'PATCH',
+        cookie: ana.cookie,
+        json: { images: [{ source: { kind: 'library', key } }] },
+      });
+      expect(saved.status).toBe(200);
+      // `/media/` is what robots.txt keeps them out of.
+      expect(await image()).toBeNull();
     });
 
     it('is in the sitemap with its card, and robots.txt opens for it alone', async () => {

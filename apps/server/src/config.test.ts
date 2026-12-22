@@ -6,6 +6,17 @@ import { describe, expect, it } from 'vitest';
 import { loadConfig } from './config';
 
 describe('loadConfig', () => {
+  it('gives push services an address they take', () => {
+    const subject = (env: Record<string, string>) => loadConfig(env).pushSubject;
+    const contact = { DAYMARK_CONTACT_EMAIL: 'hello@example.com' };
+    const https = { DAYMARK_BASE_URL: 'https://daymark.example' };
+    expect(subject({ ...https, ...contact })).toBe('https://daymark.example');
+    expect(subject(contact)).toBe('mailto:hello@example.com');
+    expect(subject({ ...contact, DAYMARK_PUSH_CONTACT: 'push@example.com' })).toBe(
+      'mailto:push@example.com',
+    );
+  });
+
   it('has defaults that work on a laptop', () => {
     const config = loadConfig({});
     expect(config.baseUrl.origin).toBe('http://localhost:3000');
