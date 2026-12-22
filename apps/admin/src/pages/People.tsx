@@ -29,6 +29,21 @@ export function lastSeen(iso: string | null, now = Date.now()): string {
 
 const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
+/**
+ * An account that works although nobody confirmed its address (M51), so the address may be someone
+ * else's. One still waiting for its link (`mustConfirmEmail`) can't sign in and has its own chip.
+ */
+export const neverConfirmed = (p: Pick<Person, 'emailConfirmed' | 'mustConfirmEmail'>): boolean =>
+  !p.emailConfirmed && !p.mustConfirmEmail;
+
+/** What the list says above it about such accounts; `null` when there are none. */
+export function unconfirmedInWords(count: number): string | null {
+  if (count === 0) return null;
+  return count === 1
+    ? '1 account uses an address nobody has confirmed, so it may belong to someone else. Ask the person to confirm it under Your account, or delete the account.'
+    : `${String(count)} accounts use an address nobody has confirmed, so it may belong to someone else. Ask each person to confirm it under Your account, or delete the account.`;
+}
+
 /** What someone signs in with besides a password (M31), in words for the People list. */
 export function secondStepLabel({ app, passkeys }: SecondStep): string {
   const keys = passkeys === 0 ? null : passkeys === 1 ? 'Passkey' : `${String(passkeys)} passkeys`;
@@ -392,7 +407,7 @@ function DeleteDialog({
   );
 }
 
-function RoleChips({ person: p }: { person: Person }) {
+function RoleChips({ person: p, mail }: { person: Person; mail: boolean }) {
   return (
     <>
       <span className={p.role === 'admin' ? 'chip lock' : 'chip'}>
@@ -411,6 +426,9 @@ function RoleChips({ person: p }: { person: Person }) {
       {p.awaitingApproval && <span className="chip lock nowrap">Waiting for approval</span>}
       {p.mustConfirmEmail && !p.emailConfirmed && (
         <span className="chip off nowrap">Email not confirmed</span>
+      )}
+      {mail && neverConfirmed(p) && (
+        <span className="chip lock nowrap">Address never confirmed</span>
       )}
     </>
   );
@@ -432,11 +450,14 @@ function SecondStepChip({ person: p, named = false }: { person: Person; named?: 
 export function People({
   me,
   single,
+  mail,
   quotas = NO_QUOTAS,
   unlocking = false,
 }: {
   me: Me;
   single: boolean;
+  /** Whether mail is set up: without it nobody can confirm an address, so none is pointed out. */
+  mail: boolean;
   /** Whether the unlock is sold here (M52), so admins can give it. */
   unlocking?: boolean;
   /** With any limit set (M38), each row shows what the person keeps against it. */
@@ -513,6 +534,7 @@ export function People({
     await load();
   };
 
+  const unconfirmed = unconfirmedInWords(mail ? (people ?? []).filter(neverConfirmed).length : 0);
   return (
     <section className="panel form-panel" aria-label="People">
       {!single && (
@@ -528,6 +550,7 @@ export function People({
           {error}
         </p>
       )}
+      {unconfirmed && <p className="notice lock">{unconfirmed}</p>}
       {people === null ? (
         !error && <p className="loading">Loading the people…</p>
       ) : (
@@ -571,13 +594,13 @@ export function People({
                     </span>
                     {/* Without room for these columns (a phone, or Storage shown) they go under the name. */}
                     <span className="chips folded">
-                      <RoleChips person={p} />
+                      <RoleChips person={p} mail={mail} />
                       <SecondStepChip person={p} named />
                     </span>
                   </td>
                   <td className="fold">
                     <span className="chips">
-                      <RoleChips person={p} />
+                      <RoleChips person={p} mail={mail} />
                     </span>
                   </td>
                   <td className="fold">

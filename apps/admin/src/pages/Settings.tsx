@@ -392,7 +392,13 @@ export function Settings({
     switch (id) {
       case 'people':
         return (
-          <People me={me} single={single} quotas={settings.quotas} unlocking={settings.unlock.on} />
+          <People
+            me={me}
+            single={single}
+            mail={instance.mail}
+            quotas={settings.quotas}
+            unlocking={settings.unlock.on}
+          />
         );
       case 'reports':
         return <Reports me={me.id} email={me.email} />;

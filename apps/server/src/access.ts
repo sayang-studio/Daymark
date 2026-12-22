@@ -136,15 +136,21 @@ export function attemptLimiter(limit = 10, windowMs = 15 * 60 * 1000, now = () =
       if (!entry || entry.until <= now()) return false;
       return entry.count >= limit;
     },
-    fail(key: string): void {
+    /** Counts one, and answers how to take exactly that one back. */
+    fail(key: string): () => void {
       const t = now();
-      const entry = seen.get(key);
-      if (!entry || entry.until <= t) seen.set(key, { count: 1, until: t + windowMs });
-      else entry.count++;
+      let entry = seen.get(key);
+      if (!entry || entry.until <= t) {
+        entry = { count: 0, until: t + windowMs };
+        seen.set(key, entry);
+      }
+      const counted = entry;
+      counted.count++;
       // Keep the map small: forget old entries now and then.
       if (seen.size > 10_000) {
         for (const [k, v] of seen) if (v.until <= t) seen.delete(k);
       }
+      return () => void counted.count--;
     },
     clear(key: string): void {
       seen.delete(key);

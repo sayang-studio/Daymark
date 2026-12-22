@@ -314,7 +314,9 @@ Shared decks (`apps/server/src/members.ts`, M23): `requireRole` answers 404 to s
 on the deck and 403 (`code: 'role'`) to a member whose role is too low. `/api/decks/<id>/members`
 lists, invites by email (a one-time link bound to the address and mailed there, or without mail
 returned to the owner; never a member straight away, and the same answer whoever has an account),
-changes and removes members (anyone may remove themself, except the maker);
+changes and removes members (anyone may remove themself, except the maker). One person has at most
+30 invitations a day mailed, from all their decks (429, `code: 'inviter-mails'`), an admin any
+number, and one address gets three (`code: 'invite-mails'`);
 `/api/decks/<id>/invites` makes and withdraws one-time links; `/api/join/<token>` adds a signed-in
 person, and `/api/invites/<token>` lets someone without an account make one for the deck. With mail
 set up that account carries `mustConfirmEmail`, and `awaitingApproval` where registration asks for

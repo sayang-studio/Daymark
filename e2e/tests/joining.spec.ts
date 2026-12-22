@@ -160,6 +160,63 @@ test('someone invited by mail hears that an admin lets them in', async ({
   await expectNoSeriousA11yIssues(page);
 });
 
+test('someone who mailed a day’s invitations hears why no more go out', async ({
+  browser,
+  fresh,
+}) => {
+  const origin = { origin: fresh.url };
+  const ada = await browser.newContext({ baseURL: fresh.url });
+  await new Api(ada.request, fresh.url).signIn();
+  const { link } = (await (
+    await ada.request.post('/api/admin/invites', { data: { role: 'user' }, headers: origin })
+  ).json()) as { link: string };
+  const noor = await browser.newContext({ baseURL: fresh.url });
+  await noor.request.post(`/api/invites/${link.split('/').at(-1) ?? ''}`, {
+    data: { name: 'Noor Vik', email: 'noor@example.test', password: 'a long fictional one' },
+    headers: origin,
+  });
+  const api = new Api(noor.request, fresh.url);
+  const first = await api.createDeck({ name: 'Harbour days' });
+  const second = await api.createDeck({ name: 'Harvest supper' });
+  for (let i = 0; i < 30; i++) {
+    const res = await noor.request.post(`/api/decks/${first.id}/members`, {
+      data: { email: `guest${String(i)}@example.test`, role: 'viewer' },
+      headers: origin,
+    });
+    expect(res.status()).toBe(201);
+  }
+
+  // Another deck of Noor's is held back too, and the dialog says what to do instead.
+  const page = await noor.newPage();
+  await page.goto(`/app/decks/${second.id}`);
+  await page.getByRole('button', { name: 'Members' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Members' });
+  await dialog.getByLabel('Their email').fill('tove@example.test');
+  await dialog.getByLabel('As').selectOption('viewer');
+  await dialog.getByRole('button', { name: 'Invite', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText(
+    'You’ve sent 30 invitations by email today',
+  );
+  await expect(dialog.getByRole('alert')).toContainText('Try again tomorrow, or make a link');
+  await expectNoSeriousA11yIssues(page);
+
+  // Noor's own address was never confirmed, as the invitation named none: People says so.
+  const people = await ada.newPage();
+  await people.goto('/app/settings/people');
+  const panel = people.getByRole('region', { name: 'People' });
+  await expect(panel.getByText(/^1 account uses an address nobody has confirmed/)).toBeVisible();
+  const chip = (name: string) =>
+    panel
+      .getByRole('row', { name: new RegExp(name) })
+      .getByText('Address never confirmed')
+      .filter({ visible: true });
+  await expect(chip('Noor Vik')).toBeVisible();
+  await expect(chip(OWNER.name)).toHaveCount(0);
+  await expectNoSeriousA11yIssues(people);
+  await noor.close();
+  await ada.close();
+});
+
 test('a new email takes effect once the link sent to it is opened', async ({
   browser,
   fresh,
