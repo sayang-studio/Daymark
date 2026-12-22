@@ -7,6 +7,20 @@ export function mediaUrl(source: ImageSource, width = 1280): string {
   return `/media/${source.key.split('/').map(encodeURIComponent).join('/')}?w=${String(width)}`;
 }
 
+/**
+ * A key for each photograph that stays with it when the list is put in another order. Its id
+ * doesn't: the server gives new ones on every save, and until then the editor keeps them by place.
+ */
+export function photoKeys(images: readonly { source: ImageSource }[]): string[] {
+  const seen = new Map<string, number>();
+  return images.map(({ source }) => {
+    const at = source.kind === 'url' ? source.url : source.key;
+    const nth = (seen.get(at) ?? 0) + 1;
+    seen.set(at, nth);
+    return nth === 1 ? at : `${at} ${String(nth)}`;
+  });
+}
+
 /** The files there is room for, and a sentence naming the rest, so nobody has to find them. */
 export function filesThatFit(
   files: readonly File[],

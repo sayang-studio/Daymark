@@ -14,7 +14,7 @@ import { useRef, useState } from 'react';
 
 import { api } from './api';
 import { LibraryPicker } from './LibraryPicker';
-import { filesThatFit, mediaUrl } from './media';
+import { filesThatFit, mediaUrl, photoKeys } from './media';
 import { PhotoDialog } from './PhotoDialog';
 import { useReorder } from './reorder';
 import { Icon, Photo, announce } from './ui';
@@ -103,13 +103,10 @@ export function MemoryPanel({
   };
 
   const images = album.map(asInput);
-  const reorder = useReorder(
-    album.map((i) => i.id),
-    (ids) => {
-      const byId = new Map(album.map((i, n) => [i.id, images[n]]));
-      save({ ...memoryInput(event), images: ids.flatMap((id) => byId.get(id) ?? []) });
-    },
-  );
+  const keys = photoKeys(album);
+  const reorder = useReorder(keys, (order) => {
+    save({ ...memoryInput(event), images: order.flatMap((k) => images[keys.indexOf(k)] ?? []) });
+  });
 
   if (!memory) {
     return (
@@ -174,7 +171,7 @@ export function MemoryPanel({
             style={{ listStyle: 'none', margin: 0, padding: 0 }}
           >
             {album.map((image, i) => (
-              <li key={image.id} className="img" {...reorder.itemProps(image.id)}>
+              <li key={keys[i]} className="img" {...reorder.itemProps(keys[i] ?? '')}>
                 <button
                   type="button"
                   className="open"
@@ -192,7 +189,7 @@ export function MemoryPanel({
                   onKeyDown={(e) => {
                     if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
                       e.preventDefault();
-                      reorder.move(image.id, e.key === 'ArrowLeft' ? -1 : 1);
+                      reorder.move(keys[i] ?? '', e.key === 'ArrowLeft' ? -1 : 1);
                     }
                   }}
                 >
