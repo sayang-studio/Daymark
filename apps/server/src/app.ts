@@ -407,16 +407,24 @@ export function createApp({
   // no referrer.
   // An embedded countdown (M14) may be framed and its script loaded by any site; nothing else.
   const siteHeaders = secureHeaders({ referrerPolicy: 'same-origin' });
+  /** Requests whose answer other sites may frame: the kiosk of a deck shared by link. */
+  const framable = new WeakSet<Request>();
   const embedHeaders = secureHeaders({
     referrerPolicy: 'same-origin',
     xFrameOptions: false,
     crossOriginResourcePolicy: 'cross-origin',
   });
-  app.use('*', (c, next) =>
-    /^\/e\/[^/]+\/[^/]+$/.test(c.req.path) || c.req.path === '/embed.js'
-      ? embedHeaders(c, next)
-      : siteHeaders(c, next),
-  );
+  app.use('*', async (c, next) => {
+    if (/^\/e\/[^/]+\/[^/]+$/.test(c.req.path) || c.req.path === '/embed.js') {
+      return embedHeaders(c, next);
+    }
+    await siteHeaders(c, next);
+    // The kiosk of a deck anyone with the link may open, which the route marks: framed like an embed.
+    if (framable.has(c.req.raw)) {
+      c.res.headers.delete('X-Frame-Options');
+      c.res.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
+    }
+  });
   // Every page has a content policy (M42): the one a route set, or the public pages' (the
   // management app its own), and JSON a policy that loads nothing.
   app.use('*', async (c, next) => {
@@ -889,6 +897,12 @@ export function createApp({
             poll: kioskVersionPath(c.req.param('ref')),
           };
     if (!kiosk) countView(c, deck.id, isMember, t);
+    // A kiosk of a deck anyone with the link may open fits in a dashboard elsewhere, such as Home
+    // Assistant's: it has no buttons and shows members and visitors the same. Nothing else may.
+    if (kiosk && opensToVisitors(deck) && deck.access === 'link') {
+      c.header('Content-Security-Policy', EMBED_CSP);
+      framable.add(c.req.raw);
+    }
     markKeepable(c, deck);
     // A discoverable deck (M30) may be indexed, under its short link when it has one; its kiosk
     // address never is.
