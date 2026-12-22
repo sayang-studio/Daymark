@@ -110,7 +110,7 @@ export function GuestPhotos({ deckRef, momentId }: { deckRef: string; momentId: 
         <h1>{state.kind === 'missing' ? 'This moment takes no photos' : 'Something went wrong'}</h1>
         <p className="notice error" role="alert">
           {state.kind === 'missing'
-            ? 'Its owner hasn’t asked for photos from guests, or the moment isn’t here any more.'
+            ? 'Its owner hasn’t asked for photos from guests, or the moment isn’t here any more. If the deck has a password, open the deck and type it first.'
             : state.message}
         </p>
         <div>

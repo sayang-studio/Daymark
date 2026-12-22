@@ -79,7 +79,8 @@ test('a visitor greets a moment and the owner approves it', async ({
   await mia.getByRole('button', { name: 'Sign in', exact: true }).click();
 
   // Back on the deck, she reacts and leaves a greeting, which waits for the owner.
-  await mia.waitForURL(`**/d/${deck.id}`);
+  // On the moment she signed in from.
+  await mia.waitForURL(`**/d/${deck.id}/${deck.events[0]?.id ?? ''}`);
   await mia.getByRole('button', { name: 'Guest book' }).click();
   const love = sheet.getByRole('button', { name: /^Love, / });
   await expect(love).toHaveAttribute('aria-pressed', 'false');

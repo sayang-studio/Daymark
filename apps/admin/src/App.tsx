@@ -114,8 +114,9 @@ export function App() {
   }
   // A deck's report link (M38) asks a visitor to sign in first, then opens the report form.
   const reporting = /^\/report\/([^/]+)$/.exec(path)?.[1];
-  // A guest book's sign-in link (M32) comes back to the deck once someone is signed in.
-  const greeting = /^\/guestbook\/([^/]+)$/.exec(path)?.[1];
+  // A guest book's sign-in link (M32) comes back to the deck, or its moment,
+  // once someone is signed in.
+  const greeting = /^\/guestbook\/([^/]+(?:\/[^/]+)?)$/.exec(path)?.[1];
   if (greeting && state.kind === 'signed-in') {
     location.replace(`/d/${greeting}`);
     return loading;

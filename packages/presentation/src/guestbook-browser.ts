@@ -117,7 +117,8 @@ export function setUpGuestBook(): void {
     if (empty) empty.hidden = mine.greetings.length > 0;
     form.hidden = !data.signedIn;
     if (signIn) signIn.hidden = data.signedIn;
-    if (signInLink) signInLink.href = data.signIn;
+    // Back to this moment afterwards, not to the deck's first.
+    if (signInLink) signInLink.href = `${data.signIn}/${encodeURIComponent(moment)}`;
     counted();
   };
 
