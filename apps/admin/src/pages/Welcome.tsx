@@ -321,6 +321,19 @@ export function ResetPassword({ token, onDone }: { token: string; onDone: () => 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [gone, setGone] = useState(!token);
+  // A link that was used already says so now, not after a new password is typed. If asking fails,
+  // saving still tells.
+  useEffect(() => {
+    if (!token) return;
+    let live = true;
+    api.passwordLinkWorks(token).then(
+      ({ works }) => live && !works && setGone(true),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [token]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

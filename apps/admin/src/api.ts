@@ -270,6 +270,8 @@ export const api = {
       `/api/invites/${encodeURIComponent(token)}`,
       input,
     ),
+  passwordLinkWorks: (token: string) =>
+    request<{ works: boolean }>('POST', '/api/password-link', { token }),
   resetPassword: (token: string, newPassword: string) =>
     request('POST', '/api/auth/reset-password', { token, newPassword }),
   askForPasswordLink: (email: string) =>

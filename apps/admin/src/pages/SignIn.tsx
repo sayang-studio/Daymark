@@ -83,7 +83,9 @@ export function SignIn({
   heading?: { title: string; subtitle: string } | null;
 }) {
   const setup = instance.signUp === 'setup';
-  const single = instance.mode === 'single-owner' && !setup;
+  // One password is enough for one account; the server says when there turn out to be more.
+  const [several, setSeveral] = useState(false);
+  const single = instance.mode === 'single-owner' && !setup && !several;
   const canJoin = instance.signUp === 'open' || instance.signUp === 'approval';
   const [back] = useState(fromAddress);
   const [mode, setMode] = useState<Mode>(setup ? 'sign-up' : 'sign-in');
@@ -187,6 +189,10 @@ export function SignIn({
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setError(single ? 'That password isn’t right.' : 'That email and password don’t match.');
+      } else if (err instanceof ApiError && err.code === 'email-needed') {
+        setSeveral(true);
+        setUsePassword(true);
+        setError('This Daymark has more than one account. Enter your email too.');
       } else if (err instanceof ApiError && err.code && RETURN_ERRORS[err.code]) {
         setError(RETURN_ERRORS[err.code] ?? null);
         setUnconfirmed(err.code === 'EMAIL_NOT_CONFIRMED' && instance.mail);

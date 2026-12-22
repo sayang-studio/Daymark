@@ -1629,6 +1629,16 @@ describe('single-owner sign-in', () => {
     const cookie = sessionCookie(res);
     expect((await app.request('/api/me', { headers: { cookie } })).status).toBe(200);
   });
+
+  it('asks for the email too when there is more than one account', async () => {
+    // Made while the instance took more people; single-owner mode was switched on later.
+    db.run(sql`insert into users (id, name, email, role, email_verified, created_at, updated_at)
+      select 'second', 'Second', 'second@example.com', role, 1, created_at, updated_at from users limit 1`);
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'single-owner' });
+    const res = await post('/api/owner/sign-in', { password: PASSWORD });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'email-needed' });
+  });
 });
 
 describe('images', () => {

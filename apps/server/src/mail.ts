@@ -62,17 +62,38 @@ export function confirmEmailMail(to: string, name: string, link: string, host: s
 
 /** The link that moves an account to a new address (M46), sent to that address. */
 export function changeEmailMail(to: string, name: string, link: string, host: string): Mail {
+  const greeted = nameWithoutLinks(name);
   return {
     to,
     subject: 'Confirm your new email for Daymark',
     text: [
-      `Hello${name ? ` ${name}` : ''},`,
+      `Hello${greeted ? ` ${greeted}` : ''},`,
       '',
       `Open this link to sign in to Daymark on ${host} with ${to} from now on:`,
       '',
       link,
       '',
       'It works for a day. Until you open it, your account keeps its old address. If you didn’t ask for this, ignore this mail: nothing changes without it.',
+    ].join('\n'),
+  };
+}
+
+/**
+ * To the owner of an address someone signed up with again (M35): the sign-up screen says the same
+ * whether there is an account, so only this tells them. It holds nothing the other person typed.
+ */
+export function accountExistsMail(to: string, signIn: string, host: string): Mail {
+  return {
+    to,
+    subject: 'You already have a Daymark account',
+    text: [
+      'Hello,',
+      '',
+      `Someone, hopefully you, tried to make an account for Daymark on ${host} with this address. It has one already, so sign in instead:`,
+      '',
+      signIn,
+      '',
+      'If you forgot your password, ask for a new one there. If it wasn’t you, ignore this mail: nothing has changed.',
     ].join('\n'),
   };
 }
@@ -102,8 +123,8 @@ export function deckInviteMail(
   to: string,
   invite: { from: string; deck: string; role: string; link: string; host: string; days: number },
 ): Mail {
-  const from = oneLine(invite.from) || 'Someone';
-  const deck = oneLine(invite.deck) || 'a deck';
+  const from = nameWithoutLinks(invite.from) || 'Someone';
+  const deck = nameWithoutLinks(invite.deck) || 'a deck';
   return {
     to,
     subject: `${from} invited you to a Daymark deck`,

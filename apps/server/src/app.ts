@@ -117,6 +117,7 @@ import {
   JOIN_ERRORS,
   MAGIC_LINK_MINUTES,
   SIGN_IN_PAGE,
+  passwordLinkWorks,
   serially,
   sessionUser,
   signUpState,
@@ -1472,10 +1473,22 @@ export function createApp({
     return forward(c, jsonRequest(c, '/api/auth/request-password-reset', { email }));
   });
 
+  app.post('/api/password-link', async (c) => {
+    const { token } = await body(c, z.object({ token: z.string().max(200) }).strict());
+    return c.json({ works: await passwordLinkWorks(auth, token) });
+  });
+
   // Single-owner sign-in asks only for the password: there is one account, so its email is known.
   app.post('/api/owner/sign-in', async (c) => {
-    const owner = mode === 'single-owner' ? soleUserEmail(db) : null;
-    if (!owner) return c.json({ error: 'Not found' }, 404);
+    if (mode !== 'single-owner') return c.json({ error: 'Not found' }, 404);
+    const owner = soleUserEmail(db);
+    // Accounts made before the mode was switched on: the password alone doesn't say whose it is.
+    if (!owner) {
+      return c.json(
+        { error: 'This Daymark has more than one account.', code: 'email-needed' },
+        409,
+      );
+    }
     const input = await body(c, OwnerSignInSchema);
     return forward(c, jsonRequest(c, '/api/auth/sign-in/email', { email: owner, ...input }));
   });

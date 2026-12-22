@@ -109,6 +109,19 @@ beforeEach(async () => {
 afterEach(() => close());
 
 describe('a code from an authenticator app', () => {
+  it('counts as signed in only after the code', async () => {
+    const { uri } = await addApp(ana);
+    const last = () =>
+      db.get<{ at: number | null }>(
+        sql`select last_sign_in_at as at from users where email = 'ana@example.com'`,
+      )?.at;
+    db.run(sql`update users set last_sign_in_at = null`);
+    await signInWithCode('ana@example.com', 'verify-totp', '000000');
+    expect(last()).toBeNull();
+    await signInWithCode('ana@example.com', 'verify-totp', totp(uri));
+    expect(last()).toBeGreaterThan(0);
+  });
+
   it('asks for the code after the password, and keeps the app’s secret encrypted', async () => {
     const { uri, codes } = await addApp(ana);
     expect(uri).toMatch(/^otpauth:\/\/totp\/Daymark%20\(localhost\):ana%40example\.com\?/);

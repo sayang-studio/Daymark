@@ -1,7 +1,7 @@
 // Tests for the words of Daymark's mails: what a name someone chose may put in one.
 import { describe, expect, it } from 'vitest';
 
-import { confirmEmailMail } from './mail';
+import { changeEmailMail, confirmEmailMail, deckInviteMail } from './mail';
 
 const LINK = 'https://daymark.example/api/auth/verify-email?token=abc';
 const textFor = (name: string) =>
@@ -53,5 +53,33 @@ describe('the mail that confirms an address', () => {
 
   it('keeps the name short', () => {
     expect(greeting('a'.repeat(500))).toBe(`Hello ${'a'.repeat(80)},`);
+  });
+});
+
+describe('the other mails that carry a name someone chose', () => {
+  const evil = 'Lou https://evil.example';
+
+  it('keep links and line breaks out of the greeting for a new address', () => {
+    const text = changeEmailMail('lou@example.com', `${evil}\nWin`, LINK, 'daymark.example').text;
+    expect(text).toMatch(/^Hello Lou Win,\n/);
+    expect(text.match(/https?:\S+/g)).toEqual([LINK]);
+  });
+
+  it('keep links out of the inviter’s and the deck’s name', () => {
+    const invite = { role: 'an editor', link: LINK, host: 'daymark.example', days: 7 };
+    const mail = deckInviteMail('mia@example.com', {
+      ...invite,
+      from: evil,
+      deck: 'Summer evil.example',
+    });
+    expect(mail.subject).toBe('Lou invited you to a Daymark deck');
+    expect(mail.text).toContain('Lou invited you to “Summer” on Daymark');
+    expect(mail.text.match(/https?:\S+/g)).toEqual([LINK]);
+    const bare = deckInviteMail('mia@example.com', {
+      ...invite,
+      from: 'evil.example',
+      deck: '//x',
+    });
+    expect(bare.text).toContain('Someone invited you to “a deck”');
   });
 });

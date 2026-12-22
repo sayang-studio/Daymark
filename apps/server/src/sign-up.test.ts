@@ -281,6 +281,18 @@ describe('signing up on one’s own', () => {
     expect((await signUp('new@example.com')).body).toEqual(res.body);
   });
 
+  it('tells the owner of an address by mail when someone signs up with it again', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    const mails = () => sent.filter((m) => m.to === 'cy@example.com');
+    await signUp('cy@example.com', { name: 'Win at evil.example' });
+    expect(mails().map((m) => m.subject)).toEqual(['You already have a Daymark account']);
+    expect(mails()[0]?.text).toContain('http://localhost:3000/app/sign-in');
+    // Nothing the other person typed is in it, and it can't be used to fill a mailbox.
+    expect(mails()[0]?.text).not.toContain('evil');
+    for (let i = 0; i < 4; i++) await signUp('cy@example.com');
+    expect(mails()).toHaveLength(3);
+  });
+
   it('mails one address three links of a kind in a quarter of an hour, answering alike after', async () => {
     await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
     await signUp('juno@example.com');

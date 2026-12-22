@@ -561,11 +561,17 @@ describe('password links', () => {
     );
     expect(link).not.toBeNull();
     const token = new URL(link?.[0] ?? '').searchParams.get('token');
+    // Whether the link still works is known before a new password is typed.
+    const works = async (asked = token) =>
+      (await call(null, 'POST', '/api/password-link', { token: asked })).body;
+    expect(await works()).toEqual({ works: true });
+    expect(await works('made up')).toEqual({ works: false });
     const reset = await call(null, 'POST', '/api/auth/reset-password', {
       token,
       newPassword: 'a brand new password',
     });
     expect(reset.status).toBe(200);
+    expect(await works()).toEqual({ works: false });
   });
 });
 
