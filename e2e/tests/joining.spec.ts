@@ -121,6 +121,45 @@ test('an account made from a deck’s link waits for its address', async ({
   await expect(page.getByText(`Shared by ${OWNER.name} · you view`)).toBeVisible();
 });
 
+test('someone invited by mail hears that an admin lets them in', async ({
+  page,
+  browser,
+  fresh,
+  mail,
+}) => {
+  const origin = { origin: fresh.url };
+  const ada = await browser.newContext({ baseURL: fresh.url });
+  const adaApi = new Api(ada.request, fresh.url);
+  await adaApi.signIn();
+  // Noor is no admin, so her invitations wait for one.
+  const { link } = (await (
+    await ada.request.post('/api/admin/invites', { data: { role: 'user' }, headers: origin })
+  ).json()) as { link: string };
+  await adaApi.updateSettings({ registration: 'approval' });
+  await ada.close();
+  const noor = await browser.newContext({ baseURL: fresh.url });
+  await noor.request.post(`/api/invites/${link.split('/').at(-1) ?? ''}`, {
+    data: { name: 'Noor Vik', email: 'noor@example.test', password: 'a long fictional one' },
+    headers: origin,
+  });
+  const deck = await new Api(noor.request, fresh.url).createDeck({ name: 'Harbour days' });
+  await noor.request.post(`/api/decks/${deck.id}/members`, {
+    data: { email: 'tove@example.test', role: 'viewer' },
+    headers: origin,
+  });
+  await noor.close();
+
+  await page.goto(await mail.linkTo('tove@example.test', /invited you/));
+  await expect(page.getByRole('heading', { name: 'Join Harbour days' })).toBeVisible();
+  await page.getByLabel('Your name').fill('Tove Lund');
+  await page.getByLabel('Password').fill('one more made-up one');
+  await page.getByRole('button', { name: 'Make my account and join' }).click();
+  await expect(page.getByRole('heading', { name: 'Your account is made' })).toBeVisible();
+  await expect(page.getByText('An admin of this Daymark lets you in.')).toBeVisible();
+  await expect(page.getByRole('status')).toContainText('Harbour days');
+  await expectNoSeriousA11yIssues(page);
+});
+
 test('a new email takes effect once the link sent to it is opened', async ({
   browser,
   fresh,

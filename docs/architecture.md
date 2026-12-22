@@ -315,6 +315,8 @@ changes and removes members (anyone may remove themself, except the maker);
 person, and `/api/invites/<token>` lets someone without an account make one for the deck. With mail
 set up that account carries `mustConfirmEmail`, and `awaitingApproval` where registration asks for
 approval and no admin made the link: the answer is then 202 with `confirm`, without a session.
+A link that was mailed to the address leaves only the approval: 202 with `approval`. One person's
+links send at most 30 confirmation mails a day (429, `code: 'link-mails'`); an admin's have no limit.
 The account joins the deck when its address is confirmed (`emailConfirmed`); until then the link
 stays on the deck's list, where an owner may withdraw it.
 

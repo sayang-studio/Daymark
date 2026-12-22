@@ -109,7 +109,7 @@ export function AcceptInvite({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** The account is made and waits for its address, and maybe for an admin. */
-  const [mailed, setMailed] = useState<{ email: string; approval: boolean } | null>(null);
+  const [waiting, setWaiting] = useState<{ email: string | null; approval: boolean } | null>(null);
 
   useEffect(() => {
     api.invitation(token).then(
@@ -137,8 +137,8 @@ export function AcceptInvite({
         email: email.trim(),
         password,
       });
-      if (made.confirm) {
-        setMailed({ email: made.confirm, approval: made.approval === true });
+      if (made.confirm || made.approval) {
+        setWaiting({ email: made.confirm ?? null, approval: made.approval === true });
         return;
       }
       // A deck's invitation opens the deck; an admin's, the guided first deck.
@@ -167,15 +167,26 @@ export function AcceptInvite({
 
   if (state === 'loading') return <p className="loading">Loading…</p>;
   if (state === 'gone') return <Expired />;
-  if (mailed) {
+  if (waiting && !waiting.email) {
+    return (
+      <SignInShell>
+        <Heading title="Your account is made" subtitle="An admin of this Daymark lets you in." />
+        <p className="notice" role="status">
+          {`After that, sign in with your password, and you’ll find ${deck?.name ?? 'the deck'} among your decks.`}
+        </p>
+        <BackToSignIn />
+      </SignInShell>
+    );
+  }
+  if (waiting) {
     return (
       <SignInShell>
         <Heading
           title="Check your mail"
-          subtitle={`We sent a link to ${mailed.email}. Open it to confirm your address; it works for 24 hours.`}
+          subtitle={`We sent a link to ${waiting.email ?? ''}. Open it to confirm your address; it works for 24 hours.`}
         />
         <p className="notice" role="status">
-          {mailed.approval
+          {waiting.approval
             ? 'Once your address is confirmed, an admin lets you in.'
             : `Then sign in with your password, and you’ll find ${deck?.name ?? 'the deck'} among your decks.`}
         </p>

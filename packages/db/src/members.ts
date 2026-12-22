@@ -339,6 +339,8 @@ export type DeckInviteInfo = {
   deckName: string;
   role: DeckRole;
   invitedBy: string | null;
+  /** Who made it, by id; `null` once their account is gone. */
+  makerId: string | null;
   /** An admin made it: they pick whom to let in, so the domain list and approval don't apply. */
   byAdmin: boolean;
   expiresAt: Date;
@@ -359,6 +361,7 @@ export function findDeckInvite(db: Db, tokenHash: string, now: Date): DeckInvite
     deckName: row.deckName,
     role: row.invite.deckRole ?? 'viewer',
     invitedBy: row.invitedBy,
+    makerId: row.invite.createdBy,
     byAdmin: row.by === 'admin',
     expiresAt: row.invite.expiresAt,
   };
