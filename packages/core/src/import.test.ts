@@ -253,7 +253,44 @@ describe('readImport: iCalendar', () => {
       expect(next(...props).localDateTime).toBe(local ?? '2026-12-06T19:00');
     });
 
-    it('passes over a time the calendar moved', () => {
+    it('names the days of a UTC series in UTC, also across daylight saving', () => {
+      // Mondays 23:00 UTC are Tuesdays at midnight in Copenhagen; 01:00 there in summer.
+      const c = next(
+        'DTSTART:20260706T230000Z',
+        'RRULE:FREQ=WEEKLY;BYDAY=MO',
+        'EXDATE:20261207T230000Z',
+      );
+      expect(c).toMatchObject({ localDateTime: '2026-12-15T00:00', timeZone: CPH });
+    });
+
+    it('reads a rule at the end of time, and one with very many days left out, at once', () => {
+      expect(
+        next('DTSTART:99991231T090000', 'RRULE:FREQ=DAILY', 'EXDATE:99991231T090000').localDateTime,
+      ).toBe('9999-12-31T09:00');
+      const many = 'EXDATE:20260107\r\n'.repeat(100_000).trimEnd();
+      const t = performance.now();
+      expect(next('DTSTART:20200107T190000', 'RRULE:FREQ=WEEKLY', many).localDateTime).toBe(
+        '2026-12-08T19:00',
+      );
+      // Joining line by line took many seconds; the bound leaves room for a busy machine.
+      expect(performance.now() - t).toBeLessThan(3000);
+    });
+
+    it('offers the next time where the calendar moved it', () => {
+      const c = only(
+        readImport(
+          'ics',
+          ics(
+            vevent('UID:r', 'SUMMARY:Choir', 'DTSTART:20200107T190000', 'RRULE:FREQ=WEEKLY'),
+            vevent('UID:r', 'RECURRENCE-ID:20261208T190000', 'DTSTART:20261210T200000'),
+          ),
+          opts,
+        ),
+      );
+      expect(c.localDateTime).toBe('2026-12-10T20:00');
+    });
+
+    it('passes over a time the calendar cancelled', () => {
       const c = only({
         candidates: readImport(
           'ics',
@@ -263,7 +300,8 @@ describe('readImport: iCalendar', () => {
               'UID:r',
               'SUMMARY:Choir',
               'RECURRENCE-ID:20261208T190000',
-              'DTSTART:20261209T200000',
+              'DTSTART:20261208T190000',
+              'STATUS:CANCELLED',
             ),
           ),
           opts,
