@@ -3,6 +3,7 @@
 // code can't be loaded.
 import { expect, test, unique } from '../support/fixtures';
 import { landscapePng } from '../support/images';
+import { mouseDrag } from '../support/mouse';
 
 const PAST = '2025-10-25T08:00';
 const SOON = '2031-06-12T19:30';
@@ -36,7 +37,7 @@ test('a save whose answer is lost isn’t taken for someone else’s change', as
   expect((await owner.deck(deck.id)).events[0]?.headline).toBe('Harbour day with Mia and Ben');
 });
 
-test('photos past what a memory holds are named, and the album is ordered by keyboard', async ({
+test('photos past what a memory holds are named, and the album is put in order', async ({
   page,
   owner,
 }) => {
@@ -85,6 +86,16 @@ test('photos past what a memory holds are named, and the album is ordered by key
     'Box 1',
     'Box 3',
   ]);
+
+  // The ids are the server's by now, so a drag right after a save moves the right photo.
+  await mouseDrag(
+    page,
+    memory.getByRole('button', { name: /^Photo 3 from the day: Box 3\./ }),
+    memory.getByRole('button', { name: /^Photo 1 from the day: Box 2\./ }),
+  );
+  await expect(
+    memory.getByRole('button', { name: /^Photo 1 from the day: Box 3\./ }),
+  ).toBeVisible();
 });
 
 test('a print refused at the last moment says why instead of saving the refusal', async ({
@@ -107,7 +118,12 @@ test('a print refused at the last moment says why instead of saving the refusal'
   await expect(dialog.getByRole('alert')).toHaveText('This moment is no longer in the deck.');
 });
 
-test('a screen whose code is gone offers a reload instead of a blank page', async ({ page }) => {
+test('a screen whose code is gone offers a reload instead of a blank page', async ({
+  page,
+  owner,
+}) => {
+  // Signs the page in.
+  await owner.decks();
   await page.route(/\/assets\/Account[^/]*\.js/, (route) => route.fulfill({ status: 404 }));
   await page.goto('/app/account');
   await expect(page.getByRole('alert')).toContainText('This page couldn’t be shown.');
