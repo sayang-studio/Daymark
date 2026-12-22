@@ -601,7 +601,8 @@ export const DECK_CSS = `
   color: var(--dm-text);
   font-family: var(--dm-body);
 }
-.dm-sheet-body { min-height: 100%; padding: 36px 28px; }
+/* Below the status bar and the notch in a deck opened from the Home Screen. */
+.dm-sheet-body { min-height: 100%; padding: calc(env(safe-area-inset-top, 0px) + 36px) 28px calc(env(safe-area-inset-bottom, 0px) + 36px); }
 .dm-sheet::backdrop { background: rgb(20 12 16 / 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .dm-sheet-head { display: flex; justify-content: space-between; align-items: center; padding: 0 8px; margin-bottom: 24px; }
 .dm-sheet h2 { margin: 0; font-family: var(--dm-display); font-style: var(--dm-flourish); font-weight: 500; font-size: 32px; }
@@ -683,7 +684,7 @@ export const DECK_CSS = `
   .dm-cd-quiet .dm-content { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'route' 'eyebrow' 'headline' 'count' 'arrival'; }
   .dm-cd-quiet .dm-counting { justify-self: start; margin-top: 10px; }
   .dm-cd-quiet .dm-content { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 56px); }
-  .dm-sheet-body { padding: 28px 16px; }
+  .dm-sheet-body { padding: calc(env(safe-area-inset-top, 0px) + 28px) 16px calc(env(safe-area-inset-bottom, 0px) + 28px); }
   /* Room for the full clock below 390 px (a small phone, the editor's phone frame), in wider
      faces too; from 390 px up these give the sizes above, so the look there is unchanged. */
   .dm-count { gap: clamp(4px, 2.06cqw, 8px); }

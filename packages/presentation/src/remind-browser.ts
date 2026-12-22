@@ -26,6 +26,19 @@ function keep(key: string, list: Kept[]): void {
   }
 }
 
+/** An error in Daymark's own words, for people to read; a browser's own are for developers. */
+class Told extends Error {}
+
+/** What to say about a failure: our words, never the browser's (“User denied push permission”). */
+export function failureWords(error: unknown, otherwise: string): string {
+  if (error instanceof Told) return error.message;
+  if (error instanceof Error && error.name === 'NotAllowedError') return NOTIFICATIONS_OFF;
+  return otherwise;
+}
+
+const NOTIFICATIONS_OFF =
+  'Notifications are off for this site. Allow them in your browser’s settings, or use email.';
+
 /** The VAPID key as the bytes `pushManager.subscribe` wants. */
 export function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
   const b64 = base64url.replace(/-/g, '+').replace(/_/g, '/');
@@ -99,7 +112,7 @@ export function setUpReminders(): void {
       body: JSON.stringify(json),
     });
     const answer = (await res.json().catch(() => ({}))) as { error?: string; link?: string };
-    if (!res.ok) throw new Error(answer.error ?? 'Something went wrong. Try again.');
+    if (!res.ok) throw new Told(answer.error ?? 'Something went wrong. Try again.');
     return answer;
   };
 
@@ -116,9 +129,7 @@ export function setUpReminders(): void {
       try {
         const permission = await Notification.requestPermission();
         if (permission !== 'granted') {
-          throw new Error(
-            'Notifications are off for this site. Allow them in your browser’s settings, or use email.',
-          );
+          throw new Told(NOTIFICATIONS_OFF);
         }
         const registration = await navigator.serviceWorker.register(SW_PATH, { scope: SW_SCOPE });
         await navigator.serviceWorker.ready;
@@ -137,7 +148,7 @@ export function setUpReminders(): void {
         if (answer.link) keep(key, [...kept(key), { link: answer.link, by: 'push' }]);
         show();
       } catch (error) {
-        say(error instanceof Error ? error.message : 'Couldn’t turn on notifications.');
+        say(failureWords(error, 'Couldn’t turn on notifications. Try again.'));
       } finally {
         busy(false);
       }
@@ -156,7 +167,9 @@ export function setUpReminders(): void {
         say('Check your inbox: open the link in the mail to start your reminders.');
         form.reset();
       })
-      .catch((error: unknown) => say(error instanceof Error ? error.message : 'Couldn’t send.'))
+      .catch((error: unknown) =>
+        say(failureWords(error, 'Couldn’t send. Check your connection and try again.')),
+      )
       .finally(() => busy(false));
   });
 

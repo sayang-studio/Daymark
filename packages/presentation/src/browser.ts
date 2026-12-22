@@ -12,7 +12,10 @@ import { videoControl } from './video';
 export type MountOptions = {
   /** The clock; tests and the editor's preview may pass their own. */
   now?: () => number;
-  /** Keep the active moment in `location.hash` (`#3`) so a link opens on it. Default true. */
+  /**
+   * Keep the active moment in the address, so a copied link opens on it: `#3` on a deck's page;
+   * on a moment's own page nothing while that moment shows, and another's id. Default true.
+   */
   useHash?: boolean;
   /** Answer the arrow, page, Home and End keys. Off for a preview inside another page. */
   keyboard?: boolean;
@@ -61,21 +64,55 @@ function rememberReveal(id: string): void {
   }
 }
 
+type Reload = { at: number; wait: number };
+
+/**
+ * Whether to load the page again for a reveal, given the last time it did: the reload to remember,
+ * or null while it is too soon. A browser whose clock runs ahead finds the cover still there, so
+ * each one waits twice as long as the one before, from a minute up to ten.
+ */
+export function revealReload(last: Reload | null, t: number): Reload | null {
+  if (!last || t < last.at || t - last.at > last.wait * 2) return { at: t, wait: 60_000 };
+  if (t - last.at < last.wait) return null;
+  return { at: t, wait: Math.min(last.wait * 2, 600_000) };
+}
+
 /**
  * Loads the page again for a reveal, a moment after it so a server clock a little behind has
- * caught up; at most once a minute, so a cover the server still sends doesn't reload forever.
+ * caught up.
  */
 export function reloadForReveal(): void {
   if (!navigator.onLine) return;
   const key = 'daymark.reveal-reload';
   try {
-    if (Date.now() - (Number(sessionStorage.getItem(key)) || 0) < 60_000) return;
-    sessionStorage.setItem(key, String(Date.now()));
+    const kept = JSON.parse(sessionStorage.getItem(key) ?? 'null') as Partial<Reload> | null;
+    const last = kept?.at && kept.wait ? { at: kept.at, wait: kept.wait } : null;
+    const next = revealReload(last, Date.now());
+    if (!next) return;
+    sessionStorage.setItem(key, JSON.stringify(next));
   } catch {
     return;
   }
   window.setTimeout(() => location.reload(), 1500);
 }
+
+/** Swaps the calendar link for a real button once there is a script to open the sheet. */
+function calendarLinkToButton(root: ParentNode): void {
+  const link = root.querySelector<HTMLAnchorElement>('a[data-cal]');
+  if (!link) return;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = link.className;
+  button.setAttribute('data-cal', '');
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.setAttribute('aria-label', link.getAttribute('aria-label') ?? '');
+  button.append(...link.childNodes);
+  link.replaceWith(button);
+}
+
+/** Whether the address is this moment's own page (`/d/<deck>/<moment>`). */
+const isOwnPage = (moment: HTMLElement) =>
+  !!moment.dataset.id && location.pathname.endsWith(`/${encodeURIComponent(moment.dataset.id)}`);
 
 const NEXT_KEYS = new Set(['ArrowDown', 'PageDown', ' ', 'j']);
 const PREV_KEYS = new Set(['ArrowUp', 'PageUp', 'k']);
@@ -229,6 +266,7 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
   const pos = root.querySelector<HTMLElement>('[data-pos]');
   const sheet = root.querySelector<HTMLDialogElement>('[data-sheet]');
   const calSheet = root.querySelector<HTMLDialogElement>('[data-cal-sheet]');
+  if (calSheet) calendarLinkToButton(root);
   const remindSheet = root.querySelector<HTMLDialogElement>('[data-remind-sheet]');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const cleanups: (() => void)[] = [];
@@ -329,6 +367,17 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
     if (!reduced.matches) moment.classList.add('dm-unveil');
   };
 
+  // A moment's own page (M15) names it in the path. A number there would open whichever moment has
+  // that place by then, so its other moments go by id.
+  const ownPage = moments.some(isOwnPage);
+  const addressOf = (i: number) => {
+    const moment = moments[i];
+    if (!ownPage || !moment) return `#${String(i + 1)}`;
+    return isOwnPage(moment)
+      ? location.pathname + location.search
+      : `#${encodeURIComponent(moment.dataset.id ?? '')}`;
+  };
+
   const setActive = (i: number) => {
     if (i === active) return;
     if (deckStage && reduced.matches && active !== -1) nextSlide(deckStage);
@@ -364,7 +413,7 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
         ?.querySelector('.dm-slide img')
         ?.setAttribute('loading', 'eager');
     }
-    if (useHash) history.replaceState(null, '', `#${String(i + 1)}`);
+    if (useHash) history.replaceState(null, '', addressOf(i));
     runSlideshow();
     videos.update();
     unveil(moments[i]);
@@ -385,7 +434,10 @@ export function mountDeck(root: HTMLElement, options: MountOptions = {}): () => 
 
   // Open on the moment in the address, or the one the server chose; follow later changes to it.
   const hashIndex = () => {
-    const match = useHash ? /^#(\d+)$/.exec(location.hash) : null;
+    if (!useHash) return null;
+    const named = moments.findIndex((m) => location.hash === `#${m.dataset.id ?? ''}`);
+    if (named >= 0) return named;
+    const match = /^#(\d+)$/.exec(location.hash);
     return match ? clamp(Number(match[1]) - 1) : null;
   };
   const start =

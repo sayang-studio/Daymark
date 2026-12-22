@@ -25,9 +25,15 @@ const GLYPH = {
   feed: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2"/></svg>',
 };
 
-/** The header's button. */
-export function calendarButton(): string {
-  return `<button type="button" class="dm-ghost" data-cal aria-haspopup="dialog" aria-label="Add to calendar">${GLYPH.calendar}<span class="dm-ghost-label" aria-hidden="true">Add to calendar</span></button>`;
+/**
+ * The header's button. `ics`, the opening moment's file, makes it a link that works without
+ * JavaScript; browser.ts turns it into the button that opens the sheet.
+ */
+export function calendarButton(ics: string | null): string {
+  const inside = `${GLYPH.calendar}<span class="dm-ghost-label" aria-hidden="true">Add to calendar</span>`;
+  return ics === null
+    ? `<button type="button" class="dm-ghost" data-cal aria-haspopup="dialog" aria-label="Add to calendar">${inside}</button>`
+    : `<a class="dm-ghost" data-cal href="${ics}" aria-label="Add to calendar">${inside}</a>`;
 }
 
 const TARGET = {

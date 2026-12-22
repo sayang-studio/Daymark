@@ -3,6 +3,7 @@
 import { DEFAULT_SETTINGS, presentDeck, type Deck } from '@daymark/core';
 import { describe, expect, it } from 'vitest';
 
+import { revealReload } from './browser';
 import { calendarSheet } from './calendar';
 import { renderEmbed } from './embed';
 import { esc, renderDeck } from './render';
@@ -100,6 +101,16 @@ describe('a covered moment', () => {
   });
 });
 
+describe('the calendar button of a deck opening on a cover', () => {
+  it('has no file to link to', () => {
+    const presented = presentDeck({ ...deck, events: deck.events.slice(1) }, DEFAULT_SETTINGS, NOW);
+    const links = () => ({ ics: '/never.ics', google: '', outlook: '' });
+    const html = renderDeck(presented, { now: NOW, imageUrl, calendar: { links, feed: null } });
+    expect(html).toContain('<button type="button" class="dm-ghost" data-cal ');
+    expect(html).not.toContain('/never.ics');
+  });
+});
+
 describe('a moment that was covered', () => {
   it('carries closed doors for the browser to open once', () => {
     const presented = presentDeck(deck, DEFAULT_SETTINGS, NOW);
@@ -121,5 +132,27 @@ describe('a moment that was covered', () => {
     const html = renderDeck(plain, { now: NOW, imageUrl });
     expect(html).not.toContain('dm-veil');
     expect(html).not.toContain('data-revealed');
+  });
+});
+
+describe('reloading for a reveal', () => {
+  it('waits longer each time the cover is still there, up to ten minutes', () => {
+    // The browser's clock is an hour ahead of the server's: it asks again and again meanwhile.
+    let last = revealReload(null, NOW);
+    const loads = [0];
+    for (let s = 1; s <= 3600; s += 1) {
+      const next = revealReload(last, NOW + s * 1000);
+      if (!next) continue;
+      last = next;
+      loads.push(s / 60);
+    }
+    expect(loads).toEqual([0, 1, 3, 7, 15, 25, 35, 45, 55]);
+  });
+
+  it('starts over for a reveal long after the last one', () => {
+    const last = { at: NOW, wait: 600_000 };
+    expect(revealReload(last, NOW + 3600_000)).toEqual({ at: NOW + 3600_000, wait: 60_000 });
+    // A clock set back mustn't hold it up either.
+    expect(revealReload(last, NOW - 5000)).toEqual({ at: NOW - 5000, wait: 60_000 });
   });
 });
