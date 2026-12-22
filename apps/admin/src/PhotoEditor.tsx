@@ -14,7 +14,7 @@ import { createPortal } from 'react-dom';
 import { api } from './api';
 import { LibraryPicker } from './LibraryPicker';
 import { PhotoSearch } from './lazy';
-import { mediaUrl, videoPick } from './media';
+import { filesThatFit, mediaUrl, photoKeys, videoPick } from './media';
 import { PhotoDialog } from './PhotoDialog';
 import { useReorder } from './reorder';
 import { Icon, Photo, announce } from './ui';
@@ -47,6 +47,7 @@ export function PhotoEditor({
   empty,
   listError,
   idPrefix = '',
+  room,
   onChange,
   onAdd,
 }: {
@@ -62,6 +63,8 @@ export function PhotoEditor({
   listError?: string | undefined;
   /** Keeps ids apart when two of these could be on one page. */
   idPrefix?: string;
+  /** How many the list takes, and the words for it. */
+  room: { max: number; holds: string };
   /** The whole list, after a removal, a reorder or new details. */
   onChange: (images: ImageInput[]) => void;
   /** Appends to the list as it is when the call lands, after an upload too. */
@@ -116,17 +119,23 @@ export function PhotoEditor({
   };
 
   const upload = async (files: File[]) => {
-    setErrors({ ...errors, imageUrl: undefined });
-    setUploading((n) => n + files.length);
+    const { take, leftOut } = filesThatFit(files, room.max - images.length, room.holds);
+    setErrors({ ...errors, imageUrl: leftOut ?? undefined });
+    setUploading((n) => n + take.length);
     const added: ImageInput[] = [];
-    for (const file of files) {
+    for (const file of take) {
       try {
         const { source } = await api.uploadImage(file);
         added.push({ source });
       } catch (err) {
         setErrors((e) => ({
           ...e,
-          imageUrl: `${file.name}: ${err instanceof Error ? err.message : 'couldn’t upload'}`,
+          imageUrl: [
+            e.imageUrl,
+            `${file.name}: ${err instanceof Error ? err.message : 'couldn’t upload'}`,
+          ]
+            .filter(Boolean)
+            .join(' '),
         }));
       } finally {
         setUploading((n) => n - 1);
@@ -139,10 +148,9 @@ export function PhotoEditor({
       );
     }
   };
-  const imageIds = images.map((i) => i.id);
-  const reorderImages = useReorder(imageIds, (ids) => {
-    const byId = new Map(images.map((i, n) => [i.id, inputs[n]]));
-    onChange(ids.flatMap((id) => byId.get(id) ?? []));
+  const keys = photoKeys(images);
+  const reorderImages = useReorder(keys, (order) => {
+    onChange(order.flatMap((key) => inputs[keys.indexOf(key)] ?? []));
   });
 
   const err = (key: string) =>
@@ -165,7 +173,7 @@ export function PhotoEditor({
       {images.length > 0 ? (
         <ul className="images" style={{ listStyle: 'none', margin: 0, padding: 0 }}>
           {images.map((image, i) => (
-            <li key={image.id} className="img" {...reorderImages.itemProps(image.id)}>
+            <li key={keys[i]} className="img" {...reorderImages.itemProps(keys[i] ?? '')}>
               <button
                 type="button"
                 className="open"
@@ -183,7 +191,7 @@ export function PhotoEditor({
                 onKeyDown={(e) => {
                   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
                     e.preventDefault();
-                    reorderImages.move(image.id, e.key === 'ArrowLeft' ? -1 : 1);
+                    reorderImages.move(keys[i] ?? '', e.key === 'ArrowLeft' ? -1 : 1);
                   }
                 }}
               >

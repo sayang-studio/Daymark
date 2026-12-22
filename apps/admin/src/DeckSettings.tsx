@@ -245,6 +245,10 @@ export function DeckSettings({
               idPrefix="deck-"
               empty="None yet: moments without photographs of their own show a warm gradient."
               listError={errors.images}
+              room={{
+                max: MAX_DECK_IMAGES,
+                holds: `A deck holds at most ${String(MAX_DECK_IMAGES)} photographs of its own`,
+              }}
               onChange={setPhotos}
               onAdd={(added) => {
                 setPhotos((list) => {

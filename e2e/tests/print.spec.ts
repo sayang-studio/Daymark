@@ -41,7 +41,7 @@ test('the owner previews and downloads each print', async ({ page, owner, browse
 
   const download = async (file: RegExp) => {
     const downloading = page.waitForEvent('download');
-    await dialog.getByRole('link', { name: 'Download PDF' }).click();
+    await dialog.getByRole('button', { name: 'Download PDF' }).click();
     const got = await downloading;
     expect(got.suggestedFilename()).toMatch(file);
     const path = info.outputPath(got.suggestedFilename());

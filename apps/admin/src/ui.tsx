@@ -252,7 +252,16 @@ export function Photo({ src, alt, className }: { src: string; alt: string; class
       />
     );
   }
-  return <img src={src} alt={alt} className={className} onError={() => setFailed(true)} />;
+  // Not dragged itself: a list's item is, and Safari gives up on a picture that hasn't loaded.
+  return (
+    <img
+      src={src}
+      alt={alt}
+      className={className}
+      draggable={false}
+      onError={() => setFailed(true)}
+    />
+  );
 }
 
 /** A line's name and, under it, how it stands. */
