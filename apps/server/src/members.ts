@@ -69,6 +69,7 @@ export function memberApi({
   now,
   body,
   hashToken,
+  mail,
 }: {
   db: Db;
   baseUrl: URL;
@@ -76,6 +77,8 @@ export function memberApi({
   now: () => number;
   body: <S extends z.ZodType>(c: Context, schema: S) => Promise<z.infer<S>>;
   hashToken: TokenHasher;
+  /** Whether mail is set up, so people can confirm their addresses. */
+  mail: boolean;
 }) {
   const api = new Hono<Env>();
   const deckId = (c: Context<Env>) => c.req.param('deck') ?? '';
@@ -106,7 +109,7 @@ export function memberApi({
     const { email, role } = await body(c, MemberAddSchema);
     requireRole(db, c, 'owner');
     mayGive(c, role);
-    return c.json(addMemberByEmail(db, deckId(c), email, role), 201);
+    return c.json(addMemberByEmail(db, deckId(c), email, role, { unconfirmed: !mail }), 201);
   });
 
   api.put('/decks/:deck/members/:user', async (c) => {

@@ -149,24 +149,32 @@ export function listMembers(db: Db, deckId: string): DeckMember[] {
 
 /**
  * Adds someone with an account to a deck by their email. Only for the deck's owners: the caller
- * checks that. Throws `MemberError` when nobody has that email or they're a member already.
+ * checks that. Throws `MemberError` when nobody has that email or they're a member already. An
+ * address nobody confirmed may not be that person's, so it counts as nobody's and gets the same
+ * answer; `unconfirmed` lets it count, for a Daymark without mail, which has no way to confirm one.
  */
 export function addMemberByEmail(
   db: Db,
   deckId: string,
   email: string,
   role: DeckRole,
+  { unconfirmed = false } = {},
 ): DeckMember {
   return db.transaction((tx) => {
     const user = tx
       .select({ id: users.id, name: users.name, email: users.email })
       .from(users)
-      .where(eq(users.email, email.trim().toLowerCase()))
+      .where(
+        and(
+          eq(users.email, email.trim().toLowerCase()),
+          unconfirmed ? undefined : eq(users.emailVerified, true),
+        ),
+      )
       .get();
     if (!user) {
       throw new MemberError(
         'no-account',
-        'Nobody here has an account with that email. Send them a link instead.',
+        'Nobody here has an account with that email, or they haven’t confirmed it yet. Send them a link instead.',
       );
     }
     if (deckRole(tx, user.id, deckId)) {
@@ -312,13 +320,15 @@ export type DeckInviteInfo = {
   deckName: string;
   role: DeckRole;
   invitedBy: string | null;
+  /** An admin made it: they pick whom to let in, so the domain list and approval don't apply. */
+  byAdmin: boolean;
   expiresAt: Date;
 };
 
 /** The open deck invitation behind a token's hash, or `null`. */
 export function findDeckInvite(db: Db, tokenHash: string, now: Date): DeckInviteInfo | null {
   const row = db
-    .select({ invite: invites, deckName: decks.name, invitedBy: users.name })
+    .select({ invite: invites, deckName: decks.name, invitedBy: users.name, by: users.role })
     .from(invites)
     .innerJoin(decks, eq(decks.id, invites.deckId))
     .leftJoin(users, eq(users.id, invites.createdBy))
@@ -330,6 +340,7 @@ export function findDeckInvite(db: Db, tokenHash: string, now: Date): DeckInvite
     deckName: row.deckName,
     role: row.invite.deckRole ?? 'viewer',
     invitedBy: row.invitedBy,
+    byAdmin: row.by === 'admin',
     expiresAt: row.invite.expiresAt,
   };
 }

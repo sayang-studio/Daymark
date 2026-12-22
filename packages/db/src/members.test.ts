@@ -1,5 +1,6 @@
 // Tests for members, stale saves and deck invitations.
 import type { EventCreate } from '@daymark/core';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type Db } from './client';
@@ -32,6 +33,7 @@ import {
   setMemberRole,
   withdrawDeckInvite,
 } from './members';
+import { users } from './schema';
 import { createUser, type User } from './users';
 import { deckViewDays, recordView, viewTotals } from './views';
 import { getWebhook, listWebhooks, setWebhook } from './webhooks';
@@ -55,6 +57,7 @@ beforeEach(() => {
   ben = createUser(db, { email: 'ben@example.com', name: 'Ben', role: 'user' });
   cy = createUser(db, { email: 'cy@example.com', name: 'Cy', role: 'user' });
   dot = createUser(db, { email: 'dot@example.com', name: 'Dot', role: 'user' });
+  db.update(users).set({ emailVerified: true }).run();
 });
 afterEach(() => close());
 
@@ -116,6 +119,18 @@ describe('members', () => {
     expect(() => addMemberByEmail(db, deck.id, 'ben@example.com', 'owner')).toThrow(
       /already a member/,
     );
+  });
+
+  it('take nobody by an address they never confirmed, unless there is no mail to confirm it with', () => {
+    const { deck } = sharedDeck();
+    db.update(users).set({ emailVerified: false }).where(eq(users.id, dot.id)).run();
+    // The same answer as for an address nobody has.
+    expect(() => addMemberByEmail(db, deck.id, 'dot@example.com', 'viewer')).toThrow(
+      /Nobody here has an account/,
+    );
+    expect(deckRole(db, dot.id, deck.id)).toBeNull();
+    addMemberByEmail(db, deck.id, 'dot@example.com', 'viewer', { unconfirmed: true });
+    expect(deckRole(db, dot.id, deck.id)).toBe('viewer');
   });
 
   it('never take a deck from its maker, whatever other owners do', () => {
@@ -233,6 +248,7 @@ describe('deck invitations', () => {
       deckName: 'Ida’s 30th',
       role: 'editor',
       invitedBy: 'Ana',
+      byAdmin: true,
     });
     expect(joinDeck(db, 'h1', dot.id, new Date())).toBe(deck.id);
     expect(joinDeck(db, 'h1', dot.id, new Date())).toBeNull();

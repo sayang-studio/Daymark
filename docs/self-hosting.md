@@ -155,8 +155,10 @@ on your machine, run a mail catcher such as Mailpit and point `DAYMARK_SMTP_HOST
 Registration (in **Settings → Joining**) is **Invitation only** at first. With mail set up, an
 admin may make it **Open** (anyone may make an account) or **With approval** (anyone may ask, and
 an admin approves them in People), and may limit it to some email domains. Everyone who joins by
-themselves confirms their address by a link in the mail before the account works; invitations
-need no confirmation. Without mail, people join by invitation only. With mail, the sign-in screen
+themselves confirms their address by a link in the mail before the account works, and so does
+someone who makes an account from a deck's one-time link; an admin's invitations need no
+confirmation. A deck link made by someone who isn't an admin also keeps to the email domains and
+the approval you set. Without mail, people join by invitation only. With mail, the sign-in screen
 also offers **Email me a sign-in link**: a link that works once, for 15 minutes.
 
 Where a provider or sign-in links are on, the password waits behind **Use a password instead**;
@@ -265,7 +267,8 @@ the approved greetings and a link to sign in. Greetings wait until an owner or e
 them in the editor, unless the deck shows them at once. Switching either off closes every guest
 book at once; nothing is deleted. Visitors who aren't members may report a greeting; it joins the
 Reports queue, where an admin hides it or disables its writer. Accounts come from your usual
-joining rules: with registration closed, invite people or give them a deck's one-time link.
+joining rules: with registration closed, invite people or give them a deck's one-time link
+(with mail set up, they confirm their address first).
 
 ## Photos from guests
 

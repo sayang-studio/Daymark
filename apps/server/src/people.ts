@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto';
 import { domainAllowed } from '@daymark/core';
 import {
   forgetLostSubscribers,
+  forgetUnconfirmed,
   addOrRaise,
   approveUser,
   claimInvite,
@@ -42,10 +43,12 @@ import { z } from 'zod';
 
 import { attemptLimiter } from './access';
 import {
+  JOIN_ERRORS,
   PASSWORD_LINK_HOURS,
   SIGN_IN_PAGE,
   isLastAdmin,
   makePasswordLink,
+  signUpState,
   type Auth,
 } from './auth';
 import type { Mode } from './config';
@@ -139,7 +142,10 @@ async function confirmAddress(auth: Auth, mailer: Mailer | null, email: string):
 /**
  * `/api/invites/:token`: open to visitors, since the token is the permission. Answers 404 for a
  * token that is unknown, used, withdrawn or too old, all alike. A deck's invitation (M23) also
- * names the deck and the role, and makes the new account a member of it.
+ * names the deck and the role, and makes the new account a member of it. Anyone with a deck can
+ * make such a link, so unlike an admin's invitation it vouches for nobody: with mail set up the
+ * account waits until its address is confirmed, and unless an admin made the link it keeps to the
+ * instance's email domains and approval.
  */
 export function inviteApi({
   db,
@@ -152,6 +158,10 @@ export function inviteApi({
   hashToken,
 }: PeopleOptions) {
   const api = new Hono();
+  const deckOf = (token: string) =>
+    byToken(hashToken, token, (hash) => findDeckInvite(db, hash, new Date()));
+  // Links are free to make, so an address gets only so many confirmation mails from them.
+  const confirmMails = attemptLimiter(3, 3600_000);
   const open = (token: string) =>
     mode === 'single-owner'
       ? null
@@ -160,11 +170,7 @@ export function inviteApi({
   api.get('/invites/:token', async (c) => {
     const invite = await open(c.req.param('token'));
     if (!invite) throw notFound();
-    const deck = invite.deckId
-      ? await byToken(hashToken, c.req.param('token'), (hash) =>
-          findDeckInvite(db, hash, new Date()),
-        )
-      : null;
+    const deck = invite.deckId ? await deckOf(c.req.param('token')) : null;
     if (invite.deckId && !deck) throw notFound();
     return c.json({
       email: invite.email,
@@ -181,13 +187,35 @@ export function inviteApi({
       const found = await open(token);
       if (!found) throw notFound();
       // An invitation that named an address went to it (M35): the account uses that address,
-      // which counts as confirmed. One that named none is confirmed by mail, without waiting.
+      // which counts as confirmed. An admin's that named none is confirmed by mail, without
+      // waiting; a deck's waits for it.
       const email = input.email.trim().toLowerCase();
       if (found.email && found.email !== email) {
         return c.json(
           { error: 'Use the email this invitation was sent to', code: 'invite-email' },
           400,
         );
+      }
+      const deck = found.deckId ? await deckOf(token) : null;
+      if (found.deckId && !deck) throw notFound();
+      const vouched = !deck || deck.byAdmin;
+      if (!vouched && !domainAllowed(email, getSettings(db).signUpDomains)) {
+        return c.json(
+          {
+            error: 'This Daymark takes new people only from some email domains.',
+            code: JOIN_ERRORS.domain,
+          },
+          403,
+        );
+      }
+      const mustConfirmEmail = !!deck && !!mailer;
+      const awaitingApproval = !vouched && signUpState(db, mode, !!mailer) === 'approval';
+      if (mustConfirmEmail) {
+        if (confirmMails.blocked(email)) {
+          return c.json({ error: 'Too many tries. Wait an hour and try again.' }, 429);
+        }
+        // An address someone took and never confirmed is free again, as when signing up (M35).
+        forgetUnconfirmed(db, email);
       }
       if (emailTaken(db, email)) {
         return c.json({ error: 'An account already uses that email', code: 'email-taken' }, 409);
@@ -202,7 +230,7 @@ export function inviteApi({
             password: input.password,
             name: input.name,
             role: invite.role,
-            data: { emailVerified: !!invite.email },
+            data: { emailVerified: !!invite.email, mustConfirmEmail, awaitingApproval },
           },
         });
         userId = user.id;
@@ -212,7 +240,9 @@ export function inviteApi({
       }
       finishInvite(db, invite.id, userId);
       if (invite.deckId) addOrRaise(db, invite.deckId, userId, invite.deckRole ?? 'viewer');
+      if (mustConfirmEmail) confirmMails.fail(email);
       if (!invite.email) await confirmAddress(auth, mailer, email);
+      if (mustConfirmEmail) return c.json({ confirm: email, approval: awaitingApproval }, 202);
       return signIn(c, email, input.password);
     });
   });
