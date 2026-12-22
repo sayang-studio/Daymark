@@ -12,6 +12,7 @@ import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
 import { MIN_FORM_MS } from './join';
 import type { Mail } from './mail';
+import { LINK_MAILS_A_DAY } from './people';
 import { joining } from './test-accounts';
 
 const BASE = new URL('http://localhost:3000');
@@ -191,6 +192,7 @@ beforeEach(async () => {
   sent = [];
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   close();
 });
@@ -882,6 +884,35 @@ describe('a deck’s invitation links, with mail', () => {
     expect((await call(null, 'GET', `/api/invites/${token}`)).status).toBe(200);
   });
 
+  it('mail only so many people a day through one person’s links, whatever their addresses', async () => {
+    const who = await ben();
+    const deck = await deckOf(who);
+    // Nobody signs in to these accounts or opens their mails, so both slow parts are left out.
+    vi.spyOn((await auth.$context).password, 'hash').mockResolvedValue('unused');
+    const mails = vi.spyOn(auth.api, 'sendVerificationEmail').mockResolvedValue({ status: true });
+    // An hour between them: the limit on making links isn't what this is about.
+    const link = async (maker: Who, deckId: string) => {
+      clock += 3600_000;
+      return linkTo(deckId, maker);
+    };
+    for (let i = 0; i < LINK_MAILS_A_DAY; i++) {
+      const res = await accept(await link(who, deck), `guest${String(i)}@example.com`);
+      expect(res.status).toBe(202);
+    }
+    expect(mails).toHaveBeenCalledTimes(LINK_MAILS_A_DAY);
+    const token = await link(who, await deckOf(who));
+    expect(await accept(token, 'one-more@example.com')).toMatchObject({
+      status: 429,
+      body: { code: 'link-mails' },
+    });
+    expect(mails).toHaveBeenCalledTimes(LINK_MAILS_A_DAY);
+    expect(userRow('one-more@example.com')).toBeUndefined();
+    // The link isn't used up, and nobody else's links are held back: an admin's have no limit.
+    expect((await call(null, 'GET', `/api/invites/${token}`)).status).toBe(200);
+    const admins = await deckOf(admin);
+    expect((await accept(await link(admin, admins), 'one-more@example.com')).status).toBe(202);
+  });
+
   it('keep to the email domains and approval, unless an admin made them', async () => {
     const who = await ben();
     const theirs = await deckOf(who);
@@ -913,6 +944,33 @@ describe('a deck’s invitation links, with mail', () => {
     });
     await open(linksTo('lou@example.com')[0] ?? BASE);
     expect((await signIn('lou@example.com')).status).toBe(200);
+  });
+
+  it('say that an admin lets them in when the link was mailed to the address', async () => {
+    const who = await ben();
+    const deck = await deckOf(who);
+    await settings({ registration: 'approval' });
+    sent = [];
+    await call(who, 'POST', `/api/decks/${deck}/members`, {
+      email: 'sam@example.com',
+      role: 'viewer',
+    });
+    const mailed = linksTo('sam@example.com')[0]?.pathname.split('/').pop() ?? '';
+    const res = await accept(mailed, 'sam@example.com');
+    // The address is proven already, so nothing is mailed and only the approval is left.
+    expect(res).toMatchObject({ status: 202, body: { approval: true } });
+    expect(res.body).not.toHaveProperty('confirm');
+    expect(sessionCookie(res.res)).toBeNull();
+    expect(linksTo('sam@example.com')).toHaveLength(1);
+    expect(await signIn('sam@example.com')).toMatchObject({
+      status: 403,
+      body: { code: 'AWAITING_APPROVAL' },
+    });
+
+    const id = String(userRow('sam@example.com')?.id);
+    expect((await call(admin, 'POST', `/api/admin/users/${id}/approve`)).status).toBe(200);
+    const cookie = sessionCookie((await signIn('sam@example.com')).res);
+    expect((await call(cookie, 'GET', '/api/decks')).body).toHaveLength(1);
   });
 
   it('work at once without mail, where nobody can confirm an address', async () => {
