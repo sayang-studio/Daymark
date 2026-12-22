@@ -260,7 +260,10 @@ export const api = {
       /** For a deck's invitation (M23): the deck, the role there, and who sent it. */
       deck: { name: string; role: DeckRole; invitedBy: string | null } | null;
     }>('GET', `/api/invites/${encodeURIComponent(token)}`),
-  /** Signs in, unless a deck's link asks for the address to be confirmed first: then `confirm`. */
+  /**
+   * Signs in, unless a deck's link asks for the address to be confirmed first (`confirm`) or an
+   * admin has to let them in (`approval`).
+   */
   acceptInvitation: (token: string, input: { name: string; email: string; password: string }) =>
     request<{ confirm?: string; approval?: boolean }>(
       'POST',

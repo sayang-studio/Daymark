@@ -58,6 +58,12 @@ import type { TokenHasher } from './secrets';
 
 type Env = { Variables: { user: User } };
 
+/**
+ * How many people a day may ask for a confirmation mail through one person's deck links. An admin's
+ * have no limit: they pick whom to let in.
+ */
+export const LINK_MAILS_A_DAY = 30;
+
 /** How long an invitation works. */
 export const INVITE_DAYS = 7;
 
@@ -160,8 +166,10 @@ export function inviteApi({
   const api = new Hono();
   const deckOf = (token: string) =>
     byToken(hashToken, token, (hash) => findDeckInvite(db, hash, new Date()));
-  // Links are free to make, so an address gets only so many confirmation mails from them.
+  // Links are free to make, so an address gets only so many confirmation mails from them, and one
+  // person's links send only so many, however many addresses they are opened with.
   const confirmMails = attemptLimiter(3, 3600_000);
+  const makerMails = attemptLimiter(LINK_MAILS_A_DAY, 24 * 3600_000);
   const open = (token: string) =>
     mode === 'single-owner'
       ? null
@@ -214,6 +222,17 @@ export function inviteApi({
       if (mustConfirmEmail && confirmMails.blocked(email)) {
         return c.json({ error: 'Too many tries. Wait an hour and try again.' }, 429);
       }
+      const maker = mustConfirmEmail && !deck.byAdmin ? (deck.makerId ?? deck.deckId) : null;
+      if (maker && makerMails.blocked(maker)) {
+        return c.json(
+          {
+            error:
+              'Many people joined through this person’s links today. Try again tomorrow, or ask them to add you by email.',
+            code: 'link-mails',
+          },
+          429,
+        );
+      }
       // An address someone took and never confirmed is free again, as when signing up (M35): its
       // owner proves it now, by the mail to come or by the invitation that came by mail.
       if (mustConfirmEmail || found.email) forgetUnconfirmed(db, email);
@@ -243,8 +262,11 @@ export function inviteApi({
       if (invite.deckId && !mustConfirmEmail)
         addOrRaise(db, invite.deckId, userId, invite.deckRole ?? 'viewer');
       if (mustConfirmEmail) confirmMails.fail(email);
+      if (maker) makerMails.fail(maker);
       if (!invite.email) await confirmAddress(auth, mailer, email);
       if (mustConfirmEmail) return c.json({ confirm: email, approval: awaitingApproval }, 202);
+      // The account is made, and signing in to it is refused until an admin lets them in.
+      if (awaitingApproval) return c.json({ approval: true }, 202);
       return signIn(c, email, input.password);
     });
   });
