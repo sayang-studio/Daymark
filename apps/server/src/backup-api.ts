@@ -174,7 +174,7 @@ export function backupApi({
     try {
       await control.restore(when);
     } catch (error) {
-      // Local `wrangler dev` has no point-in-time recovery; nor may an older storage back-end.
+      // Local `cf-wrangler dev` has no point-in-time recovery; nor may an older storage back-end.
       throw new HTTPException(503, { message: `Couldn’t go back: ${messageOf(error)}` });
     }
     return c.json({ restoringTo: new Date(when).toISOString() }, 202);

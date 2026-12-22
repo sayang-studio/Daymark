@@ -11,8 +11,9 @@ coverage/
 !.env.example
 .dev.vars*
 
-# Wrangler's local state and build output
+# Wrangler's and cf's local state and build output
 .wrangler/
+.cloudflare/
 
 # Local data: the SQLite database and object storage of a dev instance
 /data/

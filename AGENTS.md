@@ -55,8 +55,8 @@ before its pull request (on a smaller model; it changes nothing).
 
 `.claude/settings.json` runs `.claude/hooks/guard.mjs` before every shell command: it blocks the
 few that can't be undone (force-pushing or deleting main, `rm -rf` of a home or the whole folder,
-deleting a live Worker, bucket or secret, deleting a repository, dropping tables) and lets the rest
-through. Its tests: `node --test .claude/hooks/`.
+deleting a live Worker, bucket or secret, any `cf` delete, purge or invalidate, deleting a
+repository, dropping tables) and lets the rest through. Its tests: `node --test '.claude/hooks/*.test.mjs'`.
 
 ## Hard rules
 

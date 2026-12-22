@@ -217,7 +217,7 @@ docker compose up -d</code></pre></div>
 <div class="terminal"><pre><code>pnpm install &amp;&amp; pnpm build
 cd apps/server
 npx wrangler r2 bucket create daymark-media
-npx wrangler deploy --var DAYMARK_BASE_URL:<span class="u">https://…</span></code></pre></div>
+DAYMARK_BASE_URL=<span class="u">https://…</span> pnpm run deploy:worker</code></pre></div>
 <p>Open the address and create the first account. The guide also covers deploying from GitHub.</p>
 </article>
 </section>

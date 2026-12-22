@@ -522,19 +522,25 @@ Export) and import the file on the other one (Import, beside New deck).
 Daymark also runs on Cloudflare, as an optional second target: no server of your own, at the cost
 of a Cloudflare account. The Worker serves the built files from its assets, keeps the database in
 the SQLite of one Durable Object, the photographs in an R2 bucket, and resizes uploads with the
-Cloudflare Images binding. [`apps/server/wrangler.jsonc`](../apps/server/wrangler.jsonc) names
-them; check that your Cloudflare plan includes Durable Objects, R2 and Images.
+Cloudflare Images binding. [`apps/server/cloudflare.config.ts`](../apps/server/cloudflare.config.ts)
+names them, for Cloudflare's [`cf` CLI](https://developers.cloudflare.com/cf/); check that your
+Cloudflare plan includes Durable Objects, R2 and Images.
 
-Once, from a checkout:
+Once, from a checkout (`cf auth login` from a folder with no `cloudflare.config.ts`, such as the
+checkout's root, as it reads that file and stops if it can't):
 
 ```bash
 pnpm install && pnpm build
+pnpm --filter @daymark/server exec cf auth login
 cd apps/server
 npx wrangler login
 npx wrangler r2 bucket create daymark-media
 npx wrangler r2 bucket create daymark-backups
-npx wrangler secret put DAYMARK_SECRET
+npx wrangler secret put DAYMARK_SECRET --name daymark
 ```
+
+Set `CF_SEND_TELEMETRY=false` in your shell if you don't want `cf` to send usage data; the
+package scripts set it.
 
 `DAYMARK_SECRET` is 32 characters or more (`openssl rand -base64 48`); without it, Daymark makes
 one and keeps it in the Durable Object. Setting one later keeps what the made one sealed readable
@@ -542,31 +548,35 @@ by itself; to change a secret you set, put the old one in `DAYMARK_OLD_SECRETS` 
 ([Change the secret](#change-the-secret)). Then deploy, with the address the Worker will answer on:
 
 ```bash
-npx wrangler deploy --var DAYMARK_BASE_URL:https://daymark.example.com
+DAYMARK_BASE_URL=https://daymark.example.com pnpm --filter @daymark/server run deploy:worker
 ```
 
-The Worker answers on one address only, since Daymark builds its links and cookies for
-`DAYMARK_BASE_URL`: `wrangler.jsonc` turns the `workers.dev` and preview addresses off. Add your
-domain (it must use Cloudflare's DNS) under **Workers & Pages → daymark → Settings → Domains &
-Routes → Add → Custom domain**. Without a domain of your own, set `workers_dev` and
-`preview_urls` to `true` in `wrangler.jsonc` and deploy with
-`https://daymark.<your-subdomain>.workers.dev` as the address.
+The build stops without `DAYMARK_BASE_URL`. The Worker answers on one address only, since Daymark
+builds its links and cookies for it: on your domain (it must use Cloudflare's DNS), which the deploy
+adds as the Worker's custom domain, with the `workers.dev` and preview addresses off. Without a
+domain of your own, deploy with `https://daymark.<your-subdomain>.workers.dev` as the address, and
+the `workers.dev` address is turned on instead. `pnpm --filter @daymark/server run deploy:worker:dry`
+builds and shows the bindings without deploying.
 
 Open that address and create the first account. `DAYMARK_MODE` and the first owner
-(`DAYMARK_OWNER_EMAIL`, with `DAYMARK_OWNER_PASSWORD` as a secret) work as in Docker: set them
-in the Worker's settings in the Cloudflare dashboard, where they stay across deploys
-(`keep_vars`), or as secrets with `wrangler secret put`. The
+(`DAYMARK_OWNER_EMAIL`, with `DAYMARK_OWNER_PASSWORD` as a secret) work as in Docker. Settings
+that aren't secrets (`DAYMARK_MODE`, `DAYMARK_OWNER_EMAIL`, `DAYMARK_OWNER_NAME`,
+`DAYMARK_MAIL_FROM`, `DAYMARK_PROVIDERS_OFF`, `DAYMARK_PUSH_CONTACT`, `DAYMARK_PLAY_PACKAGE`,
+`DAYMARK_PLAY_PRODUCT`, `DAYMARK_RELEASE`) are read from the environment when you deploy, like
+`DAYMARK_BASE_URL`: give them on every deploy, as `cf` replaces the Worker's variables with these
+and keeps none set in the dashboard. Secrets set with `wrangler secret put … --name daymark` stay
+across deploys. The
 `DAYMARK_DATA_DIR`, storage and proxy variables don't apply, since the bindings take their place
 and Cloudflare gives the visitor's address. The `DAYMARK_SMTP_*` variables don't apply either: the Worker
 sends mail through Cloudflare Email Sending instead. Set up a sending domain in Email Sending
-and set `DAYMARK_MAIL_FROM` to an address on that domain (`wrangler.jsonc` has the `send_email`
-binding); without it, nothing is mailed and admins copy password links by hand. On the Workers
+and set `DAYMARK_MAIL_FROM` to an address on that domain (`cloudflare.config.ts` has the
+`EMAIL` binding); without it, nothing is mailed and admins copy password links by hand. On the Workers
 Free plan, Email Sending only delivers to addresses you verified. Without mail, people join by
 invitation (and may then sign in with a provider too). The provider keys (`DAYMARK_GOOGLE_CLIENT_ID`
 and the rest) work as in Docker; set them as secrets. `DAYMARK_UNSPLASH_KEY` and
 `DAYMARK_PEXELS_KEY` work as in Docker; set them as secrets. Video backgrounds need Cloudflare's
-Media Transformations (in open beta): uncomment the `media` binding in `wrangler.jsonc` once your
-account has it. It makes MP4s only (no WebM) of clips in MP4 or MOV; without the binding, the
+Media Transformations (in open beta): add `VIDEO: bindings.media()` in `cloudflare.config.ts` once
+your account has it. It makes MP4s only (no WebM) of clips in MP4 or MOV; without the binding, the
 editor offers no video uploads. Webhooks are sent from the Durable
 Object's alarm, which wakes for the next moment due, and so are reminders and the admins' daily summary of reports; the push
 keys are kept in its storage.
@@ -575,7 +585,7 @@ To deploy from GitHub instead, add the repository secret `CLOUDFLARE_API_TOKEN` 
 to edit Workers, R2 and Durable Objects) and the repository variables `CLOUDFLARE_ACCOUNT_ID` and
 `DAYMARK_BASE_URL` (Settings → Secrets and variables → Actions), then run the **Deploy to
 Cloudflare** workflow on `main`; it refuses any other branch, a tag, or a commit that isn't the tip
-of `main`.
+of `main`. The plain settings above are taken from repository variables of the same names.
 
 Link preview cards are painted by the Images binding too: it draws their words in the deck's
 fonts, which Cloudflare fetches from `DAYMARK_BASE_URL` (`/fonts/…woff2`), so that address must
@@ -588,6 +598,12 @@ where Daymark's is missing): open `/robots.txt` after deploying and check it say
 
 **Upgrade** by building and deploying a newer version; the Durable Object applies database
 migrations on its first request.
+
+**Coming from Wrangler.** A Daymark first deployed with `wrangler deploy` and `wrangler.jsonc`
+moves to `cf` by deploying as above: the Durable Object keeps its namespace and the database, and
+the Worker keeps its secrets. Give the variables you had set in the dashboard when deploying, as
+`cf` keeps none. From then on, Cloudflare refuses a Wrangler config that declares the Durable Object
+with `migrations` instead of `exports`, and a rollback to a version from before the move.
 
 **Backups.** Once a day the Worker writes a copy of the database to the `daymark-backups` bucket
 (`db/<time>.sql.gz`, SQL text) and copies every photograph it doesn't have yet (`media/…`). Dumps
@@ -620,5 +636,8 @@ To try the Worker on your machine, offline, with a local Durable Object, R2 and 
 pnpm build
 pnpm --filter @daymark/server dev:worker
 ```
+
+(`cf-wrangler dev`, which reads `cloudflare.config.ts` and keeps its local state in
+`apps/server/.cloudflare/`.)
 
 It answers at <http://localhost:8787>.

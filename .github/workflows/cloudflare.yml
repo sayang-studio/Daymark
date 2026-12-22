@@ -17,6 +17,7 @@ jobs:
     env:
       SKIP_INSTALL_SIMPLE_GIT_HOOKS: '1'
       WRANGLER_SEND_METRICS: 'false'
+      CF_SEND_TELEMETRY: 'false'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -37,8 +38,15 @@ jobs:
       - run: test -n "$DAYMARK_BASE_URL" || { echo 'Set the DAYMARK_BASE_URL repository variable.'; exit 1; }
         env:
           DAYMARK_BASE_URL: ${{ vars.DAYMARK_BASE_URL }}
-      - run: pnpm --filter @daymark/server exec wrangler deploy --var "DAYMARK_BASE_URL:$DAYMARK_BASE_URL"
+      # Plain settings come from the environment when building (apps/server/cloudflare.config.ts):
+      # set them as repository variables; an empty one is left out.
+      # Not yet tried from Actions: cf with an API token may need more permissions than Wrangler.
+      - run: pnpm --filter @daymark/server run deploy:worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           DAYMARK_BASE_URL: ${{ vars.DAYMARK_BASE_URL }}
+          DAYMARK_MODE: ${{ vars.DAYMARK_MODE }}
+          DAYMARK_OWNER_EMAIL: ${{ vars.DAYMARK_OWNER_EMAIL }}
+          DAYMARK_MAIL_FROM: ${{ vars.DAYMARK_MAIL_FROM }}
+          DAYMARK_PROVIDERS_OFF: ${{ vars.DAYMARK_PROVIDERS_OFF }}

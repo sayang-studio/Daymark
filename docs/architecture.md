@@ -503,7 +503,7 @@ ML-DSA when WebAuthn does.
   frame or load (the header middleware in `app.ts`, which the deck route tells about a kiosk);
   an embed answers every request as a visitor's, so it is cached publicly for five minutes.
 
-- **Cloudflare Workers** (optional): `apps/server/src/worker.ts` with `wrangler.jsonc`. Static
+- **Cloudflare Workers** (optional): `apps/server/src/worker.ts` with `cloudflare.config.ts`, deployed with Cloudflare's `cf` CLI. Static
   files come from the assets binding; every other request goes to one Durable Object, which opens
   its own SQLite through `@daymark/db/durable` (migrations bundled into
   `packages/db/src/bundled-migrations.ts`) and runs the same Hono app. Photographs are in R2

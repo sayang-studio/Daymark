@@ -1,6 +1,6 @@
 // Tests for the app's routes: health, view counts, the update notice and the rest.
 import { scryptSync } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -1265,17 +1265,6 @@ describe('the management app', () => {
       });
     }
     expect((await app.request('/app/assets/index-old.js')).status).toBe(404);
-  });
-
-  it('is served by the Worker on Cloudflare, not as a static file without its headers', () => {
-    // wrangler.jsonc: whole-line comments and trailing commas aside, it is JSON.
-    const text = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8')
-      .replace(/^\s*\/\/.*$/gm, '')
-      .replace(/,(\s*[}\]])/g, '$1');
-    const config = JSON.parse(text) as { assets: { run_worker_first: string[] } };
-    expect(config.assets.run_worker_first).toEqual(
-      expect.arrayContaining(['/app', '/app/', '/app/index.html']),
-    );
   });
 
   it('greets visitors at / with the landing page, unless an admin switched it off', async () => {

@@ -42,8 +42,9 @@ jobs:
       - run: pnpm test
       - run: pnpm build
       # The Cloudflare Worker still bundles (no account needed for a dry run).
-      - run: pnpm --filter @daymark/server exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/worker"
+      - run: pnpm --filter @daymark/server run deploy:worker:dry
         env:
+          DAYMARK_BASE_URL: https://daymark.example.com
           WRANGLER_SEND_METRICS: 'false'
 
   e2e:

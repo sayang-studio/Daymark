@@ -45,10 +45,10 @@ type Env = {
   /** The second bucket backups go to (M54); without it, the Worker makes none. */
   BACKUP?: R2BucketLike;
   IMAGES: ImagesBinding;
-  /** The Media Transformations binding, when wrangler.jsonc adds it: video backgrounds (M27). */
+  /** The Media Transformations binding, when cloudflare.config.ts adds it: video backgrounds (M27). */
   VIDEO?: MediaBinding;
   /**
-   * Cloudflare Email Sending (M38), when wrangler.jsonc adds the `send_email` binding and
+   * Cloudflare Email Sending (M38), when cloudflare.config.ts adds the `EMAIL` binding and
    * DAYMARK_MAIL_FROM names a sender on a domain onboarded there: password links, reminders and
    * the admins' report summary. Without it, the Worker sends no mail.
    */
@@ -454,7 +454,7 @@ export class Daymark extends DurableObject<Env> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    // The landing page's video, which wrangler.jsonc sends here first: assets ignore `Range`.
+    // The landing page's video, which cloudflare.config.ts sends here first: assets ignore `Range`.
     if (new URL(request.url).pathname.startsWith('/assets/landing/video/')) {
       return withRange(
         await env.ASSETS.fetch(request),
