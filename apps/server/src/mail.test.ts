@@ -38,6 +38,8 @@ describe('the mail that confirms an address', () => {
       '//evil',
       '192.0.2.7',
       'evil。example',
+      'evil\u2024example',
+      'evil\uFE52example',
       'ｅｖｉｌ．ｅｘａｍｐｌｅ',
       'evil.xn--p1ai',
       'evil\u200B.\u200Bexample',

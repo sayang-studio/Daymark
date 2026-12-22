@@ -20,7 +20,7 @@ const oneLine = (s: string) =>
  */
 function nameWithoutLinks(name: string): string {
   const words = oneLine(name.replace(/\p{Cf}/gu, '')).split(/\s+/u);
-  const link = /[/\\@:]|[.。．｡](?:\p{N}|[\p{L}\p{M}\p{N}]{2})/u;
+  const link = /[/\\@:]|[.。．｡․﹒](?:\p{N}|[\p{L}\p{M}\p{N}]{2})/u;
   return words.filter((word) => !link.test(word)).join(' ');
 }
 

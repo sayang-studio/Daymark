@@ -208,7 +208,7 @@ test('someone who mailed a day’s invitations hears why no more go out', async 
   const chip = (name: string) =>
     panel
       .getByRole('row', { name: new RegExp(name) })
-      .getByText('Address never confirmed')
+      .getByText('Unconfirmed')
       .filter({ visible: true });
   await expect(chip('Noor Vik')).toBeVisible();
   await expect(chip(OWNER.name)).toHaveCount(0);

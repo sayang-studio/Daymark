@@ -427,9 +427,7 @@ function RoleChips({ person: p, mail }: { person: Person; mail: boolean }) {
       {p.mustConfirmEmail && !p.emailConfirmed && (
         <span className="chip off nowrap">Email not confirmed</span>
       )}
-      {mail && neverConfirmed(p) && (
-        <span className="chip lock nowrap">Address never confirmed</span>
-      )}
+      {mail && neverConfirmed(p) && <span className="chip lock nowrap">Unconfirmed</span>}
     </>
   );
 }
