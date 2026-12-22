@@ -3,6 +3,7 @@
 // keeps still under reduced motion. Access stays the deck's own.
 import { expectNoSeriousA11yIssues } from '../support/axe';
 import { expect, test, unique } from '../support/fixtures';
+import { hostPage } from '../support/host';
 
 const MOMENTS = [
   { headline: 'Chasing the aurora', localDateTime: '2031-01-22T21:00' },
@@ -129,4 +130,27 @@ test('a kiosk opens only what the deck’s access allows', async ({ browser, own
   } finally {
     await context.close();
   }
+});
+
+test('a kiosk of a deck shared by link fits in a dashboard on another site', async ({
+  browser,
+  owner,
+  daymark,
+}) => {
+  const deck = await owner.createDeck({
+    name: unique('Northern lights'),
+    access: 'link',
+    moments: MOMENTS,
+  });
+  const dashboard = await (await browser.newContext()).newPage();
+  await hostPage(
+    dashboard,
+    `<iframe title="Kiosk" src="${daymark.url}/d/${deck.id}?kiosk"></iframe>`,
+  );
+  const kiosk = dashboard.frameLocator('iframe[title="Kiosk"]');
+  await expect(kiosk.locator('.dm-moment.is-active .dm-headline')).toHaveText(
+    MOMENTS[0]?.headline ?? '',
+  );
+  // The deck page itself, with its buttons, refuses frames: kiosk.test.ts checks its headers.
+  await dashboard.context().close();
 });

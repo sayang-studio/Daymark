@@ -171,6 +171,35 @@ describe('the kiosk page', () => {
   });
 });
 
+describe('framing the kiosk', () => {
+  const framable = (res: { headers: Headers }) =>
+    res.headers.get('x-frame-options') === null &&
+    (res.headers.get('content-security-policy') ?? '').includes('frame-ancestors *');
+  const kept = (res: { headers: Headers }) =>
+    res.headers.get('x-frame-options') === 'SAMEORIGIN' &&
+    (res.headers.get('content-security-policy') ?? '').includes("frame-ancestors 'self'");
+
+  it('lets other sites frame the kiosk of a deck shared by link, for visitors and members alike', async () => {
+    const tv = await page('/d/aurora?kiosk');
+    expect(framable(tv)).toBe(true);
+    expect(tv.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+    expect(framable(await page('/d/aurora?kiosk', ana.cookie))).toBe(true);
+    // The deck page itself, with its buttons, stays home.
+    expect(kept(await page('/d/aurora'))).toBe(true);
+    expect(kept(await page('/d/aurora', ana.cookie))).toBe(true);
+  });
+
+  it('keeps a private, password or disabled deck’s kiosk home, the owner’s included', async () => {
+    await patch({ access: 'private' });
+    expect(kept(await page('/d/aurora?kiosk', ana.cookie))).toBe(true);
+    await patch({ access: 'password', password: 'snowfall' });
+    expect(kept(await page('/d/aurora?kiosk'))).toBe(true);
+    expect(kept(await page('/d/aurora?kiosk', ana.cookie))).toBe(true);
+    await patch({ access: 'link', enabled: false });
+    expect(kept(await page('/d/aurora?kiosk', ana.cookie))).toBe(true);
+  });
+});
+
 describe('the kiosk’s version', () => {
   const version = async (cookie?: string) => {
     const res = await call('/d/aurora/kiosk.json', cookie ? { cookie } : {});

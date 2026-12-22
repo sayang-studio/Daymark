@@ -56,8 +56,8 @@ export const PAGE_CSP = [
 ].join('; ');
 
 /**
- * An embedded countdown (M14) is the one page another site may frame; everything else keeps
- * `frame-ancestors 'self'` (docs/brief.md).
+ * An embedded countdown (M14) and the kiosk of a deck shared by link are the pages another site
+ * may frame; everything else keeps `frame-ancestors 'self'` (docs/brief.md).
  */
 export const EMBED_CSP = PAGE_CSP.replace("frame-ancestors 'self'", 'frame-ancestors *');
 

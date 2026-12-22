@@ -14,6 +14,6 @@ pnpm --filter @daymark/e2e e2e                       # the tests alone, on the l
 pnpm --filter @daymark/e2e e2e --project=chromium -g upload
 ```
 
-`tests/` holds the specs and `support/` the helpers (the server, the API, mouse drags, images,
+`tests/` holds the specs and `support/` the helpers (the server, the API, mouse drags, images, another site that frames Daymark,
 axe). Visual snapshots are kept per platform; CI compares the `-linux` ones, which
 `linux-snapshots.sh` updates in Docker.

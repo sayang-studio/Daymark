@@ -424,10 +424,10 @@ the person asks). A deck's unlock cookie is HTTP-only, `Lax`, `Secure` over HTTP
 the deck's path.
 
 **Headers.** Every answer has `X-Content-Type-Options`, `Referrer-Policy: same-origin`, HSTS,
-`X-Frame-Options: SAMEORIGIN` (not on an embed) and a `Permissions-Policy` turning off the camera,
+`X-Frame-Options: SAMEORIGIN` (not on an embed, nor on the kiosk of a deck shared by link) and a `Permissions-Policy` turning off the camera,
 microphone, location, payment and device access. Every HTML page has a content policy: the
 public pages' `PAGE_CSP` (own scripts only, `frame-ancestors 'self'`), the embed's `EMBED_CSP`
-(framed by any site), the management app's `ADMIN_CSP` (also `blob:` previews and the push
+(framed by any site; also sent by the kiosk of an enabled deck shared by link), the management app's `ADMIN_CSP` (also `blob:` previews and the push
 worker) and for JSON `default-src 'none'; frame-ancestors 'none'`. No route sends CORS headers.
 Changes through `/api` with a cookie must come from Daymark's own origin.
 
@@ -499,7 +499,8 @@ ML-DSA when WebAuthn does.
   moment with `renderEmbed` (`packages/presentation/src/embed.ts`) into a page made for an iframe;
   the deck script (`mountAll`) keeps its countdown running. `/embed.js` (`embed-script.ts`) turns
   `<div data-daymark="<deck>/<moment>">` placeholders into those iframes, sized by aspect ratio.
-  Both are the only addresses other sites may frame or load (the header middleware in `app.ts`);
+  Both, and the kiosk of an enabled deck shared by link, are the only addresses other sites may
+  frame or load (the header middleware in `app.ts`, which the deck route tells about a kiosk);
   an embed answers every request as a visitor's, so it is cached publicly for five minutes.
 
 - **Cloudflare Workers** (optional): `apps/server/src/worker.ts` with `wrangler.jsonc`. Static

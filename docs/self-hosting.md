@@ -68,7 +68,8 @@ X25519MLKEM768 by default; for nginx, build against OpenSSL 3.5 or later and add
 `ssl_ecdh_curve X25519MLKEM768:X25519;`. Check it in Chrome or Firefox: the connection's details
 in the developer tools name `X25519MLKEM768` as the key exchange.
 
-Embedded countdowns (`/e/…` and `/embed.js`) are the only pages other websites may frame, so a
+Embedded countdowns (`/e/…` and `/embed.js`) and the kiosk of a deck shared by link are the only
+pages other websites may frame, so a
 proxy that adds its own `X-Frame-Options` or `frame-ancestors` to every response breaks them:
 leave those headers to Daymark. Browsers also refuse to let a public website frame an address on
 a private network, so embeds work only once Daymark is reachable on a public address.
@@ -339,9 +340,9 @@ Home Assistant and the code to check a webhook's signature.
 **Home Assistant** has an integration of its own, in
 [github.com/sayang-studio/daymark-home-assistant](https://github.com/sayang-studio/daymark-home-assistant): add that address in the
 Marketplace (HACS before Home Assistant 2026.11) as a custom repository of type Integration, download Daymark, restart Home Assistant, and add Daymark with your server's address and a read-only token. Each deck gets its next moment, the days
-left, a calendar and a picture. For the whole deck on a wall, use the kiosk link below in the tablet's
-or TV's own browser: Home Assistant's Webpage card can only show an embedded countdown, since
-Daymark lets no other site frame a deck page.
+left, a calendar and a picture. For the whole deck on a dashboard, put the kiosk link below in a Webpage card;
+this works for a deck shared by link. A private or password deck's kiosk can't be framed: open it
+in the tablet's or TV's own browser instead.
 
 To keep a deck on a **TV or a tablet on the wall**, open its kiosk link, `/d/<deck>?kiosk` (Share and
 access → On a TV or a wall): full screen, no buttons, and it moves to the next moment by itself at
