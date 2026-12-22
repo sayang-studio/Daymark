@@ -147,8 +147,8 @@ function Registration({
       <fieldset className="plain-fieldset">
         <legend className="lbl">Who can make an account</legend>
         <span className="hint">
-          Invitations always work. Everyone who joins by themselves confirms their address by mail
-          first.
+          Invitations always work. Everyone who joins by themselves, or by a deck’s link, confirms
+          their address by mail first.
         </span>
         {REGISTRATION_CHOICES.map(([value, label, hint]) => (
           <label className="radio" key={value}>
@@ -187,7 +187,8 @@ function Registration({
           onChange={(e) => setDomains(e.target.value)}
         />
         <span className="hint" id="sign-up-domains-hint">
-          One per line, such as example.com. Empty means any domain. Invitations skip this list.
+          One per line, such as example.com. Empty means any domain. An admin’s invitations and
+          links skip this list.
         </span>
         <div>
           <button className="btn btn-quiet" type="submit" disabled={!changed}>

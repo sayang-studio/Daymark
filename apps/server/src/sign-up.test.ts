@@ -814,6 +814,43 @@ describe('a deck’s invitation links, with mail', () => {
     expect((await signIn('sam@example.com')).status).toBe(200);
   });
 
+  it('join the deck on confirming, never before, and can be withdrawn until then', async () => {
+    const who = await ben();
+    const deck = await deckOf(who);
+    const token = await linkTo(deck, who);
+    await accept(token, 'sam@example.com');
+    const seen = async () =>
+      (await call(who, 'GET', `/api/decks/${deck}/members`)).body as {
+        members: { name: string }[];
+        invites: { id: string }[];
+      };
+    const waiting = await seen();
+    expect(waiting.members.map((m) => m.name)).toEqual(['Ben']);
+    expect(waiting.invites).toHaveLength(1);
+    expect((await call(null, 'GET', `/api/invites/${token}`)).status).toBe(404);
+    const id = waiting.invites[0]?.id ?? '';
+    expect((await call(who, 'DELETE', `/api/decks/${deck}/invites/${id}`)).status).toBe(204);
+    await open(linksTo('sam@example.com')[0] ?? BASE);
+    expect((await signIn('sam@example.com')).status).toBe(200);
+    expect((await seen()).members.map((m) => m.name)).toEqual(['Ben']);
+  });
+
+  it('open again when someone else signs up with the address first', async () => {
+    const who = await ben();
+    const token = await linkTo(await deckOf(who), who);
+    await accept(token, 'sam@example.com');
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    expect(
+      (await signUp('sam@example.com', { password: 'a password Sam never chose' })).status,
+    ).toBe(200);
+    // The sign-up joins nothing, and Sam's link still works.
+    expect((await accept(token, 'sam@example.com')).status).toBe(202);
+    await open(linksTo('sam@example.com').at(-1) ?? BASE);
+    const cookie = sessionCookie((await signIn('sam@example.com')).res);
+    const decks = (await call(cookie, 'GET', '/api/decks')).body as unknown as unknown[];
+    expect(decks).toHaveLength(1);
+  });
+
   it('mail an address three times an hour at most', async () => {
     const who = await ben();
     const deck = await deckOf(who);

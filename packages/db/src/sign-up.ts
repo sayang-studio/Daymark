@@ -1,10 +1,12 @@
 // Joining on one's own (M35): confirming an email, waiting for an admin's approval, and the ways
 // an account signs in (a password, Google, Facebook, GitHub). Better Auth writes `accounts`;
 // Daymark reads it here and keeps the joining state on `users`.
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, ne } from 'drizzle-orm';
 
 import type { Db } from './db';
-import { accounts, users } from './schema';
+import { madeByAnOwner } from './invites';
+import { addOrRaise } from './members';
+import { accounts, invites, users } from './schema';
 
 /** Where someone stands before their account works. */
 export type JoinState = {
@@ -32,21 +34,30 @@ export function joinStateOf(db: Db, userId: string): JoinState | null {
  * Forgets an account someone made by themselves for this address and never confirmed (M35), so a
  * new sign-up starts it again with its own password. Such an account never had a session, so it
  * holds nothing; without this, whoever signed up first with someone else's address would keep a
- * password that the owner's later confirmation would make work.
+ * password that the owner's later confirmation would make work. A deck's link it was made from
+ * opens again, as nobody joined by it yet.
  */
 export function forgetUnconfirmed(db: Db, email: string): boolean {
-  const gone = db
-    .delete(users)
-    .where(
-      and(
-        eq(users.email, email.trim().toLowerCase()),
-        eq(users.mustConfirmEmail, true),
-        eq(users.emailVerified, false),
-      ),
-    )
-    .returning({ id: users.id })
-    .all();
-  return gone.length > 0;
+  return db.transaction((tx) => {
+    const waiting = tx
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(
+          eq(users.email, email.trim().toLowerCase()),
+          eq(users.mustConfirmEmail, true),
+          eq(users.emailVerified, false),
+        ),
+      )
+      .get();
+    if (!waiting) return false;
+    tx.update(invites)
+      .set({ usedAt: null, usedBy: null })
+      .where(and(eq(invites.usedBy, waiting.id), isNotNull(invites.deckId)))
+      .run();
+    tx.delete(users).where(eq(users.id, waiting.id)).run();
+    return true;
+  });
 }
 
 /** Sets how a new account joins; Better Auth made the row, Daymark marks it right after. */
@@ -58,12 +69,29 @@ export function markJoining(
   db.update(users).set(state).where(eq(users.id, userId)).run();
 }
 
-/** Once an address is confirmed, the account no longer waits for it. */
+/**
+ * Once an address is confirmed, the account no longer waits for it, and joins the deck whose link
+ * it was made from, while whoever made the link is still an owner there. Only the first time: a
+ * later confirmation never brings back someone who left.
+ */
 export function emailConfirmed(db: Db, userId: string): void {
-  db.update(users)
-    .set({ mustConfirmEmail: false })
-    .where(and(eq(users.id, userId), eq(users.mustConfirmEmail, true)))
-    .run();
+  db.transaction((tx) => {
+    const waited = tx
+      .update(users)
+      .set({ mustConfirmEmail: false })
+      .where(and(eq(users.id, userId), eq(users.mustConfirmEmail, true)))
+      .returning({ id: users.id })
+      .all();
+    if (waited.length === 0) return;
+    const links = tx
+      .select({ deckId: invites.deckId, role: invites.deckRole })
+      .from(invites)
+      .where(and(eq(invites.usedBy, userId), isNotNull(invites.deckId), madeByAnOwner))
+      .all();
+    for (const { deckId, role } of links) {
+      if (deckId) addOrRaise(tx, deckId, userId, role ?? 'viewer');
+    }
+  });
 }
 
 /** An admin lets someone in who waited for approval; `false` when they weren't waiting. */

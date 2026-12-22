@@ -158,7 +158,9 @@ an admin approves them in People), and may limit it to some email domains. Every
 themselves confirms their address by a link in the mail before the account works, and so does
 someone who makes an account from a deck's one-time link; an admin's invitations need no
 confirmation. A deck link made by someone who isn't an admin also keeps to the email domains and
-the approval you set. Without mail, people join by invitation only. With mail, the sign-in screen
+the approval you set. An owner can add someone to a deck by email only once that address is
+confirmed, so after setting up mail on a Daymark that ran without it, people confirm theirs under
+**Your account** first. Without mail, people join by invitation only. With mail, the sign-in screen
 also offers **Email me a sign-in link**: a link that works once, for 15 minutes.
 
 Where a provider or sign-in links are on, the password waits behind **Use a password instead**;

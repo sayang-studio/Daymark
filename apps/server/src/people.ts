@@ -144,7 +144,7 @@ async function confirmAddress(auth: Auth, mailer: Mailer | null, email: string):
  * token that is unknown, used, withdrawn or too old, all alike. A deck's invitation (M23) also
  * names the deck and the role, and makes the new account a member of it. Anyone with a deck can
  * make such a link, so unlike an admin's invitation it vouches for nobody: with mail set up the
- * account waits until its address is confirmed, and unless an admin made the link it keeps to the
+ * account works and joins the deck only once its address is confirmed, and unless an admin made the link it keeps to the
  * instance's email domains and approval.
  */
 export function inviteApi({
@@ -239,7 +239,9 @@ export function inviteApi({
         throw error;
       }
       finishInvite(db, invite.id, userId);
-      if (invite.deckId) addOrRaise(db, invite.deckId, userId, invite.deckRole ?? 'viewer');
+      // Once confirmed it joins the deck (`emailConfirmed`), not before: until then it is nobody's.
+      if (invite.deckId && !mustConfirmEmail)
+        addOrRaise(db, invite.deckId, userId, invite.deckRole ?? 'viewer');
       if (mustConfirmEmail) confirmMails.fail(email);
       if (!invite.email) await confirmAddress(auth, mailer, email);
       if (mustConfirmEmail) return c.json({ confirm: email, approval: awaitingApproval }, 202);

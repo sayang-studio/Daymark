@@ -1,9 +1,9 @@
 // Deck membership and roles: who may see and change which deck.
 import type { DeckInvitation, DeckMember, DeckRole, Membership } from '@daymark/core';
-import { and, asc, count, eq, inArray, isNotNull, isNull, max, ne } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNotNull, isNull, max, ne, or, sql } from 'drizzle-orm';
 
 import type { Db } from './client';
-import { open } from './invites';
+import { madeByAnOwner, open } from './invites';
 import { deckMembers, decks, invites, users } from './schema';
 
 // Shared decks (M23). Access to a deck in the management app follows its members, never
@@ -294,21 +294,31 @@ export function createDeckInvite(
   return toDeckInvitation(row);
 }
 
-/** A deck's open invitations, oldest first. */
+/** A link someone made an account from whose address isn't confirmed yet: nobody has joined by it. */
+const waitingToJoin = sql`EXISTS (SELECT 1 FROM users u WHERE u.id = ${invites.usedBy} AND u.must_confirm_email = 1 AND u.email_verified = 0)`;
+
+/** A deck's invitations nobody has joined by yet, oldest first. */
 export function listDeckInvites(db: Db, deckId: string, now: Date): DeckInvitation[] {
   return db
     .select()
     .from(invites)
-    .where(and(eq(invites.deckId, deckId), open(now)))
+    .where(and(eq(invites.deckId, deckId), or(open(now), and(waitingToJoin, madeByAnOwner))))
     .orderBy(asc(invites.createdAt))
     .all()
     .map(toDeckInvitation);
 }
 
+/** Closes a link, also one an account still waits to join by; `false` when there is none. */
 export function withdrawDeckInvite(db: Db, deckId: string, id: string): boolean {
   const gone = db
     .delete(invites)
-    .where(and(eq(invites.id, id), eq(invites.deckId, deckId), isNull(invites.usedAt)))
+    .where(
+      and(
+        eq(invites.id, id),
+        eq(invites.deckId, deckId),
+        or(isNull(invites.usedAt), waitingToJoin),
+      ),
+    )
     .returning({ id: invites.id })
     .all();
   return gone.length > 0;
