@@ -897,12 +897,6 @@ export function createApp({
             poll: kioskVersionPath(c.req.param('ref')),
           };
     if (!kiosk) countView(c, deck.id, isMember, t);
-    // A kiosk of a deck anyone with the link may open fits in a dashboard elsewhere, such as Home
-    // Assistant's: it has no buttons and shows members and visitors the same. Nothing else may.
-    if (kiosk && opensToVisitors(deck) && deck.access === 'link') {
-      c.header('Content-Security-Policy', EMBED_CSP);
-      framable.add(c.req.raw);
-    }
     markKeepable(c, deck);
     // A discoverable deck (M30) may be indexed, under its short link when it has one; its kiosk
     // address never is.
@@ -943,6 +937,13 @@ export function createApp({
         url: new URL(deckPath(c.req.param('ref')), baseUrl).href,
       },
     });
+    // A kiosk of a deck anyone with the link may open fits in a dashboard elsewhere, such as Home
+    // Assistant's: it has no buttons and shows members and visitors the same. Nothing else may,
+    // so it is marked only once the page is made, never an error.
+    if (kiosk && opensToVisitors(deck) && deck.access === 'link') {
+      c.header('Content-Security-Policy', EMBED_CSP);
+      framable.add(c.req.raw);
+    }
     return c.html(page);
   });
 
