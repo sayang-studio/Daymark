@@ -9,7 +9,7 @@ import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApp } from './app';
-import { createAuth, type Auth } from './auth';
+import { createAuth, isLastAdmin, type Auth } from './auth';
 import { MIN_FORM_MS } from './join';
 import type { Mail } from './mail';
 import { INVITE_MAILS_A_DAY } from './members';
@@ -338,7 +338,7 @@ describe('signing up on one’s own', () => {
     await open(linksTo('rosa@example.com').at(-1) ?? BASE);
     const made = Number(
       db.get<{ at: number }>(
-        sql`select created_at as at from users where email = 'juno@example.com'`,
+        sql`select updated_at as at from users where email = 'juno@example.com'`,
       ).at,
     );
     const people = () => db.all(sql`select id from users`).length;
@@ -347,8 +347,28 @@ describe('signing up on one’s own', () => {
     expect(sweepUnconfirmed(db, made + UNCONFIRMED_MS + 60_000)).toBe(1);
     expect(people()).toBe(before - 1);
     expect(db.all(sql`select id from users where email = 'juno@example.com'`)).toHaveLength(0);
-    // The address can sign up again.
+    // The address can sign up again, and asking for another link gives it another week.
     expect((await signUp('juno@example.com')).status).toBe(200);
+  });
+
+  it('keeps a sign-up whose link was just sent again, and an admin whatever they confirmed', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    await signUp('juno@example.com');
+    const age = (email: string) =>
+      db.run(sql`update users set created_at = 0, updated_at = 0 where email = ${email}`);
+    age('juno@example.com');
+    clock += 3600_000;
+    await call(null, 'POST', '/api/auth/send-verification-email', { email: 'juno@example.com' });
+    expect(sweepUnconfirmed(db, Date.now())).toBe(0);
+    // Made an admin before they confirmed: nobody else may be left to run this Daymark.
+    db.run(sql`update users set role = 'admin' where email = 'juno@example.com'`);
+    age('juno@example.com');
+    expect(sweepUnconfirmed(db, Date.now())).toBe(0);
+    // Until they confirm they can't sign in, so the other admin stays the last one.
+    const me = (await call(admin, 'GET', '/api/me')).body as { id: string };
+    expect(isLastAdmin(db, me.id)).toBe(true);
+    db.run(sql`update users set role = 'user' where email = 'juno@example.com'`);
+    expect(sweepUnconfirmed(db, Date.now())).toBe(1);
   });
 
   it('starts an unconfirmed sign-up over, so an earlier password never rides on the owner’s link', async () => {

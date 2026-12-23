@@ -273,6 +273,7 @@ export function SignIn({
     setBusy(true);
     try {
       await api.sendConfirmation(email.trim());
+      onLeaving?.();
       setUnconfirmed(false);
       setError(null);
       setSent('joined');

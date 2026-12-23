@@ -67,6 +67,7 @@ export {
   forgetProviderTokens,
   UNCONFIRMED_MS,
   forgetUnconfirmed,
+  renewUnconfirmed,
   sweepUnconfirmed,
   hasPassword,
   joinStateOf,
