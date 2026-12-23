@@ -66,7 +66,7 @@ describe('imagesCardRenderer', () => {
     const dir = join(dirname(require.resolve(`@fontsource/${id}/package.json`)), 'files');
     return new Uint8Array(await readFile(join(dir, file)));
   });
-  const fontUrl = (face: FaceKey) => `https://daymark.example/fonts/${fontFile(face, 'latin')}2`;
+  const fontUrl = (file: string) => `https://daymark.example/fonts/${file}2`;
 
   /** A binding that writes down what it was asked to do. */
   function painter(failPhoto = false) {

@@ -18,14 +18,14 @@ import {
   woffFaces,
   type CardSpec,
 } from './card';
-import { FontError, measureText, readWoff, textPath } from './font';
+import { FontError, measureText, readWoff, textParts, textPath, type Face } from './font';
 import { sharpCardRenderer } from './sharp';
 
 const require = createRequire(import.meta.url);
 const fontsOf = (id: string) =>
   join(dirname(require.resolve(`@fontsource/${id}/package.json`)), 'files');
 const read = async (file: string) => {
-  const id = /^(.*?)-latin/.exec(file)?.[1] ?? '';
+  const id = /^(.*?)-(?:latin|greek|cyrillic|vietnamese)/.exec(file)?.[1] ?? '';
   try {
     return new Uint8Array(await readFile(join(fontsOf(id), file)));
   } catch {
@@ -86,6 +86,51 @@ describe('fonts', () => {
     expect(await flaky(key)).toHaveLength(2);
   });
 
+  it('reads the files for other alphabets when the words need them', async () => {
+    const jost = { font: 'jost', weight: 400, style: 'normal' } as const;
+    const drawn = (face: Face, text: string) => textPath(face, text, { size: 40 }, 0, 40);
+    // Jost has Cyrillic itself; Greek comes from Inter.
+    expect(await faces(jost, 'Lisbon')).toHaveLength(2);
+    const both = await faces(jost, 'Київ, Αθήνα, Đà Nẵng');
+    expect(both.map((f) => f.name)).toEqual(
+      expect.arrayContaining(['jost-cyrillic-400-normal.woff', 'inter-greek-400-normal.woff']),
+    );
+    for (const char of 'КиївΑθήναĐàẵ') expect(drawn(both, char), char).not.toBe('');
+    expect(new Set([...'КиївΑθήν'].map((c) => drawn(both, c))).size).toBe(8);
+    // An italic serif takes EB Garamond's italic.
+    const serif = { font: 'cormorant-garamond', weight: 500, style: 'italic' } as const;
+    expect((await faces(serif, 'Αθήνα')).map((f) => f.name)).toContain(
+      'eb-garamond-greek-500-italic.woff',
+    );
+  });
+
+  it('leaves out what no font here can draw, instead of an empty box', async () => {
+    const face = await faces({ font: 'jost', weight: 400, style: 'normal' });
+    const at = { size: 40 };
+    for (const text of ['Party 🎉', '🎉 Party', 'Party 👩‍👩‍👧']) {
+      expect(measureText(face, text, at), text).toBe(measureText(face, 'Party', at));
+      expect(textPath(face, text, at, 0, 40), text).toBe(textPath(face, 'Party', at, 0, 40));
+    }
+    expect(measureText(face, 'A 🎉 B', at)).toBe(measureText(face, 'A B', at));
+    expect(textPath(face, '夏祭り', at, 0, 40)).toBe('');
+    // Spaces someone typed stay as they are.
+    expect(measureText(face, 'A  B', at)).toBeGreaterThan(measureText(face, 'A B', at));
+  });
+
+  it('gives a line’s parts by the file each is drawn from', async () => {
+    const face = await faces({ font: 'jost', weight: 400, style: 'normal' });
+    const parts = textParts(face, 'Łódź trip 🎉', { size: 40 }, 10);
+    expect(parts.map((p) => [p.text, p.file.name])).toEqual([
+      ['Ł', 'jost-latin-ext-400-normal.woff'],
+      ['ód', 'jost-latin-400-normal.woff'],
+      ['ź', 'jost-latin-ext-400-normal.woff'],
+      ['trip', 'jost-latin-400-normal.woff'],
+    ]);
+    expect(parts[0]?.x).toBe(10);
+    expect(parts[1]?.x).toBeCloseTo(10 + measureText(face, 'Ł', { size: 40 }));
+    expect(parts[3]?.x).toBeCloseTo(10 + measureText(face, 'Łódź ', { size: 40 }));
+  });
+
   it('refuses what isn’t a WOFF', async () => {
     await expect(readWoff(new Uint8Array(64))).rejects.toThrow(FontError);
   });
@@ -124,7 +169,10 @@ describe('the card’s layout', () => {
     const endless = await layoutCard(moment({ title: 'word '.repeat(80) }), faces);
     const cut = endless.layout.runs.filter((r) => r.color === classic.tokens.text);
     expect(cut).toHaveLength(2);
-    expect(cut[1]?.text.endsWith('…')).toBe(true);
+    expect(cut[1]?.text).toMatch(/ word…$/);
+    // One word longer than the line is still cut inside it.
+    const one = await layoutCard(moment({ title: 'w'.repeat(200) }), faces);
+    expect(one.layout.runs.at(-1)?.text).toMatch(/^w{10,}…$/);
   });
 
   it('shows neither a photograph nor a title on a password deck’s card', async () => {
