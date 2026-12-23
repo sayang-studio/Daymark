@@ -34,13 +34,22 @@ export function countUsers(db: Db): number {
   return db.select({ n: count() }).from(users).get()?.n ?? 0;
 }
 
-/** How many admins aren't disabled; the last one may not be removed, disabled or demoted. */
+/**
+ * How many admins can sign in: not disabled, nor still to confirm their address (M35). The last one
+ * may not be removed, disabled or demoted.
+ */
 export function countAdmins(db: Db): number {
   return (
     db
       .select({ n: count() })
       .from(users)
-      .where(and(eq(users.role, 'admin'), or(isNull(users.banned), eq(users.banned, false))))
+      .where(
+        and(
+          eq(users.role, 'admin'),
+          or(isNull(users.banned), eq(users.banned, false)),
+          or(eq(users.mustConfirmEmail, false), eq(users.emailVerified, true)),
+        ),
+      )
       .get()?.n ?? 0
   );
 }

@@ -1,7 +1,7 @@
 // Tests for the page a visitor signs in from, kept while a provider or a mailed link has them.
 import { describe, expect, it } from 'vitest';
 
-import { rememberPage, takePage } from './come-back';
+import { askedToSignIn, rememberPage, takePage } from './come-back';
 
 const NOW = 1_800_000_000_000;
 
@@ -47,6 +47,22 @@ describe('the page someone signs in from', () => {
     expect(takePage('/', NOW, store)).toBeNull();
     store.setItem('daymark.come-back', 'not json');
     expect(takePage('/', NOW, store)).toBeNull();
+  });
+
+  it('is forgotten when someone starts signing in from anywhere else', () => {
+    for (const page of ['/', '/connect', '/decks/d1']) {
+      const store = memory();
+      rememberPage('/guestbook/mira-7/m1', NOW, store);
+      askedToSignIn(page, store);
+      expect(takePage('/', NOW + 1, store), page).toBeNull();
+    }
+    // The sign-in page is on the way: a wrong turn at the provider, or the code step.
+    for (const page of ['/sign-in', '/guestbook/mira-7/m1']) {
+      const store = memory();
+      rememberPage('/guestbook/mira-7/m1', NOW, store);
+      askedToSignIn(page, store);
+      expect(takePage('/', NOW + 1, store), page).toBe('/guestbook/mira-7/m1');
+    }
   });
 
   it('runs out after a quarter of an hour, and when someone went on elsewhere', () => {

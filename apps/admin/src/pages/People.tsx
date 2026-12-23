@@ -38,7 +38,8 @@ export const neverConfirmed = (p: Pick<Person, 'emailConfirmed' | 'mustConfirmEm
 
 /**
  * How someone still gets in once this Daymark no longer offers their only provider (M35), or null
- * while another way works. A password link gives them a new way in.
+ * while another way works. Password links are only for accounts with a password: these need the
+ * provider's keys back, mail, or `reset-password` on the server.
  */
 export function onlyWayIn(
   p: Pick<Person, 'password' | 'providers' | 'secondStep'>,

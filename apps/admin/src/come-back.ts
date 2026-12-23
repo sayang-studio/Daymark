@@ -29,6 +29,18 @@ export function rememberPage(page: string, now: number, store: Store | null = br
   }
 }
 
+/**
+ * Someone is asked to sign in at `path`. Anywhere but on such a page, or on the sign-in page a
+ * provider's refusal or the code step leads to, this is another sign-in: an older page is forgotten.
+ */
+export function askedToSignIn(path: string, store: Store | null = browserStore()): void {
+  try {
+    if (!PAGE.test(path) && path !== '/sign-in') store?.removeItem(KEY);
+  } catch {
+    // Nothing was kept, then.
+  }
+}
+
 /** The page to open for someone just signed in at `path`, or null. Forgotten once asked for. */
 export function takePage(
   path: string,

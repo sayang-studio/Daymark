@@ -63,9 +63,25 @@ export function forgetUnconfirmed(db: Db, email: string): boolean {
 /** How long a sign-up nobody confirmed is kept: the address may be someone else's. */
 export const UNCONFIRMED_MS = 7 * 24 * 3600_000;
 
+/** Someone asked for the confirmation again: their sign-up is kept another `UNCONFIRMED_MS`. */
+export function renewUnconfirmed(db: Db, email: string, now: number): void {
+  db.update(users)
+    .set({ updatedAt: new Date(now) })
+    .where(
+      and(
+        eq(users.email, email.trim().toLowerCase()),
+        eq(users.mustConfirmEmail, true),
+        eq(users.emailVerified, false),
+      ),
+    )
+    .run();
+}
+
 /**
- * Forgets the accounts people made by themselves and didn't confirm within `UNCONFIRMED_MS` (M35).
- * They never had a session, so they hold nothing. Returns how many went.
+ * Forgets the accounts people made by themselves and didn't confirm within `UNCONFIRMED_MS` (M35)
+ * of signing up or asking for the link again. They never had a session, so they hold nothing. One
+ * made an admin meanwhile stays: a Daymark left without anyone is open to whoever comes next.
+ * Returns how many went.
  */
 export function sweepUnconfirmed(db: Db, now: number): number {
   const waiting = db
@@ -75,8 +91,9 @@ export function sweepUnconfirmed(db: Db, now: number): number {
       and(
         eq(users.mustConfirmEmail, true),
         eq(users.emailVerified, false),
+        eq(users.role, 'user'),
         isNull(users.lastSignInAt),
-        lt(users.createdAt, new Date(now - UNCONFIRMED_MS)),
+        lt(users.updatedAt, new Date(now - UNCONFIRMED_MS)),
       ),
     )
     .all();

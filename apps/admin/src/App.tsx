@@ -2,7 +2,7 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 
 import { ApiError, api, type Instance, type Me } from './api';
-import { rememberPage, takePage } from './come-back';
+import { askedToSignIn, rememberPage, takePage } from './come-back';
 import { forgetConnect, pendingConnect } from './connect';
 import { Dashboard } from './pages/Dashboard';
 import {
@@ -64,6 +64,7 @@ export function App() {
         setState({ kind: 'signed-in', instance, me });
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
+          askedToSignIn(currentPath());
           setState({ kind: 'signed-out', instance });
         } else throw error;
       }
@@ -120,7 +121,8 @@ export function App() {
   // A guest book's sign-in link (M32) comes back to the deck, or its moment,
   // once someone is signed in.
   const greeting = /^\/guestbook\/([^/]+(?:\/[^/]+)?)$/.exec(path)?.[1];
-  if (greeting && state.kind === 'signed-in') {
+  // One who still owes a second step adds it first, below: the deck would call them signed out.
+  if (greeting && state.kind === 'signed-in' && !state.me.secondStepNeeded) {
     location.replace(`/d/${greeting}`);
     return loading;
   }

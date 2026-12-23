@@ -768,7 +768,9 @@ export function loadSecret(dataDir: string, fromEnv: string | undefined): string
  */
 export function isLastAdmin(db: Db, userId: string): boolean {
   const user = getUser(db, userId);
-  return user?.role === 'admin' && !user.disabled && countAdmins(db) <= 1;
+  const join = joinStateOf(db, userId);
+  const waits = !!join?.mustConfirmEmail && !join.emailConfirmed;
+  return user?.role === 'admin' && !user.disabled && !waits && countAdmins(db) <= 1;
 }
 
 /** Runs account creation one at a time, so two first sign-ups can't both become the admin. */
