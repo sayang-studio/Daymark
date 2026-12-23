@@ -52,7 +52,7 @@ import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 
-import { addressKey, attemptLimiter } from './access';
+import { addressKey, type AttemptLimiters } from './access';
 import type { Mail, Mailer } from './mail';
 import { requireRole } from './members';
 import { reminderPage, type PageAssets } from './pages';
@@ -467,14 +467,15 @@ export function visitorReminderApi({
   secret,
   box,
   body,
+  limits,
   visitorIp,
-}: ReminderApiOptions & { visitorIp: (c: Context) => string }) {
+}: ReminderApiOptions & { limits: AttemptLimiters; visitorIp: (c: Context) => string }) {
   const api = new Hono();
   // Ten subscriptions per visitor in a quarter of an hour; mail asks are fewer still.
-  const tries = attemptLimiter(10);
-  const mails = attemptLimiter(3, 60 * 60 * 1000);
+  const tries = limits('reminder', 10);
+  const mails = limits('reminder-mail-from', 3, 60 * 60 * 1000);
   // And an address gets a few such mails a day, from every deck and visitor together.
-  const perAddress = attemptLimiter(3, 24 * 60 * 60 * 1000);
+  const perAddress = limits('reminder-mail-to', 3, 24 * 60 * 60 * 1000);
 
   api.post('/decks/:ref/reminders', async (c) => {
     c.header('Cache-Control', 'no-store');
@@ -486,8 +487,9 @@ export function visitorReminderApi({
       return c.json({ error: 'Not found' }, 404);
     }
     const ip = addressKey(visitorIp(c));
-    if (tries.blocked(ip)) return c.json({ error: 'Too many tries. Wait a little.' }, 429);
-    tries.fail(ip);
+    if (!(await tries.take(ip))) {
+      return c.json({ error: 'Too many tries. Wait a little.' }, 429);
+    }
     const t = new Date(now());
     const offsets: ReminderOffset[] = input.offsets;
     const chosen = input.moment ? deck.events.filter((e) => e.id === input.moment) : deck.events;
@@ -515,14 +517,14 @@ export function visitorReminderApi({
       return c.json({ link: await reminderLink(secret, row.id) }, 201);
     }
     if (!mailer) return c.json({ error: 'Not found' }, 404);
-    if (mails.blocked(ip)) return c.json({ error: 'Too many tries. Wait a little.' }, 429);
-    mails.fail(ip);
+    if (!(await mails.take(ip))) {
+      return c.json({ error: 'Too many tries. Wait a little.' }, 429);
+    }
     const email = input.email.toLowerCase();
     // Someone else typing a subscribed address must not swap its reminders for a pending ask.
     if (confirmedVisitor(db, deck.id, email)) return c.json({ sent: true }, 202);
     // Past its limit the answer is the same, and nothing is sent.
-    if (perAddress.blocked(email)) return c.json({ sent: true }, 202);
-    perAddress.fail(email);
+    if (!(await perAddress.take(email))) return c.json({ sent: true }, 202);
     const row = addVisitorReminder(db, {
       deckId: deck.id,
       eventId: input.moment,
@@ -532,12 +534,16 @@ export function visitorReminderApi({
       confirmed: false,
       now: t,
     });
-    if (!row) return c.json({ error: 'This deck can’t take more reminders' }, 409);
+    if (!row) {
+      await perAddress.release(email);
+      return c.json({ error: 'This deck can’t take more reminders' }, 409);
+    }
     const link = new URL(`/r/${await reminderLink(secret, row.id)}`, baseUrl).href;
     try {
       await mailer.send(confirmMail(input.email, deck.name, link));
     } catch {
       deleteReminder(db, row.id);
+      await perAddress.release(email);
       return c.json({ error: 'The mail couldn’t be sent. Try again later.' }, 502);
     }
     // The link stays in the mail: a page that knew it could start mail to any address.
