@@ -9,7 +9,7 @@ import { and, count, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 
 import type { Db } from './db';
 import { reachDeck } from './members';
-import { decks, events, pushDevices, reminders, users } from './schema';
+import { decks, events, pushDevices, reminders, users, type ReminderRetry } from './schema';
 
 // Reminders (M24). Members choose their own reminders for decks they belong to; visitors of a
 // deck shared by link subscribe with the bell, by mail or this device's notifications. What is
@@ -17,6 +17,7 @@ import { decks, events, pushDevices, reminders, users } from './schema';
 // or when the deck stops being shared (docs/brief.md).
 
 export type ReminderRow = typeof reminders.$inferSelect;
+export type { ReminderRetry } from './schema';
 
 const newId = () => crypto.randomUUID();
 /** At most this many visitors' subscriptions per deck, so the bell can't fill the database. */
@@ -381,6 +382,11 @@ export function activeReminders(db: Db): ReminderRow[] {
 /** Moves a subscription's mark on: reminders up to `at` have been sent. */
 export function markReminderChecked(db: Db, id: string, at: Date): void {
   db.update(reminders).set({ checkedAt: at }).where(eq(reminders.id, id)).run();
+}
+
+/** Keeps what couldn't be sent for one more try, or forgets it (`null`). */
+export function setReminderRetry(db: Db, id: string, retry: ReminderRetry | null): void {
+  db.update(reminders).set({ retry }).where(eq(reminders.id, id)).run();
 }
 
 /** A member's address and whether they are disabled, for sending them mail. */

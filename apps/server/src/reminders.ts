@@ -33,6 +33,7 @@ import {
   forgetEndpoint,
   getReminder,
   markReminderChecked,
+  setReminderRetry,
   memberContact,
   memberReminders,
   pushDevicesOf,
@@ -41,6 +42,7 @@ import {
   setMomentReminders,
   stopReminder,
   type Db,
+  type ReminderRetry,
   type ReminderRow,
   type User,
 } from '@daymark/db';
@@ -158,6 +160,9 @@ export type SendOptions = {
   subject: string;
 };
 
+/** How long a reminder that couldn't be sent waits for its second and last try. */
+export const RETRY_MS = 10 * 60_000;
+
 /** What a member's moment row borrows from their deck row: the time and the ways to send. */
 type Delivery = { at: string; mail: boolean; push: boolean };
 const DEFAULT_DELIVERY: Delivery = { at: DEFAULT_REMINDER_TIME, mail: true, push: true };
@@ -220,7 +225,8 @@ function plan(
 /**
  * Sends the reminders that fell due since each subscription last looked, at most twelve hours
  * back. The mark moves before anything goes out, so a reminder is sent once even if a pass is
- * cut short. A visitor's subscription with no reminder left is then deleted. Returns how many
+ * cut short. What a mail or push service couldn't take is tried once more after `RETRY_MS`, and
+ * then given up. A visitor's subscription with no reminder left is then deleted. Returns how many
  * reminders went out.
  */
 export async function sendDueReminders(options: SendOptions): Promise<number> {
@@ -240,18 +246,33 @@ export async function sendDueReminders(options: SendOptions): Promise<number> {
     now,
   )) {
     const from = Math.max(row.checkedAt.getTime(), now - REMINDER_CATCH_UP_MS);
+    // Forgotten before it is tried, as the mark below: once more, however this pass ends.
+    const again = row.retry && row.retry.at <= now ? row.retry.failed : [];
+    if (again.length > 0) setReminderRetry(db, row.id, null);
+    const waits = again.length > 0 ? null : row.retry;
     let due: DueReminder[] = [];
     if (from < now) {
       due = remindersBetween(events, row.offsets, delivery.at, from, now);
       markReminderChecked(db, row.id, new Date(now));
     }
     // After a pause, only the latest reminder of each moment: “tomorrow” makes “a week” moot.
-    const latest = new Map<string, DueReminder>();
+    const latest = new Map<string, { reminder: DueReminder; only: Set<string> | null }>();
     // An item of the day (M34) is news of its own, beside its moment's reminder.
-    for (const d of due) latest.set(`${d.moment.id}:${d.item?.id ?? ''}`, d);
+    const keyOf = (moment: string, item?: string | null) => `${moment}:${item ?? ''}`;
+    for (const f of again) {
+      if (f.instant < now - REMINDER_CATCH_UP_MS) continue;
+      // Still a reminder of this moment for this time? It may have moved, or been hidden.
+      const still = remindersBetween(events, row.offsets, delivery.at, f.instant - 1, f.instant);
+      const reminder = still.find(
+        (d) => keyOf(d.moment.id, d.item?.id) === keyOf(f.moment, f.item),
+      );
+      if (reminder) latest.set(keyOf(f.moment, f.item), { reminder, only: new Set(f.to) });
+    }
+    for (const d of due) latest.set(keyOf(d.moment.id, d.item?.id), { reminder: d, only: null });
+    const failed: ReminderRetry['failed'] = [];
     const ref = deck.slug ?? deck.id;
     const stopUrl = new URL(`/r/${await reminderLink(secret, row.id)}`, baseUrl).href;
-    for (const reminder of [...latest.values()].slice(0, MAX_PER_PASS)) {
+    for (const { reminder, only } of [...latest.values()].slice(0, MAX_PER_PASS)) {
       const message = reminderMessage(reminder, deck.name);
       const momentUrl = new URL(momentPath(ref, reminder.moment.id), baseUrl).href;
       const payload = {
@@ -260,24 +281,22 @@ export async function sendDueReminders(options: SendOptions): Promise<number> {
         stop: stopUrl,
         tag: `${row.id}:${reminder.moment.id}${reminder.item ? `:${reminder.item.id}` : ''}`,
       };
+      const missed: string[] = [];
       const push = async (stored: PushTarget) => {
+        if (only && !only.has(stored.endpoint)) return false;
         let target: PushTarget;
         try {
           target = { ...stored, auth: await box.open('push-auth', stored.auth) };
         } catch {
           return false;
         }
-        // A push service's hiccup (a 5xx, a timeout) gets one more try before the reminder is
-        // given up as sent (M46).
-        let result = await sendPush({ fetcher, target, payload, keys: vapid, subject, now });
-        if (result === 'failed') {
-          result = await sendPush({ fetcher, target, payload, keys: vapid, subject, now });
-        }
+        const result = await sendPush({ fetcher, target, payload, keys: vapid, subject, now });
         if (result === 'gone') forgetEndpoint(db, target.endpoint);
+        if (result === 'failed') missed.push(target.endpoint);
         return result === 'sent';
       };
       const mail = async (to: string) => {
-        if (!mailer) return false;
+        if (!mailer || (only && !only.has('mail'))) return false;
         try {
           await mailer.send(reminderMail(to, message, momentUrl, stopUrl, deck.name));
           return true;
@@ -287,6 +306,7 @@ export async function sendDueReminders(options: SendOptions): Promise<number> {
             'A reminder mail couldn’t be sent',
             error instanceof Error ? error.name : '',
           );
+          missed.push('mail');
           return false;
         }
       };
@@ -305,7 +325,20 @@ export async function sendDueReminders(options: SendOptions): Promise<number> {
         }
       }
       sent += results.filter(Boolean).length;
+      if (missed.length > 0 && !only) {
+        failed.push({
+          moment: reminder.moment.id,
+          item: reminder.item?.id ?? null,
+          instant: reminder.instant,
+          to: missed,
+        });
+      }
     }
+    if (failed.length > 0) {
+      const all = [...(waits?.failed ?? []), ...failed];
+      setReminderRetry(db, row.id, { at: now + RETRY_MS, failed: all });
+    }
+    if (failed.length > 0 || waits) continue;
     // A visitor's address is kept no longer than their reminders need it.
     if (row.userId === null && nextReminder(all, row.offsets, delivery.at, now) === null) {
       deleteReminder(db, row.id);
@@ -326,6 +359,7 @@ export function nextReminderAt(db: Db, now: number): number | null {
   for (const { row, events, delivery } of plan(activeReminders(db), deckOf, coverSight(db), now)) {
     const key = `${row.deckId}|${row.eventId ?? ''}|${row.userId ?? ''}|${row.offsets.join()}|${delivery.at}`;
     if (!seen.has(key)) seen.set(key, nextReminder(events, row.offsets, delivery.at, now));
+    if (row.retry && (soonest === null || row.retry.at < soonest)) soonest = row.retry.at;
     const next = seen.get(key) ?? null;
     if (next !== null && (soonest === null || next < soonest)) soonest = next;
   }

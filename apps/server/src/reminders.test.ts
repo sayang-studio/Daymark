@@ -14,7 +14,13 @@ import { createAuth, type Auth } from './auth';
 import { joining } from './test-accounts';
 import type { Mail, Mailer } from './mail';
 import { base64url, makeVapidKeys, type VapidKeys } from './push';
-import { nextReminderAt, readReminderLink, reminderLink, sendDueReminders } from './reminders';
+import {
+  RETRY_MS,
+  nextReminderAt,
+  readReminderLink,
+  reminderLink,
+  sendDueReminders,
+} from './reminders';
 import type { Fetcher } from './webhooks';
 
 const BASE = new URL('http://localhost:3000');
@@ -266,6 +272,39 @@ describe('members’ reminders', () => {
     expect(pushes[0]?.url).toBe('https://fcm.googleapis.com/fcm/send/visitor');
   });
 
+  it('send again only what failed, unless it no longer holds', async () => {
+    const d = await deck(ana);
+    await call('/api/push-devices', {
+      method: 'PUT',
+      cookie: ana.cookie,
+      json: await subscription(),
+    });
+    await call(`/api/decks/${d.id}/reminders`, {
+      method: 'PUT',
+      cookie: ana.cookie,
+      json: { offsets: ['week', 'day'], time: '08:30', mail: true, push: true },
+    });
+    const down: Mailer = { send: () => Promise.reject(new Error('busy')) };
+    const week = Date.parse('2027-02-07T07:30:00Z');
+    expect(await send(week, { mailer: down })).toBe(1);
+    expect(nextReminderAt(db, week)).toBe(week + RETRY_MS);
+    // The phone had its notification; only the mail goes again.
+    expect(await send(week + RETRY_MS)).toBe(1);
+    expect(mails.map((m) => m.subject)).toEqual(['A week until Mira turns 7']);
+    expect(pushes).toHaveLength(1);
+
+    // Moved a month on before the second try: “tomorrow” would be wrong.
+    const day = Date.parse('2027-02-13T07:30:00Z');
+    await send(day, { mailer: down });
+    await call(`/api/decks/${d.id}/events/${d.events[0]?.id ?? ''}`, {
+      method: 'PATCH',
+      cookie: ana.cookie,
+      json: { localDateTime: '2027-03-14T15:00' },
+    });
+    expect(await send(day + RETRY_MS)).toBe(0);
+    expect(mails).toHaveLength(1);
+  });
+
   it('follow a moment’s own choice over the deck’s, and never mention hidden moments', async () => {
     const d = await deck(ana);
     const id = d.events[0]?.id ?? '';
@@ -466,17 +505,34 @@ describe('the bell', () => {
     expect(count()).toBe(0);
   });
 
-  it('tries a push once more when its service fails, then gives it up (M46)', async () => {
+  it('sends a push that failed again ten minutes later, once, then gives it up', async () => {
     const d = await deck(ana);
     const subscribe = async () =>
       call(`/api/public/decks/${d.id}/reminders`, {
         method: 'POST',
         json: { by: 'push', subscription: await subscription(), offsets: ['week'], moment: null },
       });
+    const kept = () => db.get<{ n: number }>(sql`select count(*) as n from reminders`)?.n;
+    const due = Date.parse('2027-02-07T08:00:00Z');
     await subscribe();
     pushFailures = 1;
-    expect(await send(Date.parse('2027-02-07T08:00:00Z'))).toBe(1);
+    expect(await send(due)).toBe(0);
+    // It was the last one, but the browser is kept until it has been tried again.
+    expect(kept()).toBe(1);
+    expect(nextReminderAt(db, due)).toBe(due + RETRY_MS);
+    expect(await send(due + 30_000)).toBe(0);
+    expect(pushes).toHaveLength(1);
+    expect(await send(due + RETRY_MS)).toBe(1);
     expect(pushes).toHaveLength(2);
+    expect(kept()).toBe(0);
+
+    await subscribe();
+    pushFailures = 9;
+    expect(await send(due)).toBe(0);
+    expect(await send(due + RETRY_MS)).toBe(0);
+    expect(await send(due + 2 * RETRY_MS)).toBe(0);
+    expect(pushes).toHaveLength(4);
+    expect(kept()).toBe(0);
   });
 
   it('forgets a browser its push service says is gone', async () => {
