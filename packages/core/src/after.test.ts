@@ -41,6 +41,17 @@ describe('memoryYears', () => {
       { year: 2021, count: 1 },
     ]);
     expect(memoryYears([], now)).toEqual([]);
+    // A deck made from the year's memories holds the same ones again: each counts once.
+    const review = sampleDeck({ afterDay: 'memories', events: owned.events.slice(0, 2) });
+    expect(memoryYears([owned, review], now)[0]).toEqual({ year: 2026, count: 2 });
+    // A deck holds a hundred moments, so a fuller year fills one and no more.
+    const many = sampleDeck({
+      afterDay: 'memories',
+      events: Array.from({ length: 120 }, (_, i) =>
+        on('2020-01-01T10:00', { headline: `Day ${String(i)}` }),
+      ),
+    });
+    expect(memoryYears([many], now)).toEqual([{ year: 2020, count: 100 }]);
   });
 });
 
