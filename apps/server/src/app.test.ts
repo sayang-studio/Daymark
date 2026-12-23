@@ -2297,6 +2297,10 @@ describe('decks on the Home Screen and offline', () => {
     const shared = await deckWith({ access: 'link', slug: 'kept' }, false);
     const first = shared.id;
     expect((await get('/d/kept')).headers.get('x-daymark-offline')).toBe('keep');
+    // By either address, the page says which deck it is of, so the worker can drop both.
+    for (const ref of ['kept', first]) {
+      expect((await get(`/d/${ref}`)).headers.get('x-daymark-deck')).toBe(first);
+    }
     const moments = (await call(ana, 'GET', `/api/decks/${first}`)).body as Deck;
     const moment = moments.events[0]?.id ?? '';
     expect((await get(`/d/kept/${moment}?alone`)).headers.get('x-daymark-offline')).toBe('keep');
@@ -2306,6 +2310,7 @@ describe('decks on the Home Screen and offline', () => {
     expect(typo.status).toBe(404);
     expect(typo.headers.get('x-daymark-offline')).toBe('no-moment');
     expect((await get('/d/gone/typo')).headers.get('x-daymark-offline')).toBeNull();
+    expect((await get('/d/gone')).headers.get('x-daymark-deck')).toBeNull();
 
     // Private, disabled and password decks are never marked, for visitors or their owner.
     for (const patch of [

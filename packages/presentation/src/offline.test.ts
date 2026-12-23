@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CACHES,
+  DECK_HEADER,
   KEEP_HEADER,
   MAX_MEDIA,
   MOMENT_GONE,
@@ -316,5 +317,53 @@ describe('offlineWorker', () => {
     await caches.open(CACHES.pages);
     await worker.cleanup();
     expect([...stores.keys()]).toEqual(['someone-else', CACHES.pages]);
+  });
+});
+
+describe('a deck kept by its id and by its short link', () => {
+  const page = (body: string) => () =>
+    new Response(body, {
+      headers: { [KEEP_HEADER]: 'keep', [DECK_HEADER]: 'd1' },
+    });
+
+  it('goes from both when either says it is no longer shared', async () => {
+    const { worker, net, urls } = setup();
+    net.routes.set(`${ORIGIN}/d/d1`, page('by id'));
+    net.routes.set(`${ORIGIN}/d/lisbon`, page('by link'));
+    net.routes.set(`${ORIGIN}/d/lisbon/m1`, page('a moment'));
+    net.routes.set(`${ORIGIN}/d/other`, deckPage('another deck'));
+    for (const path of ['/d/d1', '/d/lisbon', '/d/lisbon/m1', '/d/other']) {
+      await worker.respond(navigate(path));
+    }
+    expect(urls(CACHES.pages)).toHaveLength(4);
+    net.routes.set(`${ORIGIN}/d/lisbon`, missing);
+    // The short link is gone, so the worker asks the deck's other address whether it still opens.
+    net.routes.set(`${ORIGIN}/d/d1`, missing);
+    await worker.respond(navigate('/d/lisbon'));
+    expect(urls(CACHES.pages)).toEqual([`${ORIGIN}/d/other`]);
+    // Asked only to know, so it isn't counted as a view.
+    expect(net.seen.at(-1)?.headers.get(SAVE_HEADER)).toBe('1');
+  });
+
+  it('goes from the short link too when its id says so', async () => {
+    const { worker, net, urls } = setup();
+    net.routes.set(`${ORIGIN}/d/lisbon`, page('by link'));
+    await worker.respond(navigate('/d/lisbon'));
+    net.routes.set(`${ORIGIN}/d/lisbon`, missing);
+    await worker.respond(navigate('/d/d1'));
+    expect(urls(CACHES.pages)).toEqual([]);
+  });
+
+  it('stays under a new short link when the old one is opened', async () => {
+    const { worker, net, urls } = setup();
+    net.routes.set(`${ORIGIN}/d/lisbon`, page('by its old link'));
+    await worker.respond(navigate('/d/lisbon'));
+    net.routes.set(`${ORIGIN}/d/lisbon`, missing);
+    net.routes.set(`${ORIGIN}/d/porto`, page('by its new link'));
+    net.routes.set(`${ORIGIN}/d/porto/m1`, page('a moment'));
+    await worker.respond(navigate('/d/porto'));
+    await worker.respond(navigate('/d/porto/m1'));
+    await worker.respond(navigate('/d/lisbon'));
+    expect(urls(CACHES.pages)).toEqual([`${ORIGIN}/d/porto`, `${ORIGIN}/d/porto/m1`]);
   });
 });

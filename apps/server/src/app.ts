@@ -93,7 +93,7 @@ import {
   type PresentedDeck,
   type PresentedEvent,
 } from '@daymark/core';
-import { KEEP_HEADER, MOMENT_GONE, SAVE_HEADER, TOKENS } from '@daymark/presentation';
+import { DECK_HEADER, KEEP_HEADER, MOMENT_GONE, SAVE_HEADER, TOKENS } from '@daymark/presentation';
 import {
   MAX_UPLOAD_BYTES,
   type CardRenderer,
@@ -824,7 +824,9 @@ export function createApp({
   // marked for the offline worker to keep (docs/brief.md); every other answer makes it drop it.
   const keepable = (deck: Deck) => opensToVisitors(deck) && deck.access === 'link';
   const markKeepable = (c: Context, deck: Deck) => {
-    if (keepable(deck)) c.header(KEEP_HEADER, 'keep');
+    if (!keepable(deck)) return;
+    c.header(KEEP_HEADER, 'keep');
+    c.header(DECK_HEADER, deck.id);
   };
   // The bell (M24): visitors of a deck anyone with the link may open can ask for reminders, unless
   // it is archived (M26): its moments have all been.

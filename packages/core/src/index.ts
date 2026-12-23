@@ -37,6 +37,9 @@ export {
   daysSince,
   hasArrived,
   isPast,
+  MAX_EVENTS,
+  memoriesOf,
+  memoryYears,
   momentYear,
   opensToVisitors,
 } from './after';

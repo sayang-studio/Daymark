@@ -4,7 +4,8 @@ import {
   MAX_DECK_IMAGES,
   MAX_IMAGES,
   MAX_SLUG,
-  afterDayShow,
+  MAX_EVENTS,
+  memoriesOf,
   momentYear,
 } from '@daymark/core';
 import type {
@@ -35,7 +36,7 @@ type EventRow = typeof events.$inferSelect;
 type ImageRow = typeof images.$inferSelect;
 type DeckImageRow = typeof deckImages.$inferSelect;
 
-export const MAX_EVENTS = 100;
+export { MAX_EVENTS };
 
 /** A change the data can't take; the API answers 409 with `code`. */
 export class ConflictError extends Error {
@@ -981,17 +982,17 @@ export function makeYearInReview(
   return db.transaction((tx) => {
     const ids = memberDeckIds(tx, userId, 'editor');
     const rows =
-      ids.length === 0 ? [] : tx.select().from(decks).where(inArray(decks.id, ids)).all();
-    const memories = loadDecks(tx, rows)
-      .flatMap((deck) =>
-        deck.events.filter(
-          (event) =>
-            event.visible &&
-            momentYear(event) === year &&
-            afterDayShow(event, deck.afterDay ?? 'keep', now) === 'memory',
-        ),
-      )
-      .sort((a, b) => a.localDateTime.localeCompare(b.localDateTime))
+      ids.length === 0
+        ? []
+        : tx
+            .select()
+            .from(decks)
+            .where(inArray(decks.id, ids))
+            // The oldest first: a memory in two decks comes from where it was made.
+            .orderBy(decks.createdAt)
+            .all();
+    const memories = memoriesOf(loadDecks(tx, rows), now)
+      .filter((event) => momentYear(event) === year)
       .slice(0, MAX_EVENTS);
     if (memories.length === 0) return null;
     const at = new Date(now);

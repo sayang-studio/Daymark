@@ -15,9 +15,9 @@
 // - Scripts, fonts and photographs are stored only for a kept page (the page lists them after it
 //   loads); the worker then answers them from its cache first.
 
-import { KEEP_HEADER, MOMENT_GONE, SAVE_HEADER } from './names';
+import { DECK_HEADER, KEEP_HEADER, MOMENT_GONE, SAVE_HEADER } from './names';
 
-export { KEEP_HEADER, MOMENT_GONE, SAVE_HEADER, SW_PATH, SW_SCOPE } from './names';
+export { DECK_HEADER, KEEP_HEADER, MOMENT_GONE, SAVE_HEADER, SW_PATH, SW_SCOPE } from './names';
 
 const VERSION = 'v1';
 export const CACHES = {
@@ -114,19 +114,53 @@ export function offlineWorker({
     return u.href;
   };
 
+  /** Asks for a page only to know or keep it, so it isn't counted as a view. */
+  const ask = (url: URL | string) =>
+    fetch(key(url), { headers: { [SAVE_HEADER]: '1' }, credentials: 'same-origin' });
+
   /** Keeps at most `max` entries, removing the oldest (cache keys come in insertion order). */
   const trim = async (cache: Cache, max: number) => {
     const keys = await cache.keys();
     for (const old of keys.slice(0, Math.max(0, keys.length - max))) await cache.delete(old);
   };
 
-  /** Removes every kept page of the deck `url` belongs to. */
+  /** Whether the server says this deck address is no longer shared; not when it can't be asked. */
+  const isGone = async (path: string): Promise<boolean> => {
+    try {
+      const response = await ask(path);
+      return pageVerdict(response) === 'drop';
+    } catch {
+      return false;
+    }
+  };
+
+  /**
+   * Removes the kept pages under `url`'s deck address. A deck opens by its id and by its short
+   * link, and each kept page says which deck it is of, so its other addresses are looked at too: a
+   * short link that was only changed says nothing about them, so the server is asked.
+   */
   const dropDeck = async (url: URL) => {
     const deck = deckOf(url);
     if (!deck) return;
     const pages = await caches.open(CACHES.pages);
-    for (const request of await pages.keys()) {
-      if (deckOf(new URL(request.url)) === deck) await pages.delete(request);
+    const kept = await Promise.all(
+      (await pages.keys()).map(async (request) => ({
+        request,
+        address: deckOf(new URL(request.url)) ?? '',
+        // The deck's address by its id, or none on a page kept before they said it.
+        byId: ((id) => id && `/d/${id}`)((await pages.match(request))?.headers.get(DECK_HEADER)),
+      })),
+    );
+    // `deck` may be the address by id, with pages kept only under the short link.
+    const same = new Set([
+      deck,
+      ...kept.flatMap((k) => (k.address === deck && k.byId ? k.byId : [])),
+    ]);
+    const gone = new Map([[deck, true]]);
+    for (const { request, address, byId } of kept) {
+      if (address !== deck && !(byId && same.has(byId))) continue;
+      if (!gone.has(address)) gone.set(address, await isGone(address));
+      if (gone.get(address)) await pages.delete(request);
     }
   };
 
@@ -193,10 +227,7 @@ export function offlineWorker({
       if (!controlled) {
         let response: Response;
         try {
-          response = await fetch(key(url), {
-            headers: { [SAVE_HEADER]: '1' },
-            credentials: 'same-origin',
-          });
+          response = await ask(url);
         } catch {
           return false;
         }

@@ -71,3 +71,40 @@ export function momentYear(event: Pick<DeckEvent, 'localDateTime'>): number {
 export function opensToVisitors(deck: Pick<Deck, 'enabled' | 'archived'>): boolean {
   return deck.enabled && (deck.archived?.link ?? true);
 }
+
+/** How many moments a deck holds at most. */
+export const MAX_EVENTS = 100;
+
+/**
+ * The memories a year in review can be made of, oldest first: every moment in `decks` that
+ * visitors see as one at `now`. The same moment in two decks (a copied deck, or a review made
+ * before) counts once, from the first of them.
+ */
+export function memoriesOf<E extends DeckEvent>(
+  decks: readonly { events: readonly E[]; afterDay?: AfterDay | undefined }[],
+  now: number,
+): E[] {
+  const found = new Map<string, E>();
+  for (const deck of decks) {
+    for (const event of deck.events) {
+      if (!event.visible || afterDayShow(event, deck.afterDay ?? 'keep', now) !== 'memory')
+        continue;
+      const same = JSON.stringify([event.localDateTime, event.timeZone, event.headline]);
+      if (!found.has(same)) found.set(same, event);
+    }
+  }
+  return [...found.values()].sort((a, b) => a.localDateTime.localeCompare(b.localDateTime));
+}
+
+/** The years with memories, newest first, and how many a review of each would hold. */
+export function memoryYears(
+  decks: Parameters<typeof memoriesOf>[0],
+  now: number,
+): { year: number; count: number }[] {
+  const counts = new Map<number, number>();
+  for (const event of memoriesOf(decks, now)) {
+    const year = momentYear(event);
+    counts.set(year, Math.min(MAX_EVENTS, (counts.get(year) ?? 0) + 1));
+  }
+  return [...counts].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year);
+}

@@ -2,6 +2,7 @@
 import {
   displayOrder,
   fillYears,
+  memoryYears,
   occurrence,
   template,
   themePreset,
@@ -460,10 +461,16 @@ function NoDecks({ onTemplate, onImport }: { onTemplate: () => void; onImport: (
 /**
  * A year in review (M26): a new private deck made from a year's memories, opened in the editor.
  */
-function YearReview({ now }: { now: number }) {
+function YearReview({ now, decks }: { now: number; decks: readonly MemberDeck[] }) {
   const thisYear = new Date(now).getFullYear();
-  const years = [thisYear, thisYear - 1, thisYear - 2];
-  const [year, setYear] = useState(thisYear);
+  const found = memoryYears(
+    decks.filter((d) => d.membership.role !== 'viewer'),
+    now,
+  );
+  // This year stays on offer without any, so there is always one to choose; the server says why not.
+  const years = found.length > 0 ? found : [{ year: thisYear, count: 0 }];
+  const [chosen, setYear] = useState<number | null>(null);
+  const year = chosen ?? years[0]?.year ?? thisYear;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const make = async () => {
@@ -495,9 +502,11 @@ function YearReview({ now }: { now: number }) {
           value={year}
           onChange={(e) => setYear(Number(e.target.value))}
         >
-          {years.map((y) => (
+          {years.map(({ year: y, count }) => (
             <option key={y} value={y}>
-              {y}
+              {count === 0
+                ? y
+                : `${String(y)}, ${count === 1 ? '1 memory' : `${String(count)} memories`}`}
             </option>
           ))}
         </select>
@@ -741,7 +750,7 @@ export function Dashboard({
             Drag the cards, or use the arrows on each, to set the order of your decks.
           </p>
         )}
-        {archive && <YearReview now={now} />}
+        {archive && decks && <YearReview now={now} decks={decks} />}
         {decks === null ? (
           <p className="loading">Loading your decks…</p>
         ) : archive && listed.length === 0 ? (
