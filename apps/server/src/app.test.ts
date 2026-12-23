@@ -1155,6 +1155,27 @@ describe('public deck pages', () => {
     expect((await unlock('guess', 'snowfall')).status).toBe(429);
   });
 
+  it('keeps the count of guesses when the server starts again, for a quarter of an hour', async () => {
+    let clock = Date.now();
+    const again = () => {
+      app = createApp({
+        db,
+        auth,
+        baseUrl: BASE,
+        mode: 'multi-user',
+        secret: SECRET,
+        now: () => clock,
+      });
+    };
+    again();
+    await deckWith({ access: 'password', password: 'snowfall', slug: 'asleep' });
+    for (let i = 0; i < 10; i++) await unlock('asleep', `wrong ${String(i)}`);
+    again();
+    expect((await unlock('asleep', 'snowfall')).status).toBe(429);
+    clock += 15 * 60_000;
+    expect((await unlock('asleep', 'snowfall')).status).toBe(303);
+  });
+
   it('counts guesses by the address the proxy added, and before checking them', async () => {
     await deckWith({ access: 'password', password: 'snowfall', slug: 'proxy' });
     // A visitor making up the first X-Forwarded-For entry each time still hits the limit.

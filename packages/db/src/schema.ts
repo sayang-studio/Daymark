@@ -463,6 +463,21 @@ export const inviteMails = sqliteTable(
 );
 
 /**
+ * How often something was tried or mailed lately (M51), to limit it: the tries at a password, the
+ * mails to one address. `key` is a keyed hash of what is counted, never the address itself; a row
+ * goes when its window has ended and the next one is counted.
+ */
+export const attempts = sqliteTable(
+  'attempts',
+  {
+    key: text('key').primaryKey(),
+    count: integer('count').notNull(),
+    until: integer('until', { mode: 'timestamp_ms' }).notNull(),
+  },
+  (t) => [index('attempts_until').on(t.until)],
+);
+
+/**
  * How many times visitors opened a deck on a day (M22): daily totals only, nothing about who
  * visited. `day` is the UTC date, `YYYY-MM-DD`; owners' own visits aren't counted.
  */

@@ -691,7 +691,33 @@ describe('the bell', () => {
     for (let i = 1; i <= 5; i++) {
       expect(await ask(`203.0.113.${String(i)}`)).toEqual({ status: 202, body: { sent: true } });
     }
-    expect(mails.filter((m) => m.to === 'stranger@example.com')).toHaveLength(3);
+    const mailed = () => mails.filter((m) => m.to === 'stranger@example.com');
+    expect(mailed()).toHaveLength(3);
+
+    // The count is in the database: a server that starts again gives none back, a day does.
+    make();
+    clock += 23 * 3600_000;
+    await ask('203.0.113.6');
+    expect(mailed()).toHaveLength(3);
+    clock += 3600_000;
+    await ask('203.0.113.7');
+    expect(mailed()).toHaveLength(4);
+  });
+
+  it('doesn’t count a mail that couldn’t be sent against its address', async () => {
+    const d = await deck(ana);
+    const ask = () =>
+      call(`/api/public/decks/${d.id}/reminders`, {
+        method: 'POST',
+        json: { by: 'mail', email: 'visitor@example.com', offsets: ['week'], moment: null },
+      });
+    make({ mailer: { send: () => Promise.reject(new Error('The mail service is down')) } });
+    for (let i = 0; i < 3; i++) expect((await ask()).status).toBe(502);
+    clock += 61 * 60 * 1000;
+    make();
+    mails = [];
+    expect((await ask()).status).toBe(202);
+    expect(mails).toHaveLength(1);
   });
 
   it('refuses reminders that have all passed', async () => {

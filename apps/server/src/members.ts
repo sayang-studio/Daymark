@@ -38,7 +38,7 @@ import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { z } from 'zod';
 
-import { attemptLimiter } from './access';
+import type { AttemptLimiters } from './access';
 import type { Mode } from './config';
 import { deckInviteMail, type Mailer } from './mail';
 import { INVITE_DAYS, byToken } from './people';
@@ -83,6 +83,7 @@ export function memberApi({
   now,
   body,
   hashToken,
+  limits,
   mailer = null,
 }: {
   db: Db;
@@ -91,6 +92,7 @@ export function memberApi({
   now: () => number;
   body: <S extends z.ZodType>(c: Context, schema: S) => Promise<z.infer<S>>;
   hashToken: TokenHasher;
+  limits: AttemptLimiters;
   /** Sends invitations by email; without it the owner passes the link on. */
   mailer?: Mailer | null;
 }) {
@@ -110,7 +112,7 @@ export function memberApi({
   };
 
   // An address gets only so many invitations by mail from all decks together (M23).
-  const inviteMails = attemptLimiter(3, 24 * 3600_000);
+  const inviteMails = limits('invite-mail', 3, 24 * 3600_000);
   /** A one-time link to the deck in the path, bound to `email` when it is mailed there. */
   const makeInvite = async (c: Context<Env>, role: DeckRole, email: string | null) => {
     const token = randomBytes(32).toString('base64url');
@@ -150,7 +152,8 @@ export function memberApi({
     if (listMembers(db, deckId(c)).some((m) => m.email.toLowerCase() === email)) {
       throw new MemberError('already-member', 'They’re already a member of this deck.');
     }
-    if (mailer && inviteMails.blocked(email)) {
+    // Each is checked and counted in one go, so requests sent at once can't share the last one left.
+    if (mailer && !(await inviteMails.take(email))) {
       return c.json(
         {
           error: 'That address got several invitations lately. Try again tomorrow, or send a link.',
@@ -160,13 +163,12 @@ export function memberApi({
       );
     }
     const me = getUser(db, c.get('user').id);
-    // Both are counted before anything is awaited, so requests sent at once can't share the last
-    // one left.
     const limited = !!mailer && me?.role !== 'admin';
     const mailId = limited
       ? countInviteMail(db, c.get('user').id, INVITE_MAILS_A_DAY, new Date(now()))
       : null;
     if (limited && !mailId) {
+      await inviteMails.release(email);
       return c.json(
         {
           error: `You’ve sent ${String(INVITE_MAILS_A_DAY)} invitations by email today, which is the most a day. Try again tomorrow, or make a link and send it yourself.`,
@@ -175,7 +177,6 @@ export function memberApi({
         429,
       );
     }
-    if (mailer) inviteMails.fail(email);
     const { invite, link } = await makeInvite(c, role, mailer ? email : null);
     if (!mailer) return c.json({ invite, link, mailed: false }, 201);
     const deck = getDeck(db, c.get('user').id, deckId(c));
@@ -191,7 +192,7 @@ export function memberApi({
         }),
       );
     } catch {
-      inviteMails.release(email);
+      await inviteMails.release(email);
       withdrawDeckInvite(db, deckId(c), invite.id);
       if (mailId) uncountInviteMail(db, mailId);
       return c.json({ error: 'The mail couldn’t be sent. Try again later.' }, 502);
