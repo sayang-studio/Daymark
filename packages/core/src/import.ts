@@ -406,7 +406,7 @@ function nextOf(
 }
 
 /** A `STANDARD` or `DAYLIGHT` part of a zone the file defines: from `start`, `to` ahead of UTC. */
-type ZonePart = { start: string; to: number | null; rule: Rule | null };
+type ZonePart = { kind: string; start: string; to: number | null; rule: Rule | null };
 
 const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 /** At most this many zones of a file are worked out: each is compared with many. */
@@ -439,13 +439,17 @@ function onsetIn(part: ZonePart, year: number): number | null {
 }
 
 /** What a zone the file defines is ahead of UTC through `year`; null when that is unclear. */
-function hoursIn(all: readonly ZonePart[], year: number): ((instant: number) => number) | null {
+function hoursIn(
+  all: readonly ZonePart[],
+  year: number,
+): { at: (instant: number) => number; onsets: number[] } | null {
   // A rule with an end is a zone's past.
   const parts = all.filter((p) => !p.rule?.bounded);
   const [one, other] = parts;
   if (!one || one.to === null) return null;
   const first = one.to;
-  if (!other) return () => first;
+  // Only summer time: the part in force on one day, which says nothing of the winter.
+  if (!other) return one.kind === 'STANDARD' ? { at: () => first, onsets: [] } : null;
   if (parts.length > 2 || other.to === null) return null;
   const second = other.to;
   const a = onsetIn(one, year);
@@ -454,7 +458,7 @@ function hoursIn(all: readonly ZonePart[], year: number): ((instant: number) => 
   // Each begins by the clock of the one before it.
   const from = a - second;
   const until = b - first;
-  return (t) =>
+  const at = (t: number) =>
     from < until
       ? t >= from && t < until
         ? first
@@ -462,15 +466,20 @@ function hoursIn(all: readonly ZonePart[], year: number): ((instant: number) => 
       : t >= until && t < from
         ? second
         : first;
+  return { at, onsets: [from, until] };
 }
 
 /** The first of `zones` that keeps the same hours all through `year`. */
 function sameHours(parts: readonly ZonePart[], zones: Iterable<string>, year: number) {
   const hours = hoursIn(parts, year);
   if (!hours) return null;
-  const days = Array.from({ length: 73 }, (_, i) => Date.UTC(year, 0, 1 + 5 * i, 12));
+  // Through the year, and an hour to each side of a change.
+  const times = [
+    ...hours.onsets.flatMap((t) => [t - 3_600_000, t + 3_600_000]),
+    ...Array.from({ length: 73 }, (_, i) => Date.UTC(year, 0, 1 + 5 * i, 12)),
+  ];
   for (const zone of zones) {
-    if (isTimeZone(zone) && days.every((t) => offsetAt(t, zone) === hours(t))) return zone;
+    if (isTimeZone(zone) && times.every((t) => offsetAt(t, zone) === hours.at(t))) return zone;
   }
   return null;
 }
@@ -511,7 +520,7 @@ export function readIcs(text: string, options: ImportOptions): ImportPreview {
       }
       if (kind === 'VTIMEZONE') tzid = null;
       if ((kind === 'STANDARD' || kind === 'DAYLIGHT') && tzid) {
-        part = { start: '', to: null, rule: null };
+        part = { kind, start: '', to: null, rule: null };
         const parts = definitions.get(tzid) ?? [];
         if (parts.length < 100) parts.push(part);
         definitions.set(tzid, parts);
@@ -531,8 +540,10 @@ export function readIcs(text: string, options: ImportOptions): ImportPreview {
       const zone = ianaZone(prop.value, new Map());
       if (zone) calendarZone = zone;
     } else if (inside === 'VTIMEZONE') {
-      if (prop.name === 'TZID') tzid = prop.value.trim();
-      if (prop.name === 'X-LIC-LOCATION' && tzid) locations.set(tzid, prop.value.trim());
+      // Text here, with its commas escaped; quoted where an event names it.
+      if (prop.name === 'TZID') tzid = unescapeText(prop.value).trim();
+      if (prop.name === 'X-LIC-LOCATION' && tzid)
+        locations.set(tzid, unescapeText(prop.value).trim());
     } else if ((inside === 'STANDARD' || inside === 'DAYLIGHT') && part) {
       if (prop.name === 'DTSTART') part.start = prop.value.trim();
       if (prop.name === 'TZOFFSETTO') part.to = utcOffset(prop.value);

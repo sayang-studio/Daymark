@@ -1,6 +1,7 @@
 // Queries for reminders: members' own, visitors' subscriptions and push devices.
 import {
   DEFAULT_REMINDER_TIME,
+  REMINDER_CATCH_UP_MS,
   type DeckReminders,
   type PushSubscriptionInput,
   type ReminderOffset,
@@ -59,12 +60,18 @@ const memberRow = (userId: string, deckId: string, eventId: string | null) =>
   );
 
 // A changed choice keeps its row's mark (at most ten minutes back), so a reminder due but not yet
-// sent when someone saves still goes out, and nothing older is sent again.
+// sent when someone saves still goes out, and nothing older is sent again. One that failed and waits for
+// its second try is kept too.
 const REMARK_MS = 10 * 60 * 1000;
-function keptMark(db: Db, where: ReturnType<typeof memberRow>, now: Date): Date {
-  const old = db.select({ at: reminders.checkedAt }).from(reminders).where(where).get();
-  if (!old) return now;
-  return new Date(Math.min(now.getTime(), Math.max(old.at.getTime(), now.getTime() - REMARK_MS)));
+function keptMark(db: Db, where: ReturnType<typeof memberRow>, now: Date) {
+  const old = db
+    .select({ at: reminders.checkedAt, retry: reminders.retry })
+    .from(reminders)
+    .where(where)
+    .get();
+  if (!old) return { checkedAt: now, retry: null };
+  const at = Math.min(now.getTime(), Math.max(old.at.getTime(), now.getTime() - REMARK_MS));
+  return { checkedAt: new Date(at), retry: old.retry };
 }
 
 /**
@@ -96,7 +103,7 @@ export function setDeckReminders(
         byMail: prefs.mail,
         byPush: prefs.push,
         confirmed: true,
-        checkedAt: mark,
+        ...mark,
       })
       .run();
   });
@@ -140,7 +147,7 @@ export function setMomentReminders(
         byMail: false,
         byPush: false,
         confirmed: true,
-        checkedAt: mark,
+        ...mark,
       })
       .run();
   });
@@ -338,6 +345,15 @@ export function cleanUpReminders(db: Db, now: Date): void {
         eq(reminders.confirmed, false),
         lt(reminders.createdAt, twoDaysAgo),
       ),
+    )
+    .run();
+  // What waits for a second try holds a device's address: no longer than it could still be sent,
+  // also where nothing looks at it again (an archived deck).
+  const stale = now.getTime() - REMINDER_CATCH_UP_MS;
+  db.update(reminders)
+    .set({ retry: null })
+    .where(
+      and(isNotNull(reminders.retry), sql`json_extract(${reminders.retry}, '$.at') < ${stale}`),
     )
     .run();
   forgetLostSubscribers(db);

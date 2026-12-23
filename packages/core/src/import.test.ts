@@ -127,6 +127,14 @@ describe('readImport: iCalendar', () => {
           ['DAYLIGHT', '20070311T020000', '-0400', 'BYDAY=2SU;BYMONTH=3'],
           ['STANDARD', '20071104T020000', '-0500', 'BYDAY=1SU;BYMONTH=11'],
         ),
+        // Escaped as text here, quoted on the event.
+        zone(
+          '(UTC+01:00) Amsterdam\\, Berlin',
+          ['STANDARD', '16010101T030000', '+0100', winter],
+          ['DAYLIGHT', '16010101T020000', '+0200', summer],
+        ),
+        // Only the part in force that day: nothing says what it is in winter.
+        zone('Summer only', ['DAYLIGHT', '20270328T020000', '+0200']),
         zone('Fixed', ['STANDARD', '19700101T000000', '+0530']),
         zone('Nowhere', ['STANDARD', '19700101T000000', '+0117']),
         zone('Broken', ['STANDARD', '16010101T030000', 'x', 'BYDAY=9XX;BYMONTH=77']),
@@ -135,6 +143,12 @@ describe('readImport: iCalendar', () => {
         vevent('UID:3', 'SUMMARY:C', 'DTSTART;TZID=Fixed:20270703T100000'),
         vevent('UID:4', 'SUMMARY:D', 'DTSTART;TZID=Nowhere:20270704T100000'),
         vevent('UID:5', 'SUMMARY:E', 'DTSTART;TZID=Broken:20270705T100000'),
+        vevent(
+          'UID:6',
+          'SUMMARY:F',
+          'DTSTART;TZID="(UTC+01:00) Amsterdam, Berlin":20270706T100000',
+        ),
+        vevent('UID:7', 'SUMMARY:G', 'DTSTART;TZID=Summer only:20270707T100000'),
       ),
       opts,
     );
@@ -144,12 +158,16 @@ describe('readImport: iCalendar', () => {
       'Asia/Kolkata',
       CPH,
       CPH,
+      CPH,
+      CPH,
     ]);
     expect(preview.candidates.map((c) => c.note)).toEqual([
       'Time zone “Customized Time Zone” read as Europe/Copenhagen, which keeps the same hours',
       'Time zone “Office” read as America/New_York, which keeps the same hours',
       'Time zone “Fixed” read as Asia/Kolkata, which keeps the same hours',
       expect.stringMatching(/not known/),
+      expect.stringMatching(/not known/),
+      expect.stringMatching(/Berlin” read as Europe\/Copenhagen/),
       expect.stringMatching(/not known/),
     ]);
   });

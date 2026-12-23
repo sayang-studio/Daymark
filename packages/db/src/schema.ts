@@ -548,11 +548,11 @@ export const webhooks = sqliteTable('webhooks', {
 /**
  * Reminders that failed (a mail or push service that was down), and when to try them again. Only
  * which they were is kept: the words are worked out anew, so a moment moved meanwhile isn't
- * announced for its old day. `to` is `mail` or a push endpoint.
+ * announced for its old day. A programme item's aren't kept: “in 15 minutes” can't wait. `to` is `mail` or a push endpoint.
  */
 export type ReminderRetry = {
   at: number;
-  failed: { moment: string; item: string | null; instant: number; to: string[] }[];
+  failed: { moment: string; instant: number; to: string[] }[];
 };
 
 /**

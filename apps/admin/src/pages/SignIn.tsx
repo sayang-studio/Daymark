@@ -56,7 +56,8 @@ const LINK_FALLBACK = 'That link has expired or was used before. Ask for a new o
 /** Reads what a redirect back to the sign-in page carries (taken out of the address once shown). */
 function fromAddress(): {
   code: boolean;
-  confirmed: boolean;
+  /** What the link that led here did, if it worked. */
+  done: string | null;
   error: string | null;
   unconfirmed: boolean;
 } {
@@ -64,11 +65,19 @@ function fromAddress(): {
   const code = params.get('step') === 'code';
   const raw = params.get('error');
   // The link for a new address (M46) ends on Your account, or here for someone signed out.
-  const confirmed = !raw && (params.get('confirmed') === '1' || params.get('email') === 'changed');
+  const newEmail = params.get('email') === 'changed';
+  const link = newEmail
+    ? 'That link has expired or was used before. Sign in with your new email if you opened it before, otherwise with your old one.'
+    : LINK_FALLBACK;
   const error = raw
-    ? (RETURN_ERRORS[raw] ?? (/token|expired/i.test(raw) ? LINK_FALLBACK : RETURN_FALLBACK))
+    ? (RETURN_ERRORS[raw] ?? (/token|expired/i.test(raw) ? link : RETURN_FALLBACK))
     : null;
-  return { code, confirmed, error, unconfirmed: raw === 'EMAIL_NOT_CONFIRMED' };
+  let done: string | null = null;
+  if (!raw && newEmail) done = 'Your email is changed. Sign in with the new one.';
+  else if (!raw && params.get('confirmed') === '1') {
+    done = 'Your address is confirmed. Sign in to continue.';
+  }
+  return { code, done, error, unconfirmed: raw === 'EMAIL_NOT_CONFIRMED' };
 }
 
 /** The sign-in screen and its variants from the canvas: set-up, sign-up, closed, single owner. */
@@ -114,7 +123,7 @@ export function SignIn({
   const [sent, setSent] = useState<'link' | 'joined' | null>(null);
   // The password waits behind a link; someone told to use it, or sent back here, finds it open.
   const [usePassword, setUsePassword] = useState(
-    back.confirmed || back.error !== null || notice !== null,
+    back.done !== null || back.error !== null || notice !== null,
   );
   const openPassword = () => {
     flushSync(() => setUsePassword(true));
@@ -353,9 +362,9 @@ export function SignIn({
           {subtitle}
         </p>
       </div>
-      {(notice || back.confirmed) && (
+      {(notice || back.done) && (
         <p className="notice" role="status">
-          {notice ?? 'Your address is confirmed. Sign in to continue.'}
+          {notice ?? back.done}
         </p>
       )}
       {(providers.length > 0 || offerPasskey) && (

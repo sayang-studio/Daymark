@@ -1,6 +1,13 @@
 // Everything @daymark/core offers, in one entry point.
 export type { Countdown, LocalDateTime } from './time';
-export { countdown, isLocalDateTime, isTimeZone, openingIndex, zonedToInstant } from './time';
+export {
+  countdown,
+  isLocalDateTime,
+  isTimeZone,
+  offsetAt,
+  openingIndex,
+  zonedToInstant,
+} from './time';
 
 export type { Occurrence, Repeat } from './recurrence';
 export { fillYears, nthTime, occurrence, startYearProblem, YEARS_TOKEN } from './recurrence';
@@ -142,6 +149,7 @@ export {
   reminderMessage,
   reminderTitle,
   reminderWhen,
+  REMINDER_CATCH_UP_MS,
   remindersBetween,
 } from './reminders';
 export {

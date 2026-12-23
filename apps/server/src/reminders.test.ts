@@ -305,6 +305,81 @@ describe('members’ reminders', () => {
     expect(mails).toHaveLength(1);
   });
 
+  it('go again after new choices are saved, not on another day, and are forgotten in time', async () => {
+    const d = await deck(ana);
+    const choose = (time: string, offsets = ['week', 'day']) =>
+      call(`/api/decks/${d.id}/reminders`, {
+        method: 'PUT',
+        cookie: ana.cookie,
+        json: { offsets, time, mail: true, push: true },
+      });
+    const down: Mailer = { send: () => Promise.reject(new Error('busy')) };
+    const waiting = () => db.get<{ retry: string | null }>(sql`select retry from reminders`)?.retry;
+    await choose('08:30');
+    const week = Date.parse('2027-02-07T07:30:00Z');
+    await send(week, { mailer: down });
+    clock = week + 60_000;
+    await choose('08:30', ['week', 'day', 'today']);
+    expect(await send(week + RETRY_MS)).toBe(1);
+    expect(mails.map((m) => m.subject)).toEqual(['A week until Mira turns 7']);
+
+    // At five to midnight “tomorrow” is right; five past, it is today.
+    await choose('23:55', ['day']);
+    const late = Date.parse('2027-02-13T22:55:00Z');
+    await send(late, { mailer: down });
+    expect(waiting()).toBeTruthy();
+    expect(await send(late + RETRY_MS)).toBe(0);
+    expect(mails).toHaveLength(1);
+
+    // An archived deck sends nothing, so nothing would clear what waits but time.
+    await choose('08:30', ['today']);
+    const today = Date.parse('2027-02-14T07:30:00Z');
+    await send(today, { mailer: down });
+    db.run(sql`update decks set archived_at = ${today}`);
+    await send(today + RETRY_MS);
+    expect(waiting()).toBeTruthy();
+    await send(today + 13 * 3600_000);
+    expect(waiting()).toBeNull();
+  });
+
+  it('never repeat “In 15 minutes” later than it is true', async () => {
+    const made = await call('/api/decks', {
+      method: 'POST',
+      cookie: ana.cookie,
+      json: {
+        name: 'Wedding',
+        events: [
+          {
+            ...mira,
+            headline: 'Wedding day',
+            programme: { items: [{ id: 'c', time: '15:00', title: 'Ceremony', remind: true }] },
+          },
+        ],
+      },
+    });
+    const id = (made.body as Deck).id;
+    await call('/api/push-devices', {
+      method: 'PUT',
+      cookie: ana.cookie,
+      json: await subscription(),
+    });
+    await call(`/api/decks/${id}/reminders`, {
+      method: 'PUT',
+      cookie: ana.cookie,
+      json: { offsets: ['today'], time: '08:30', mail: false, push: true },
+    });
+    await send(Date.parse('2027-02-14T07:30:00Z'));
+    pushes.length = 0;
+    pushFailures = 1;
+    // Straight away once more, as ten minutes on it would no longer be true.
+    const lead = Date.parse('2027-02-14T13:45:00Z');
+    expect(await send(lead)).toBe(1);
+    expect(pushes).toHaveLength(2);
+    pushFailures = 9;
+    expect(await send(lead + RETRY_MS)).toBe(0);
+    expect(pushes).toHaveLength(2);
+  });
+
   it('follow a moment’s own choice over the deck’s, and never mention hidden moments', async () => {
     const d = await deck(ana);
     const id = d.events[0]?.id ?? '';

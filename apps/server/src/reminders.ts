@@ -17,6 +17,8 @@ import {
   type DueReminder,
   type MemberReminders,
   type ReminderOffset,
+  REMINDER_CATCH_UP_MS,
+  offsetAt,
 } from '@daymark/core';
 import {
   activeReminders,
@@ -61,8 +63,6 @@ import type { Fetcher } from './webhooks';
 type Env = { Variables: { user: User } };
 type Body = <S extends z.ZodType>(c: Context, schema: S) => Promise<z.infer<S>>;
 
-/** A reminder due while the server was off longer than this isn't sent any more. */
-export const REMINDER_CATCH_UP_MS = 12 * 3_600_000;
 /** At most this many reminders per subscription in one pass. */
 const MAX_PER_PASS = 8;
 
@@ -159,6 +159,9 @@ export type SendOptions = {
   /** Who push services may contact about this Daymark: `mailto:` or its address. */
   subject: string;
 };
+
+const localDay = (instant: number, zone: string) =>
+  new Date(instant + offsetAt(instant, zone)).toISOString().slice(0, 10);
 
 /** How long a reminder that couldn't be sent waits for its second and last try. */
 export const RETRY_MS = 10 * 60_000;
@@ -261,12 +264,13 @@ export async function sendDueReminders(options: SendOptions): Promise<number> {
     const keyOf = (moment: string, item?: string | null) => `${moment}:${item ?? ''}`;
     for (const f of again) {
       if (f.instant < now - REMINDER_CATCH_UP_MS) continue;
+      const zone = events.find((e) => e.id === f.moment)?.timeZone;
+      // Past midnight its “tomorrow” is today.
+      if (!zone || localDay(f.instant, zone) !== localDay(now, zone)) continue;
       // Still a reminder of this moment for this time? It may have moved, or been hidden.
       const still = remindersBetween(events, row.offsets, delivery.at, f.instant - 1, f.instant);
-      const reminder = still.find(
-        (d) => keyOf(d.moment.id, d.item?.id) === keyOf(f.moment, f.item),
-      );
-      if (reminder) latest.set(keyOf(f.moment, f.item), { reminder, only: new Set(f.to) });
+      const reminder = still.find((d) => d.moment.id === f.moment && !d.item);
+      if (reminder) latest.set(keyOf(f.moment), { reminder, only: new Set(f.to) });
     }
     for (const d of due) latest.set(keyOf(d.moment.id, d.item?.id), { reminder: d, only: null });
     const failed: ReminderRetry['failed'] = [];
@@ -290,7 +294,11 @@ export async function sendDueReminders(options: SendOptions): Promise<number> {
         } catch {
           return false;
         }
-        const result = await sendPush({ fetcher, target, payload, keys: vapid, subject, now });
+        let result = await sendPush({ fetcher, target, payload, keys: vapid, subject, now });
+        // “In 15 minutes” is only true now, so an item's second try comes straight away.
+        if (result === 'failed' && reminder.item) {
+          result = await sendPush({ fetcher, target, payload, keys: vapid, subject, now });
+        }
         if (result === 'gone') forgetEndpoint(db, target.endpoint);
         if (result === 'failed') missed.push(target.endpoint);
         return result === 'sent';
@@ -325,10 +333,9 @@ export async function sendDueReminders(options: SendOptions): Promise<number> {
         }
       }
       sent += results.filter(Boolean).length;
-      if (missed.length > 0 && !only) {
+      if (missed.length > 0 && !only && !reminder.item) {
         failed.push({
           moment: reminder.moment.id,
-          item: reminder.item?.id ?? null,
           instant: reminder.instant,
           to: missed,
         });
@@ -359,7 +366,9 @@ export function nextReminderAt(db: Db, now: number): number | null {
   for (const { row, events, delivery } of plan(activeReminders(db), deckOf, coverSight(db), now)) {
     const key = `${row.deckId}|${row.eventId ?? ''}|${row.userId ?? ''}|${row.offsets.join()}|${delivery.at}`;
     if (!seen.has(key)) seen.set(key, nextReminder(events, row.offsets, delivery.at, now));
-    if (row.retry && (soonest === null || row.retry.at < soonest)) soonest = row.retry.at;
+    // Never in the past, so an alarm that couldn't clear it doesn't ring without end.
+    const retry = row.retry && Math.max(row.retry.at, now + 60_000);
+    if (retry && (soonest === null || retry < soonest)) soonest = retry;
     const next = seen.get(key) ?? null;
     if (next !== null && (soonest === null || next < soonest)) soonest = next;
   }
