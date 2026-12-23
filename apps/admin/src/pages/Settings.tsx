@@ -396,6 +396,7 @@ export function Settings({
             me={me}
             single={single}
             mail={instance.mail}
+            providers={instance.providers}
             quotas={settings.quotas}
             unlocking={settings.unlock.on}
           />

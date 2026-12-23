@@ -9,7 +9,7 @@ import {
 } from '@daymark/core';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 
-import { api, type Invitation, type Me, type Person, type SecondStep } from '../api';
+import { api, type Invitation, type Me, type Person, type Provider, type SecondStep } from '../api';
 import { Dialog, Dots, Icon, announce } from '../ui';
 
 const DAY = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -35,6 +35,22 @@ const message = (err: unknown, fallback: string) => (err instanceof Error ? err.
  */
 export const neverConfirmed = (p: Pick<Person, 'emailConfirmed' | 'mustConfirmEmail'>): boolean =>
   !p.emailConfirmed && !p.mustConfirmEmail;
+
+/**
+ * How someone still gets in once this Daymark no longer offers their only provider (M35), or null
+ * while another way works. Password links are only for accounts with a password: these need the
+ * provider's keys back, mail, or `reset-password` on the server.
+ */
+export function onlyWayIn(
+  p: Pick<Person, 'password' | 'providers' | 'secondStep'>,
+  offered: readonly Provider[],
+  mail: boolean,
+): string | null {
+  if (p.password || p.secondStep.passkeys > 0) return null;
+  if (p.providers.some((id) => offered.includes(id))) return null;
+  if (!mail) return 'No way to sign in';
+  return p.providers.length > 0 ? 'Signs in by mail only' : null;
+}
 
 /** What the list says above it about such accounts; `null` when there are none. */
 export function unconfirmedInWords(count: number): string | null {
@@ -407,7 +423,16 @@ function DeleteDialog({
   );
 }
 
-function RoleChips({ person: p, mail }: { person: Person; mail: boolean }) {
+function RoleChips({
+  person: p,
+  mail,
+  providers,
+}: {
+  person: Person;
+  mail: boolean;
+  providers: readonly Provider[];
+}) {
+  const way = onlyWayIn(p, providers, mail);
   return (
     <>
       <span className={p.role === 'admin' ? 'chip lock' : 'chip'}>
@@ -428,6 +453,7 @@ function RoleChips({ person: p, mail }: { person: Person; mail: boolean }) {
         <span className="chip off nowrap">Email not confirmed</span>
       )}
       {mail && neverConfirmed(p) && <span className="chip lock nowrap">Unconfirmed</span>}
+      {way && <span className="chip off nowrap">{way}</span>}
     </>
   );
 }
@@ -449,6 +475,7 @@ export function People({
   me,
   single,
   mail,
+  providers = [],
   quotas = NO_QUOTAS,
   unlocking = false,
 }: {
@@ -456,6 +483,8 @@ export function People({
   single: boolean;
   /** Whether mail is set up: without it nobody can confirm an address, so none is pointed out. */
   mail: boolean;
+  /** The sign-in providers this Daymark has keys for (M35). */
+  providers?: readonly Provider[];
   /** Whether the unlock is sold here (M52), so admins can give it. */
   unlocking?: boolean;
   /** With any limit set (M38), each row shows what the person keeps against it. */
@@ -592,13 +621,13 @@ export function People({
                     </span>
                     {/* Without room for these columns (a phone, or Storage shown) they go under the name. */}
                     <span className="chips folded">
-                      <RoleChips person={p} mail={mail} />
+                      <RoleChips person={p} mail={mail} providers={providers} />
                       <SecondStepChip person={p} named />
                     </span>
                   </td>
                   <td className="fold">
                     <span className="chips">
-                      <RoleChips person={p} mail={mail} />
+                      <RoleChips person={p} mail={mail} providers={providers} />
                     </span>
                   </td>
                   <td className="fold">

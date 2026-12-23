@@ -328,11 +328,13 @@ export function createAuth({
   providers = {},
 }: AuthOptions) {
   const hashRecoveryCode = recoveryCodeHasher(secret);
-  const send = (mail: Parameters<Mailer['send']>[0]) =>
-    // A failure is logged without the message, which holds a link; the answer never says.
+  // Not waited for: an answer that took as long as a mail does would tell that the address has an
+  // account. A failure is logged without the message, which holds a link; the answer never says.
+  const send = (mail: Parameters<Mailer['send']>[0]): void => {
     mailer?.send(mail).catch((error: unknown) => {
       console.error(`Mail failed: ${error instanceof Error ? error.name : 'error'}`);
     });
+  };
   // An address gets a few of these a day, however often someone signs up with it.
   const existsMails = attemptLimiter(3, 24 * 3600_000);
   return betterAuth({
@@ -383,17 +385,13 @@ export function createAuth({
         if (!mailer || getUser(db, user.id)?.disabled) return;
         if (existsMails.blocked(user.email)) return;
         existsMails.fail(user.email);
-        await send(
-          accountExistsMail(user.email, new URL(SIGN_IN_PAGE, baseUrl).href, baseUrl.host),
-        );
+        send(accountExistsMail(user.email, new URL(SIGN_IN_PAGE, baseUrl).href, baseUrl.host));
       },
       sendResetPassword: async ({ user, token }) => {
         // Only to an address someone confirmed, and never to an account made without a password
         // (M35), which signs in the way it was made.
         if (!mailer || !user.emailVerified || !hasPassword(db, user.id)) return;
-        await send(
-          passwordResetMail(user.email, user.name, passwordLink(baseUrl, token), baseUrl.host),
-        );
+        send(passwordResetMail(user.email, user.name, passwordLink(baseUrl, token), baseUrl.host));
       },
     },
     ...(mailer
@@ -413,7 +411,7 @@ export function createAuth({
               // The same hook carries the link for a new address (M46): the account's stored one
               // still differs from where the mail goes.
               const stored = getUser(db, user.id)?.email;
-              await send(
+              send(
                 stored && stored !== user.email
                   ? changeEmailMail(user.email, user.name, url, baseUrl.host)
                   : confirmEmailMail(user.email, user.name, url, baseUrl.host),
@@ -504,7 +502,7 @@ export function createAuth({
                 } else if (!mayJoin(db, mode, true, email)) {
                   return;
                 }
-                await send(magicLinkMail(email, url, baseUrl.host, MAGIC_LINK_MINUTES));
+                send(magicLinkMail(email, url, baseUrl.host, MAGIC_LINK_MINUTES));
               },
             }),
           ]
@@ -770,7 +768,9 @@ export function loadSecret(dataDir: string, fromEnv: string | undefined): string
  */
 export function isLastAdmin(db: Db, userId: string): boolean {
   const user = getUser(db, userId);
-  return user?.role === 'admin' && !user.disabled && countAdmins(db) <= 1;
+  const join = joinStateOf(db, userId);
+  const waits = !!join?.mustConfirmEmail && !join.emailConfirmed;
+  return user?.role === 'admin' && !user.disabled && !waits && countAdmins(db) <= 1;
 }
 
 /** Runs account creation one at a time, so two first sign-ups can't both become the admin. */

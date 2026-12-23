@@ -17,6 +17,7 @@ import type {
   DeckPatch,
   EventCreate,
   EventPatch,
+  GuestPhotos,
   Image,
   ImageInput,
   MemberDeck,
@@ -374,6 +375,9 @@ export function updateDeck(
           ...fields,
           ...archiveColumns(archive),
           ...(unlisted ? { discoverable: false } : {}),
+          ...(fields.guestPhotos
+            ? { guestPhotos: ownMoments(tx, deckId, fields.guestPhotos) }
+            : {}),
           version: sql`${decks.version} + 1`,
           updatedAt: new Date(),
         })
@@ -451,7 +455,18 @@ export function duplicateDeck(db: Db, userId: string, deckId: string): MemberDec
       .run();
     insertMember(tx, copyId, userId, 'owner');
     insertDeckImages(tx, copyId, deck.images ?? []);
-    deck.events.forEach((event, position) => insertEvent(tx, copyId, position, event));
+    const copied = new Map(
+      deck.events.map((event, position) => [event.id, insertEvent(tx, copyId, position, event)]),
+    );
+    // The moments that take guests' photographs (M33) are the copy's own.
+    const chosen = source.guestPhotos?.moments;
+    if (source.guestPhotos && chosen) {
+      const moments = chosen.flatMap((id) => copied.get(id) ?? []);
+      tx.update(decks)
+        .set({ guestPhotos: { ...source.guestPhotos, moments } })
+        .where(eq(decks.id, copyId))
+        .run();
+    }
     return memberDeck(tx, userId, reachDeck(tx, userId, copyId, 'owner'));
   });
 }
@@ -562,6 +577,20 @@ function eventValues(input: EventCreate): EventValues {
     ...(input.memory ? { memory: input.memory } : {}),
     ...(input.programme ? { programme: input.programme } : {}),
   };
+}
+
+/** The switch with only the deck's own moments among the chosen ones, each once. */
+function ownMoments(tx: Tx, deckId: string, photos: GuestPhotos): GuestPhotos {
+  if (!photos.moments) return photos;
+  const own = new Set(
+    tx
+      .select({ id: events.id })
+      .from(events)
+      .where(eq(events.deckId, deckId))
+      .all()
+      .map((e) => e.id),
+  );
+  return { ...photos, moments: [...new Set(photos.moments)].filter((id) => own.has(id)) };
 }
 
 function insertEvent(tx: Tx, deckId: string, position: number, event: EventValues): string {

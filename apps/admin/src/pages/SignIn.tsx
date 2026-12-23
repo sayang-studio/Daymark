@@ -72,6 +72,7 @@ function fromAddress(): {
 export function SignIn({
   instance,
   onSignedIn,
+  onLeaving,
   notice = null,
   heading = null,
 }: {
@@ -81,6 +82,8 @@ export function SignIn({
   notice?: string | null;
   /** Why someone is asked to sign in, such as to report a deck (M38), in place of the welcome. */
   heading?: { title: string; subtitle: string } | null;
+  /** Called as a provider or a mailed link is about to take someone away from this page. */
+  onLeaving?: () => void;
 }) {
   const setup = instance.signUp === 'setup';
   // One password is enough for one account; the server says when there turn out to be more.
@@ -171,6 +174,7 @@ export function SignIn({
           if (!heading) navigate('/start', true);
           onSignedIn();
         } else {
+          onLeaving?.();
           setUsePassword(true);
           setSent('joined');
           setBusy(false);
@@ -236,6 +240,7 @@ export function SignIn({
     setError(null);
     try {
       const { url } = await api.signInWith(p);
+      onLeaving?.();
       location.assign(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : RETURN_FALLBACK);
@@ -252,6 +257,7 @@ export function SignIn({
     setError(null);
     try {
       await api.signInLink(email.trim());
+      onLeaving?.();
       setSent('link');
     } catch (err) {
       setError(err instanceof Error ? err.message : RETURN_FALLBACK);
@@ -267,6 +273,7 @@ export function SignIn({
     setBusy(true);
     try {
       await api.sendConfirmation(email.trim());
+      onLeaving?.();
       setUnconfirmed(false);
       setError(null);
       setSent('joined');

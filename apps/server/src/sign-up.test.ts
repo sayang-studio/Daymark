@@ -3,13 +3,13 @@
 // keeps to the second step (M31).
 import { createHmac } from 'node:crypto';
 
-import { getSettings, type Db, type User } from '@daymark/db';
+import { UNCONFIRMED_MS, getSettings, sweepUnconfirmed, type Db, type User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApp } from './app';
-import { createAuth, type Auth } from './auth';
+import { createAuth, isLastAdmin, type Auth } from './auth';
 import { MIN_FORM_MS } from './join';
 import type { Mail } from './mail';
 import { INVITE_MAILS_A_DAY } from './members';
@@ -29,6 +29,7 @@ let app: ReturnType<typeof createApp>;
 let sent: Mail[];
 /** The mail server is down. */
 let mailDown: boolean;
+let mailHeld: Promise<void> | null;
 let clock: number;
 let admin: Who;
 /** Starts the server again on the same database: whatever it kept in memory is gone. */
@@ -134,13 +135,14 @@ function start({ mail = true }: { mail?: boolean } = {}) {
   ({ db, close } = openDatabase({ path: ':memory:' }));
   sent = [];
   mailDown = false;
+  mailHeld = null;
   clock = Date.UTC(2031, 5, 1);
   const mailer = mail
     ? {
         send: (m: Mail) => {
           if (mailDown) return Promise.reject(new Error('down'));
           sent.push(m);
-          return Promise.resolve();
+          return mailHeld ?? Promise.resolve();
         },
       }
     : null;
@@ -309,6 +311,64 @@ describe('signing up on one’s own', () => {
       await ask();
       expect(linksTo('juno@example.com')).toHaveLength(4);
     }
+  });
+
+  it('answers a request for a link before its mail has gone, so the time tells nothing', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    await signUp('rosa@example.com');
+    await open(linksTo('rosa@example.com').at(-1) ?? BASE);
+    sent = [];
+    mailHeld = new Promise(() => undefined);
+    for (const [path, email] of [
+      ['sign-in/magic-link', 'rosa@example.com'],
+      ['request-password-reset', 'rosa@example.com'],
+    ] as const) {
+      expect((await call(null, 'POST', `/api/auth/${path}`, { email })).status).toBe(200);
+      expect(linksTo(email).length).toBeGreaterThan(0);
+      sent = [];
+    }
+    expect((await signUp('juno@example.com')).status).toBe(200);
+    expect(linksTo('juno@example.com')).toHaveLength(1);
+  }, 5000);
+
+  it('forgets a sign-up nobody confirmed for a week, and no other account', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    await signUp('juno@example.com');
+    await signUp('rosa@example.com');
+    await open(linksTo('rosa@example.com').at(-1) ?? BASE);
+    const made = Number(
+      db.get<{ at: number }>(
+        sql`select updated_at as at from users where email = 'juno@example.com'`,
+      ).at,
+    );
+    const people = () => db.all(sql`select id from users`).length;
+    const before = people();
+    expect(sweepUnconfirmed(db, made + UNCONFIRMED_MS - 1)).toBe(0);
+    expect(sweepUnconfirmed(db, made + UNCONFIRMED_MS + 60_000)).toBe(1);
+    expect(people()).toBe(before - 1);
+    expect(db.all(sql`select id from users where email = 'juno@example.com'`)).toHaveLength(0);
+    // The address can sign up again, and asking for another link gives it another week.
+    expect((await signUp('juno@example.com')).status).toBe(200);
+  });
+
+  it('keeps a sign-up whose link was just sent again, and an admin whatever they confirmed', async () => {
+    await call(admin, 'PATCH', '/api/settings', { registration: 'open' });
+    await signUp('juno@example.com');
+    const age = (email: string) =>
+      db.run(sql`update users set created_at = 0, updated_at = 0 where email = ${email}`);
+    age('juno@example.com');
+    clock += 3600_000;
+    await call(null, 'POST', '/api/auth/send-verification-email', { email: 'juno@example.com' });
+    expect(sweepUnconfirmed(db, Date.now())).toBe(0);
+    // Made an admin before they confirmed: nobody else may be left to run this Daymark.
+    db.run(sql`update users set role = 'admin' where email = 'juno@example.com'`);
+    age('juno@example.com');
+    expect(sweepUnconfirmed(db, Date.now())).toBe(0);
+    // Until they confirm they can't sign in, so the other admin stays the last one.
+    const me = (await call(admin, 'GET', '/api/me')).body as { id: string };
+    expect(isLastAdmin(db, me.id)).toBe(true);
+    db.run(sql`update users set role = 'user' where email = 'juno@example.com'`);
+    expect(sweepUnconfirmed(db, Date.now())).toBe(1);
   });
 
   it('starts an unconfirmed sign-up over, so an earlier password never rides on the owner’s link', async () => {

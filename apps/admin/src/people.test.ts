@@ -6,6 +6,7 @@ import {
   clearedInWords,
   lastSeen,
   neverConfirmed,
+  onlyWayIn,
   secondStepLabel,
   unconfirmedInWords,
 } from './pages/People';
@@ -30,6 +31,26 @@ describe('accounts whose address nobody confirmed (M51)', () => {
     expect(unconfirmedInWords(0)).toBeNull();
     expect(unconfirmedInWords(1)).toMatch(/^1 account uses an address nobody has confirmed/);
     expect(unconfirmedInWords(3)).toMatch(/^3 accounts use an address nobody has confirmed/);
+  });
+});
+
+describe('accounts whose provider was taken away (M35)', () => {
+  const person = { password: false, providers: ['github' as const], passkeys: 0 };
+  const only = (p: Partial<typeof person>, on: ('github' | 'google')[], mail = false) => {
+    const { password, providers, passkeys } = { ...person, ...p };
+    return onlyWayIn({ password, providers, secondStep: { app: false, passkeys } }, on, mail);
+  };
+  it('say how someone still gets in, or that they can’t', () => {
+    expect(only({}, [])).toBe('No way to sign in');
+    expect(only({}, ['google'], true)).toBe('Signs in by mail only');
+  });
+  it('say nothing while a password, a passkey or a provider still works', () => {
+    expect(only({}, ['github'])).toBeNull();
+    expect(only({ password: true }, [])).toBeNull();
+    expect(only({ passkeys: 1 }, [])).toBeNull();
+    // Someone who joined by a mailed link never had a provider to lose.
+    expect(only({ providers: [] }, [], true)).toBeNull();
+    expect(only({ providers: [] }, [])).toBe('No way to sign in');
   });
 });
 

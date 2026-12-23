@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { sweepUnconfirmed } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import { StorageRefused, folderStore, s3Store, woffFaces } from '@daymark/storage';
 import { ffmpegPreparer, findFfmpeg } from '@daymark/storage/ffmpeg';
@@ -268,6 +269,12 @@ const webhookTimer = setInterval(() => {
 
 // Uploads nothing shows any more go once a day, an hour after start (M46).
 const sweep = () => {
+  // So do sign-ups nobody confirmed for a week (M35).
+  try {
+    sweepUnconfirmed(db, Date.now());
+  } catch (error) {
+    logError('Sign-up sweep', error);
+  }
   void sweepUploads(db, store, Date.now()).catch((error: unknown) =>
     logError('Upload sweep', error),
   );

@@ -61,6 +61,7 @@ import {
   type Db,
   type User,
   forgetUnconfirmed,
+  renewUnconfirmed,
   guestPhotoKeys,
   listUsers,
   keepInviters,
@@ -1587,7 +1588,10 @@ export function createApp({
       email: email.trim().toLowerCase(),
       callbackURL: `${SIGN_IN_PAGE}?confirmed=1`,
     });
-    return sendLink('confirm', email, () => forward(c, request));
+    return sendLink('confirm', email, () => {
+      renewUnconfirmed(db, email, now());
+      return forward(c, request);
+    });
   });
 
   // Google, Facebook and GitHub (M35): only those with keys, and always back to the app.

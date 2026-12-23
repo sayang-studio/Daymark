@@ -2,6 +2,7 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 
 import { ApiError, api, type Instance, type Me } from './api';
+import { askedToSignIn, rememberPage, takePage } from './come-back';
 import { forgetConnect, pendingConnect } from './connect';
 import { Dashboard } from './pages/Dashboard';
 import {
@@ -11,7 +12,7 @@ import {
   REPORT_SIGN_IN,
 } from './pages/report-words';
 import { SignIn } from './pages/SignIn';
-import { navigate, usePath } from './router';
+import { currentPath, navigate, usePath } from './router';
 
 // The dashboard and sign-in come with the app; every other screen is its own chunk, loaded when
 // it opens (M19), so a phone starts on less.
@@ -58,9 +59,12 @@ export function App() {
       const instance = await api.instance();
       try {
         const me = await api.me();
+        const back = takePage(currentPath(), Date.now());
+        if (back) navigate(back, true);
         setState({ kind: 'signed-in', instance, me });
       } catch (error) {
         if (error instanceof ApiError && error.status === 401) {
+          askedToSignIn(currentPath());
           setState({ kind: 'signed-out', instance });
         } else throw error;
       }
@@ -117,7 +121,8 @@ export function App() {
   // A guest book's sign-in link (M32) comes back to the deck, or its moment,
   // once someone is signed in.
   const greeting = /^\/guestbook\/([^/]+(?:\/[^/]+)?)$/.exec(path)?.[1];
-  if (greeting && state.kind === 'signed-in') {
+  // One who still owes a second step adds it first, below: the deck would call them signed out.
+  if (greeting && state.kind === 'signed-in' && !state.me.secondStepNeeded) {
     location.replace(`/d/${greeting}`);
     return loading;
   }
@@ -149,6 +154,7 @@ export function App() {
                   ? APP_SIGN_IN
                   : null
         }
+        onLeaving={() => rememberPage(path, Date.now())}
         onSignedIn={() => void load()}
       />
     );
