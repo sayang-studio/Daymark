@@ -32,8 +32,8 @@ it made on start. `docker compose up` with no `.env` at all also works, on the d
 try on your own machine.
 
 `docker compose up --build` builds the image from your checkout instead of pulling it. Until the
-first release is published (and its package made public), that is the way to run it: a plain
-`up` that can't pull the image builds it.
+published image's package is made public, that is the way to run it: a plain `up` that can't pull
+the image builds it.
 
 ## Without Compose
 
