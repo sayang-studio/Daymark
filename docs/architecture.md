@@ -206,21 +206,8 @@ no local addresses, every redirect checked again, ten seconds and 2 MB at most. 
 
 Deployment configuration comes from environment variables, validated with zod at start-up in
 `apps/server`; runtime settings live in the database and are edited in the management app. Hosts
-are never hard-coded: `DAYMARK_BASE_URL` names the public origin. The variables are in
-`apps/server/src/config.ts`: `DAYMARK_BASE_URL`, `DAYMARK_DATA_DIR`, `PORT`, `HOST`,
-`DAYMARK_MODE`, `DAYMARK_SECRET` (and `DAYMARK_OLD_SECRETS`, M42), `DAYMARK_TRUST_PROXY`, the optional first owner
-(`DAYMARK_OWNER_EMAIL`, `DAYMARK_OWNER_PASSWORD`, `DAYMARK_OWNER_NAME`) and image storage:
-`DAYMARK_STORAGE` (`folder`, the default, keeps images in `<data dir>/media`; `s3` uses a bucket)
-with `DAYMARK_S3_ENDPOINT`, `DAYMARK_S3_BUCKET`, `DAYMARK_S3_REGION`, `DAYMARK_S3_ACCESS_KEY_ID`,
-`DAYMARK_S3_SECRET_ACCESS_KEY` and `DAYMARK_S3_VIRTUAL_HOSTED`; and optional mail:
-`DAYMARK_SMTP_HOST`, `DAYMARK_SMTP_PORT`, `DAYMARK_SMTP_SECURE`, `DAYMARK_SMTP_USER`,
-`DAYMARK_SMTP_PASSWORD` and `DAYMARK_SMTP_FROM`; optional nightly backups: `DAYMARK_BACKUP_BUCKET`
-with `DAYMARK_BACKUP_ENDPOINT`, `DAYMARK_BACKUP_ACCESS_KEY_ID`, `DAYMARK_BACKUP_SECRET_ACCESS_KEY`,
-`DAYMARK_BACKUP_REGION`, `DAYMARK_BACKUP_VIRTUAL_HOSTED`, `DAYMARK_BACKUP_PREFIX`,
-`DAYMARK_BACKUP_KEEP` and `DAYMARK_BACKUP_HOUR`; optional photo search: `DAYMARK_UNSPLASH_KEY`
-and `DAYMARK_PEXELS_KEY`; `DAYMARK_FFMPEG`, the `ffmpeg` for video backgrounds or `off`; and
-`DAYMARK_RELEASE`, the running release the
-image sets. Each is described in
+are never hard-coded: `DAYMARK_BASE_URL` names the public origin. The variables are read in
+`apps/server/src/config.ts` and each is described in
 [`self-hosting.md`](self-hosting.md#configuration); an empty value counts as unset.
 
 **Insights and operations (M22).** `/api/health` pings the database and reads a probe key from
@@ -395,7 +382,7 @@ key.
 
 | What                                | How                                                                      | Where                        |
 | ----------------------------------- | ------------------------------------------------------------------------ | ---------------------------- |
-| Account passwords                   | scrypt (Better Auth's default)                                           | `accounts.password`          |
+| Account passwords                   | scrypt, 16-byte salt, at the deck passwords' cost                        | `accounts.password`          |
 | Deck passwords                      | scrypt, 16-byte salt, compared in constant time                          | `access.ts`                  |
 | Access tokens, invitation links     | HMAC-SHA-256 with a pepper derived from `DAYMARK_SECRET`, `h1:` in front | `secrets.ts` (`tokenHasher`) |
 | Recovery codes (M31)                | HMAC-SHA-256 with a key derived from `DAYMARK_SECRET`                    | `auth.ts`                    |
@@ -428,7 +415,7 @@ without the keys) and the p256dh public key. Export files carry none of these.
 
 **Sessions and cookies.** Better Auth's session cookie (`daymark.session_token`) is HTTP-only,
 `SameSite=Lax`, `Secure` with a `__Secure-` prefix over HTTPS, and signed with `DAYMARK_SECRET`;
-sessions last seven days, are refreshed daily and end on a password reset (and on a change, when
+sessions end after three days without use, are refreshed at most every 12 hours and end on a password reset (and on a change, when
 the person asks). A deck's unlock cookie is HTTP-only, `Lax`, `Secure` over HTTPS and scoped to
 the deck's path.
 
