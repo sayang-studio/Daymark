@@ -163,6 +163,12 @@ export const MIGRATIONS = {
         "when": 1797991817496,
         "tag": "0026_reminder_retry",
         "breakpoints": true
+      },
+      {
+        "idx": 27,
+        "when": 1798052621128,
+        "tag": "0027_attempts",
+        "breakpoints": true
       }
     ]
   },
@@ -193,6 +199,7 @@ export const MIGRATIONS = {
     "m0023": "CREATE TABLE `app_codes` (\n\t`code_hash` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`challenge` text NOT NULL,\n\t`expires_at` integer NOT NULL,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nALTER TABLE `api_tokens` ADD `kind` text DEFAULT 'personal' NOT NULL;",
     "m0024": "CREATE TABLE `purchases` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text,\n\t`store` text NOT NULL,\n\t`order_id` text NOT NULL,\n\t`token_hash` text NOT NULL,\n\t`product_id` text NOT NULL,\n\t`refunded_at` integer,\n\t`created_at` integer NOT NULL,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null\n);\n--> statement-breakpoint\nCREATE UNIQUE INDEX `purchases_order_id_unique` ON `purchases` (`order_id`);--> statement-breakpoint\nCREATE UNIQUE INDEX `purchases_token_hash_unique` ON `purchases` (`token_hash`);--> statement-breakpoint\nALTER TABLE `users` ADD `unlocked` text;",
     "m0025": "CREATE TABLE `invite_mails` (\n\t`id` text PRIMARY KEY NOT NULL,\n\t`user_id` text NOT NULL,\n\t`sent_at` integer NOT NULL,\n\tFOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade\n);\n--> statement-breakpoint\nCREATE INDEX `invite_mails_user` ON `invite_mails` (`user_id`,`sent_at`);",
-    "m0026": "ALTER TABLE `reminders` ADD `retry` text;"
+    "m0026": "ALTER TABLE `reminders` ADD `retry` text;",
+    "m0027": "CREATE TABLE `attempts` (\n\t`key` text PRIMARY KEY NOT NULL,\n\t`count` integer NOT NULL,\n\t`until` integer NOT NULL\n);\n--> statement-breakpoint\nCREATE INDEX `attempts_until` ON `attempts` (`until`);"
   }
 };

@@ -38,7 +38,7 @@ import { admin } from 'better-auth/plugins/admin';
 import { magicLink } from 'better-auth/plugins/magic-link';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 
-import { attemptLimiter, hashPassword, upgradedHash, verifyPassword } from './access';
+import { attemptLimiters, hashPassword, upgradedHash, verifyPassword } from './access';
 import { PROVIDERS, type Mode, type ProviderKeys } from './config';
 import {
   accountExistsMail,
@@ -49,6 +49,7 @@ import {
   type Mailer,
 } from './mail';
 import { logError } from './log';
+import { tokenHasher } from './secrets';
 
 export type AuthOptions = {
   db: Db;
@@ -340,7 +341,7 @@ export function createAuth({
     });
   };
   // An address gets a few of these a day, however often someone signs up with it.
-  const existsMails = attemptLimiter(3, 24 * 3600_000);
+  const existsMails = attemptLimiters(db, tokenHasher(secret))('exists-mail', 3, 24 * 3600_000);
   return betterAuth({
     appName: 'Daymark',
     baseURL: baseUrl.origin,
@@ -387,8 +388,7 @@ export function createAuth({
       autoSignIn: false,
       onExistingUserSignUp: async ({ user }) => {
         if (!mailer || getUser(db, user.id)?.disabled) return;
-        if (existsMails.blocked(user.email)) return;
-        existsMails.fail(user.email);
+        if (!(await existsMails.take(user.email))) return;
         send(accountExistsMail(user.email, new URL(SIGN_IN_PAGE, baseUrl).href, baseUrl.host));
       },
       sendResetPassword: async ({ user, token }) => {
