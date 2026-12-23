@@ -165,6 +165,13 @@ they accept, whether or not they have an account, 30 a day at most unless they a
 without mail the owner gets the link to send. Without mail, people join by invitation only. With mail, the sign-in screen
 also offers **Email me a sign-in link**: a link that works once, for 15 minutes.
 
+While registration is **Open** with no list of email domains, the image library can be read without
+an account (`GET /api/library`), so the Android app can use its pictures for decks kept on the
+phone. Keep only pictures there that anyone may see. With **Invitation only**, **With approval** or
+a list of domains, the library's list asks for a sign-in, and so it does with the library switched
+off under **Settings → Photographs**. A single picture opens for anyone who has its address, as every
+stored image does.
+
 Where a provider or sign-in links are on, the password waits behind **Use a password instead**;
 it works as before.
 
