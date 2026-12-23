@@ -2,9 +2,28 @@
 // media, with a moment's photograph at its focus point, its title and the days left. This file
 // lays the card out (pure, the same on Node and Workers); `sharp.ts` and the server's
 // `cf-images.ts` paint it.
-import { FONTS, THEMES, hasItalic, type FontId, type Theme } from '@daymark/core';
+import {
+  FONTS,
+  OTHER_SUBSETS,
+  STAND_IN,
+  THEMES,
+  hasItalic,
+  kindOf,
+  type FontId,
+  type FontSubset,
+  type Theme,
+} from '@daymark/core';
 
-import { FontError, measureText, readWoff, textPath, type Face } from './font';
+import {
+  FontError,
+  fitText,
+  measureText,
+  readWoff,
+  textPath,
+  wrapText,
+  type Face,
+  type FontFile,
+} from './font';
 
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
@@ -41,34 +60,51 @@ export type CardRenderer = (spec: CardSpec, photo: Uint8Array | null) => Promise
 
 export type FaceKey = { font: FontId; weight: number; style: 'normal' | 'italic' };
 
-/** Loads a face's WOFF files (Latin, then Latin Extended); `fontFile` names them. */
-export type FaceLoader = (face: FaceKey) => Promise<Face>;
+/**
+ * Loads a face's WOFF files: Latin and Latin Extended, and those of the other alphabets in `text`.
+ */
+export type FaceLoader = (face: FaceKey, text?: string) => Promise<Face>;
 
 /** The file name of a face's WOFF in one subset, as the build copies it from @fontsource. */
-export const fontFile = ({ font, weight, style }: FaceKey, subset: 'latin' | 'latin-ext') =>
+export const fontFile = ({ font, weight, style }: FaceKey, subset: FontSubset) =>
   `${font}-${subset}-${String(weight)}-${style}.woff`;
 
-/** A loader that reads WOFF files by name and keeps each face once it has read it. */
+/** A loader that reads WOFF files by name and keeps each file once it has read it. */
 export function woffFaces(read: (file: string) => Promise<Uint8Array | null>): FaceLoader {
-  const cache = new Map<string, Promise<Face>>();
-  return (face) => {
-    const key = fontFile(face, 'latin');
-    let found = cache.get(key);
+  const cache = new Map<string, Promise<FontFile | null>>();
+  const load = (name: string, needed = false) => {
+    let found = cache.get(name);
     if (!found) {
-      found = Promise.all(
-        (['latin', 'latin-ext'] as const).map(async (subset) => {
-          const file = fontFile(face, subset);
-          const bytes = await read(file);
-          // Without its Latin file a face would set no words at all: fail rather than keep that.
-          if (!bytes && subset === 'latin') throw new FontError(`No font file ${file}`);
-          return bytes ? readWoff(bytes) : null;
-        }),
-      ).then((files) => files.filter((f) => f !== null));
-      // A failed read may work next time.
-      found.catch(() => cache.delete(key));
-      cache.set(key, found);
+      found = read(name).then(async (bytes) => {
+        // Without its Latin file a face would set no words at all: fail rather than keep that.
+        if (!bytes && needed) throw new FontError(`No font file ${name}`);
+        // What isn't there may be next time.
+        if (!bytes) cache.delete(name);
+        return bytes ? { ...(await readWoff(bytes)), name } : null;
+      });
+      found.catch(() => cache.delete(name));
+      cache.set(name, found);
     }
     return found;
+  };
+  /** The font's own file for an alphabet, and where that lacks a letter, a stand-in's. */
+  const other = async (face: FaceKey, subset: FontSubset, letters: string[]) => {
+    const own = await load(fontFile(face, subset));
+    if (own && letters.every((c) => own.glyphFor(c.codePointAt(0) ?? 0))) return [own];
+    const stand = nearestFace(STAND_IN[kindOf(face.font)], face.weight, face.style);
+    return [own, await load(fontFile(stand, subset))];
+  };
+  return async (face, text = '') => {
+    const letters = [...new Set(text.normalize('NFC'))];
+    const files = await Promise.all([
+      load(fontFile(face, 'latin'), true).then((f) => [f]),
+      load(fontFile(face, 'latin-ext')).then((f) => [f]),
+      ...OTHER_SUBSETS.map(([subset, has]) => {
+        const its = letters.filter((c) => has.test(c));
+        return its.length > 0 ? other(face, subset, its) : [];
+      }),
+    ]);
+    return files.flat().filter((f) => f !== null);
   };
 }
 
@@ -117,34 +153,10 @@ const PRIVATE_THEME: CardTheme = {
   glow: ['#7a4a5c', '#c97b92', '#f0c896'],
 };
 
-/** Cuts a line to fit, ending it with an ellipsis. */
-function fit(face: Face, text: string, size: number, tracking: number, width: number): string {
-  if (measureText(face, text, { size, tracking }) <= width) return text;
-  const chars = [...text];
-  while (chars.length > 1) {
-    chars.pop();
-    const cut = `${chars.join('').trimEnd()}…`;
-    if (measureText(face, cut, { size, tracking }) <= width) return cut;
-  }
-  return '…';
-}
+const fit = (face: Face, text: string, size: number, tracking: number, width: number) =>
+  fitText(face, text, { size, tracking }, width);
 
-/** Words into lines of at most `width`; a word longer than a line gets a line of its own. */
-function wrap(face: Face, text: string, size: number, width: number): string[] {
-  const lines: string[] = [];
-  let line = '';
-  for (const word of text.split(/\s+/).filter(Boolean)) {
-    const next = line ? `${line} ${word}` : word;
-    if (line && measureText(face, next, { size }) > width) {
-      lines.push(line);
-      line = word;
-    } else {
-      line = next;
-    }
-  }
-  if (line) lines.push(line);
-  return lines;
-}
+const upper = (s: string) => s.toLocaleUpperCase('en');
 
 const TITLE_SIZES = [88, 76, 66, 58, 52];
 
@@ -154,13 +166,12 @@ export async function layoutCard(
   faces: FaceLoader,
 ): Promise<{ layout: CardLayout; faces: Map<string, Face> }> {
   const loaded = new Map<string, Face>();
+  const words = spec.kind === 'moment' ? `${spec.label} ${spec.title} ${upper(spec.label)}` : '';
   const load = async (key: FaceKey) => {
-    const face = await faces(key);
+    const face = await faces(key, words);
     loaded.set(fontFile(key, 'latin'), face);
     return face;
   };
-  const upper = (s: string) => s.toLocaleUpperCase('en');
-
   if (spec.kind === 'private') {
     const t = PRIVATE_THEME;
     const labelKey = nearestFace(t.body, 500, 'normal');
@@ -266,7 +277,7 @@ export async function layoutCard(
   let size = TITLE_SIZES[TITLE_SIZES.length - 1] ?? 52;
   let lines: string[] = [];
   for (const s of TITLE_SIZES) {
-    lines = wrap(tf, spec.title, s, TEXT_WIDTH);
+    lines = wrapText(tf, spec.title, s, TEXT_WIDTH);
     size = s;
     if (lines.length <= 2 && lines.every((l) => measureText(tf, l, { size: s }) <= TEXT_WIDTH))
       break;

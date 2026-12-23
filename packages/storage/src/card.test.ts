@@ -21,7 +21,8 @@ import {
 import { FontError, measureText, readWoff, textParts, textPath, type Face } from './font';
 import { sharpCardRenderer } from './sharp';
 
-const require = createRequire(import.meta.url);
+// The server has every font a theme may use.
+const require = createRequire(new URL('../../../apps/server/package.json', import.meta.url));
 const fontsOf = (id: string) =>
   join(dirname(require.resolve(`@fontsource/${id}/package.json`)), 'files');
 const read = async (file: string) => {
@@ -93,7 +94,12 @@ describe('fonts', () => {
     expect(await faces(jost, 'Lisbon')).toHaveLength(2);
     const both = await faces(jost, 'Київ, Αθήνα, Đà Nẵng');
     expect(both.map((f) => f.name)).toEqual(
-      expect.arrayContaining(['jost-cyrillic-400-normal.woff', 'inter-greek-400-normal.woff']),
+      expect.arrayContaining([
+        'jost-cyrillic-400-normal.woff',
+        // Jost's Cyrillic is Russian: the Ukrainian ї is Inter's.
+        'inter-cyrillic-400-normal.woff',
+        'inter-greek-400-normal.woff',
+      ]),
     );
     for (const char of 'КиївΑθήναĐàẵ') expect(drawn(both, char), char).not.toBe('');
     expect(new Set([...'КиївΑθήν'].map((c) => drawn(both, c))).size).toBe(8);
@@ -113,6 +119,8 @@ describe('fonts', () => {
     }
     expect(measureText(face, 'A 🎉 B', at)).toBe(measureText(face, 'A B', at));
     expect(textPath(face, '夏祭り', at, 0, 40)).toBe('');
+    // A letter typed as two (e + accent) is drawn as the one it stands for.
+    expect(textPath(face, 'Cafe\u0301', at, 0, 40)).toBe(textPath(face, 'Café', at, 0, 40));
     // Spaces someone typed stay as they are.
     expect(measureText(face, 'A  B', at)).toBeGreaterThan(measureText(face, 'A B', at));
   });

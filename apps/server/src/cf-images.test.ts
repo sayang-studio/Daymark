@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 import { DEFAULT_THEME, THEMES } from '@daymark/core';
-import { ImageError, fontFile, woffFaces, type CardSpec, type FaceKey } from '@daymark/storage';
+import { ImageError, woffFaces, type CardSpec } from '@daymark/storage';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -62,7 +62,7 @@ describe('imagesPreparer', () => {
 describe('imagesCardRenderer', () => {
   const require = createRequire(import.meta.url);
   const faces = woffFaces(async (file) => {
-    const id = /^(.*?)-latin/.exec(file)?.[1] ?? '';
+    const id = /^(.*?)-(?:latin|greek|cyrillic|vietnamese)/.exec(file)?.[1] ?? '';
     const dir = join(dirname(require.resolve(`@fontsource/${id}/package.json`)), 'files');
     return new Uint8Array(await readFile(join(dir, file)));
   });
@@ -129,6 +129,18 @@ describe('imagesCardRenderer', () => {
       'text WINTER https://daymark.example/fonts/jost-latin-500-normal.woff2 22',
     );
     expect(ops.at(-1)).toBe('input0.output image/jpeg');
+  });
+
+  it('draws a name from the files that hold its letters, and leaves out an emoji', async () => {
+    const { images, ops } = painter();
+    const title = 'Łódź і Київ 🎉';
+    await imagesCardRenderer(images, faces, fontUrl)({ ...spec, title, focus: null }, null);
+    const drawn = ops.filter((op) => op.startsWith('text ') && op.includes('cormorant'));
+    const parts = drawn.map((op) => /^text (.*) https:\S*fonts\/(\S+) /.exec(op)?.slice(1));
+    expect(parts).toContainEqual(['Ł', 'cormorant-garamond-latin-ext-500-italic.woff2']);
+    expect(parts).toContainEqual(['і', 'cormorant-garamond-cyrillic-500-italic.woff2']);
+    expect(parts).toContainEqual(['Київ', 'cormorant-garamond-cyrillic-500-italic.woff2']);
+    expect(ops.join()).not.toContain('🎉');
   });
 
   it('paints the gradient when there is no photograph or the binding can’t read it', async () => {

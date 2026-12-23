@@ -90,3 +90,26 @@ export function fontStack(id: FontId): string {
 export function hasItalic(id: FontId): boolean {
   return FONTS[id].faces.some(([, style]) => style === 'italic');
 }
+
+/** The parts @fontsource cuts a font into. */
+export type FontSubset =
+  'latin' | 'latin-ext' | 'vietnamese' | 'greek' | 'greek-ext' | 'cyrillic' | 'cyrillic-ext';
+
+/**
+ * The alphabets beyond Latin that preview cards, prints and e-ink pictures can draw, each with the
+ * characters its files hold. The browser doesn't use them: it has fonts of its own to fall back on.
+ */
+export const OTHER_SUBSETS: readonly (readonly [FontSubset, RegExp])[] = [
+  ['vietnamese', /[\u1ea0-\u1ef9\u20ab]/],
+  ['greek', /[\u0370-\u03ff]/],
+  ['greek-ext', /[\u1f00-\u1fff]/],
+  ['cyrillic', /[\u0400-\u052f\u2116]/],
+  ['cyrillic-ext', /[\u0460-\u052f\u1c80-\u1c8a\ua640-\ua69f]/],
+];
+
+/** Whether a font is one for headlines (a serif) or for running words. */
+export const kindOf = (id: FontId): 'serif' | 'sans' =>
+  FONTS[id].fallback.endsWith(SERIF) ? 'serif' : 'sans';
+
+/** The font that stands in for an alphabet a font lacks; both have every one above. */
+export const STAND_IN: Record<'serif' | 'sans', FontId> = { serif: 'eb-garamond', sans: 'inter' };

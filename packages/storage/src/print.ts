@@ -7,7 +7,15 @@ import { hasItalic, type PaperSize, type Theme } from '@daymark/core';
 import { encode } from 'uqr';
 
 import { nearestFace, type FaceKey, type FaceLoader } from './card';
-import { measureText, segmentsPath, textOutline, type Face, type Segment } from './font';
+import {
+  fitText,
+  measureText,
+  segmentsPath,
+  textOutline,
+  wrapText,
+  type Face,
+  type Segment,
+} from './font';
 import { rectSegments, rgb, roundRectSegments, type Page, type PageItem } from './pdf';
 
 /** Paper sizes in points, portrait. */
@@ -162,55 +170,8 @@ export function shortUrl(url: string): string {
   }
 }
 
-/** Measures and sets words in the deck's faces, keeping each face once it is loaded. */
-function typesetter(faces: FaceLoader) {
-  const loaded = new Map<string, Face>();
-  const face = async (key: FaceKey) => {
-    const name = `${key.font}-${String(key.weight)}-${key.style}`;
-    let f = loaded.get(name);
-    if (!f) {
-      f = await faces(key);
-      loaded.set(name, f);
-    }
-    return f;
-  };
-  return {
-    face,
-    /** Cuts a line to fit `width`, at the last whole word that fits, else mid-word. */
-    fit(f: Face, text: string, size: number, tracking: number, width: number): string {
-      if (measureText(f, text, { size, tracking }) <= width) return text;
-      const words = text.split(' ');
-      while (words.length > 1) {
-        words.pop();
-        const cut = `${words.join(' ').replace(/[,.;:·-]+$/, '')}…`;
-        if (measureText(f, cut, { size, tracking }) <= width) return cut;
-      }
-      const chars = [...text];
-      while (chars.length > 1) {
-        chars.pop();
-        const cut = `${chars.join('').trimEnd()}…`;
-        if (measureText(f, cut, { size, tracking }) <= width) return cut;
-      }
-      return '…';
-    },
-    /** Words into lines of at most `width`. */
-    wrap(f: Face, text: string, size: number, width: number): string[] {
-      const lines: string[] = [];
-      let line = '';
-      for (const word of text.split(/\s+/).filter(Boolean)) {
-        const next = line ? `${line} ${word}` : word;
-        if (line && measureText(f, next, { size }) > width) {
-          lines.push(line);
-          line = word;
-        } else {
-          line = next;
-        }
-      }
-      if (line) lines.push(line);
-      return lines;
-    },
-  };
-}
+const fit = (f: Face, text: string, size: number, tracking: number, width: number) =>
+  fitText(f, text, { size, tracking }, width);
 
 type Faces = {
   label: FaceKey;
@@ -254,14 +215,15 @@ const glowItem = (
 
 /** Lays out the pages of a print. */
 export async function layoutPrint(spec: PrintSpec, faces: FaceLoader): Promise<Page[]> {
-  const t = typesetter(faces);
   const paper = PAPER[spec.size];
   const k = paper.width / PAPER.a4.width;
   const theme = spec.kind === 'advent' ? spec.theme : spec.moment.theme;
   const keys = themeFaces(theme);
+  const own = spec.kind === 'advent' ? spec.label : `${spec.moment.label} ${spec.moment.title}`;
+  const said = `${own} ${upper(own)}`;
   const colours = printColours(theme);
   const [labelFace, bodyFace, titleFace, dateFace, numberFace] = await Promise.all(
-    [keys.label, keys.body, keys.title, keys.date, keys.number].map((key) => t.face(key)),
+    [keys.label, keys.body, keys.title, keys.date, keys.number].map((key) => faces(key, said)),
   );
   const words = (
     f: Face,
@@ -305,7 +267,7 @@ export async function layoutPrint(spec: PrintSpec, faces: FaceLoader): Promise<P
     items.push(
       words(
         labelFace as Face,
-        t.fit(labelFace as Face, upper(m.label), labelSize, 0.28, textWidth),
+        fit(labelFace as Face, upper(m.label), labelSize, 0.28, textWidth),
         labelSize,
         m2,
         y,
@@ -317,12 +279,12 @@ export async function layoutPrint(spec: PrintSpec, faces: FaceLoader): Promise<P
     let lines: string[] = [];
     for (const s of [44, 38, 32, 28, 24].map((v) => v * k)) {
       size = s;
-      lines = t.wrap(titleFace as Face, m.title, s, textWidth);
+      lines = wrapText(titleFace as Face, m.title, s, textWidth);
       if (lines.length <= 2 && lines.every((l) => width(titleFace as Face, l, s) <= textWidth))
         break;
     }
     if (lines.length > 2) lines = [lines[0] ?? '', lines.slice(1).join(' ')];
-    lines = lines.map((l) => t.fit(titleFace as Face, l, size, 0, textWidth));
+    lines = lines.map((l) => fit(titleFace as Face, l, size, 0, textWidth));
     for (const line of lines) {
       y += size * 1.08;
       items.push(words(titleFace as Face, line, size, m2, y, colours.text));
@@ -338,7 +300,7 @@ export async function layoutPrint(spec: PrintSpec, faces: FaceLoader): Promise<P
     items.push(
       words(
         dateFace as Face,
-        t.fit(dateFace as Face, m.date, dateSize, 0, besideQr),
+        fit(dateFace as Face, m.date, dateSize, 0, besideQr),
         dateSize,
         m2,
         y,
@@ -351,7 +313,7 @@ export async function layoutPrint(spec: PrintSpec, faces: FaceLoader): Promise<P
       items.push(
         words(
           bodyFace as Face,
-          t.fit(bodyFace as Face, m.days, daysSize, 0, besideQr),
+          fit(bodyFace as Face, m.days, daysSize, 0, besideQr),
           daysSize,
           m2,
           y,
@@ -380,7 +342,7 @@ export async function layoutPrint(spec: PrintSpec, faces: FaceLoader): Promise<P
     items.push(
       words(
         bodyFace as Face,
-        t.fit(bodyFace as Face, shortUrl(m.url), urlSize, 0, besideQr),
+        fit(bodyFace as Face, shortUrl(m.url), urlSize, 0, besideQr),
         urlSize,
         m2,
         bottom,
@@ -416,18 +378,18 @@ export async function layoutPrint(spec: PrintSpec, faces: FaceLoader): Promise<P
     }
     const inner = cw - 2 * pad;
     const labelSize = 7 * k;
-    const label = t.fit(labelFace as Face, upper(m.label), labelSize, 0.28, inner);
+    const label = fit(labelFace as Face, upper(m.label), labelSize, 0.28, inner);
     let size = 16 * k;
     let lines: string[] = [];
     for (const s of [24, 21, 18, 16].map((v) => v * k)) {
       size = s;
-      lines = t.wrap(titleFace as Face, m.title, s, inner);
+      lines = wrapText(titleFace as Face, m.title, s, inner);
       if (lines.length <= 2 && lines.every((l) => width(titleFace as Face, l, s) <= inner)) break;
     }
     if (lines.length > 2) lines = [lines[0] ?? '', lines.slice(1).join(' ')];
-    lines = lines.map((l) => t.fit(titleFace as Face, l, size, 0, inner));
+    lines = lines.map((l) => fit(titleFace as Face, l, size, 0, inner));
     const dateSize = 10 * k;
-    const date = t.fit(dateFace as Face, m.date, dateSize, 0, inner);
+    const date = fit(dateFace as Face, m.date, dateSize, 0, inner);
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const x = c * cw + pad;
@@ -476,7 +438,7 @@ export async function layoutPrint(spec: PrintSpec, faces: FaceLoader): Promise<P
   const qr = Math.min(doorW, doorH) * 0.44;
   const numberSize = 28 * k;
   const labelSize = 9 * k;
-  const label = t.fit(labelFace as Face, upper(spec.label), labelSize, 0.28, paper.width - 2 * m2);
+  const label = fit(labelFace as Face, upper(spec.label), labelSize, 0.28, paper.width - 2 * m2);
   const title = 'Open a door each day';
   const titleSize = 26 * k;
   for (let first = 0; first < Math.max(1, spec.doors.length); first += perPage) {

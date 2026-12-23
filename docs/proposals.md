@@ -16,6 +16,19 @@ would do and why.
 
 ## Open
 
+### A darker top on the preview card and the embed
+
+From: the later-night batches, 2026-12-23
+
+Over a near-white photograph the deck's name at the top of the link preview card almost vanishes.
+Measured on a card with a plain near-white photo, the ink lies at 31% behind the name and the
+classic theme's label reads at about 1.6:1 (1.4 to 1.7 across the themes). The embed's
+scrim is lighter still (35% at the top, 5% a third of the way down), so its eyebrow has the same
+trouble when the embed is short. Two ways: hold the ink at about 60% behind the name and let it
+fade below, which darkens the top of every card, or lay a soft shadow of ink behind the words
+only, as the presentation does behind its timer. Either changes how cards look, so the canvas
+comes first. The M46 item waits on this.
+
 ## Turned down
 
 ### A public gallery of decks

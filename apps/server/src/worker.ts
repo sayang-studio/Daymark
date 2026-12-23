@@ -4,13 +4,7 @@
 // queries, sessions and rate limits behave as on one server.
 import { libraryHasKey, uploadKeysInUse, type Db } from '@daymark/db';
 import { openDurableDatabase } from '@daymark/db/durable';
-import {
-  fontFile,
-  r2Store,
-  woffFaces,
-  type ObjectStore,
-  type R2BucketLike,
-} from '@daymark/storage';
+import { r2Store, woffFaces, type ObjectStore, type R2BucketLike } from '@daymark/storage';
 import { DurableObject } from 'cloudflare:workers';
 
 import { createApp } from './app';
@@ -231,7 +225,7 @@ async function start(ctx: DurableObjectState, env: Env, undoable: Undoable) {
     renderCard: imagesCardRenderer(
       env.IMAGES,
       faces,
-      (face) => new URL(`/fonts/${fontFile(face, 'latin')}2`, config.baseUrl).href,
+      (file) => new URL(`/fonts/${file}2`, config.baseUrl).href,
     ),
     faces,
     photoKeys: config.photos,

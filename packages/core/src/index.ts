@@ -8,7 +8,17 @@ export { fillYears, nthTime, occurrence, startYearProblem, YEARS_TOKEN } from '.
 export * from './schema';
 
 export type { Font, FontId } from './fonts';
-export { BASE_FONTS, FONT_IDS, FONTS, fontStack, hasItalic } from './fonts';
+export {
+  BASE_FONTS,
+  FONT_IDS,
+  FONTS,
+  OTHER_SUBSETS,
+  STAND_IN,
+  fontStack,
+  hasItalic,
+  kindOf,
+} from './fonts';
+export type { FontSubset } from './fonts';
 export type { ThemePreset, ThemeTokens } from './themes';
 export { blend, contrastRatio, LOOK_KEYS, THEMES, themeFonts, themePreset } from './themes';
 
