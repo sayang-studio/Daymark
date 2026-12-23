@@ -45,6 +45,14 @@ wait for the canvas. Say which to draw:
 And one choice without a look: a copied deck keeps the original's guest book and guest photos
 switched on. Should a copy start with both off?
 
+### Connections
+
+From: the owner, in M30, 2026-12-05
+Size: L
+
+People you invite or collaborate with could become connections (followers), and an owner could
+share decks with them without a link. The owner wants this some day, not now.
+
 ## Turned down
 
 ### A public gallery of decks
