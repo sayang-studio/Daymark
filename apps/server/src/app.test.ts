@@ -1796,6 +1796,50 @@ describe('images', () => {
     expect((await app.request(`/media/${key}`)).status).toBe(404);
   });
 
+  it('shows the library without an account only where anyone may make one', async () => {
+    const added = await upload(admin, '/api/library', PNG, { collection: 'Winter', alt: 'Snow' });
+    const settings = (patch: unknown) => call(admin, 'PATCH', '/api/settings', patch);
+    const asked = async (path: string, method = 'GET') => {
+      const res = await app.request(path, { method, headers: { origin: BASE.origin } });
+      return { status: res.status, body: (await res.json()) as unknown };
+    };
+    const both = async () => [
+      (await asked('/api/library')).status,
+      (await asked('/api/library/collections')).status,
+    ];
+    // By invitation only, or once an admin approves: the library is for those let in.
+    expect(await both()).toEqual([401, 401]);
+    app = createApp({
+      db,
+      auth,
+      baseUrl: BASE,
+      mode: 'multi-user',
+      store: folderStore(mediaDir),
+      prepareImage,
+      mailer: { send: () => Promise.resolve() },
+    });
+    await settings({ registration: 'approval' });
+    expect(await both()).toEqual([401, 401]);
+
+    await settings({ registration: 'open' });
+    expect((await asked('/api/library')).body).toMatchObject([{ key: added.body.key }]);
+    expect((await asked('/api/library/collections')).body).toMatchObject([
+      { name: 'Winter', count: 1 },
+    ]);
+    // Reading only, and nothing else of the API.
+    expect((await asked('/api/library', 'POST')).status).toBe(401);
+    expect((await asked(`/api/library/${String(added.body.id)}`, 'DELETE')).status).toBe(401);
+    expect((await asked('/api/decks')).status).toBe(401);
+
+    await settings({ signUpDomains: ['example.com'] });
+    expect(await both()).toEqual([401, 401]);
+    await settings({
+      signUpDomains: [],
+      imageSources: { uploads: true, library: false, urls: true },
+    });
+    expect(await both()).toEqual([401, 401]);
+  });
+
   it('lets admins make, rename, order and empty collections, and move images in bulk', async () => {
     type Collection = { id: string; name: string; count: number; coverId: string | null };
     const make = async (name: string) =>

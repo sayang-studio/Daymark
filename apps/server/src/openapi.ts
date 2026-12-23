@@ -334,7 +334,7 @@ const ROUTES: Route[] = [
     tag: 'Image library',
     access: 'read',
     summary:
-      'Every image in the library every owner may pick from, by collection and in order. Put one on a moment as `{ "kind": "library", "key": … }`.',
+      'Every image in the library every owner may pick from, by collection and in order. Put one on a moment as `{ "kind": "library", "key": … }`. Where anyone may make an account, it answers without one too.',
     ok: {
       description: 'OK',
       content: { 'application/json': { schema: { type: 'array', items: ref('LibraryImage') } } },
@@ -345,7 +345,8 @@ const ROUTES: Route[] = [
     path: '/api/library/collections',
     tag: 'Image library',
     access: 'read',
-    summary: 'The library’s collections in order, each with its count and cover.',
+    summary:
+      'The library’s collections in order, each with its count and cover. Open to the same people as the images.',
     ok: {
       description: 'OK',
       content: {
