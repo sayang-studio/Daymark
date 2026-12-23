@@ -150,7 +150,14 @@ import { ADDRESS_RULES, PERSON_RULES, rateLimits, tooMany } from './limits';
 import { memberApi, requireRole } from './members';
 import { secretBox as makeSecretBox, tokenHasher, type SecretBox } from './secrets';
 import { checkImageSources, imageApi, imageSaver, mediaRoute, removeFiles } from './media';
-import { heldChange, moderationApi, quotaGuard, reportApi, usageApi } from './moderation';
+import {
+  heldChange,
+  moderationApi,
+  NEW_DECKS_AN_HOUR,
+  quotaGuard,
+  reportApi,
+  usageApi,
+} from './moderation';
 import { deckEventsLd } from './discover';
 import { deckVersion } from './kiosk';
 import { landingPage } from './landing';
@@ -399,8 +406,8 @@ export function createApp({
   const hashToken = tokenHasher(secret, oldSecrets);
   // The tries and mails routes hold back, counted in the database (M51).
   const limits = attemptLimiters(db, hashToken, now);
-  // Storage, decks, photographs and videos per person (M38).
-  const quotas = quotaGuard(db, store);
+  // Storage, decks, photographs and videos per person (M38), and how fast decks are made.
+  const quotas = quotaGuard(db, store, limits('new-deck', NEW_DECKS_AN_HOUR, 3600_000));
 
   /**
    * Who is asking, for rate limits: the connection's address, or behind a trusted proxy the

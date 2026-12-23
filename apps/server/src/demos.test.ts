@@ -54,7 +54,7 @@ const settings: InstanceSettings = {
   mcp: false,
   guestBooks: false,
   guestPhotos: false,
-  unlock: { on: false, storageMb: 1024 },
+  unlock: { on: false, storageMb: 1024, decks: 100 },
 };
 
 describe('demo decks', () => {

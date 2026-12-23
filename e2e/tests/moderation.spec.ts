@@ -140,3 +140,30 @@ test('quotas refuse a deck over the limit and show in the account', async ({
   expect(refused.status()).toBe(403);
   expect(await refused.json()).toMatchObject({ code: 'quota' });
 });
+
+test('the unlock gives more decks, and People counts against each person’s own limit', async ({
+  page,
+  fresh,
+  ada,
+}) => {
+  await makeAccount(ada, fresh, SAM);
+  await ada.updateSettings({ quotas: { storageMb: 30, decks: 20, photos: null, videos: null } });
+
+  await page.goto('/app/settings/limits');
+  const unlock = page.getByRole('region', { name: 'The unlock' });
+  await expect(unlock.getByLabel('Decks with the unlock')).toHaveValue('100');
+  await unlock.getByLabel('Sell the unlock').check();
+  await unlock.getByLabel('Decks with the unlock').fill('50');
+  await unlock.getByRole('button', { name: 'Save' }).click();
+  await expect(unlock.getByRole('button', { name: 'Save' })).toBeDisabled();
+  await page.reload();
+  await expect(unlock.getByLabel('Decks with the unlock')).toHaveValue('50');
+
+  await page.goto('/app/settings/people');
+  const row = page.getByRole('row', { name: new RegExp(SAM.name) });
+  await expect(row).toContainText('0 of 20');
+  await row.getByRole('button', { name: /^Actions for/ }).click();
+  await page.getByRole('button', { name: 'Give the unlock' }).click();
+  await expect(row).toContainText('0 of 50');
+  await expect(row).toContainText('of 1 GB');
+});

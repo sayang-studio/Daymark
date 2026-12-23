@@ -1,10 +1,16 @@
 // The one-time unlock (M52): more room and inviting to edit, only where an instance sells it.
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_SETTINGS, mayInviteEditors, quotasFor } from './index';
+import {
+  DEFAULT_SETTINGS,
+  InstanceSettingsSchema,
+  mayInviteEditors,
+  quotasFor,
+  unlockedDecks,
+} from './index';
 
 const quotas = { storageMb: 30, decks: null, photos: null, videos: null };
-const selling = { ...DEFAULT_SETTINGS, quotas, unlock: { on: true, storageMb: 1024 } };
+const selling = { ...DEFAULT_SETTINGS, quotas, unlock: { on: true, storageMb: 1024, decks: 100 } };
 
 describe('the unlock', () => {
   it('is off on a fresh instance, which limits nothing because of it', () => {
@@ -29,5 +35,30 @@ describe('the unlock', () => {
     expect(
       quotasFor({ ...selling, quotas: { ...quotas, storageMb: null } }, 'paid').storageMb,
     ).toBeNull();
+  });
+
+  it('gives the unlocked more decks, where decks are limited at all', () => {
+    const limited = { ...selling, quotas: { ...quotas, decks: 20 } };
+    expect(quotasFor(limited, null).decks).toBe(20);
+    expect(quotasFor(limited, 'paid').decks).toBe(100);
+    expect(quotasFor({ ...limited, quotas: { ...quotas, decks: 200 } }, 'paid').decks).toBe(200);
+    expect(quotasFor(selling, 'paid').decks).toBeNull();
+    expect(quotasFor({ ...limited, unlock: { ...limited.unlock, on: false } }, 'paid').decks).toBe(
+      20,
+    );
+    // Decks are limited on their own too, without a limit on storage.
+    const only = { ...limited, quotas: { ...quotas, storageMb: null, decks: 20 } };
+    expect(quotasFor(only, 'paid')).toMatchObject({ storageMb: null, decks: 100 });
+    expect(unlockedDecks(limited)).toBe(100);
+    expect(unlockedDecks(selling)).toBeNull();
+  });
+
+  it('reads settings saved before the unlock had decks', () => {
+    const before = { ...DEFAULT_SETTINGS, unlock: { on: true, storageMb: 2048 } };
+    expect(InstanceSettingsSchema.parse(before).unlock).toEqual({
+      on: true,
+      storageMb: 2048,
+      decks: 100,
+    });
   });
 });

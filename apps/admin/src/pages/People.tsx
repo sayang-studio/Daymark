@@ -1,8 +1,11 @@
 // The people screen for admins: everyone's accounts, invitations and second steps.
 import {
+  DEFAULT_SETTINGS,
   NO_QUOTAS,
   formatBytes,
   hasQuotas,
+  quotasFor,
+  type InstanceSettings,
   type Quotas,
   type Usage,
   type UserRole,
@@ -477,7 +480,7 @@ export function People({
   mail,
   providers = [],
   quotas = NO_QUOTAS,
-  unlocking = false,
+  unlock = DEFAULT_SETTINGS.unlock,
 }: {
   me: Me;
   single: boolean;
@@ -485,14 +488,16 @@ export function People({
   mail: boolean;
   /** The sign-in providers this Daymark has keys for (M35). */
   providers?: readonly Provider[];
-  /** Whether the unlock is sold here (M52), so admins can give it. */
-  unlocking?: boolean;
+  /** The unlock (M52): while it is sold, admins can give it, and it widens a person's limits. */
+  unlock?: InstanceSettings['unlock'];
   /** With any limit set (M38), each row shows what the person keeps against it. */
   quotas?: Quotas;
 }) {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [usage, setUsage] = useState<Record<string, Usage> | null>(null);
   const limited = hasQuotas(quotas);
+  const limitsOf = (p: Person) =>
+    p.role === 'admin' ? NO_QUOTAS : quotasFor({ quotas, unlock }, p.unlocked);
   const [invites, setInvites] = useState<Invitation[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<
@@ -634,13 +639,13 @@ export function People({
                     <SecondStepChip person={p} />
                   </td>
                   <td className="num wide-only nowrap">
-                    {limited && quotas.decks !== null && p.role !== 'admin'
-                      ? `${String(p.decks)} of ${String(quotas.decks)}`
-                      : p.decks}
+                    {limitsOf(p).decks === null
+                      ? p.decks
+                      : `${String(p.decks)} of ${String(limitsOf(p).decks)}`}
                   </td>
                   {limited && (
                     <td className="wide-only nowrap">
-                      {storageWords(usage?.[p.id], p.role === 'admin' ? null : quotas.storageMb)}
+                      {storageWords(usage?.[p.id], limitsOf(p).storageMb)}
                     </td>
                   )}
                   <td className="wide-only nowrap">{lastSeen(p.lastSignInAt)}</td>
@@ -648,7 +653,7 @@ export function People({
                     <PersonMenu
                       person={p}
                       self={p.id === me.id}
-                      unlocking={unlocking}
+                      unlocking={unlock.on}
                       onAction={(a) => void act(p, a)}
                     />
                   </td>
