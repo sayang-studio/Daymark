@@ -29,6 +29,22 @@ fade below, which darkens the top of every card, or lay a soft shadow of ink beh
 only, as the presentation does behind its timer. Either changes how cards look, so the canvas
 comes first. The M46 item waits on this.
 
+### Small things that need a yes to how they look
+
+From: the later-night batches, 2026-12-23
+
+Five items in M47's `## Later` are a few lines of code each, but add something people see, so they
+wait for the canvas. Say which to draw:
+
+1. The share dialog offers the free short link it names (“winter-2”) with one click.
+2. The share dialog shows the address of the deck's calendar feed.
+3. A moment in the editor gets a “Share” action, which opens the dialog with that moment chosen.
+4. A moment opened alone (`?alone`) gets a quiet “See the whole deck” link.
+5. A deck shown without a connection says “Offline”, and how old it is.
+
+And one choice without a look: a copied deck keeps the original's guest book and guest photos
+switched on. Should a copy start with both off?
+
 ## Turned down
 
 ### A public gallery of decks

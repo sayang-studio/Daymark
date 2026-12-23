@@ -546,6 +546,16 @@ export const webhooks = sqliteTable('webhooks', {
 });
 
 /**
+ * Reminders that failed (a mail or push service that was down), and when to try them again. Only
+ * which they were is kept: the words are worked out anew, so a moment moved meanwhile isn't
+ * announced for its old day. A programme item's aren't kept: “in 15 minutes” can't wait. `to` is `mail` or a push endpoint.
+ */
+export type ReminderRetry = {
+  at: number;
+  failed: { moment: string; instant: number; to: string[] }[];
+};
+
+/**
  * Reminders (M24). A member's row (`userId` set) holds their choice for every moment of a deck
  * (`eventId` null) or for one moment; a visitor's row (`userId` null) is one subscription by
  * mail (`email`) or by this device's notifications (`endpoint`, `p256dh`, `auth`), and holds no
@@ -574,6 +584,8 @@ export const reminders = sqliteTable(
     confirmed: integer('confirmed', { mode: 'boolean' }).notNull(),
     createdAt: createdAt(),
     checkedAt: integer('checked_at', { mode: 'timestamp_ms' }).notNull(),
+    /** What couldn't be sent in the last pass and is tried once more; null when nothing waits. */
+    retry: text('retry', { mode: 'json' }).$type<ReminderRetry>(),
   },
   (t) => [index('reminders_deck').on(t.deckId), index('reminders_user').on(t.userId)],
 );

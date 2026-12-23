@@ -78,6 +78,9 @@ function itemReminders(
   }));
 }
 
+/** A reminder due while the server was off longer than this isn't sent any more. */
+export const REMINDER_CATCH_UP_MS = 12 * 3_600_000;
+
 /** The calendar date `offset` before a `YYYY-MM-DD` date; a month back keeps the day if it can. */
 export function reminderDate(date: string, offset: ReminderOffset): string {
   if (offset === 'today') return date;

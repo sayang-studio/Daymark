@@ -98,6 +98,80 @@ describe('readImport: iCalendar', () => {
     expect(preview.candidates[2]?.note).toMatch(/not known/);
   });
 
+  it('finds the zone a file only defines by its hours', () => {
+    const zone = (tzid: string, ...parts: string[][]) =>
+      [
+        'BEGIN:VTIMEZONE',
+        `TZID:${tzid}`,
+        ...parts.flatMap(([kind = '', start = '', to = '', rule]) => [
+          `BEGIN:${kind}`,
+          `DTSTART:${start}`,
+          `TZOFFSETTO:${to}`,
+          ...(rule ? [`RRULE:FREQ=YEARLY;${rule}`] : []),
+          `END:${kind}`,
+        ]),
+        'END:VTIMEZONE',
+      ].join('\r\n');
+    const summer = 'BYDAY=-1SU;BYMONTH=3';
+    const winter = 'BYDAY=-1SU;BYMONTH=10';
+    const preview = readImport(
+      'ics',
+      ics(
+        zone(
+          'Customized Time Zone',
+          ['STANDARD', '16010101T030000', '+0100', winter],
+          ['DAYLIGHT', '16010101T020000', '+0200', summer],
+        ),
+        zone(
+          'Office',
+          ['DAYLIGHT', '20070311T020000', '-0400', 'BYDAY=2SU;BYMONTH=3'],
+          ['STANDARD', '20071104T020000', '-0500', 'BYDAY=1SU;BYMONTH=11'],
+        ),
+        // Escaped as text here, quoted on the event.
+        zone(
+          '(UTC+01:00) Amsterdam\\, Berlin',
+          ['STANDARD', '16010101T030000', '+0100', winter],
+          ['DAYLIGHT', '16010101T020000', '+0200', summer],
+        ),
+        // Only the part in force that day: nothing says what it is in winter.
+        zone('Summer only', ['DAYLIGHT', '20270328T020000', '+0200']),
+        zone('Fixed', ['STANDARD', '19700101T000000', '+0530']),
+        zone('Nowhere', ['STANDARD', '19700101T000000', '+0117']),
+        zone('Broken', ['STANDARD', '16010101T030000', 'x', 'BYDAY=9XX;BYMONTH=77']),
+        vevent('UID:1', 'SUMMARY:A', 'DTSTART;TZID=Customized Time Zone:20270701T100000'),
+        vevent('UID:2', 'SUMMARY:B', 'DTSTART;TZID=Office:20270702T100000'),
+        vevent('UID:3', 'SUMMARY:C', 'DTSTART;TZID=Fixed:20270703T100000'),
+        vevent('UID:4', 'SUMMARY:D', 'DTSTART;TZID=Nowhere:20270704T100000'),
+        vevent('UID:5', 'SUMMARY:E', 'DTSTART;TZID=Broken:20270705T100000'),
+        vevent(
+          'UID:6',
+          'SUMMARY:F',
+          'DTSTART;TZID="(UTC+01:00) Amsterdam, Berlin":20270706T100000',
+        ),
+        vevent('UID:7', 'SUMMARY:G', 'DTSTART;TZID=Summer only:20270707T100000'),
+      ),
+      opts,
+    );
+    expect(preview.candidates.map((c) => c.timeZone)).toEqual([
+      CPH,
+      'America/New_York',
+      'Asia/Kolkata',
+      CPH,
+      CPH,
+      CPH,
+      CPH,
+    ]);
+    expect(preview.candidates.map((c) => c.note)).toEqual([
+      'Time zone “Customized Time Zone” read as Europe/Copenhagen, which keeps the same hours',
+      'Time zone “Office” read as America/New_York, which keeps the same hours',
+      'Time zone “Fixed” read as Asia/Kolkata, which keeps the same hours',
+      expect.stringMatching(/not known/),
+      expect.stringMatching(/not known/),
+      expect.stringMatching(/Berlin” read as Europe\/Copenhagen/),
+      expect.stringMatching(/not known/),
+    ]);
+  });
+
   it('turns yearly and monthly rules into repeats and brings other rules in once', () => {
     const preview = readImport(
       'ics',

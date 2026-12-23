@@ -43,6 +43,7 @@ import { z } from 'zod';
 
 import { attemptLimiter } from './access';
 import {
+  EMAIL_CHANGED_PAGE,
   JOIN_ERRORS,
   PASSWORD_LINK_HOURS,
   SIGN_IN_PAGE,
@@ -558,7 +559,7 @@ export function accountApi({ db, auth, body, mailer, store, adminsOneAtATime }: 
     if (mailer && next !== me.email) {
       await auth.api.changeEmail({
         headers: c.req.raw.headers,
-        body: { newEmail: next, callbackURL: '/app/account' },
+        body: { newEmail: next, callbackURL: EMAIL_CHANGED_PAGE },
       });
       return c.json({ ...me, pendingEmail: next }, 202);
     }

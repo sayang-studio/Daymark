@@ -1,6 +1,7 @@
 // Queries for reminders: members' own, visitors' subscriptions and push devices.
 import {
   DEFAULT_REMINDER_TIME,
+  REMINDER_CATCH_UP_MS,
   type DeckReminders,
   type PushSubscriptionInput,
   type ReminderOffset,
@@ -9,7 +10,7 @@ import { and, count, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 
 import type { Db } from './db';
 import { reachDeck } from './members';
-import { decks, events, pushDevices, reminders, users } from './schema';
+import { decks, events, pushDevices, reminders, users, type ReminderRetry } from './schema';
 
 // Reminders (M24). Members choose their own reminders for decks they belong to; visitors of a
 // deck shared by link subscribe with the bell, by mail or this device's notifications. What is
@@ -17,6 +18,7 @@ import { decks, events, pushDevices, reminders, users } from './schema';
 // or when the deck stops being shared (docs/brief.md).
 
 export type ReminderRow = typeof reminders.$inferSelect;
+export type { ReminderRetry } from './schema';
 
 const newId = () => crypto.randomUUID();
 /** At most this many visitors' subscriptions per deck, so the bell can't fill the database. */
@@ -58,12 +60,18 @@ const memberRow = (userId: string, deckId: string, eventId: string | null) =>
   );
 
 // A changed choice keeps its row's mark (at most ten minutes back), so a reminder due but not yet
-// sent when someone saves still goes out, and nothing older is sent again.
+// sent when someone saves still goes out, and nothing older is sent again. One that failed and waits for
+// its second try is kept too.
 const REMARK_MS = 10 * 60 * 1000;
-function keptMark(db: Db, where: ReturnType<typeof memberRow>, now: Date): Date {
-  const old = db.select({ at: reminders.checkedAt }).from(reminders).where(where).get();
-  if (!old) return now;
-  return new Date(Math.min(now.getTime(), Math.max(old.at.getTime(), now.getTime() - REMARK_MS)));
+function keptMark(db: Db, where: ReturnType<typeof memberRow>, now: Date) {
+  const old = db
+    .select({ at: reminders.checkedAt, retry: reminders.retry })
+    .from(reminders)
+    .where(where)
+    .get();
+  if (!old) return { checkedAt: now, retry: null };
+  const at = Math.min(now.getTime(), Math.max(old.at.getTime(), now.getTime() - REMARK_MS));
+  return { checkedAt: new Date(at), retry: old.retry };
 }
 
 /**
@@ -95,7 +103,7 @@ export function setDeckReminders(
         byMail: prefs.mail,
         byPush: prefs.push,
         confirmed: true,
-        checkedAt: mark,
+        ...mark,
       })
       .run();
   });
@@ -139,7 +147,7 @@ export function setMomentReminders(
         byMail: false,
         byPush: false,
         confirmed: true,
-        checkedAt: mark,
+        ...mark,
       })
       .run();
   });
@@ -339,6 +347,15 @@ export function cleanUpReminders(db: Db, now: Date): void {
       ),
     )
     .run();
+  // What waits for a second try holds a device's address: no longer than it could still be sent,
+  // also where nothing looks at it again (an archived deck).
+  const stale = now.getTime() - REMINDER_CATCH_UP_MS;
+  db.update(reminders)
+    .set({ retry: null })
+    .where(
+      and(isNotNull(reminders.retry), sql`json_extract(${reminders.retry}, '$.at') < ${stale}`),
+    )
+    .run();
   forgetLostSubscribers(db);
 }
 
@@ -381,6 +398,11 @@ export function activeReminders(db: Db): ReminderRow[] {
 /** Moves a subscription's mark on: reminders up to `at` have been sent. */
 export function markReminderChecked(db: Db, id: string, at: Date): void {
   db.update(reminders).set({ checkedAt: at }).where(eq(reminders.id, id)).run();
+}
+
+/** Keeps what couldn't be sent for one more try, or forgets it (`null`). */
+export function setReminderRetry(db: Db, id: string, retry: ReminderRetry | null): void {
+  db.update(reminders).set({ retry }).where(eq(reminders.id, id)).run();
 }
 
 /** A member's address and whether they are disabled, for sending them mail. */

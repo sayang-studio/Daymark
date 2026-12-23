@@ -123,7 +123,8 @@ The schemas live in `packages/core/src/schema.ts`; `packages/db` stores the same
 - **Reminder** (`reminders`, M24): a deck, optionally one moment, and either a member (`userId`:
   their choice for the deck, or for one moment, overriding it) or a visitor (an email address, or a
   push address with its two keys, the auth secret sealed (M42), and whether a mailed one is confirmed); the offsets, the local time
-  and, for members, mail and push; and the time up to which reminders were sent (`checkedAt`).
+  and, for members, mail and push; and the time up to which reminders were sent (`checkedAt`). What a mail or push service couldn't
+  take waits in `retry` for one more try.
 - **Guest post** (`guest_posts`, M32): something a signed-in guest left on a moment (`kind`:
   `greeting`, or `photo` from M33 with its stored `photo` key and size), its deck, moment and
   writer, the text (a photo's line), its `status` (`pending` | `approved` | `hidden`) and who

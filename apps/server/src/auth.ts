@@ -14,6 +14,7 @@ import {
   countAdmins,
   countUsers,
   emailConfirmed,
+  emailTaken,
   endAppSignIns,
   findUserIdByEmail,
   getUser,
@@ -79,6 +80,9 @@ export const JOIN_ERRORS = {
   confirm: 'EMAIL_NOT_CONFIRMED',
   approval: 'AWAITING_APPROVAL',
 } as const;
+
+/** Where the link sent to a new address leads (M46); `error` is added when it didn't apply. */
+export const EMAIL_CHANGED_PAGE = '/app/account?email=changed';
 
 /** The paths Better Auth makes accounts on for people who join on their own (M35). */
 const ADMIN_CREATE = '/admin/create-user';
@@ -618,12 +622,16 @@ export function createAuth({
         update: {
           // Opening the link sent to a new address proves it (M46): Better Auth would carry over
           // an unconfirmed old address's state, and password links go only to confirmed ones.
-          before: (data, ctx) =>
-            Promise.resolve(
-              ctx?.path === '/verify-email' && typeof data.email === 'string'
-                ? { data: { ...data, emailVerified: true } }
-                : { data },
-            ),
+          before: (data, ctx) => {
+            if (ctx?.path !== '/verify-email' || typeof data.email !== 'string') {
+              return Promise.resolve({ data });
+            }
+            // Someone else may have taken the address since the link was sent.
+            if (emailTaken(db, data.email)) {
+              throw ctx.redirect(`${EMAIL_CHANGED_PAGE}&error=EMAIL_TAKEN`);
+            }
+            return Promise.resolve({ data: { ...data, emailVerified: true } });
+          },
           // However the address got confirmed (the mailed link, a sign-in link, a provider that
           // vouches for it), the account no longer waits for it.
           after: (user) => {
