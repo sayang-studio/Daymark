@@ -52,13 +52,13 @@ async function signingKey(pem: string): Promise<SigningKey> {
 
 /** Reads `DAYMARK_PLAY_SERVICE_ACCOUNT`, the JSON key Google Cloud gives a service account. */
 export function parseServiceAccount(json: string): { clientEmail: string; privateKey: string } {
-  let parsed: { client_email?: unknown; private_key?: unknown };
+  let parsed: { client_email?: unknown; private_key?: unknown } | null;
   try {
     parsed = JSON.parse(json) as typeof parsed;
   } catch {
     throw new Error('DAYMARK_PLAY_SERVICE_ACCOUNT must be the service account’s JSON key');
   }
-  if (typeof parsed.client_email !== 'string' || typeof parsed.private_key !== 'string') {
+  if (typeof parsed?.client_email !== 'string' || typeof parsed.private_key !== 'string') {
     throw new Error('DAYMARK_PLAY_SERVICE_ACCOUNT needs client_email and private_key');
   }
   return { clientEmail: parsed.client_email, privateKey: parsed.private_key };

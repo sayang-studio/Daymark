@@ -317,10 +317,10 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     .toLowerCase()
     .split(/[\s,]+/)
     .filter(Boolean);
-  const unknown = off.find((name) => !(PROVIDERS as readonly string[]).includes(name));
+  const unknown = off.some((name) => !(PROVIDERS as readonly string[]).includes(name));
   if (unknown) {
     throw new Error(
-      `Daymark can’t start: DAYMARK_PROVIDERS_OFF names “${unknown}”; use ${PROVIDERS.join(', ')}.`,
+      `Daymark can’t start: DAYMARK_PROVIDERS_OFF names a provider it doesn’t know; use ${PROVIDERS.join(', ')}.`,
     );
   }
   for (const provider of PROVIDERS) {
