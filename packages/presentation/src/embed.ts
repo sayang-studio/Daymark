@@ -5,7 +5,7 @@ import type { EmbedOptions, PresentedEvent, PresentedImage } from '@daymark/core
 import { revealedOn } from '@daymark/core/reveal';
 import { countdown } from '@daymark/core/time';
 
-import { arrivedAgo, formatDate, formatWhen } from './format';
+import { agoWords, arrivedAgo, formatDate, formatWhen } from './format';
 import {
   counterHtml,
   dayData,
@@ -102,8 +102,8 @@ ${counterHtml(event, now)}
 <p class="dm-when"><time datetime="${new Date(event.instant).toISOString()}">${esc(formatWhen(event.instant, event.timeZone))}</time></p>
 </div>
 <div class="dm-arrival">
-<p class="dm-arrived">${event.covered ? 'Opening…' : words(event, 'arrivalText', 'It’s here')}</p>
-${event.covered ? '' : `<p class="dm-since"><span data-since>${esc(arrivedAgo(event.instant, now))}</span> · <span data-date>${esc(formatDate(event.instant, event.timeZone))}</span></p>`}
+<p class="dm-arrived">${event.covered ? 'Opening…' : event.memory ? esc(agoWords(event.memory.days)) : words(event, 'arrivalText', 'It’s here')}</p>
+${event.covered ? '' : `<p class="dm-since">${event.memory ? '' : `<span data-since>${esc(arrivedAgo(event.instant, now))}</span> · `}<span data-date>${esc(formatDate(event.instant, event.timeZone))}</span></p>`}
 </div>
 ${dayHtml(event, now)}
 <p class="dm-embed-foot"><a class="dm-embed-open" href="${esc(href)}" target="_blank" rel="noopener">Open the countdown${NEW_TAB}</a>${credit}</p>

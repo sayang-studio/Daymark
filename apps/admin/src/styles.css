@@ -2663,7 +2663,8 @@ textarea.field {
     margin: 12px 12px 0;
   }
   .when-cols {
-    grid-template-columns: 1fr 1fr;
+    /* 0, not the fields' own width: iOS draws dates and times wider than half a phone. */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: 10px;
   }
   .when-cols .when-zone {

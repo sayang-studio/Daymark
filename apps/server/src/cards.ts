@@ -10,6 +10,7 @@ import {
   type PresentedDeck,
   type PresentedEvent,
 } from '@daymark/core';
+import { agoWords } from '@daymark/presentation';
 import { variantKey, type CardRenderer, type CardSpec, type ObjectStore } from '@daymark/storage';
 
 /** What a card shows, and the stored photograph it is painted on. */
@@ -42,13 +43,19 @@ export function cardInput(
   );
   const source = photo?.source;
   const fallback = themePreset('classic').tokens;
+  const date = event ? longDate(event.instant, event.timeZone) : null;
+  // A memory (M26) says how long ago its day was, as the deck does.
+  const when = event?.memory
+    ? agoWords(event.memory.days)
+    : event && whenWords(event.instant, event.timeZone, now);
   return {
     spec: {
       kind: 'moment',
       label: event ? presented.name : 'Daymark',
       title: event ? event.headline : presented.name,
-      when: event ? whenWords(event.instant, event.timeZone, now) : null,
-      date: event ? longDate(event.instant, event.timeZone) : null,
+      when,
+      // Once past, the words may be the date already.
+      date: date === when ? null : date,
       theme: {
         ink: theme?.ink ?? fallback.ink,
         accent: theme?.accent ?? fallback.accent,

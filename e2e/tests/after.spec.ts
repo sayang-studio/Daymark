@@ -142,7 +142,8 @@ test('a year in review gathers the year’s memories into a new private deck', a
   });
   await page.clock.setFixedTime(new Date('2026-12-05T12:00:00Z'));
   await page.goto('/app/archive');
-  await page.getByLabel('Year', { exact: true }).selectOption('2024');
+  // Every year with memories is offered, with how many it has.
+  await page.getByLabel('Year', { exact: true }).selectOption({ label: '2024, 1 memory' });
   await page.getByRole('button', { name: 'Make the deck' }).click();
   await expect(page.locator('.editor-title .name')).toHaveText('2024 in memories');
   await expect(

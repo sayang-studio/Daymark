@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CACHES,
+  DECK_HEADER,
   KEEP_HEADER,
   MAX_MEDIA,
   MOMENT_GONE,
@@ -316,5 +317,27 @@ describe('offlineWorker', () => {
     await caches.open(CACHES.pages);
     await worker.cleanup();
     expect([...stores.keys()]).toEqual(['someone-else', CACHES.pages]);
+  });
+});
+
+describe('a deck kept by its id and by its short link', () => {
+  const page = (body: string) => () =>
+    new Response(body, {
+      headers: { [KEEP_HEADER]: 'keep', [DECK_HEADER]: 'd1' },
+    });
+
+  it('goes from both when either says it is no longer shared', async () => {
+    const { worker, net, urls } = setup();
+    net.routes.set(`${ORIGIN}/d/d1`, page('by id'));
+    net.routes.set(`${ORIGIN}/d/lisbon`, page('by link'));
+    net.routes.set(`${ORIGIN}/d/lisbon/m1`, page('a moment'));
+    net.routes.set(`${ORIGIN}/d/other`, deckPage('another deck'));
+    for (const path of ['/d/d1', '/d/lisbon', '/d/lisbon/m1', '/d/other']) {
+      await worker.respond(navigate(path));
+    }
+    expect(urls(CACHES.pages)).toHaveLength(4);
+    net.routes.set(`${ORIGIN}/d/lisbon`, missing);
+    await worker.respond(navigate('/d/lisbon'));
+    expect(urls(CACHES.pages)).toEqual([`${ORIGIN}/d/other`]);
   });
 });

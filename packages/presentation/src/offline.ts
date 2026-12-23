@@ -15,9 +15,9 @@
 // - Scripts, fonts and photographs are stored only for a kept page (the page lists them after it
 //   loads); the worker then answers them from its cache first.
 
-import { KEEP_HEADER, MOMENT_GONE, SAVE_HEADER } from './names';
+import { DECK_HEADER, KEEP_HEADER, MOMENT_GONE, SAVE_HEADER } from './names';
 
-export { KEEP_HEADER, MOMENT_GONE, SAVE_HEADER, SW_PATH, SW_SCOPE } from './names';
+export { DECK_HEADER, KEEP_HEADER, MOMENT_GONE, SAVE_HEADER, SW_PATH, SW_SCOPE } from './names';
 
 const VERSION = 'v1';
 export const CACHES = {
@@ -120,13 +120,24 @@ export function offlineWorker({
     for (const old of keys.slice(0, Math.max(0, keys.length - max))) await cache.delete(old);
   };
 
-  /** Removes every kept page of the deck `url` belongs to. */
+  /**
+   * Removes every kept page of the deck `url` belongs to, also those kept under its other address:
+   * a deck opens by its id and by its short link, and each kept page says which deck it is of.
+   */
   const dropDeck = async (url: URL) => {
     const deck = deckOf(url);
     if (!deck) return;
     const pages = await caches.open(CACHES.pages);
-    for (const request of await pages.keys()) {
-      if (deckOf(new URL(request.url)) === deck) await pages.delete(request);
+    const kept = await Promise.all(
+      (await pages.keys()).map(async (request) => ({
+        request,
+        here: deckOf(new URL(request.url)) === deck,
+        id: (await pages.match(request))?.headers.get(DECK_HEADER) ?? null,
+      })),
+    );
+    const ids = new Set(kept.filter((k) => k.here && k.id).map((k) => k.id));
+    for (const { request, here, id } of kept) {
+      if (here || ids.has(id)) await pages.delete(request);
     }
   };
 

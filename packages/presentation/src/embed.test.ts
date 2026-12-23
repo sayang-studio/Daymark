@@ -138,6 +138,19 @@ describe('renderEmbed', () => {
   });
 });
 
+describe('a memory in an embed (M26)', () => {
+  it('says how long ago its day was, as the deck does', () => {
+    const html = renderEmbed(
+      { ...event, past: true, memory: { days: 40, note: 'What a night', photos: 3 } },
+      { ...options, now: event.instant + 40 * 86_400_000 },
+    );
+    expect(html).toContain('<p class="dm-arrived">40 days ago</p>');
+    expect(html).toContain('<span data-date>Sun 14 Mar 2027</span>');
+    expect(html).not.toContain('Tonight');
+    expect(html).not.toContain('data-since');
+  });
+});
+
 describe('renderEmbedMissing', () => {
   it('says only that the countdown isn’t available', () => {
     const html = renderEmbedMissing({ size: 'square', style: 'light' });

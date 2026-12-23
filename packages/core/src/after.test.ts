@@ -8,6 +8,7 @@ import {
   daysSince,
   hasArrived,
   isPast,
+  memoryYears,
   momentYear,
 } from './after';
 import { displayOrder, presentDeck } from './deck';
@@ -17,6 +18,31 @@ import { DEFAULT_SETTINGS } from './schema';
 import { zonedToInstant } from './time';
 
 const at = (local: string, zone = 'Europe/Copenhagen') => zonedToInstant(local, zone);
+
+describe('memoryYears', () => {
+  it('counts the memories a year in review would hold, newest year first', () => {
+    const now = at('2027-01-10T12:00');
+    const on = (localDateTime: string, more = {}) =>
+      sampleEvent({ localDateTime, timeZone: 'Europe/Copenhagen', ...more });
+    const owned = sampleDeck({
+      afterDay: 'memories',
+      events: [
+        on('2026-06-01T10:00'),
+        on('2026-07-01T10:00'),
+        on('2021-05-05T10:00'),
+        on('2026-08-01T10:00', { visible: false }),
+        on('2027-03-01T10:00'),
+      ],
+    });
+    // Without memories turned on, only a moment with one of its own is a memory.
+    const kept = sampleDeck({ afterDay: 'keep', events: [on('2023-02-02T10:00')] });
+    expect(memoryYears([owned, kept], now)).toEqual([
+      { year: 2026, count: 2 },
+      { year: 2021, count: 1 },
+    ]);
+    expect(memoryYears([], now)).toEqual([]);
+  });
+});
 
 describe('dayOver and isPast', () => {
   const trip = sampleEvent({ localDateTime: '2026-10-25T08:00', timeZone: 'Europe/Copenhagen' });

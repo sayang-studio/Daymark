@@ -71,3 +71,20 @@ export function momentYear(event: Pick<DeckEvent, 'localDateTime'>): number {
 export function opensToVisitors(deck: Pick<Deck, 'enabled' | 'archived'>): boolean {
   return deck.enabled && (deck.archived?.link ?? true);
 }
+
+/** The years a year in review can be made of, newest first, with how many memories each holds. */
+export function memoryYears(
+  decks: readonly Pick<Deck, 'events' | 'afterDay'>[],
+  now: number,
+): { year: number; count: number }[] {
+  const counts = new Map<number, number>();
+  for (const deck of decks) {
+    for (const event of deck.events) {
+      if (!event.visible || afterDayShow(event, deck.afterDay ?? 'keep', now) !== 'memory')
+        continue;
+      const year = momentYear(event);
+      counts.set(year, (counts.get(year) ?? 0) + 1);
+    }
+  }
+  return [...counts].map(([year, count]) => ({ year, count })).sort((a, b) => b.year - a.year);
+}
