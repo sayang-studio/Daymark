@@ -159,7 +159,7 @@ admin may make it **Open** (anyone may make an account) or **With approval** (an
 an admin approves them in People), and may limit it to some email domains. Everyone who joins by
 themselves confirms their address by a link in the mail before the account works, and so does
 someone who makes an account from a deck's one-time link; an admin's invitations need no
-confirmation. A deck link made by someone who isn't an admin also keeps to the email domains and
+confirmation. An account nobody confirmed within a week is deleted; the address can sign up again. A deck link made by someone who isn't an admin also keeps to the email domains and
 the approval you set. An owner who adds someone to a deck by email sends them an invitation
 they accept, whether or not they have an account, 30 a day at most unless they are an admin;
 without mail the owner gets the link to send. Without mail, people join by invitation only. With mail, the sign-in screen
