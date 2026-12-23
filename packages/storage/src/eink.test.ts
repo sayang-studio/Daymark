@@ -9,9 +9,10 @@ import { describe, expect, it } from 'vitest';
 import { woffFaces } from './card';
 import { einkPng, pathEdges, rasterise } from './eink';
 
-const require = createRequire(import.meta.url);
+// The server has every font a theme may use.
+const require = createRequire(new URL('../../../apps/server/package.json', import.meta.url));
 const read = async (file: string) => {
-  const id = /^(.*?)-latin/.exec(file)?.[1] ?? '';
+  const id = /^(.*?)-(?:latin|greek|cyrillic|vietnamese)/.exec(file)?.[1] ?? '';
   try {
     const dir = join(dirname(require.resolve(`@fontsource/${id}/package.json`)), 'files');
     return new Uint8Array(await readFile(join(dir, file)));
@@ -60,6 +61,17 @@ describe('einkPng', () => {
     const dark = data.filter((v) => v < 128).length;
     expect(dark / data.length).toBeGreaterThan(0.03);
     expect(dark / data.length).toBeLessThan(0.5);
+  });
+
+  it('draws the title and the deck’s name in another alphabet', async () => {
+    const plain = await einkPng(faces, { ...spec, title: '', label: '' }, 400, 300);
+    for (const words of [
+      { title: 'Αθήνα', label: '' },
+      { title: '', label: 'Київ' },
+    ]) {
+      const picture = await einkPng(faces, { ...spec, ...words }, 400, 300);
+      expect(Buffer.from(picture).equals(Buffer.from(plain))).toBe(false);
+    }
   });
 
   it('fits a tall frame and long words', async () => {

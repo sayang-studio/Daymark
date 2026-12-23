@@ -257,9 +257,19 @@ function glyphs(face: Face, text: string): Drawn[] {
   const out: Drawn[] = [];
   let gap = false;
   const isSpace = (d: Drawn | undefined) => !d || /\s/.test(d.char);
-  for (const char of text.normalize('NFC')) {
-    const cp = char.codePointAt(0) ?? 0;
-    const file = face.find((f) => f.glyphFor(cp));
+  for (const typed of text.normalize('NFC')) {
+    let char = typed;
+    let cp = char.codePointAt(0) ?? 0;
+    const has = (f: FontFile | undefined) => !!f?.glyphFor(cp);
+    // An accent on its own comes from its letter's file, where that has it.
+    const before = /\p{M}/u.test(char) ? out.at(-1)?.file : undefined;
+    let file = has(before) ? before : face.find(has);
+    if (!file && /\s/.test(char)) {
+      // A tab, or a kind of space the font lacks.
+      char = ' ';
+      cp = 32;
+      file = face.find(has);
+    }
     if (!file) {
       gap = true;
       continue;
@@ -316,14 +326,18 @@ export function measureText(face: Face, text: string, { size, tracking = 0 }: Te
 
 /** Cuts a line to fit `width`, ending it with an ellipsis: after a whole word, else inside one. */
 export function fitText(face: Face, text: string, style: TextStyle, width: number): string {
-  if (measureText(face, text, style) <= width) return text;
-  const words = text.split(' ');
+  // Only what is drawn counts: an emoji leaves neither a space nor a word behind.
+  const drawn = glyphs(face, text)
+    .map((g) => g.char)
+    .join('');
+  if (measureText(face, drawn, style) <= width) return drawn;
+  const words = drawn.split(' ');
   while (words.length > 1) {
     words.pop();
     const cut = `${words.join(' ').replace(/[\s,.;:·-]+$/, '')}…`;
     if (cut.length > 1 && measureText(face, cut, style) <= width) return cut;
   }
-  const chars = [...text];
+  const chars = [...drawn];
   while (chars.length > 1) {
     chars.pop();
     const cut = `${chars.join('').trimEnd()}…`;

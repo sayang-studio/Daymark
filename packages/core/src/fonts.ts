@@ -100,7 +100,7 @@ export type FontSubset =
  * characters its files hold. The browser doesn't use them: it has fonts of its own to fall back on.
  */
 export const OTHER_SUBSETS: readonly (readonly [FontSubset, RegExp])[] = [
-  ['vietnamese', /[\u1ea0-\u1ef9\u20ab]/],
+  ['vietnamese', /[\u0128\u0129\u0168\u0169\u01a0\u01a1\u01af\u01b0\u1ea0-\u1ef9\u20ab]/],
   ['greek', /[\u0370-\u03ff]/],
   ['greek-ext', /[\u1f00-\u1fff]/],
   ['cyrillic', /[\u0400-\u052f\u2116]/],

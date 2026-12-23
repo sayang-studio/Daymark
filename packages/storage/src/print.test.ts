@@ -20,9 +20,10 @@ import {
 } from './print';
 import { sharpPhotoCutter } from './sharp';
 
-const require = createRequire(import.meta.url);
+// The server has every font a theme may use.
+const require = createRequire(new URL('../../../apps/server/package.json', import.meta.url));
 const faces = woffFaces(async (file) => {
-  const id = /^(.*?)-latin/.exec(file)?.[1] ?? '';
+  const id = /^(.*?)-(?:latin|greek|cyrillic|vietnamese)/.exec(file)?.[1] ?? '';
   try {
     const dir = join(dirname(require.resolve(`@fontsource/${id}/package.json`)), 'files');
     return new Uint8Array(await readFile(join(dir, file)));
@@ -109,6 +110,24 @@ describe('layoutPrint', () => {
     );
     expect(pages[0]?.items.some((i) => i.kind === 'image')).toBe(false);
     expect(pages[0]?.items.some((i) => i.kind === 'gradient')).toBe(true);
+  });
+
+  it('prints a deck in another alphabet, and a page for words it can’t draw', async () => {
+    const drawn = async (words: Partial<PrintMoment>) => {
+      const [page] = await layoutPrint(
+        { kind: 'poster', size: 'a4', moment: { ...moment, ...words }, photo: null },
+        faces,
+      );
+      return page ? { svg: pageSvg(page), page } : null;
+    };
+    const without = await drawn({ title: '', label: '' });
+    const title = await drawn({ title: 'Αθήνα', label: '' });
+    const label = await drawn({ title: '', label: 'Київ' });
+    for (const p of [title, label])
+      expect(p?.svg.length).toBeGreaterThan((without?.svg.length ?? 0) + 500);
+    const undrawn = await drawn({ title: '夏祭り', label: '🎉' });
+    const pdf = latin1(await pdfDocument(undrawn ? [undrawn.page] : [], 'Trip'));
+    expect(pdf).toContain('%PDF');
   });
 
   it('puts eight place cards on a sheet, with lines to cut along', async () => {

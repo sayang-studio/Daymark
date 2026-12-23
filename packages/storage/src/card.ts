@@ -77,34 +77,41 @@ export function woffFaces(read: (file: string) => Promise<Uint8Array | null>): F
     if (!found) {
       found = read(name).then(async (bytes) => {
         // Without its Latin file a face would set no words at all: fail rather than keep that.
-        if (!bytes && needed) throw new FontError(`No font file ${name}`);
-        // What isn't there may be next time.
-        if (!bytes) cache.delete(name);
+        // The folder itself may be missing for a moment, so what else wasn't there is forgotten.
+        if (!bytes && needed) {
+          cache.clear();
+          throw new FontError(`No font file ${name}`);
+        }
         return bytes ? { ...(await readWoff(bytes)), name } : null;
       });
+      // A failed read may work next time; a file that isn't there is remembered as such.
       found.catch(() => cache.delete(name));
       cache.set(name, found);
     }
     return found;
   };
-  /** The font's own file for an alphabet, and where that lacks a letter, a stand-in's. */
-  const other = async (face: FaceKey, subset: FontSubset, letters: string[]) => {
-    const own = await load(fontFile(face, subset));
-    if (own && letters.every((c) => own.glyphFor(c.codePointAt(0) ?? 0))) return [own];
-    const stand = nearestFace(STAND_IN[kindOf(face.font)], face.weight, face.style);
-    return [own, await load(fontFile(stand, subset))];
+  /** A face's Latin files, and those of the other alphabets the letters are from. */
+  const own = async (face: FaceKey, letters: readonly string[]) => {
+    const others = OTHER_SUBSETS.filter(([, has]) => letters.some((c) => has.test(c)));
+    const files = await Promise.all([
+      load(fontFile(face, 'latin'), true),
+      load(fontFile(face, 'latin-ext')),
+      ...others.map(([subset]) => load(fontFile(face, subset))),
+    ]);
+    return files.filter((f) => f !== null);
   };
   return async (face, text = '') => {
     const letters = [...new Set(text.normalize('NFC'))];
-    const files = await Promise.all([
-      load(fontFile(face, 'latin'), true).then((f) => [f]),
-      load(fontFile(face, 'latin-ext')).then((f) => [f]),
-      ...OTHER_SUBSETS.map(([subset, has]) => {
-        const its = letters.filter((c) => has.test(c));
-        return its.length > 0 ? other(face, subset, its) : [];
-      }),
-    ]);
-    return files.flat().filter((f) => f !== null);
+    const files = await own(face, letters);
+    // A letter the font lacks (Jost has no “ư” or “ə”) comes from a font of the same kind.
+    const lost = letters.filter(
+      (c) =>
+        /[\p{L}\p{M}\p{N}\p{P}\p{Sc}]/u.test(c) &&
+        !files.some((f) => f.glyphFor(c.codePointAt(0) ?? 0)),
+    );
+    if (lost.length === 0) return files;
+    const stand = nearestFace(STAND_IN[kindOf(face.font)], face.weight, face.style);
+    return [...files, ...(await own(stand, lost))];
   };
 }
 
