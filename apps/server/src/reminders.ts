@@ -534,12 +534,16 @@ export function visitorReminderApi({
       confirmed: false,
       now: t,
     });
-    if (!row) return c.json({ error: 'This deck can’t take more reminders' }, 409);
+    if (!row) {
+      await perAddress.release(email);
+      return c.json({ error: 'This deck can’t take more reminders' }, 409);
+    }
     const link = new URL(`/r/${await reminderLink(secret, row.id)}`, baseUrl).href;
     try {
       await mailer.send(confirmMail(input.email, deck.name, link));
     } catch {
       deleteReminder(db, row.id);
+      await perAddress.release(email);
       return c.json({ error: 'The mail couldn’t be sent. Try again later.' }, 502);
     }
     // The link stays in the mail: a page that knew it could start mail to any address.

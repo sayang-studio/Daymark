@@ -704,6 +704,22 @@ describe('the bell', () => {
     expect(mailed()).toHaveLength(4);
   });
 
+  it('doesn’t count a mail that couldn’t be sent against its address', async () => {
+    const d = await deck(ana);
+    const ask = () =>
+      call(`/api/public/decks/${d.id}/reminders`, {
+        method: 'POST',
+        json: { by: 'mail', email: 'visitor@example.com', offsets: ['week'], moment: null },
+      });
+    make({ mailer: { send: () => Promise.reject(new Error('The mail service is down')) } });
+    for (let i = 0; i < 3; i++) expect((await ask()).status).toBe(502);
+    clock += 61 * 60 * 1000;
+    make();
+    mails = [];
+    expect((await ask()).status).toBe(202);
+    expect(mails).toHaveLength(1);
+  });
+
   it('refuses reminders that have all passed', async () => {
     const d = await deck(ana);
     clock = Date.parse('2027-02-10T12:00:00Z');

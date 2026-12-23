@@ -263,7 +263,7 @@ const KEPT: readonly [string, string][] = [
   ],
   [
     'Tries and mails, counted',
-    'When someone tries a password, or asks for a mail to an address: how many times, under a code made from the network or the address, never either as it is. It counts for a day at most, and goes when a later one is counted.',
+    'When someone tries a password, or asks for a mail or a reminder: how many times, under a code made from the network, the address or the account, never any of them as it is. It counts for a day at most, and goes when a later one is counted.',
   ],
   [
     'What you leave on others’ decks',
