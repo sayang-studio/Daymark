@@ -691,7 +691,17 @@ describe('the bell', () => {
     for (let i = 1; i <= 5; i++) {
       expect(await ask(`203.0.113.${String(i)}`)).toEqual({ status: 202, body: { sent: true } });
     }
-    expect(mails.filter((m) => m.to === 'stranger@example.com')).toHaveLength(3);
+    const mailed = () => mails.filter((m) => m.to === 'stranger@example.com');
+    expect(mailed()).toHaveLength(3);
+
+    // The count is in the database: a server that starts again gives none back, a day does.
+    make();
+    clock += 23 * 3600_000;
+    await ask('203.0.113.6');
+    expect(mailed()).toHaveLength(3);
+    clock += 3600_000;
+    await ask('203.0.113.7');
+    expect(mailed()).toHaveLength(4);
   });
 
   it('refuses reminders that have all passed', async () => {

@@ -262,6 +262,10 @@ const KEPT: readonly [string, string][] = [
     'If you invite someone to a deck by email: their address, kept with the deck, and when you sent it, to limit how many invitations one person sends in a day.',
   ],
   [
+    'Tries and mails, counted',
+    'When someone tries a password, or asks for a mail to an address: how many times, under a code made from the network or the address, never either as it is. It counts for a day at most, and goes when a later one is counted.',
+  ],
+  [
     'What you leave on others’ decks',
     'Greetings, photographs and reactions in a guest book are shown to that deck’s members with your name, and are kept until you or the deck’s maker remove them.',
   ],

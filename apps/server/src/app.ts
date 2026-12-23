@@ -128,7 +128,7 @@ import {
 import {
   UNLOCK_SECONDS,
   addressKey,
-  attemptLimiter,
+  attemptLimiters,
   hashPassword,
   unlockCookieName,
   unlockToken,
@@ -396,6 +396,8 @@ export function createApp({
   const app = new Hono<Env>();
   // Tokens and invitation links are stored as a peppered hash (M42).
   const hashToken = tokenHasher(secret, oldSecrets);
+  // The tries and mails routes hold back, counted in the database (M51).
+  const limits = attemptLimiters(db, hashToken, now);
   // Storage, decks, photographs and videos per person (M38).
   const quotas = quotaGuard(db, store);
 
@@ -1221,7 +1223,7 @@ export function createApp({
 
   // The gate's form. Wrong passwords are counted per visitor and deck; the right one sets a
   // cookie for this deck alone, valid until the password changes.
-  const attempts = attemptLimiter();
+  const attempts = limits('deck-password');
   // Each check costs scrypt's memory and time; only a few run at once.
   let verifying = 0;
   const MAX_VERIFYING = 8;
@@ -1244,10 +1246,9 @@ export function createApp({
     }
     const who = `${addressKey(visitorIp(c))}|${deck.id}`;
     // Counted before checking, so parallel guesses can't slip past the limit.
-    if (attempts.blocked(who) || verifying >= MAX_VERIFYING) {
+    if (verifying >= MAX_VERIFYING || !(await attempts.take(who))) {
       return gate(c, found, 'Too many tries. Wait a quarter of an hour and try again.', 429);
     }
-    attempts.fail(who);
     const form = await c.req.parseBody().catch(() => ({}) as Record<string, unknown>);
     const password = typeof form.password === 'string' ? form.password.slice(0, 128) : '';
     const wrong = () =>
@@ -1256,7 +1257,7 @@ export function createApp({
     verifying++;
     const right = await verifyPassword(password, found.passwordHash).finally(() => verifying--);
     if (!right) return wrong();
-    attempts.clear(who);
+    await attempts.clear(who);
     // A hash from before 1.0 moves up to today's cost now that the password is known (M46); it
     // keeps its salt, so cookies signed since 1.0 stay good; older ones (signed over the whole
     // hash) ask for the password once more. A failed save waits for the next one.
@@ -1410,6 +1411,7 @@ export function createApp({
   const people: PeopleOptions = {
     db,
     hashToken,
+    limits,
     auth,
     baseUrl,
     mode,
@@ -1426,7 +1428,7 @@ export function createApp({
   // Reminders (M24): the bell's subscriptions and the page every reminder links to.
   if (vapid) {
     const reminderOptions = { db, baseUrl, now, mailer, vapid, secret, box, body };
-    app.route('/api/public', visitorReminderApi({ ...reminderOptions, visitorIp }));
+    app.route('/api/public', visitorReminderApi({ ...reminderOptions, limits, visitorIp }));
     app.route('/', reminderPages({ db, baseUrl, now, secret, assets }));
   }
 
@@ -1444,37 +1446,39 @@ export function createApp({
   // it was sent one that still works, unless it was used; each kind counts alone. What wasn't
   // accepted isn't counted. Past the cap the answer looks the same and nothing is sent. Sign-up isn't counted here: refusing one would leave an
   // earlier, unconfirmed sign-up by someone else in place of the address owner's.
-  const linkMails = attemptLimiter(3, MAGIC_LINK_MINUTES * 60_000, now);
+  const linkMails = limits('link-mail', 3, MAGIC_LINK_MINUTES * 60_000);
   const sendLink = async (
     kind: 'sign-in' | 'confirm',
     email: string,
     send: () => Promise<Response>,
   ) => {
     const address = `${kind}:${email.trim().toLowerCase()}`;
-    if (linkMails.blocked(address)) return Response.json({ status: true });
-    linkMails.fail(address);
+    if (!(await linkMails.take(address))) return Response.json({ status: true });
     const res = await send();
-    if (!res.ok) linkMails.release(address);
+    if (!res.ok) await linkMails.release(address);
     return res;
   };
 
   // Asking for a password link by mail works only when mail is configured; the link always opens
   // the management app, whatever the request names.
   // An address gets a few password links an hour, however many places ask (the limit per
-  // IP Better Auth keeps stays too); past that the answer looks the same and sends nothing.
-  const resetMails = attemptLimiter(3, 3600_000);
+  // IP Better Auth keeps stays too); past that the answer looks the same and sends nothing. A
+  // stranger may ask for all of them, but each went to the address and works for a day. What
+  // Better Auth refuses isn't counted.
+  const resetMails = limits('password-mail', 3, 3600_000);
   app.post('/api/auth/request-password-reset', async (c) => {
     if (!mailer) return c.json({ error: 'Not found' }, 404);
     const { email } = await body(c, z.object({ email: z.email().max(254) }));
     const address = email.trim().toLowerCase();
-    if (resetMails.blocked(address)) {
+    if (!(await resetMails.take(address))) {
       return c.json({
         status: true,
         message: 'If this email exists in our system, check your email for the reset link',
       });
     }
-    resetMails.fail(address);
-    return forward(c, jsonRequest(c, '/api/auth/request-password-reset', { email }));
+    const res = await forward(c, jsonRequest(c, '/api/auth/request-password-reset', { email }));
+    if (!res.ok) await resetMails.release(address);
+    return res;
   });
 
   app.post('/api/password-link', async (c) => {
@@ -1935,7 +1939,7 @@ export function createApp({
   api.route('/', accountApi(people));
   api.route('/', tokenApi({ db, body, now, hashToken }));
   api.route('/', appAuthorizeApi({ db, body, now, hashToken }));
-  api.route('/', memberApi({ db, baseUrl, mode, now, body, hashToken, mailer }));
+  api.route('/', memberApi({ db, baseUrl, mode, now, body, hashToken, limits, mailer }));
   api.route('/', webhookApi({ db, baseUrl, now, fetcher: webhookFetcher, box, body }));
   // A calendar link is read like a webhook is called: never to a local network (M39).
   const checkNewDeck = (user: User) => quotas.check(user, { deck: true });

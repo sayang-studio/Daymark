@@ -9,6 +9,7 @@ import { sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { MIGRATIONS as BUNDLED } from './bundled-migrations';
+import { takeAttempt } from './attempts';
 import { openDatabase } from './client';
 import { discoverableDecks, getDeck, listDecks, updateDeck, updateEvent } from './decks';
 import { addLibraryImage, deleteCollection, listCollections, listLibrary } from './library';
@@ -1215,6 +1216,37 @@ describe('the count of mailed invitations (M51)', () => {
     expect(countInviteMail(db, 'u1', 2, hour(23))).not.toBeNull();
     expect(countInviteMail(db, 'u1', 2, hour(23))).toBeNull();
     expect(countInviteMail(db, 'u1', 2, hour(24))).not.toBeNull();
+    close();
+  });
+});
+
+describe('the counts of tries and mails (M51)', () => {
+  it('start empty beside the accounts and the count of invitations there were', () => {
+    const journal = JSON.parse(
+      readFileSync(join(MIGRATIONS, 'meta', '_journal.json'), 'utf8'),
+    ) as Journal;
+    const at = journal.entries.findIndex((e) => e.tag.endsWith('_attempts'));
+    expect(at).toBeGreaterThan(0);
+    const path = join(dir, 'daymark.db');
+    openDatabase({ path, migrationsFolder: firstMigrations(dir, at) }).close();
+    const now = new Date(Date.UTC(2031, 5, 1));
+    const raw = new Database(path);
+    raw
+      .prepare(
+        `insert into users (id, email, name, role, banned, created_at, updated_at)
+         values ('u1', 'ana@example.com', 'Ana', 'user', 0, 1, 1)`,
+      )
+      .run();
+    raw
+      .prepare(`insert into invite_mails (id, user_id, sent_at) values ('m1', 'u1', ?)`)
+      .run(now.getTime());
+    raw.close();
+
+    const { db, close } = openDatabase({ path });
+    expect(getUser(db, 'u1')?.name).toBe('Ana');
+    expect(countInviteMail(db, 'u1', 1, now)).toBeNull();
+    const once = { limit: 1, windowMs: 1000, now };
+    expect([takeAttempt(db, 'k', once), takeAttempt(db, 'k', once)]).toEqual([true, false]);
     close();
   });
 });

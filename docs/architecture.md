@@ -448,10 +448,16 @@ Routes keep their own narrower limits: a deck's password, greetings, guests' pho
 reminders, the MCP endpoint. An IPv6 visitor counts by their /64 (`addressKey` in `access.ts`), as
 in Better Auth. Invitations, reminder
 confirmations, password links, sign-in links and repeated confirmation links are also capped per
-address they go to; a changed address per account; the mail a sign-up sends only per visitor. All are fixed windows in
-memory: one server's, or the one Durable Object's on Workers, where Cloudflare may drop them when
-nobody has used the site for a minute or two. Only the deck invitations one person has mailed are
-counted in the database (`invite_mails`).
+address they go to; a changed address per account; the mail a sign-up sends only per visitor. All are fixed windows.
+What `attemptLimiters` (`access.ts`) counts is in the database, table `attempts`, so a restart or a
+Durable Object that slept gives none back: tries at a deck's or an account's password, visitors'
+reminders, and every cap on mail. A row is a count and when its window ends, under an HMAC-SHA-256 of
+what is counted (the tokens' pepper), never the address itself; one statement checks and raises it,
+and rows whose window has ended go when the next one is counted. The deck invitations one person has
+mailed are in `invite_mails`. The rest, `limits.ts` and Better Auth's, stays in memory: one server's,
+or the one Durable Object's on Workers, where Cloudflare may drop it when nobody has used the site
+for a minute or two. A stranger can still use up an address's password links for the hour, but each
+one was sent there and works for a day.
 
 **Fetching addresses.** The server fetches an address someone gave only for a webhook and a
 calendar link: `http(s)` only, no credentials, no names or addresses on a private network

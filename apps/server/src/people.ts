@@ -41,7 +41,7 @@ import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
 
-import { attemptLimiter } from './access';
+import type { AttemptLimiters } from './access';
 import {
   EMAIL_CHANGED_PAGE,
   JOIN_ERRORS,
@@ -133,6 +133,8 @@ export type PeopleOptions = {
   mailer: Mailer | null;
   /** Hashes one-time links' tokens (M42). */
   hashToken: TokenHasher;
+  /** Limits on tries and mails, counted in the database (M51). */
+  limits: AttemptLimiters;
 };
 
 /**
@@ -163,14 +165,15 @@ export function inviteApi({
   auth,
   mailer,
   hashToken,
+  limits,
 }: PeopleOptions) {
   const api = new Hono();
   const deckOf = (token: string) =>
     byToken(hashToken, token, (hash) => findDeckInvite(db, hash, new Date()));
   // Links are free to make, so an address gets only so many confirmation mails from them, and one
   // person's links send only so many, however many addresses they are opened with.
-  const confirmMails = attemptLimiter(3, 3600_000);
-  const makerMails = attemptLimiter(LINK_MAILS_A_DAY, 24 * 3600_000);
+  const confirmMails = limits('join-mail', 3, 3600_000);
+  const makerMails = limits('join-mail-from', LINK_MAILS_A_DAY, 24 * 3600_000);
   const open = (token: string) =>
     mode === 'single-owner'
       ? null
@@ -220,11 +223,11 @@ export function inviteApi({
       // A deck's invitation mailed to the address (M23, adding by email) proved it already.
       const mustConfirmEmail = !!deck && !!mailer && !found.email;
       const awaitingApproval = !vouched && signUpState(db, mode, !!mailer) === 'approval';
-      if (mustConfirmEmail && confirmMails.blocked(email)) {
+      if (mustConfirmEmail && (await confirmMails.blocked(email))) {
         return c.json({ error: 'Too many tries. Wait an hour and try again.' }, 429);
       }
       const maker = mustConfirmEmail && !deck.byAdmin ? (deck.makerId ?? deck.deckId) : null;
-      if (maker && makerMails.blocked(maker)) {
+      if (maker && (await makerMails.blocked(maker))) {
         return c.json(
           {
             error:
@@ -262,8 +265,8 @@ export function inviteApi({
       // Once confirmed it joins the deck (`emailConfirmed`), not before: until then it is nobody's.
       if (invite.deckId && !mustConfirmEmail)
         addOrRaise(db, invite.deckId, userId, invite.deckRole ?? 'viewer');
-      if (mustConfirmEmail) confirmMails.fail(email);
-      if (maker) makerMails.fail(maker);
+      if (mustConfirmEmail) await confirmMails.take(email);
+      if (maker) await makerMails.take(maker);
       if (!invite.email) await confirmAddress(auth, mailer, email);
       if (mustConfirmEmail) return c.json({ confirm: email, approval: awaitingApproval }, 202);
       // The account is made, and signing in to it is refused until an admin lets them in.
@@ -454,24 +457,31 @@ export function adminApi({
 }
 
 /** `/api/account/*`: what everyone signed in may change about themselves beyond Better Auth's. */
-export function accountApi({ db, auth, body, mailer, store, adminsOneAtATime }: PeopleOptions) {
+export function accountApi({
+  db,
+  auth,
+  body,
+  mailer,
+  store,
+  adminsOneAtATime,
+  limits,
+}: PeopleOptions) {
   const api = new Hono<Env>();
   // Ten wrong passwords per account every quarter of an hour, as for deck passwords.
-  const attempts = attemptLimiter();
+  const attempts = limits('account-password');
   // Each right-password change mails a link to the address typed: three an hour at most (M46).
-  const changeMails = attemptLimiter(3, 3600_000);
+  const changeMails = limits('change-mail', 3, 3600_000);
   // Asking for another confirmation link mails the account's address: as few an hour.
-  const confirmMails = attemptLimiter(3, 3600_000);
+  const confirmMails = limits('confirm-mail', 3, 3600_000);
 
   /** Refuses anything but the account's own password, with a limit on wrong ones. */
   const checkPassword = async (id: string, password: string): Promise<void> => {
     const refuse = (status: 400 | 429, answer: { error: string; code?: string }) => {
       throw new HTTPException(status, { res: Response.json(answer, { status }) });
     };
-    if (attempts.blocked(id)) {
+    if (!(await attempts.take(id))) {
       refuse(429, { error: 'Too many tries. Wait a quarter of an hour and try again.' });
     }
-    attempts.fail(id);
     const ctx = await auth.$context;
     const account = (await ctx.internalAdapter.findAccounts(id)).find(
       (a) => a.providerId === 'credential',
@@ -479,7 +489,7 @@ export function accountApi({ db, auth, body, mailer, store, adminsOneAtATime }: 
     const right =
       !!account?.password && (await ctx.password.verify({ hash: account.password, password }));
     if (!right) refuse(400, { error: 'That password isn’t right', code: 'wrong-password' });
-    attempts.clear(id);
+    await attempts.clear(id);
   };
 
   // Deleting one's own account (M51): what goes with it, then the deletion itself, which asks for
@@ -549,10 +559,9 @@ export function accountApi({ db, auth, body, mailer, store, adminsOneAtATime }: 
     }
     // Counted before looking, so nobody can go through addresses to see which have an account.
     if (mailer && next !== me.email) {
-      if (changeMails.blocked(me.id)) {
+      if (!(await changeMails.take(me.id))) {
         return c.json({ error: 'Too many changes. Wait an hour and try again.' }, 429);
       }
-      changeMails.fail(me.id);
     }
     if (next !== me.email && emailTaken(db, next)) return taken();
     // With mail, the address changes only once a link sent to it is opened (M46).
@@ -590,10 +599,9 @@ export function accountApi({ db, auth, body, mailer, store, adminsOneAtATime }: 
     const me = c.get('user');
     if (!mailer) throw notFound();
     if (joinStateOf(db, me.id)?.emailConfirmed) return c.body(null, 204);
-    if (confirmMails.blocked(me.id)) {
+    if (!(await confirmMails.take(me.id))) {
       return c.json({ error: 'Too many links. Wait an hour and try again.' }, 429);
     }
-    confirmMails.fail(me.id);
     await confirmAddress(auth, mailer, me.email);
     return c.body(null, 204);
   });

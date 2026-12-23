@@ -994,9 +994,9 @@ describe('a deck’s invitation links, with mail', () => {
     // Nobody signs in to these accounts or opens their mails, so both slow parts are left out.
     vi.spyOn((await auth.$context).password, 'hash').mockResolvedValue('unused');
     const mails = vi.spyOn(auth.api, 'sendVerificationEmail').mockResolvedValue({ status: true });
-    // An hour between them: the limit on making links isn't what this is about.
+    // Apart, but within a day: the limit on making links isn't what this is about.
     const link = async (maker: Who, deckId: string) => {
-      clock += 3600_000;
+      clock += 40 * 60_000;
       return linkTo(deckId, maker);
     };
     for (let i = 0; i < LINK_MAILS_A_DAY; i++) {
@@ -1004,6 +1004,8 @@ describe('a deck’s invitation links, with mail', () => {
       expect(res.status).toBe(202);
     }
     expect(mails).toHaveBeenCalledTimes(LINK_MAILS_A_DAY);
+    // Nor by waiting for the server to start again; the count is in the database.
+    restart();
     const token = await link(who, await deckOf(who));
     expect(await accept(token, 'one-more@example.com')).toMatchObject({
       status: 429,
@@ -1172,6 +1174,13 @@ describe('adding someone to a deck by email', () => {
       body: { code: 'invite-mails' },
     });
     expect(linksTo('lou@example.com')).toHaveLength(3);
+
+    // Starting again gives none back; a day after the first, the address may get another.
+    restart();
+    clock += 23 * 3600_000;
+    expect((await invite(ben, deck, 'lou@example.com')).body?.code).toBe('invite-mails');
+    clock += 3600_000;
+    expect((await invite(ben, deck, 'lou@example.com')).status).toBe(201);
   });
 
   it('counts invitations sent together, not only one after another', async () => {
@@ -1280,15 +1289,66 @@ describe('adding someone to a deck by email', () => {
 });
 
 describe('password links by mail', () => {
-  it('reach one address three times an hour, answering alike after that', async () => {
-    const ask = () =>
-      call(null, 'POST', '/api/auth/request-password-reset', { email: 'Cy@example.com' });
+  const ask = (ip = '203.0.113.1') =>
+    app.request('/api/auth/request-password-reset', {
+      method: 'POST',
+      headers: {
+        origin: BASE.origin,
+        'content-type': 'application/json',
+        'x-forwarded-for': ip,
+      },
+      body: JSON.stringify({ email: 'Cy@example.com' }),
+    });
+  const mailed = () => sent.filter((m) => m.to === 'cy@example.com');
+  beforeEach(() => {
     db.run(sql`update users set email_verified = 1 where email = 'cy@example.com'`);
     sent = [];
+  });
+
+  it('reach one address three times an hour, answering alike after that', async () => {
     const answers = [];
     for (let i = 0; i < 5; i++) answers.push(await ask());
     expect(answers.map((a) => a.status)).toEqual([200, 200, 200, 200, 200]);
-    expect(answers[4]?.body).toEqual(answers[0]?.body);
-    expect(sent.filter((m) => m.to === 'cy@example.com')).toHaveLength(3);
+    expect(await answers[4]?.json()).toEqual(await answers[0]?.json());
+    expect(mailed()).toHaveLength(3);
+  });
+
+  it('are counted in the database: starting again gives none back, an hour does', async () => {
+    for (let i = 0; i < 3; i++) await ask();
+    restart();
+    clock += 59 * 60_000;
+    await ask();
+    expect(mailed()).toHaveLength(3);
+    clock += 60_000;
+    await ask();
+    expect(mailed()).toHaveLength(4);
+  });
+
+  it('still work when a stranger asked for them all: the address was sent every one', async () => {
+    for (let i = 0; i < 5; i++) await ask(`203.0.113.${String(i + 1)}`);
+    const tokens = linksTo('cy@example.com').map((l) => l.searchParams.get('token'));
+    expect(tokens).toHaveLength(3);
+    for (const token of tokens) {
+      expect((await call(null, 'POST', '/api/password-link', { token })).body).toEqual({
+        works: true,
+      });
+    }
+  });
+
+  it('aren’t used up by asks that Better Auth refuses', async () => {
+    const refused = vi
+      .spyOn(auth, 'handler')
+      .mockImplementation(() => Promise.resolve(new Response('{}', { status: 429 })));
+    for (let i = 0; i < 5; i++) expect((await ask()).status).toBe(429);
+    refused.mockRestore();
+    await ask('203.0.113.2');
+    expect(mailed()).toHaveLength(1);
+  });
+
+  it('leave no address behind in the counts, only a keyed hash', async () => {
+    await ask();
+    const kept = db.all<{ key: string }>(sql`select key from attempts`);
+    expect(kept).toHaveLength(1);
+    expect(kept[0]?.key).toMatch(/^h1:[0-9a-f]{64}$/);
   });
 });

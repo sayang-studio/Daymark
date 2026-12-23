@@ -115,6 +115,7 @@ export {
   countInviteMail,
   uncountInviteMail,
 } from './invites';
+export { attemptsSpent, clearAttempts, releaseAttempt, takeAttempt } from './attempts';
 export { deckViewDays, recordView, viewTotals } from './views';
 export {
   APP_IDLE_MS,

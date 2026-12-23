@@ -1,9 +1,14 @@
 // Deck passwords for visitors: hashed with scrypt, checked in constant time, and remembered in a
 // signed cookie per deck that stops working when the password changes. A hash from before 1.0 is
-// still checked at its own cost and hashed again at today's on the next right password.
+// still checked at its own cost and hashed again at today's on the next right password. Also the
+// limits on tries and mails (`attemptLimiters`).
 
 import { createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+
+import { attemptsSpent, clearAttempts, releaseAttempt, takeAttempt, type Db } from '@daymark/db';
+
+import type { TokenHasher } from './secrets';
 
 const scryptAsync = promisify(scrypt) as (
   password: string,
@@ -149,35 +154,42 @@ export function addressKey(ip: string): string {
   return `${groups.slice(0, 4).join(':')}::/64`;
 }
 
+/** Counts one kind of thing per key: `limit` in the window the first one opens. */
+export type AttemptLimiter = {
+  /** Whether a key has had all of them; counts nothing. */
+  blocked(key: string): Promise<boolean>;
+  /** Counts one; `false`, and nothing counted, when the key has had all of them. */
+  take(key: string): Promise<boolean>;
+  /** Gives one back, when what was counted beforehand came to nothing. */
+  release(key: string): Promise<void>;
+  clear(key: string): Promise<void>;
+};
+
+/** Makes a limiter; `name` keeps its keys apart from every other's, so it must be its own. */
+export type AttemptLimiters = (name: string, limit?: number, windowMs?: number) => AttemptLimiter;
+
 /**
- * Counts wrong passwords per visitor and deck in memory: `limit` tries per `windowMs`. Enough to
- * stop guessing on a single server; restarts reset it.
+ * Limits on tries and mails, counted in the database (`attempts`) under a keyed hash, so a server
+ * that starts again gives none back and the table names no address. Ten in a quarter of an hour
+ * unless told otherwise.
  */
-export function attemptLimiter(limit = 10, windowMs = 15 * 60 * 1000, now = () => Date.now()) {
-  const seen = new Map<string, { count: number; until: number }>();
-  return {
-    blocked(key: string): boolean {
-      const entry = seen.get(key);
-      if (!entry || entry.until <= now()) return false;
-      return entry.count >= limit;
-    },
-    fail(key: string): void {
-      const t = now();
-      const entry = seen.get(key);
-      if (!entry || entry.until <= t) seen.set(key, { count: 1, until: t + windowMs });
-      else entry.count++;
-      // Keep the map small: forget old entries now and then.
-      if (seen.size > 10_000) {
-        for (const [k, v] of seen) if (v.until <= t) seen.delete(k);
-      }
-    },
-    /** Takes one back, when what was counted beforehand came to nothing. */
-    release(key: string): void {
-      const entry = seen.get(key);
-      if (entry && entry.count > 0) entry.count--;
-    },
-    clear(key: string): void {
-      seen.delete(key);
-    },
+export function attemptLimiters(
+  db: Db,
+  hash: TokenHasher,
+  now: () => number = Date.now,
+): AttemptLimiters {
+  return (name, limit = 10, windowMs = 15 * 60_000) => {
+    const hashed = async (key: string) => (await hash(`attempt:${name}:${key}`)).current;
+    return {
+      blocked: async (key) => attemptsSpent(db, await hashed(key), { limit, now: new Date(now()) }),
+      take: async (key) =>
+        takeAttempt(db, await hashed(key), { limit, windowMs, now: new Date(now()) }),
+      release: async (key) => {
+        releaseAttempt(db, await hashed(key));
+      },
+      clear: async (key) => {
+        clearAttempts(db, await hashed(key));
+      },
+    };
   };
 }
