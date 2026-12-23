@@ -18,7 +18,7 @@ import {
   woffFaces,
   type CardSpec,
 } from './card';
-import { FontError, measureText, readWoff, textParts, textPath, type Face } from './font';
+import { FontError, fitText, measureText, readWoff, textParts, textPath, type Face } from './font';
 import { sharpCardRenderer } from './sharp';
 
 // The server has every font a theme may use.
@@ -108,6 +108,51 @@ describe('fonts', () => {
     expect((await faces(serif, 'Αθήνα')).map((f) => f.name)).toContain(
       'eb-garamond-greek-500-italic.woff',
     );
+  });
+
+  it('borrows a letter from the stand-in font when the deck’s own lacks it', async () => {
+    const lost = {
+      jost: 'Mùa mưa Ləman Kṛṣṇa ₺',
+      'dm-sans': 'Mưa Kṛṣṇa',
+      'dm-serif-display': 'Mưa Ĩ Ũ Ŵyn Ləman ẞ',
+      'playfair-display': 'Kṛṣṇa ₽',
+    } as const;
+    for (const [font, text] of Object.entries(lost)) {
+      const face = await faces(nearestFace(font as keyof typeof lost, 400, 'normal'), text);
+      for (const char of text.replaceAll(' ', '')) {
+        expect(textPath(face, char, { size: 40 }, 0, 40), `${char} in ${font}`).not.toBe('');
+      }
+    }
+  });
+
+  it('asks once for a file that isn’t there', async () => {
+    const asked: string[] = [];
+    const counting = woffFaces((file) => {
+      asked.push(file);
+      return read(file);
+    });
+    const key = { font: 'jost', weight: 400, style: 'normal' } as const;
+    await counting(key, 'Αθήνα 🎉');
+    await counting(key, 'Αθήνα 🎉');
+    expect(asked).toContain('jost-greek-400-normal.woff');
+    expect(new Set(asked).size).toBe(asked.length);
+  });
+
+  it('keeps an accent in the part of the letter it belongs to', async () => {
+    const face = await faces({ font: 'jost', weight: 400, style: 'normal' }, 'за\u0301мок');
+    expect(textParts(face, 'за\u0301мок', { size: 40 }, 0).map((p) => p.text)).toEqual([
+      'за\u0301мок',
+    ]);
+  });
+
+  it('draws any space as a space, and cuts by what is drawn', async () => {
+    const face = await faces({ font: 'jost', weight: 400, style: 'normal' });
+    const at = { size: 40 };
+    for (const text of ['A\tB', 'A\u202fB']) {
+      expect(measureText(face, text, at)).toBe(measureText(face, 'A B', at));
+    }
+    expect(fitText(face, `🎉 ${'W'.repeat(60)}`, at, 400)).toMatch(/^W{3,}…$/);
+    expect(fitText(face, 'Party 🎉 and much more', at, 160)).toBe('Party…');
   });
 
   it('leaves out what no font here can draw, instead of an empty box', async () => {

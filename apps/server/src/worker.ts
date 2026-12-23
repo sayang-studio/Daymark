@@ -202,6 +202,8 @@ async function start(ctx: DurableObjectState, env: Env, undoable: Undoable) {
   const files = await readAssets(env, config.baseUrl);
   const faces = woffFaces(async (file) => {
     const res = await env.ASSETS.fetch(new URL(`/fonts/${file}`, config.baseUrl));
+    // Only a file that isn't there is remembered as missing.
+    if (!res.ok && res.status !== 404) throw new Error(`Font ${file}: ${String(res.status)}`);
     return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
   });
   const store = r2Store(env.MEDIA);
