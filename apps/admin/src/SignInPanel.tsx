@@ -664,7 +664,8 @@ function useProviders(
     const params = new URLSearchParams(location.search);
     const linked = params.get('linked') as Provider | null;
     const error = params.get('error');
-    if (!linked && !error) return null;
+    // An error about a new email address is said beside the address (`email-change.ts`).
+    if ((!linked && !error) || params.has('email')) return null;
     if (error) {
       return {
         error:

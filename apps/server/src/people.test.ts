@@ -717,13 +717,34 @@ describe('changing one’s email with mail (M46)', () => {
       headers: { cookie: ana.cookie, origin: BASE.origin },
     });
     expect(opened.status).toBe(302);
-    expect(opened.headers.get('location')).toBe('/app/account');
+    expect(opened.headers.get('location')).toBe('/app/account?email=changed');
     expect((await signIn('ana.new@example.com')).status).toBe(200);
     expect((await signIn('ana@example.com')).status).toBe(401);
     const row = db.get<{ v: number }>(
       sql`select email_verified as v from users where id = ${ana.id}`,
     );
     expect(row?.v).toBe(1);
+  });
+
+  it('leads back to Your account, saying why, when the link no longer applies', async () => {
+    const ask = async (email: string) => {
+      await call(ana, 'PUT', '/api/account/email', { email, password: PASSWORD });
+      const mail = sent.findLast((m) => m.to === email);
+      const link = new URL(/https?:\/\/\S+/.exec(mail?.text ?? '')?.[0] ?? '');
+      return async () => {
+        const res = await app.request(`${link.pathname}${link.search}`, {
+          headers: { cookie: ana.cookie, origin: BASE.origin },
+        });
+        return `${String(res.status)} ${res.headers.get('location') ?? ''}`;
+      };
+    };
+    const first = await ask('ana.new@example.com');
+    const second = await ask('ana.two@example.com');
+    // Someone else took the first address before its link was opened.
+    db.run(sql`update users set email = 'ana.new@example.com' where email = 'cy@example.com'`);
+    expect(await first()).toBe('302 /app/account?email=changed&error=EMAIL_TAKEN');
+    expect(await second()).toBe('302 /app/account?email=changed');
+    expect(await second()).toBe('302 /app/account?email=changed&error=INVALID_TOKEN');
   });
 
   it('mails a new address three times an hour at most', async () => {

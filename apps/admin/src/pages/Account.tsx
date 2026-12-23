@@ -1,9 +1,10 @@
 // The account screen: everyone's own name, email, password, devices, passkeys, providers and
 // tokens.
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
 import { api, type Instance, type Me } from '../api';
 import { DeleteAccountDialog } from '../DeleteAccount';
+import { emailChangeWords } from '../email-change';
 import { SignInPanel, StatusLine, useSignInMethods, type Status } from '../SignInPanel';
 import { StoragePanel } from '../StoragePanel';
 import { TokensPanel } from '../TokensPanel';
@@ -32,7 +33,11 @@ export function Account({
   const [editing, setEditing] = useState(false);
   // The Android app and the privacy page link straight to deleting the account.
   const [deleting, setDeleting] = useState(() => location.hash === '#delete');
-  const [profile, setProfile] = useState<Status>(null);
+  // Back from the link sent to a new address (M46): said once, then taken out of the address.
+  const [profile, setProfile] = useState<Status>(() => emailChangeWords(location.search, me.email));
+  useEffect(() => {
+    if (/[?&]email=/.test(location.search)) history.replaceState(null, '', location.pathname);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [confirmStatus, setConfirmStatus] = useState<Status>(null);
 

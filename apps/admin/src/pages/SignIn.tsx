@@ -47,6 +47,8 @@ const RETURN_ERRORS: Record<string, string> = {
   account_not_linked:
     'There’s already an account with that address. Sign in to it another way, confirm the address under Your account if it asks, then connect the provider there.',
   "email_doesn't_match": 'That account uses another email address.',
+  EMAIL_TAKEN:
+    'Another account has that address now, so yours keeps its old one. Sign in with that.',
 };
 const RETURN_FALLBACK = 'That didn’t work. Try again, or sign in another way.';
 const LINK_FALLBACK = 'That link has expired or was used before. Ask for a new one.';
@@ -60,8 +62,9 @@ function fromAddress(): {
 } {
   const params = new URLSearchParams(location.search);
   const code = params.get('step') === 'code';
-  const confirmed = params.get('confirmed') === '1';
   const raw = params.get('error');
+  // The link for a new address (M46) ends on Your account, or here for someone signed out.
+  const confirmed = !raw && (params.get('confirmed') === '1' || params.get('email') === 'changed');
   const error = raw
     ? (RETURN_ERRORS[raw] ?? (/token|expired/i.test(raw) ? LINK_FALLBACK : RETURN_FALLBACK))
     : null;
