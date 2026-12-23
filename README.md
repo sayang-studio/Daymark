@@ -4,8 +4,7 @@ A self-hosted platform for beautiful countdowns. Gather the things you look forw
 birthdays, weddings, reunions) into a deck; each one becomes a full-screen moment with its own
 photographs, words and a live countdown, ready to share with a link or a QR code.
 
-Daymark is young: its first milestones are done and the [roadmap](docs/roadmap.md) shows what is
-left to check. To run it, see
+Version 1.0 is out, and the [roadmap](docs/roadmap.md) shows what is left to check. To run it, see
 [self-hosting](docs/self-hosting.md): `docker compose up` in `docker/`.
 
 ## Documentation
@@ -47,7 +46,7 @@ packages/presentation  the deck itself: rendered on the server, enhanced in the 
 docker/         the Dockerfile, compose.yml and the image smoke test
 e2e/            end-to-end tests: Playwright against the built server
 legacy/         the original static page, a visual reference
-docs/           specification, brief, architecture, design, self-hosting, roadmap
+docs/           specification, brief, architecture, design, self-hosting, roadmap, proposals
 scripts/        repository helpers
 ```
 
