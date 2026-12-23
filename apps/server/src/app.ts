@@ -528,7 +528,8 @@ export function createApp({
           path: deckPath(ref),
           image: paint
             ? cardPath(ref, entry.next?.id ?? null)
-            : entry.image
+            : // Without a card, only a picture elsewhere: robots.txt keeps crawlers out of `/media/`.
+              entry.image?.source.kind === 'url'
               ? imageUrl(entry.image.source)
               : null,
         }))

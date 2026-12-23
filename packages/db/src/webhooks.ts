@@ -88,13 +88,14 @@ export type DueWebhook = {
   checkedAt: Date;
 };
 
-/** Every webhook of a deck whose maker isn't disabled, with the deck as it is now. */
-export function listWebhooks(db: Db): DueWebhook[] {
+/** Every webhook (or `only` one deck's) of a deck whose maker isn't disabled, with the deck now. */
+export function listWebhooks(db: Db, only?: string): DueWebhook[] {
   const rows = db
     .select({ hook: webhooks, ownerId: decks.ownerId, banned: users.banned })
     .from(webhooks)
     .innerJoin(decks, eq(decks.id, webhooks.deckId))
     .innerJoin(users, eq(users.id, decks.ownerId))
+    .where(only === undefined ? undefined : eq(webhooks.deckId, only))
     .all();
   return rows.flatMap(({ hook, ownerId, banned }) => {
     if (banned) return [];

@@ -1,4 +1,5 @@
 // M40: the landing page promises only what the instance offers.
+import { BASE_FONTS, FONTS } from '@daymark/core';
 import { describe, expect, it } from 'vitest';
 
 import { landingPage } from './landing';
@@ -50,13 +51,24 @@ describe('what a deck can do', () => {
       'sign in with',
       'MCP',
       'Upload photographs',
-      'Pick from the image library',
+      'ick from the image library',
+      'pload your own',
     ]) {
       expect(html).not.toContain(missing);
     }
   });
 
   it('words each choice from what is there', () => {
+    const line = (images: Partial<SiteFeatures['images']>) =>
+      /give it a picture[^]*?<p>([^<]*)<\/p>/.exec(
+        page({ images: { ...NONE.images, ...images } }),
+      )?.[1];
+    const kinds = 'travel, holidays, milestones, places and more.';
+    expect(line({ uploads: true, library: true, urls: true })).toBe(
+      `Upload your own photographs, link to one online or pick from the image library: ${kinds}`,
+    );
+    expect(line({ urls: true })).toBe(`Link to a photograph online: ${kinds}`);
+    expect(line({})).toBe(`Travel, holidays, milestones, places and more.`);
     expect(page({ reminders: true })).toContain('reminded by a notification</li>');
     expect(page({ providers: ['github', 'facebook'] })).toContain(
       'sign in with GitHub or Facebook',
@@ -89,5 +101,18 @@ describe('the 30-second tour', () => {
     expect(html).not.toContain('autoplay');
     expect(html).toContain('"@type":"VideoObject"');
     expect(html).toContain('https://daymark.example/assets/landing/video/intro.mp4');
+  });
+});
+
+describe('the fonts a page loads early', () => {
+  it('are ones the build makes a face of in fonts.css', () => {
+    const files = [
+      ...page(ALL_FEATURES).matchAll(/rel="preload" href="[^"]*\/([^"/]+)\.woff2"/g),
+    ].map((m) => m[1]);
+    expect(files.length).toBeGreaterThan(4);
+    const made = BASE_FONTS.flatMap((id) =>
+      FONTS[id].faces.map(([weight, style]) => `${id}-latin-${String(weight)}-${style}`),
+    );
+    for (const file of files) expect(made).toContain(file);
   });
 });

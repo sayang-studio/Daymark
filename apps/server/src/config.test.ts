@@ -6,6 +6,17 @@ import { describe, expect, it } from 'vitest';
 import { loadConfig } from './config';
 
 describe('loadConfig', () => {
+  it('gives push services an address they take', () => {
+    const subject = (env: Record<string, string>) => loadConfig(env).pushSubject;
+    const contact = { DAYMARK_CONTACT_EMAIL: 'hello@example.com' };
+    const https = { DAYMARK_BASE_URL: 'https://daymark.example' };
+    expect(subject({ ...https, ...contact })).toBe('https://daymark.example');
+    expect(subject(contact)).toBe('mailto:hello@example.com');
+    expect(subject({ ...contact, DAYMARK_PUSH_CONTACT: 'push@example.com' })).toBe(
+      'mailto:push@example.com',
+    );
+  });
+
   it('has defaults that work on a laptop', () => {
     const config = loadConfig({});
     expect(config.baseUrl.origin).toBe('http://localhost:3000');
@@ -115,7 +126,10 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...keys, DAYMARK_PROVIDERS_OFF: 'facebook, github' }).providers).toEqual(
       {},
     );
-    expect(() => loadConfig({ DAYMARK_PROVIDERS_OFF: 'myspace' })).toThrow(/myspace/);
+    const wrong = () => loadConfig({ DAYMARK_PROVIDERS_OFF: 'facebook, myspace' });
+    expect(wrong).toThrow(/DAYMARK_PROVIDERS_OFF.*google, facebook, github/);
+    // A Worker shows the message to anyone, so it never repeats what was typed.
+    expect(wrong).not.toThrow(/myspace/);
   });
 
   it('turns on a sign-in provider only with both of its keys', () => {

@@ -582,6 +582,98 @@ describe('webhooks', () => {
     ).toMatchObject({ lastStatus: 503 });
   });
 
+  it('go to the address and secret as they are at each call, not as they were at the start', async () => {
+    const at = (minute: string) => ({
+      ...fado,
+      headline: `At ${minute}`,
+      localDateTime: `2027-01-10T12:${minute}`,
+      timeZone: 'UTC',
+    });
+    const lisbon = await deck(ana, {}, [at('01'), at('02'), at('03')]);
+    const hook = `/api/decks/${lisbon.id}/webhook`;
+    const set = (url: string) => call(hook, { method: 'PUT', cookie: ana.cookie, json: { url } });
+    await set('https://hooks.example.com/a');
+    // The owner changes the address during the first call, and removes the webhook in the second.
+    answer = async () => {
+      if (calls.length === 1) await set('https://hooks.example.com/b');
+      else await call(hook, { method: 'DELETE', cookie: ana.cookie });
+      return new Response('ok');
+    };
+    const now = Date.parse('2027-01-10T12:10:00Z');
+    await sendDueWebhooks({ db, baseUrl: BASE, now, fetcher, box, retryAfterMs: 0 });
+    expect(calls.map((r) => r.url)).toEqual([
+      'https://hooks.example.com/a',
+      'https://hooks.example.com/b',
+    ]);
+  });
+
+  it('aren’t tried again at an address removed while the first try failed', async () => {
+    const lisbon = await deck(ana, {}, [
+      { ...fado, localDateTime: '2027-01-10T12:01', timeZone: 'UTC' },
+    ]);
+    const hook = `/api/decks/${lisbon.id}/webhook`;
+    await call(hook, {
+      method: 'PUT',
+      cookie: ana.cookie,
+      json: { url: 'https://hooks.example.com/a' },
+    });
+    answer = async () => {
+      await call(hook, { method: 'DELETE', cookie: ana.cookie });
+      return new Response('busy', { status: 503 });
+    };
+    const now = Date.parse('2027-01-10T12:02:00Z');
+    await sendDueWebhooks({ db, baseUrl: BASE, now, fetcher, box, retryAfterMs: 0 });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('keep the same delivery on a second try, so a receiver can tell it apart', async () => {
+    const soon = { ...fado, localDateTime: '2027-01-10T12:01', timeZone: 'UTC' };
+    const lisbon = await deck(ana, {}, [soon]);
+    await call(`/api/decks/${lisbon.id}/webhook`, {
+      method: 'PUT',
+      cookie: ana.cookie,
+      json: { url: 'https://hooks.example.com/a' },
+    });
+    answer = () => new Response('busy', { status: 502 });
+    const now = Date.parse('2027-01-10T12:02:00Z');
+    await sendDueWebhooks({ db, baseUrl: BASE, now, fetcher, box, retryAfterMs: 0 });
+    expect(calls).toHaveLength(2);
+    const [first, second] = await Promise.all(calls.map((r) => r.text()));
+    expect(second).toBe(first);
+    expect(calls[1]?.headers.get('daymark-delivery')).toBe(
+      calls[0]?.headers.get('daymark-delivery'),
+    );
+  });
+
+  it('leave out a moment hidden while the ones before it were sent', async () => {
+    const lisbon = await deck(ana, {}, [
+      { ...fado, localDateTime: '2027-01-10T12:01', timeZone: 'UTC' },
+      { ...fado, headline: 'Secret', localDateTime: '2027-01-10T12:02', timeZone: 'UTC' },
+      { ...fado, headline: 'Last', localDateTime: '2027-01-10T12:03', timeZone: 'UTC' },
+    ]);
+    await call(`/api/decks/${lisbon.id}/webhook`, {
+      method: 'PUT',
+      cookie: ana.cookie,
+      json: { url: 'https://hooks.example.com/a' },
+    });
+    const secret = lisbon.events.find((e) => e.headline === 'Secret')?.id ?? '';
+    answer = async () => {
+      await call(`/api/decks/${lisbon.id}/events/${secret}`, {
+        method: 'PATCH',
+        cookie: ana.cookie,
+        json: { visible: false },
+      });
+      return new Response('ok');
+    };
+    const now = Date.parse('2027-01-10T12:10:00Z');
+    expect(await sendDueWebhooks({ db, baseUrl: BASE, now, fetcher, box, retryAfterMs: 0 })).toBe(
+      2,
+    );
+    const bodies = await Promise.all(calls.map((r) => r.text()));
+    expect(bodies.join()).not.toContain('Secret');
+    expect(bodies[1]).toContain('Last');
+  });
+
   it('tell which addresses only an admin may use', () => {
     for (const url of [
       'http://localhost:8123/x',

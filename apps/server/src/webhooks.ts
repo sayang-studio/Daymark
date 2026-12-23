@@ -316,29 +316,45 @@ export async function sendDueWebhooks({
     }
     markWebhookChecked(db, hook.deck.id, new Date(upTo));
     if (arrived.length === 0) continue;
-    // The owner's role may have changed since the address was set.
-    const problem = webhookTargetProblem(hook.url, hook.ownerRole);
-    if (problem) {
-      recordWebhookCall(db, hook.deck.id, { at: new Date(now), status: null, error: problem });
-      continue;
-    }
-    const publicOnly = hook.ownerRole !== 'admin';
-    let secret: string;
-    try {
-      secret = await box.open('webhook-secret', hook.secret);
-    } catch {
-      recordWebhookCall(db, hook.deck.id, { at: new Date(now), status: null, error: LOST_SECRET });
-      continue;
-    }
-    for (const { type, moment } of arrived) {
-      const payload = webhookPayload(hook.deck, moment, baseUrl, now, type);
-      let result = await deliver(fetcher, hook.url, secret, payload, now, publicOnly);
-      // One more try for a server that is down or busy for a moment.
-      if (result.status === null || result.status >= 500) {
-        await new Promise((resolve) => setTimeout(resolve, retryAfterMs));
-        result = await deliver(fetcher, hook.url, secret, payload, now, publicOnly);
+    const { deck } = hook;
+    // A pass may take minutes. The webhook is read again before each call, so an address that was
+    // changed or removed, a new secret or a changed role counts at once.
+    const send = async (payload: Payload) => {
+      const [live] = listWebhooks(db, deck.id);
+      if (!live) return null;
+      const problem = webhookTargetProblem(live.url, live.ownerRole);
+      if (problem) return { status: null, error: problem, refused: true };
+      let secret: string;
+      try {
+        secret = await box.open('webhook-secret', live.secret);
+      } catch {
+        return { status: null, error: LOST_SECRET, refused: true };
       }
-      recordWebhookCall(db, hook.deck.id, { at: new Date(now), ...result });
+      return deliver(fetcher, live.url, secret, payload, now, live.ownerRole !== 'admin');
+    };
+    for (const { type, moment } of arrived) {
+      // The moment too: one hidden, covered or moved meanwhile goes out as it is now, or not at all.
+      const [live] = listWebhooks(db, deck.id);
+      if (!live) break;
+      const still = happenedBetween(live.deck, from, now).find(
+        (h) => h.type === type && h.moment.id === moment.id,
+      );
+      if (!still) continue;
+      // One payload for both tries, so a receiver that got the first knows the second by its id.
+      const payload = webhookPayload(live.deck, still.moment, baseUrl, now, type);
+      let result = await send(payload);
+      // One more try for a server that is down or busy for a moment.
+      if (result && !('refused' in result) && (result.status === null || result.status >= 500)) {
+        await new Promise((resolve) => setTimeout(resolve, retryAfterMs));
+        result = (await send(payload)) ?? result;
+      }
+      if (!result) break;
+      recordWebhookCall(db, deck.id, {
+        at: new Date(now),
+        status: result.status,
+        error: result.error,
+      });
+      if ('refused' in result) break;
       calls++;
     }
   }

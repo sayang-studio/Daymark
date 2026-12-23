@@ -9,17 +9,14 @@ test('a birthday repeats every year and counts its years', async ({
   daymark,
 }) => {
   const name = unique('Birthdays');
+  // A birthday forty days from now, so today is never the day itself, whatever the zone.
+  const next = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10);
+  const year = Number(next.slice(0, 4));
   const deck = await owner.createDeck({
     name,
     access: 'link',
-    moments: [{ headline: 'Mia turns {years}', localDateTime: '1996-05-10T09:00' }],
+    moments: [{ headline: 'Mia turns {years}', localDateTime: `1996${next.slice(4)}T09:00` }],
   });
-  // The next 10 May from today: this year's until its day is over, else next year's.
-  const today = new Date();
-  const year =
-    today.getUTCMonth() < 4 || (today.getUTCMonth() === 4 && today.getUTCDate() <= 10)
-      ? today.getUTCFullYear()
-      : today.getUTCFullYear() + 1;
   const headline = `Mia turns ${String(year - 1996)}`;
 
   await page.goto(`/app/decks/${deck.id}`);

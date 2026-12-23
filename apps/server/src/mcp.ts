@@ -36,6 +36,7 @@ import { Hono, type Context } from 'hono';
 import { encode } from 'uqr';
 import { z } from 'zod';
 
+import { limiter } from './limits';
 import { logError } from './log';
 import type { TokenHasher } from './secrets';
 import { bearerToken, invalidToken, tokenUser } from './tokens';
@@ -67,6 +68,8 @@ type Tool<S extends z.ZodType = z.ZodType> = {
   destructive?: boolean;
   /** Offered only when this holds, such as a photo provider being configured. */
   when?: (ctx: ToolEnv) => boolean;
+  /** The input as listed here, when this Daymark takes less than `input` does. */
+  listedInput?: (ctx: ToolEnv) => z.ZodType;
   run: (args: z.infer<S>, ctx: ToolEnv) => Promise<ToolResult>;
 };
 type ToolEnv = { call: Call; baseUrl: URL; now: number; photos: PhotoProvider[] };
@@ -358,6 +361,14 @@ const EditDeckInput = z
   })
   .strict();
 
+const SearchPhotosInput = z
+  .object({
+    provider: z.enum(['unsplash', 'pexels']),
+    query: z.string().trim().min(1).max(100),
+    page: z.number().int().min(1).max(50).optional(),
+  })
+  .strict();
+
 const MoveMomentInput = z
   .object({
     deck: DeckArg,
@@ -452,15 +463,10 @@ export const TOOLS: Tool[] = [
     title: 'Search photographs',
     description:
       'Search a photo provider for photographs to add to a moment with add_photo; pass the result’s url, alt, credit and id along.',
-    input: z
-      .object({
-        provider: z.enum(['unsplash', 'pexels']),
-        query: z.string().trim().min(1).max(100),
-        page: z.number().int().min(1).max(50).optional(),
-      })
-      .strict(),
+    input: SearchPhotosInput,
     writes: false,
     when: (env) => env.photos.length > 0,
+    listedInput: (env) => SearchPhotosInput.extend({ provider: z.enum(env.photos) }),
     run: async ({ provider, query, page }, env) => {
       if (!env.photos.includes(provider)) {
         return failure(`This Daymark searches ${env.photos.join(' and ')} only`);
@@ -775,35 +781,39 @@ export const TOOLS: Tool[] = [
       if ([to, before, after].filter((x) => x !== undefined).length !== 1) {
         return failure('Give one of to, before or after');
       }
-      const got = await json<MemberDeck>(await env.call('GET', `/api/decks/${deck}`));
-      if (!got.ok) return got.error;
-      const ids = got.value.events.map((e) => e.id);
-      if (!ids.includes(moment)) return failure('No such moment');
-      const others = ids.filter((id) => id !== moment);
-      let at: number;
-      if (to !== undefined) {
-        if (to > ids.length) return failure(`The deck has ${String(ids.length)} moments`);
-        at = to - 1;
-      } else {
-        const other = (before ?? after) as string;
-        if (other === moment) return failure('Name another moment');
-        const i = others.indexOf(other);
-        if (i < 0) return failure('No such moment to put it next to');
-        at = before === undefined ? i + 1 : i;
+      for (let attempt = 0; ; attempt++) {
+        const got = await json<MemberDeck>(await env.call('GET', `/api/decks/${deck}`));
+        if (!got.ok) return got.error;
+        const ids = got.value.events.map((e) => e.id);
+        if (!ids.includes(moment)) return failure('No such moment');
+        const others = ids.filter((id) => id !== moment);
+        let at: number;
+        if (to !== undefined) {
+          if (to > ids.length) return failure(`The deck has ${String(ids.length)} moments`);
+          at = to - 1;
+        } else {
+          const other = (before ?? after) as string;
+          if (other === moment) return failure('Name another moment');
+          const i = others.indexOf(other);
+          if (i < 0) return failure('No such moment to put it next to');
+          at = before === undefined ? i + 1 : i;
+        }
+        others.splice(at, 0, moment);
+        const res = await env.call('PUT', `/api/decks/${deck}/events/order`, { ids: others });
+        // A moment added or deleted meanwhile: read the order again and try once more, as photos do.
+        if (res.status === 400 && attempt === 0) continue;
+        const saved = await json<null>(res);
+        if (!saved.ok) return saved.error;
+        const headline = new Map(got.value.events.map((e) => [e.id, e.headline]));
+        return text({
+          order: others.map((id, i) => ({ position: i + 1, id, headline: headline.get(id) ?? '' })),
+          ...(got.value.order === 'chronological'
+            ? {
+                note: 'This deck sorts its moments by date; set edit_deck order: manual to show this order',
+              }
+            : {}),
+        });
       }
-      others.splice(at, 0, moment);
-      const res = await env.call('PUT', `/api/decks/${deck}/events/order`, { ids: others });
-      const saved = await json<null>(res);
-      if (!saved.ok) return saved.error;
-      const headline = new Map(got.value.events.map((e) => [e.id, e.headline]));
-      return text({
-        order: others.map((id, i) => ({ position: i + 1, id, headline: headline.get(id) ?? '' })),
-        ...(got.value.order === 'chronological'
-          ? {
-              note: 'This deck sorts its moments by date; set edit_deck order: manual to show this order',
-            }
-          : {}),
-      });
     },
   }),
 ];
@@ -821,11 +831,11 @@ const schemaOf = (s: z.ZodType) => {
   return schema;
 };
 
-const listed = (t: Tool) => ({
+const listed = (t: Tool, env: ToolEnv) => ({
   name: t.name,
   title: t.title,
   description: t.description,
-  inputSchema: schemaOf(t.input),
+  inputSchema: schemaOf(t.listedInput?.(env) ?? t.input),
   annotations: {
     title: t.title,
     readOnlyHint: !t.writes,
@@ -834,27 +844,16 @@ const listed = (t: Tool) => ({
   },
 });
 
+/** What `tools/list` answers. */
+export const toolList = (scope: TokenScope, env: ToolEnv) =>
+  toolsFor(scope, env).map((t) => listed(t, env));
+
 const rpcError = (id: RpcId, code: number, message: string) => ({
   jsonrpc: '2.0',
   id,
   error: { code, message },
 });
 const rpcResult = (id: RpcId, result: Json | object) => ({ jsonrpc: '2.0', id, result });
-
-/** A fixed one-minute window per person: enough for any assistant, not for a runaway loop. */
-function limiter(perMinute: number) {
-  const windows = new Map<string, { start: number; count: number }>();
-  return (key: string, now: number): boolean => {
-    const w = windows.get(key);
-    if (!w || now - w.start >= 60_000) {
-      if (windows.size > 10_000) windows.clear();
-      windows.set(key, { start: now, count: 1 });
-      return true;
-    }
-    w.count += 1;
-    return w.count <= perMinute;
-  };
-}
 
 export function mcpApi({
   db,
@@ -873,7 +872,7 @@ export function mcpApi({
   dispatch: (c: Context, request: Request) => Promise<Response>;
 }) {
   const app = new Hono();
-  const allowed = limiter(MCP_CALLS_PER_MINUTE);
+  const allowed = limiter(MCP_CALLS_PER_MINUTE, 60_000);
 
   // No server-to-client stream and no session to end: only POST is spoken here.
   app.on(['GET', 'DELETE'], '/', (c) => {
@@ -986,7 +985,7 @@ async function answer(
     case 'ping':
       return rpcResult(id, {});
     case 'tools/list':
-      return rpcResult(id, { tools: toolsFor(who.scope, env).map(listed) });
+      return rpcResult(id, { tools: toolList(who.scope, env) });
     case 'tools/call': {
       const name = params.name;
       const t = TOOLS.find((x) => x.name === name && (x.when?.(env) ?? true));

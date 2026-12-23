@@ -654,7 +654,21 @@ describe('the API', () => {
     const theirs = (await call(ben, 'POST', '/api/decks', { name: 'Winter' })).body as Deck;
     await call(ana, 'PATCH', `/api/decks/${mine.id}`, { slug: 'winter' });
     const taken = await call(ben, 'PATCH', `/api/decks/${theirs.id}`, { slug: 'winter' });
-    expect(taken).toMatchObject({ status: 409, body: { code: 'slug-taken' } });
+    expect(taken).toMatchObject({
+      status: 409,
+      body: {
+        code: 'slug-taken',
+        error: 'Another deck uses this short link. “winter-2” is free.',
+      },
+    });
+    await call(ana, 'PATCH', `/api/decks/${mine.id}`, { slug: 'winter-2' });
+    const long = 'w'.repeat(48);
+    const third = (await call(ana, 'POST', '/api/decks', { name: 'Third' })).body as Deck;
+    await call(ana, 'PATCH', `/api/decks/${third.id}`, { slug: long });
+    const cut = await call(ben, 'PATCH', `/api/decks/${theirs.id}`, { slug: long });
+    expect(cut.body).toMatchObject({
+      error: `Another deck uses this short link. “${'w'.repeat(46)}-2” is free.`,
+    });
   });
 
   it('lets everyone read settings and only admins change them', async () => {
