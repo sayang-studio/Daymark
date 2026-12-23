@@ -193,7 +193,12 @@ function ianaZone(tzid: string, locations: Map<string, string>): string | null {
 type IcsTime = { localDateTime: LocalDateTime; timeZone: string; note: string | null };
 
 /** Where times without a zone of their own belong: floating ones, and whole days and UTC ones. */
-type FallbackZones = { floating: string; own: string };
+type FallbackZones = {
+  floating: string;
+  own: string;
+  /** The zone that keeps the hours the file defines for a TZID no list knows. */
+  defined?: (tzid: string) => string | null;
+};
 
 /** DTSTART as a wall clock plus an IANA zone: whole days, UTC, a TZID or floating. */
 function icsTime(
@@ -230,6 +235,14 @@ function icsTime(
   if (tzid === undefined) return { localDateTime: local, timeZone: zones.floating, note: null };
   const zone = ianaZone(tzid, locations);
   if (zone) return { localDateTime: local, timeZone: zone, note: null };
+  const defined = zones.defined?.(tzid.trim());
+  if (defined) {
+    return {
+      localDateTime: local,
+      timeZone: defined,
+      note: `Time zone “${clip(tzid, 40)}” read as ${defined}, which keeps the same hours`,
+    };
+  }
   return {
     localDateTime: local,
     timeZone: zones.floating,
@@ -392,6 +405,76 @@ function nextOf(
   return null;
 }
 
+/** A `STANDARD` or `DAYLIGHT` part of a zone the file defines: from `start`, `to` ahead of UTC. */
+type ZonePart = { start: string; to: number | null; rule: Rule | null };
+
+const WEEKDAYS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+/** At most this many zones of a file are worked out: each is compared with many. */
+const MAX_DEFINED_ZONES = 20;
+
+/** `+0130` in milliseconds. */
+function utcOffset(value: string): number | null {
+  const m = /^([+-])(\d{2})([0-5]\d)(?:[0-5]\d)?$/.exec(value.trim());
+  return m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) * 60_000 : null;
+}
+
+/** The wall-clock time in `year` when a part of a zone begins, as if UTC; null when it is unclear. */
+function onsetIn(part: ZonePart, year: number): number | null {
+  const start = /^\d{4}(\d{2})(\d{2})T(\d{2})(\d{2})/.exec(part.start);
+  if (!start || part.rule?.freq !== 'YEARLY') return null;
+  const month = Number(part.rule.parts.get('BYMONTH') ?? start[1]);
+  if (!(month >= 1 && month <= 12)) return null;
+  const time = (Number(start[3]) * 60 + Number(start[4])) * 60_000;
+  const byDay = part.rule.parts.get('BYDAY');
+  if (byDay === undefined) return Date.UTC(year, month - 1, Number(start[2])) + time;
+  const nth = /^([+-]?[1-5])(SU|MO|TU|WE|TH|FR|SA)$/.exec(byDay);
+  if (!nth) return null;
+  const n = Number(nth[1]);
+  const weekday = WEEKDAYS.indexOf(nth[2] ?? '');
+  // From the month's first day on, or from its last day back.
+  const edge = new Date(Date.UTC(year, n > 0 ? month - 1 : month, n > 0 ? 1 : 0));
+  const away =
+    n > 0 ? (weekday - edge.getUTCDay() + 7) % 7 : -((edge.getUTCDay() - weekday + 7) % 7);
+  return edge.getTime() + (away + 7 * (n > 0 ? n - 1 : n + 1)) * 86_400_000 + time;
+}
+
+/** What a zone the file defines is ahead of UTC through `year`; null when that is unclear. */
+function hoursIn(all: readonly ZonePart[], year: number): ((instant: number) => number) | null {
+  // A rule with an end is a zone's past.
+  const parts = all.filter((p) => !p.rule?.bounded);
+  const [one, other] = parts;
+  if (!one || one.to === null) return null;
+  const first = one.to;
+  if (!other) return () => first;
+  if (parts.length > 2 || other.to === null) return null;
+  const second = other.to;
+  const a = onsetIn(one, year);
+  const b = onsetIn(other, year);
+  if (a === null || b === null) return null;
+  // Each begins by the clock of the one before it.
+  const from = a - second;
+  const until = b - first;
+  return (t) =>
+    from < until
+      ? t >= from && t < until
+        ? first
+        : second
+      : t >= until && t < from
+        ? second
+        : first;
+}
+
+/** The first of `zones` that keeps the same hours all through `year`. */
+function sameHours(parts: readonly ZonePart[], zones: Iterable<string>, year: number) {
+  const hours = hoursIn(parts, year);
+  if (!hours) return null;
+  const days = Array.from({ length: 73 }, (_, i) => Date.UTC(year, 0, 1 + 5 * i, 12));
+  for (const zone of zones) {
+    if (isTimeZone(zone) && days.every((t) => offsetAt(t, zone) === hours(t))) return zone;
+  }
+  return null;
+}
+
 /** Events from an iCalendar file. Nothing it names elsewhere (attachments, zone URLs) is fetched. */
 export function readIcs(text: string, options: ImportOptions): ImportPreview {
   if (!/BEGIN:VCALENDAR/i.test(text.slice(0, 4096))) {
@@ -402,6 +485,8 @@ export function readIcs(text: string, options: ImportOptions): ImportPreview {
   // times; zones the file defines may say which IANA zone they are.
   let calendarZone: string | null = null;
   const locations = new Map<string, string>();
+  const definitions = new Map<string, ZonePart[]>();
+  let part: ZonePart | null = null;
   const events: Map<string, Property>[] = [];
   /** The times each event's calendar left out of its rule. */
   const without = new Map<Map<string, Property>, Set<string>>();
@@ -425,6 +510,12 @@ export function readIcs(text: string, options: ImportOptions): ImportPreview {
         }
       }
       if (kind === 'VTIMEZONE') tzid = null;
+      if ((kind === 'STANDARD' || kind === 'DAYLIGHT') && tzid) {
+        part = { start: '', to: null, rule: null };
+        const parts = definitions.get(tzid) ?? [];
+        if (parts.length < 100) parts.push(part);
+        definitions.set(tzid, parts);
+      }
       continue;
     }
     if (prop.name === 'END') {
@@ -442,6 +533,10 @@ export function readIcs(text: string, options: ImportOptions): ImportPreview {
     } else if (inside === 'VTIMEZONE') {
       if (prop.name === 'TZID') tzid = prop.value.trim();
       if (prop.name === 'X-LIC-LOCATION' && tzid) locations.set(tzid, prop.value.trim());
+    } else if ((inside === 'STANDARD' || inside === 'DAYLIGHT') && part) {
+      if (prop.name === 'DTSTART') part.start = prop.value.trim();
+      if (prop.name === 'TZOFFSETTO') part.to = utcOffset(prop.value);
+      if (prop.name === 'RRULE') part.rule = readRule(prop.value.trim());
     } else if (inside === 'VEVENT' && current && prop.name === 'EXDATE') {
       // Days left out may come on one line or on several.
       const days = without.get(current) ?? new Set();
@@ -456,7 +551,19 @@ export function readIcs(text: string, options: ImportOptions): ImportPreview {
   const floating = calendarZone ?? options.timeZone;
   // A calendar kept in UTC (Google's public holidays) says nothing about where its days are: a
   // whole day there is the owner's day, not one that begins at midnight in Greenwich.
-  const zones = { floating, own: UTC_NAMES.has(floating) ? options.timeZone : floating };
+  const own = UTC_NAMES.has(floating) ? options.timeZone : floating;
+  const matched = new Map<string, string | null>();
+  const defined = (name: string) => {
+    const known = matched.get(name);
+    if (known !== undefined || matched.size >= MAX_DEFINED_ZONES) return known ?? null;
+    // The owner's own zone first: many keep the same hours, and this name is the likeliest.
+    const candidates = new Set([own, options.timeZone, ...Object.values(WINDOWS_ZONES)]);
+    const year = new Date(options.now).getUTCFullYear();
+    const zone = sameHours(definitions.get(name) ?? [], candidates, year);
+    matched.set(name, zone);
+    return zone;
+  };
+  const zones: FallbackZones = { floating, own, defined };
   // The times of a series that were changed, moved or cancelled, by the series' UID.
   const changed = new Map<string, Map<string, Property>[]>();
   for (const event of events) {
