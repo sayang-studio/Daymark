@@ -2,7 +2,7 @@
 // Static files come from the assets binding before this runs. Everything else goes to one
 // Durable Object, which keeps the SQLite database and runs the same Hono app as Node, so the
 // queries, sessions and rate limits behave as on one server.
-import { libraryHasKey, uploadKeysInUse, type Db } from '@daymark/db';
+import { libraryHasKey, sweepUnconfirmed, uploadKeysInUse, type Db } from '@daymark/db';
 import { openDurableDatabase } from '@daymark/db/durable';
 import { r2Store, woffFaces, type ObjectStore, type R2BucketLike } from '@daymark/storage';
 import { DurableObject } from 'cloudflare:workers';
@@ -351,6 +351,11 @@ export class Daymark extends DurableObject<Env> {
       });
       const swept = (await this.ctx.storage.get<number>('sweptAt')) ?? 0;
       if (swept + SWEEP_EVERY <= now) {
+        try {
+          sweepUnconfirmed(db, now);
+        } catch (error) {
+          logError('Sign-up sweep', error);
+        }
         // Marked only once it worked: a failed sweep tries again at the next alarm.
         await sweepUploads(db, store, now).then(
           () => this.ctx.storage.put('sweptAt', now),

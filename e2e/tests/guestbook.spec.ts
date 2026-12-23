@@ -125,3 +125,47 @@ test('a visitor greets a moment and the owner approves it', async ({
   await visitor.close();
   await stranger.close();
 });
+
+test('signing in by a provider from the guest book comes back to the moment', async ({
+  browser,
+  fresh,
+  ada,
+}) => {
+  await makeAccount(ada, fresh, MIA);
+  const deck = await ada.createDeck({
+    name: 'Mira turns 7',
+    access: 'link',
+    moments: [
+      { headline: 'Garden party', localDateTime: '2031-06-12T15:00' },
+      { headline: 'Treasure hunt', localDateTime: '2031-06-13T10:00' },
+    ],
+  });
+  const hunt = deck.events[1]?.id ?? '';
+  const visitor = await browser.newContext({ baseURL: fresh.url });
+  const mia = await visitor.newPage();
+  // GitHub stands in: the server has no keys here, so its button is added, and pressing it signs
+  // Mia in and lands where the server sends everyone who comes back from a provider.
+  await mia.route('**/api/instance', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({
+      response: res,
+      json: { ...((await res.json()) as object), providers: ['github'] },
+    });
+  });
+  await mia.route('**/api/auth/sign-in/social', async (route) => {
+    const res = await visitor.request.post('/api/auth/sign-in/email', {
+      headers: { origin: fresh.url },
+      data: { email: MIA.email, password: MIA.password },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    await route.fulfill({ json: { url: `${fresh.url}/app` } });
+  });
+  await mia.goto(`/app/guestbook/${deck.id}/${hunt}`);
+  await mia.getByRole('button', { name: 'Continue with GitHub' }).click();
+  await mia.waitForURL(`**/d/${deck.id}/${hunt}`);
+  // Only that once: the app opens as usual afterwards.
+  await mia.goto('/app');
+  await expect(mia).toHaveURL(`${fresh.url}/app`);
+  await expect(mia.getByRole('heading', { level: 1 })).toBeVisible();
+  await visitor.close();
+});

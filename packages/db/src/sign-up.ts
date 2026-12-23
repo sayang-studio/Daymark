@@ -1,7 +1,7 @@
 // Joining on one's own (M35): confirming an email, waiting for an admin's approval, and the ways
 // an account signs in (a password, Google, Facebook, GitHub). Better Auth writes `accounts`;
 // Daymark reads it here and keeps the joining state on `users`.
-import { and, asc, eq, isNotNull, ne } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, lt, ne } from 'drizzle-orm';
 
 import type { Db } from './db';
 import { madeByAnOwner } from './invites';
@@ -58,6 +58,29 @@ export function forgetUnconfirmed(db: Db, email: string): boolean {
     tx.delete(users).where(eq(users.id, waiting.id)).run();
     return true;
   });
+}
+
+/** How long a sign-up nobody confirmed is kept: the address may be someone else's. */
+export const UNCONFIRMED_MS = 7 * 24 * 3600_000;
+
+/**
+ * Forgets the accounts people made by themselves and didn't confirm within `UNCONFIRMED_MS` (M35).
+ * They never had a session, so they hold nothing. Returns how many went.
+ */
+export function sweepUnconfirmed(db: Db, now: number): number {
+  const waiting = db
+    .select({ email: users.email })
+    .from(users)
+    .where(
+      and(
+        eq(users.mustConfirmEmail, true),
+        eq(users.emailVerified, false),
+        isNull(users.lastSignInAt),
+        lt(users.createdAt, new Date(now - UNCONFIRMED_MS)),
+      ),
+    )
+    .all();
+  return waiting.filter(({ email }) => forgetUnconfirmed(db, email)).length;
 }
 
 /** Sets how a new account joins; Better Auth made the row, Daymark marks it right after. */

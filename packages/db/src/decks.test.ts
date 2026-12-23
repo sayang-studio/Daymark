@@ -160,6 +160,18 @@ describe('decks', () => {
     expect(findDeckByRef(db, '00000000-0000-4000-8000-000000000000')).toBeNull();
   });
 
+  it('keeps only its own moments among those that take guests’ photos, in a copy too (M33)', () => {
+    const deck = createDeck(db, ana.id, { name: 'Trip', events: [newYear, newYear] });
+    const [a, b] = deck.events.map((e) => e.id);
+    const chosen = (moments: string[] | null) =>
+      updateDeck(db, ana.id, deck.id, { guestPhotos: { on: true, moments } })?.guestPhotos;
+    expect(chosen([b ?? '', 'gone', b ?? ''])).toEqual({ on: true, moments: [b] });
+    expect(chosen(null)).toEqual({ on: true, moments: null });
+    chosen([a ?? '']);
+    const copy = duplicateDeck(db, ana.id, deck.id);
+    expect(copy?.guestPhotos).toEqual({ on: true, moments: [copy?.events[0]?.id] });
+  });
+
   it('duplicates with new ids, last, without the short link', () => {
     const deck = createDeck(db, ana.id, { name: 'Winter' });
     updateDeck(db, ana.id, deck.id, { slug: 'winter', access: 'link' });

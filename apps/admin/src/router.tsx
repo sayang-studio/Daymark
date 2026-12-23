@@ -13,11 +13,12 @@ export function navigate(to: string, replace = false): void {
 }
 
 /** The path below /app, always starting with a slash. */
+export const currentPath = (): string => location.pathname.replace(/^\/app/, '') || '/';
+
 export function usePath(): string {
-  const read = () => location.pathname.replace(/^\/app/, '') || '/';
-  const [path, setPath] = useState(read);
+  const [path, setPath] = useState(currentPath);
   useEffect(() => {
-    const update = () => setPath(read());
+    const update = () => setPath(currentPath());
     listeners.add(update);
     window.addEventListener('popstate', update);
     return () => {
