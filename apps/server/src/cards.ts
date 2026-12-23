@@ -69,7 +69,7 @@ export function cardInput(
 }
 
 /** Raise when the card's layout or fonts change, so cards painted before get new addresses. */
-const CARD_DESIGN = 1;
+const CARD_DESIGN = 2;
 
 /** A short, stable name for what a card shows: it changes when the card would look different. */
 export async function cardVersion(input: CardInput): Promise<string> {

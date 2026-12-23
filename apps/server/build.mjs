@@ -10,7 +10,7 @@ import { basename, dirname, join } from 'node:path';
 import { build } from 'esbuild';
 
 // Plain TypeScript with no imports, which Node reads by stripping its types.
-import { BASE_FONTS, FONTS } from '../../packages/core/src/fonts.ts';
+import { BASE_FONTS, FONTS, OTHER_SUBSETS } from '../../packages/core/src/fonts.ts';
 
 rmSync('dist', { recursive: true, force: true });
 await build({
@@ -103,6 +103,16 @@ for (const [id, font] of Object.entries(FONTS)) {
       css.push(
         `@font-face{font-family:'${font.family}';font-style:${style};font-weight:${weight};font-display:swap;src:url(./${file}) format('woff2');unicode-range:${range}}`,
       );
+    }
+    // Other alphabets, for the pictures the server draws: only where the font has them, and in no
+    // stylesheet. The WOFF2 is what the Images binding fetches on Workers.
+    for (const [subset] of OTHER_SUBSETS) {
+      for (const kind of ['woff', 'woff2']) {
+        const file = `${id}-${subset}-${weight}-${style}.${kind}`;
+        if (existsSync(join(files, file))) {
+          cpSync(join(files, file), join('dist/public/fonts', file));
+        }
+      }
     }
   }
   sheets[id] = css.join('\n');

@@ -182,6 +182,8 @@ export async function pdfDocument(pages: readonly Page[], title: string): Promis
     const shadings: string[] = [];
     for (const item of page.items) {
       if (item.kind === 'fill') {
+        // Words no font here can draw leave nothing to fill.
+        if (item.segments.length === 0) continue;
         ops.push(`${color(item.color)} rg`, pathOps(item.segments, page.height), 'f');
       } else if (item.kind === 'stroke') {
         ops.push(

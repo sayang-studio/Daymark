@@ -10,11 +10,11 @@ import {
   fontFile,
   layoutCard,
   type CardRenderer,
-  type FaceKey,
   type FaceLoader,
   type IconRenderer,
   type ImagePreparer,
   type PhotoCutter,
+  textParts,
   unreadable,
 } from '@daymark/storage';
 
@@ -85,7 +85,7 @@ export function imagesPreparer(images: ImagesBinding): ImagePreparer {
 export function imagesCardRenderer(
   images: ImagesBinding,
   faces: FaceLoader,
-  fontUrl: (face: FaceKey) => string,
+  fontUrl: (file: string) => string,
 ): CardRenderer {
   return async (spec, photo) => {
     const { layout, faces: loaded } = await layoutCard(spec, faces);
@@ -106,17 +106,20 @@ export function imagesCardRenderer(
               .draw(images.input(stream(backdrop)), { top: 0, left: 0 })
           : images.input(stream(backdrop));
       for (const run of layout.runs) {
-        const file = loaded.get(fontFile(run.face, 'latin'))?.[0];
-        // The binding places a line by the top of its box: the font's ascender above the baseline.
-        const ascent = file ? (file.ascender / file.unitsPerEm) * run.size : run.size * 0.9;
-        t = t.draw(
-          images.text(run.text, {
-            font: { url: fontUrl(run.face) },
-            color: run.color,
-            size: run.size,
-          }),
-          { top: Math.round(run.y - ascent), left: Math.round(run.x), opacity: run.opacity },
-        );
+        const face = loaded.get(fontFile(run.face, 'latin')) ?? [];
+        // One font file at a time: “Łódź” is four parts of two files.
+        for (const { text, file, x } of textParts(face, run.text, { size: run.size }, run.x)) {
+          // The binding places words by the top of their box: the font's ascender above the baseline.
+          const ascent = (file.ascender / file.unitsPerEm) * run.size;
+          t = t.draw(
+            images.text(text, {
+              font: { url: fontUrl(file.name ?? fontFile(run.face, 'latin')) },
+              color: run.color,
+              size: run.size,
+            }),
+            { top: Math.round(run.y - ascent), left: Math.round(x), opacity: run.opacity },
+          );
+        }
       }
       const out = await t.output({ format: 'image/jpeg', quality: 82 });
       return new Uint8Array(await out.response().arrayBuffer());

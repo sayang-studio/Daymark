@@ -4,13 +4,7 @@
 // queries, sessions and rate limits behave as on one server.
 import { libraryHasKey, uploadKeysInUse, type Db } from '@daymark/db';
 import { openDurableDatabase } from '@daymark/db/durable';
-import {
-  fontFile,
-  r2Store,
-  woffFaces,
-  type ObjectStore,
-  type R2BucketLike,
-} from '@daymark/storage';
+import { r2Store, woffFaces, type ObjectStore, type R2BucketLike } from '@daymark/storage';
 import { DurableObject } from 'cloudflare:workers';
 
 import { createApp } from './app';
@@ -208,6 +202,8 @@ async function start(ctx: DurableObjectState, env: Env, undoable: Undoable) {
   const files = await readAssets(env, config.baseUrl);
   const faces = woffFaces(async (file) => {
     const res = await env.ASSETS.fetch(new URL(`/fonts/${file}`, config.baseUrl));
+    // Only a file that isn't there is remembered as missing.
+    if (!res.ok && res.status !== 404) throw new Error(`Font ${file}: ${String(res.status)}`);
     return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
   });
   const store = r2Store(env.MEDIA);
@@ -231,7 +227,7 @@ async function start(ctx: DurableObjectState, env: Env, undoable: Undoable) {
     renderCard: imagesCardRenderer(
       env.IMAGES,
       faces,
-      (face) => new URL(`/fonts/${fontFile(face, 'latin')}2`, config.baseUrl).href,
+      (file) => new URL(`/fonts/${file}2`, config.baseUrl).href,
     ),
     faces,
     photoKeys: config.photos,

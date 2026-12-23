@@ -9,6 +9,8 @@ type Point = { x: number; y: number; on: boolean };
 type Contour = Point[];
 
 export type FontFile = {
+  /** The file it was read from, where that is known. */
+  name?: string;
   unitsPerEm: number;
   ascender: number;
   descender: number;
@@ -242,25 +244,67 @@ function compositeGlyph(
   return out;
 }
 
-/** A face as one or more files tried in order (the Latin file, then Latin Extended). */
+/** A face as one or more files tried in order (Latin, Latin Extended, then other alphabets). */
 export type Face = readonly FontFile[];
 
-function* glyphs(face: Face, text: string) {
-  const first = face[0];
-  if (!first) return;
-  for (const char of text) {
-    const cp = char.codePointAt(0) ?? 0;
-    let found: { file: FontFile; glyph: number } | null = null;
-    for (const file of face) {
-      const glyph = file.glyphFor(cp);
-      if (glyph !== null && glyph !== 0) {
-        found = { file, glyph };
-        break;
-      }
+type Drawn = { char: string; file: FontFile; glyph: number };
+
+/**
+ * The glyph for each character. One no file has (an emoji, or an alphabet no font here covers) is
+ * left out with the space beside it: a gap reads better than an empty box.
+ */
+function glyphs(face: Face, text: string): Drawn[] {
+  const out: Drawn[] = [];
+  let gap = false;
+  const isSpace = (d: Drawn | undefined) => !d || /\s/.test(d.char);
+  for (const typed of text.normalize('NFC')) {
+    let char = typed;
+    let cp = char.codePointAt(0) ?? 0;
+    const has = (f: FontFile | undefined) => !!f?.glyphFor(cp);
+    // An accent on its own comes from its letter's file, where that has it.
+    const before = /\p{M}/u.test(char) ? out.at(-1)?.file : undefined;
+    let file = has(before) ? before : face.find(has);
+    if (!file && /\s/.test(char)) {
+      // A tab, or a kind of space the font lacks.
+      char = ' ';
+      cp = 32;
+      file = face.find(has);
     }
-    // A character no file has takes the first file's empty box (glyph 0).
-    yield found ?? { file: first, glyph: 0 };
+    if (!file) {
+      gap = true;
+      continue;
+    }
+    const drawn = { char, file, glyph: file.glyphFor(cp) ?? 0 };
+    // `A 🎉 B` has two spaces once the emoji is gone, and `🎉 A` begins with one.
+    if (gap && /\s/.test(char) && isSpace(out.at(-1))) continue;
+    gap = false;
+    out.push(drawn);
   }
+  if (gap) while (out.length > 0 && isSpace(out.at(-1))) out.pop();
+  return out;
+}
+
+/** Part of a line that one font file draws, starting at `x`. */
+export type TextPart = { text: string; file: FontFile; x: number };
+
+/** A line of text in parts of one file each, for a painter that takes one font file at a time. */
+export function textParts(
+  face: Face,
+  text: string,
+  { size, tracking = 0 }: TextStyle,
+  x: number,
+): TextPart[] {
+  const parts: TextPart[] = [];
+  let pen = x;
+  let open = null as TextPart | null;
+  for (const { char, file, glyph } of glyphs(face, text)) {
+    if (open?.file === file) open.text += char;
+    // A part starts with a letter: a painter may drop a space in front.
+    else if (/\s/.test(char)) open = null;
+    else parts.push((open = { text: char, file, x: pen }));
+    pen += (file.advance(glyph) / file.unitsPerEm) * size + tracking * size;
+  }
+  return parts.map((p) => ({ ...p, text: p.text.trimEnd() }));
 }
 
 export type TextStyle = {
@@ -278,6 +322,45 @@ export function measureText(face: Face, text: string, { size, tracking = 0 }: Te
     n++;
   }
   return width + Math.max(0, n - 1) * tracking * size;
+}
+
+/** Cuts a line to fit `width`, ending it with an ellipsis: after a whole word, else inside one. */
+export function fitText(face: Face, text: string, style: TextStyle, width: number): string {
+  // Only what is drawn counts: an emoji leaves neither a space nor a word behind.
+  const drawn = glyphs(face, text)
+    .map((g) => g.char)
+    .join('');
+  if (measureText(face, drawn, style) <= width) return drawn;
+  const words = drawn.split(' ');
+  while (words.length > 1) {
+    words.pop();
+    const cut = `${words.join(' ').replace(/[\s,.;:·-]+$/, '')}…`;
+    if (cut.length > 1 && measureText(face, cut, style) <= width) return cut;
+  }
+  const chars = [...drawn];
+  while (chars.length > 1) {
+    chars.pop();
+    const cut = `${chars.join('').trimEnd()}…`;
+    if (measureText(face, cut, style) <= width) return cut;
+  }
+  return '…';
+}
+
+/** Words into lines of at most `width`; a word longer than a line gets a line of its own. */
+export function wrapText(face: Face, text: string, size: number, width: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && measureText(face, next, { size }) > width) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
 }
 
 const r = (v: number) => String(Math.round(v * 10) / 10);

@@ -62,6 +62,7 @@ export {
   readWoff,
   segmentsPath,
   textOutline,
+  textParts,
   textPath,
   type Face,
   type FontFile,

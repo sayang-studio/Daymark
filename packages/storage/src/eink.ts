@@ -5,7 +5,7 @@ import { themePreset } from '@daymark/core';
 
 import { grayPng } from './backdrop';
 import { nearestFace, type FaceLoader } from './card';
-import { measureText, textPath, type Face } from './font';
+import { fitText, measureText, textPath, type Face } from './font';
 
 /** What the frame shows: the deck's name, the moment, the big number and its unit, the date. */
 export type EinkSpec = {
@@ -117,14 +117,7 @@ export function rasterise(edges: readonly Edge[], width: number, height: number)
 function fitted(face: Face, text: string, size: number, width: number, tracking = 0) {
   let s = size;
   while (s > size * 0.6 && measureText(face, text, { size: s, tracking }) > width) s *= 0.92;
-  if (measureText(face, text, { size: s, tracking }) <= width) return { text, size: s };
-  const chars = [...text];
-  while (chars.length > 1) {
-    chars.pop();
-    const cut = `${chars.join('').trimEnd()}…`;
-    if (measureText(face, cut, { size: s, tracking }) <= width) return { text: cut, size: s };
-  }
-  return { text: '…', size: s };
+  return { text: fitText(face, text, { size: s, tracking }, width), size: s };
 }
 
 /** The picture: greyscale PNG bytes of `width` × `height`. */
@@ -135,11 +128,12 @@ export async function einkPng(
   height: number = EINK_DEFAULT.height,
 ): Promise<Uint8Array> {
   const { display, body } = themePreset('classic').tokens;
+  const words = `${spec.label.toUpperCase()} ${spec.title} ${spec.line}`;
   // The number in the light body face: the display face's old-style figures dip below the line.
   const [serif, sans, light] = await Promise.all([
-    faces(nearestFace(display, 500, 'normal')),
-    faces(nearestFace(body, 400, 'normal')),
-    faces(nearestFace(body, 300, 'normal')),
+    faces(nearestFace(display, 500, 'normal'), words),
+    faces(nearestFace(body, 400, 'normal'), words),
+    faces(nearestFace(body, 300, 'normal'), words),
   ]);
   const unit = Math.min(width, height);
   const margin = Math.round(unit * 0.07);
