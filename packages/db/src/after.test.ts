@@ -150,6 +150,10 @@ describe('a year in review', () => {
     expect(review?.events[0]?.memory).toEqual({ images: [] });
     expect(listDecks(db, ben.id).map((d) => d.name)).toEqual(['Ida’s 30th']);
 
+    // Made again, it doesn't hold the first review's copies beside the memories themselves.
+    const again = makeYearInReview(db, ana.id, 2026, now);
+    expect(again?.events.map((e) => e.headline)).toEqual(['The party', 'Lift off']);
+
     expect(makeYearInReview(db, ana.id, 2024, now)).toBeNull();
     expect(makeYearInReview(db, cat.id, 2025, now)).toBeNull();
   });
