@@ -43,6 +43,7 @@ import {
   getDeck,
   getSettings,
   listDecks,
+  listCollections,
   listLibrary,
   makeYearInReview,
   memberIds,
@@ -1639,6 +1640,16 @@ export function createApp({
   // The Android app's side of signing in (M49): no session and no cookie, so before the API's.
   app.route('/api/app', appTokenApi({ db, body, now, hashToken }));
 
+  // The library to someone with no account, for decks kept in the Android app (M53): only where
+  // anyone may make an account and see it anyway. Elsewhere it stays with those let in.
+  const openLibrary = (path: string): unknown[] | null => {
+    if (path !== '/api/library' && path !== '/api/library/collections') return null;
+    const { imageSources, signUpDomains } = getSettings(db);
+    if (!imageSources.library || signUpDomains.length > 0) return null;
+    if (signUpState(db, mode, !!mailer) !== 'open') return null;
+    return path === '/api/library' ? listLibrary(db) : listCollections(db);
+  };
+
   const api = new Hono<Env>();
   api.use('*', async (c, next) => {
     // A personal access token (M29) acts for its owner as an ordinary user, within its scope.
@@ -1653,7 +1664,10 @@ export function createApp({
       return next();
     }
     const found = await signedIn(auth, db, c.req.raw);
-    if (!found) return c.json({ error: 'Sign in first' }, 401);
+    if (!found) {
+      const library = c.req.method === 'GET' ? openLibrary(c.req.path) : null;
+      return library ? c.json(library) : c.json({ error: 'Sign in first' }, 401);
+    }
     // Someone who owes a second step (M31) reaches only what adding one needs.
     if (found.pending && !SECOND_STEP_OPEN.has(c.req.path)) {
       return c.json({ error: 'Add a second step to continue', code: 'second-step' }, 403);

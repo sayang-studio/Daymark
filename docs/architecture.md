@@ -293,7 +293,10 @@ address. Without it, a server of one's own that doesn't answer brings up a note 
 Without an account (M53) the app keeps decks of its own in `phone/decks.json` and their
 photographs in `phone/photos/` in its files, checked by the core schemas, as images with an
 `upload` source whose key starts `phone/photos/` (drawn from `file://` there, never from a
-server). `apps/mobile/src/state/phone.ts` answers the same deck calls as the API client, so the
+server). A library picture chosen for such a deck is copied there from `/media/` and is a photograph
+like the others from then on. For that `GET /api/library` and `/api/library/collections` answer
+without an account, only while Joining is **Open** with no list of domains; else they ask for a
+sign-in, as the rest of the API does. `apps/mobile/src/state/phone.ts` answers the same deck calls as the API client, so the
 store (`src/state/daymark.ts`) hands a change to one or the other by the deck. Moving a deck to an
 account sends it as an export to `POST /api/decks/import`, which checks the account's quota and
 undoes itself on failure; the phone deletes its copy only once the answer holds every moment and
