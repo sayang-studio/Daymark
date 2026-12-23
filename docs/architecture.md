@@ -188,7 +188,8 @@ the countdown layout to themes, version 3 an event's repeat rule, version 4 a th
 tokens, version 5 memories, the deck's `afterDay`, a moment's reveal and photographs' credits,
 version 6 a photograph's video with its stored sizes as files and the deck's `kioskSeconds`, version 7
 a moment's `programme`, version 8 the deck's own photographs; archiving isn't exported). The file is a ZIP
-(`packages/core/src/zip.ts`, written stored, read stored or deflated); `apps/server/src/transfer.ts`
+(`packages/core/src/zip.ts`, written stored, read stored or deflated, through `inflate.ts` in the Android app, whose Hermes has no
+`DecompressionStream`); `apps/server/src/transfer.ts`
 exports the largest stored size of each photograph and imports them as the importer's uploads;
 a video's files go back in as they are, so importing one needs no ffmpeg. An
 imported deck keeps its short link only when it is free, and a password deck arrives private.

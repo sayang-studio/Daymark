@@ -1,6 +1,8 @@
 // The export file is a plain ZIP. Written without compression (the photos are WebP already);
-// read stored or deflated, so a deck re-zipped by hand still imports. No dependency: the
-// format is small, and `DecompressionStream` exists in Node, browsers and Workers alike.
+// read stored or deflated, so a deck re-zipped by hand still imports. No dependency: the format is
+// small, `DecompressionStream` exists in Node, browsers and Workers alike, and `inflate.ts` stands in
+// for it in the Android app.
+import { inflateRaw, MAX_RATIO } from './inflate';
 
 export type ZipEntry = { name: string; data: Uint8Array };
 
@@ -76,6 +78,16 @@ export function zip(entries: readonly ZipEntry[]): Uint8Array<ArrayBuffer> {
 }
 
 async function inflate(data: Uint8Array, expected: number): Promise<Uint8Array> {
+  if (expected > data.byteLength * MAX_RATIO) {
+    throw new ZipError('A file in the archive is damaged');
+  }
+  if (typeof DecompressionStream === 'undefined') {
+    try {
+      return inflateRaw(data, expected);
+    } catch {
+      throw new ZipError('A file in the archive is damaged');
+    }
+  }
   const reader = new Blob([data as Uint8Array<ArrayBuffer>])
     .stream()
     .pipeThrough(new DecompressionStream('deflate-raw'))
@@ -99,7 +111,12 @@ async function inflate(data: Uint8Array, expected: number): Promise<Uint8Array> 
   return out;
 }
 
-export type UnzipLimits = { maxEntries: number; maxBytes: number };
+export type UnzipLimits = {
+  maxEntries: number;
+  maxBytes: number;
+  /** How much the deflated files may unpack to together, where that is less than `maxBytes`. */
+  maxInflated?: number;
+};
 
 /** Which files to unpack; the others are skipped without being read. */
 export type UnzipPick = (name: string) => boolean;
@@ -127,6 +144,7 @@ export async function unzip(
   if (count > limits.maxEntries) throw new ZipError('The archive holds too many files');
   const files = new Map<string, Uint8Array>();
   let total = 0;
+  let inflated = 0;
   for (let i = 0; i < count; i++) {
     if (at + 46 > bytes.byteLength || view.getUint32(at, true) !== 0x02014b50) {
       throw new ZipError('The archive is damaged');
@@ -145,7 +163,10 @@ export async function unzip(
     if (name.endsWith('/') || !pick(name) || files.has(name)) continue;
     if (flags & 1) throw new ZipError('Encrypted archives are not supported');
     total += size;
-    if (total > limits.maxBytes) throw new ZipError('The archive unpacks to too much data');
+    if (method === 8) inflated += size;
+    if (total > limits.maxBytes || inflated > (limits.maxInflated ?? limits.maxBytes)) {
+      throw new ZipError('The archive unpacks to too much data');
+    }
     if (localAt + 30 > bytes.byteLength || view.getUint32(localAt, true) !== 0x04034b50) {
       throw new ZipError('The archive is damaged');
     }
