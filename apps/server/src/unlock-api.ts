@@ -1,6 +1,6 @@
 // The one-time unlock (M52): what an account sees about it, buying it in the Android app (the
 // server checks the purchase with Google), admins giving it, and refunds found later.
-import { UnlockedSchema, type UnlockStatus } from '@daymark/core';
+import { UnlockedSchema, unlockedDecks, type UnlockStatus } from '@daymark/core';
 import {
   getSettings,
   getUser,
@@ -30,11 +30,13 @@ async function sha256(text: string): Promise<string> {
 
 /** What an account sees about the unlock. */
 export function unlockStatus(db: Db, userId: string, play: PlayStore | null): UnlockStatus {
-  const { unlock } = getSettings(db);
+  const settings = getSettings(db);
+  const { unlock } = settings;
   return {
     on: unlock.on,
     unlocked: unlockedOf(db, userId),
     storageMb: unlock.storageMb,
+    decks: unlockedDecks(settings),
     playProduct: unlock.on && play ? play.product : null,
   };
 }

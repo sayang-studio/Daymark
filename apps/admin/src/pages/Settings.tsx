@@ -398,7 +398,7 @@ export function Settings({
             mail={instance.mail}
             providers={instance.providers}
             quotas={settings.quotas}
-            unlocking={settings.unlock.on}
+            unlock={settings.unlock}
           />
         );
       case 'reports':

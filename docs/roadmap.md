@@ -71,7 +71,7 @@ milestone first, with the same tags.
 | [M49 Daymark for Android](milestones/m49.md) | In progress | 7 | An Android app for Google Play to see, make and edit decks, with home screen widgets, for any Daymark server |
 | [M50 Home Assistant integration](milestones/m50.md) | Done | 1 | A Home Assistant integration with each deck's next moment, days left, calendar and picture in Home Assistant |
 | [M51 Open sign-up](milestones/m51.md) | In progress | 8 | Anyone may make an account on daymark.fobr.dk, with 30 MB for photographs and a way to delete it themselves |
-| [M52 A one-time unlock](milestones/m52.md) | Done | 5 | A one-time purchase in the Android app unlocks 1 GB and inviting others to edit a deck |
+| [M52 A one-time unlock](milestones/m52.md) | Done | 6 | A one-time purchase in the Android app unlocks 1 GB and inviting others to edit a deck |
 | [M53 The Android app without an account](milestones/m53.md) | Done | 5 | Make decks and moments that live on the phone alone, with photographs and widgets, and bring them along when you sign in later |
 | [M54 Backups on Cloudflare](milestones/m54.md) | Done | 1 | A daily copy of the live Worker's database and photographs in a second bucket, and going back to an earlier time |
 

@@ -363,6 +363,25 @@ describe('the one-time unlock (M52)', () => {
     expect((await call(ben, 'GET', '/api/account/unlock')).body).toMatchObject({ unlocked: null });
   });
 
+  it('gives an unlocked account more decks, and takes none away on a refund', async () => {
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', play });
+    await call(admin, 'PATCH', '/api/settings', {
+      unlock: { on: true, storageMb: 1024, decks: 3 },
+      quotas: { storageMb: 30, decks: 1, photos: null, videos: null },
+    });
+    const make = async () => (await call(ben, 'POST', '/api/decks', { name: 'One more' })).status;
+    expect((await call(ben, 'GET', '/api/account/unlock')).body).toMatchObject({ decks: 3 });
+    expect([await make(), await make()]).toEqual([201, 403]);
+    await call(ben, 'POST', '/api/account/unlock/play', { purchaseToken: 'paid-1' });
+    expect([await make(), await make(), await make()]).toEqual([201, 201, 403]);
+    await checkRefunds(db, play, Date.now());
+    expect((await call(ben, 'GET', '/api/account/usage')).body).toMatchObject({
+      usage: { decks: 3 },
+      quotas: { decks: 1 },
+    });
+    expect(await make()).toBe(403);
+  });
+
   it('can’t be bought where it isn’t sold', async () => {
     app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', play });
     expect(

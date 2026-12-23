@@ -53,6 +53,7 @@ import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { z } from 'zod';
 
+import type { AttemptLimiter } from './access';
 import { isLastAdmin, serially, type Auth } from './auth';
 import type { Mail, Mailer } from './mail';
 import { openMoments } from './guestbook';
@@ -386,11 +387,19 @@ export function moderationApi({
   return api;
 }
 
+type Adding = Parameters<typeof quotaProblem>[2];
+
+/**
+ * New decks a person may make in an hour, counted for everyone but admins whatever the limits: far
+ * more than anyone makes by hand, and a stop for a script that makes and deletes them all day.
+ */
+export const NEW_DECKS_AN_HOUR = 30;
+
 /**
  * Quotas (M38): what a person keeps, measured from their upload folder and the decks they made,
  * and a check before anything is added. Admins have no limits.
  */
-export function quotaGuard(db: Db, store: ObjectStore | null) {
+export function quotaGuard(db: Db, store: ObjectStore | null, newDecks: AttemptLimiter) {
   const usage = async (userId: string): Promise<Usage> => {
     const files = store ? await store.sizes(uploadFolder(userId)) : [];
     return { ...uploadUsage(files), decks: decksMadeBy(db, userId) };
@@ -399,8 +408,30 @@ export function quotaGuard(db: Db, store: ObjectStore | null) {
   // and an admin's photographs from the phone have no limit either.
   const isAdmin = (user: User) => getUser(db, user.id)?.role === 'admin';
   const limited = (user: User) => hasQuotas(getSettings(db).quotas) && !isAdmin(user);
-  // The unlock (M52), where it is sold, gives its room in place of the usual.
+  // The unlock (M52), where it is sold, gives its room and decks in place of the usual.
   const quotasOf = (user: User) => quotasFor(getSettings(db), unlockedOf(db, user.id));
+  /** The limits alone: what a person keeps against what they may. */
+  const checkRoom = async (user: User, adding: Adding): Promise<void> => {
+    if (!limited(user)) return;
+    const quotas = quotasOf(user);
+    // Counting decks needs no listing of files.
+    const needsFiles =
+      adding.bytes !== undefined ||
+      (adding.photo && quotas.photos !== null) ||
+      (adding.video && quotas.videos !== null);
+    const current: Usage = needsFiles
+      ? await usage(user.id)
+      : { bytes: 0, photos: 0, videos: 0, decks: decksMadeBy(db, user.id) };
+    // A count over its limit is 403; only room for the bytes is 413.
+    const counts = { ...adding };
+    delete counts.bytes;
+    const counted = quotaProblem(quotas, current, counts);
+    const problem = counted ?? quotaProblem(quotas, current, adding);
+    if (!problem) return;
+    const status = counted ? 403 : 413;
+    const res = Response.json({ error: problem, code: 'quota' }, { status });
+    throw new HTTPException(status, { res });
+  };
   return {
     usage,
     /** A person's usage and limits, for their account; an admin has none. */
@@ -408,27 +439,20 @@ export function quotaGuard(db: Db, store: ObjectStore | null) {
       const quotas = isAdmin(user) ? NO_QUOTAS : quotasOf(user);
       return { usage: await usage(user.id), quotas };
     },
-    /** Refuses with 413 (storage) or 403 (a count) and the words why, when adding goes over. */
-    async check(user: User, adding: Parameters<typeof quotaProblem>[2]): Promise<void> {
-      if (!limited(user)) return;
-      const quotas = quotasOf(user);
-      // Counting decks needs no listing of files.
-      const needsFiles =
-        adding.bytes !== undefined ||
-        (adding.photo && quotas.photos !== null) ||
-        (adding.video && quotas.videos !== null);
-      const current: Usage = needsFiles
-        ? await usage(user.id)
-        : { bytes: 0, photos: 0, videos: 0, decks: decksMadeBy(db, user.id) };
-      // A count over its limit is 403; only room for the bytes is 413.
-      const counts = { ...adding };
-      delete counts.bytes;
-      const counted = quotaProblem(quotas, current, counts);
-      const problem = counted ?? quotaProblem(quotas, current, adding);
-      if (!problem) return;
-      const status = counted ? 403 : 413;
-      const res = Response.json({ error: problem, code: 'quota' }, { status });
-      throw new HTTPException(status, { res });
+    /** Refuses with 413 (storage), 403 (a count) or 429 (new decks too fast), and the words why. */
+    async check(user: User, adding: Adding): Promise<void> {
+      await checkRoom(user, adding);
+      // Counted after the room, so a deck there is no room for costs no try.
+      if (!adding.deck || isAdmin(user)) return;
+      if (await newDecks.take(user.id)) {
+        // Counting takes a moment, in which others asked for at the same time may have been made.
+        await checkRoom(user, adding);
+        return;
+      }
+      const error = `You have made ${String(NEW_DECKS_AN_HOUR)} decks within an hour, which is the most at once. Try again in a while.`;
+      const headers = { 'Retry-After': '3600' };
+      const res = Response.json({ error, code: 'new-decks' }, { status: 429, headers });
+      throw new HTTPException(429, { res });
     },
   };
 }

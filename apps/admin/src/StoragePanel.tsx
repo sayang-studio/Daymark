@@ -85,10 +85,11 @@ export function StoragePanel() {
 
 /** What the one-time unlock (M52) means for this person. */
 export function unlockWords(unlock: UnlockStatus): string {
-  const room = formatBytes(unlock.storageMb * MB);
+  const decks = unlock.decks ? ` and ${String(unlock.decks)} decks` : '';
+  const room = `${formatBytes(unlock.storageMb * MB)} of room${decks}`;
   if (unlock.unlocked === 'paid') {
-    return `Daymark is unlocked: ${room} of room, and you can invite people to edit your decks.`;
+    return `Daymark is unlocked: ${room}, and you can invite people to edit your decks.`;
   }
-  if (unlock.unlocked) return `You can invite people to edit your decks, with ${room} of room.`;
-  return `Need more room, or someone to edit with you? A one-time purchase in the Android app unlocks ${room} and inviting others to edit. Sharing a link to look is always free.`;
+  if (unlock.unlocked) return `You can invite people to edit your decks, with ${room}.`;
+  return `Need more room, or someone to edit with you? A one-time purchase in the Android app unlocks ${room}, and inviting others to edit. Sharing a link to look is always free.`;
 }

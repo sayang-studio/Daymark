@@ -414,6 +414,11 @@ export const UnlockSettingSchema = z.object({
   on: z.boolean(),
   /** Room for photographs with the unlock, in MB. */
   storageMb: z.number().int().min(1).max(10_000_000),
+  /**
+   * How many decks with the unlock, where decks are limited at all. The default also reads the
+   * settings saved before there was one: without it they would all fall back to a fresh instance's.
+   */
+  decks: z.number().int().min(1).max(100_000).default(100),
 });
 
 export const InstanceSettingsSchema = z.object({
@@ -500,5 +505,5 @@ export const DEFAULT_SETTINGS: InstanceSettings = {
   mcp: false,
   guestBooks: false,
   guestPhotos: false,
-  unlock: { on: false, storageMb: 1024 },
+  unlock: { on: false, storageMb: 1024, decks: 100 },
 };

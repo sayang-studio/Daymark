@@ -423,6 +423,77 @@ describe('quotas', () => {
     });
   });
 
+  it('let a person make thirty decks an hour, however they are made, and admins any number', async () => {
+    const make = (cookie: string) =>
+      call('/api/decks', { method: 'POST', cookie, json: { name: 'One of many' } });
+    const made: string[] = [];
+    for (let i = 0; i < 30; i++) {
+      const res = await make(cy.cookie);
+      expect(res.status).toBe(201);
+      made.push((res.body as Deck).id);
+    }
+    // Deleting them gives no tries back.
+    for (const id of made.slice(1)) {
+      await call(`/api/decks/${id}`, { method: 'DELETE', cookie: cy.cookie });
+    }
+    const refused = await request('/api/decks', {
+      method: 'POST',
+      cookie: cy.cookie,
+      json: { name: 'One more' },
+    });
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get('retry-after')).toBe('3600');
+    expect(await refused.json()).toMatchObject({
+      code: 'new-decks',
+      error: expect.stringContaining('30'),
+    });
+    const others: [string, unknown][] = [
+      [`/api/decks/${String(made[0])}/duplicate`, undefined],
+      ['/api/decks/year-review', { year: 2025 }],
+      ['/api/decks/import', undefined],
+      [
+        '/api/import',
+        {
+          name: 'From a calendar',
+          events: [
+            {
+              localDateTime: '2027-06-05T18:00',
+              timeZone: 'Europe/Copenhagen',
+              headline: 'Dinner',
+            },
+          ],
+        },
+      ],
+    ];
+    for (const [path, json] of others) {
+      expect((await call(path, { method: 'POST', cookie: cy.cookie, json })).status).toBe(429);
+    }
+    // Someone else isn't held back, nor is an admin.
+    expect((await make(dee.cookie)).status).toBe(201);
+    for (let i = 0; i < 31; i++) expect((await make(root.cookie)).status).toBe(201);
+    clock += 3600 * 1000 + 1;
+    expect((await make(cy.cookie)).status).toBe(201);
+  });
+
+  it('hold when many decks are asked for at once', async () => {
+    await settings({ quotas: { storageMb: null, decks: 3, photos: null, videos: null } });
+    const all = await Promise.all(
+      Array.from({ length: 12 }, () =>
+        call('/api/decks', { method: 'POST', cookie: cy.cookie, json: { name: 'At once' } }),
+      ),
+    );
+    expect(all.filter((res) => res.status === 201)).toHaveLength(3);
+  });
+
+  it('count no try for a deck there is no room for', async () => {
+    await settings({ quotas: { storageMb: null, decks: 1, photos: null, videos: null } });
+    const make = () =>
+      call('/api/decks', { method: 'POST', cookie: ben.cookie, json: { name: 'Another' } });
+    for (let i = 0; i < 31; i++) expect((await make()).status).toBe(403);
+    await settings({ quotas: { storageMb: null, decks: 2, photos: null, videos: null } });
+    expect((await make()).status).toBe(201);
+  });
+
   it('refuse a deck over the limit, with how many there are', async () => {
     await settings({ quotas: { storageMb: null, decks: 1, photos: null, videos: null } });
     const refused = await call('/api/decks', {

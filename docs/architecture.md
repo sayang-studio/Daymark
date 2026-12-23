@@ -222,7 +222,7 @@ both, under `/api/admin/backups`. The update notice (`update.ts`) reads GitHub's
 `updateCheck` setting is on, at most daily, cached in memory.
 
 **The one-time unlock (M52).** Limits come from `quotasFor` in `packages/core`, which gives an
-unlocked account the unlock's room; `members.ts` refuses invitations to edit from someone who
+unlocked account the unlock's room and decks; `members.ts` refuses invitations to edit from someone who
 isn't unlocked. `play.ts` asks Google Play whether a purchase token was paid, with a service
 account's signed JWT and only `fetch` and WebCrypto, and lists refunds; `unlock-api.ts` records a
 purchase once in the `purchases` table and locks an account again on a refund. Everything stays
@@ -435,14 +435,15 @@ Changes through `/api` with a cookie must come from Daymark's own origin.
 mail and the second step per address. `limits.ts` limits `/api` per address before sign-in (all
 requests; invitation links tighter) and per person or token after (all requests; uploads and
 imports, webhook tests, photo search, reports, invitations, joining and new tokens tighter).
-Routes keep their own narrower limits: a deck's password, greetings, guests' photos, visitors'
+New decks are counted in one place, `quotaGuard.check` (30 an hour per person, admins not counted),
+whichever of the five ways makes them. Routes keep their own narrower limits: a deck's password, greetings, guests' photos, visitors'
 reminders, the MCP endpoint. An IPv6 visitor counts by their /64 (`addressKey` in `access.ts`), as
 in Better Auth. Invitations, reminder
 confirmations, password links, sign-in links and repeated confirmation links are also capped per
 address they go to; a changed address per account; the mail a sign-up sends only per visitor. All are fixed windows.
 What `attemptLimiters` (`access.ts`) counts is in the database, table `attempts`, so a restart or a
 Durable Object that slept gives none back: tries at a deck's or an account's password, visitors'
-reminders, and every cap on mail. A row is a count and when its window ends, under an HMAC-SHA-256 of
+reminders, new decks, and every cap on mail. A row is a count and when its window ends, under an HMAC-SHA-256 of
 what is counted (the tokens' pepper), never the address itself; one statement checks and raises it,
 and rows whose window has ended go when the next one is counted. The deck invitations one person has
 mailed are in `invite_mails`. The rest, `limits.ts` and Better Auth's, stays in memory: one server's,
