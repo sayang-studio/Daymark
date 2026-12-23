@@ -11,7 +11,6 @@ import {
   momentPath,
   nextHappeningAt,
   type Deck,
-  type Happening,
   type MomentTime,
   type Webhook,
 } from '@daymark/core';
@@ -320,7 +319,7 @@ export async function sendDueWebhooks({
     const { deck } = hook;
     // A pass may take minutes. The webhook is read again before each call, so an address that was
     // changed or removed, a new secret or a changed role counts at once.
-    const send = async ({ type, moment }: Happening) => {
+    const send = async (payload: Payload) => {
       const [live] = listWebhooks(db, deck.id);
       if (!live) return null;
       const problem = webhookTargetProblem(live.url, live.ownerRole);
@@ -331,15 +330,23 @@ export async function sendDueWebhooks({
       } catch {
         return { status: null, error: LOST_SECRET, refused: true };
       }
-      const payload = webhookPayload(deck, moment, baseUrl, now, type);
       return deliver(fetcher, live.url, secret, payload, now, live.ownerRole !== 'admin');
     };
-    for (const happening of arrived) {
-      let result = await send(happening);
+    for (const { type, moment } of arrived) {
+      // The moment too: one hidden, covered or moved meanwhile goes out as it is now, or not at all.
+      const [live] = listWebhooks(db, deck.id);
+      if (!live) break;
+      const still = happenedBetween(live.deck, from, now).find(
+        (h) => h.type === type && h.moment.id === moment.id,
+      );
+      if (!still) continue;
+      // One payload for both tries, so a receiver that got the first knows the second by its id.
+      const payload = webhookPayload(live.deck, still.moment, baseUrl, now, type);
+      let result = await send(payload);
       // One more try for a server that is down or busy for a moment.
       if (result && !('refused' in result) && (result.status === null || result.status >= 500)) {
         await new Promise((resolve) => setTimeout(resolve, retryAfterMs));
-        result = (await send(happening)) ?? result;
+        result = (await send(payload)) ?? result;
       }
       if (!result) break;
       recordWebhookCall(db, deck.id, {

@@ -126,7 +126,10 @@ describe('loadConfig', () => {
     expect(loadConfig({ ...keys, DAYMARK_PROVIDERS_OFF: 'facebook, github' }).providers).toEqual(
       {},
     );
-    expect(() => loadConfig({ DAYMARK_PROVIDERS_OFF: 'myspace' })).toThrow(/myspace/);
+    const wrong = () => loadConfig({ DAYMARK_PROVIDERS_OFF: 'facebook, myspace' });
+    expect(wrong).toThrow(/DAYMARK_PROVIDERS_OFF.*google, facebook, github/);
+    // A Worker shows the message to anyone, so it never repeats what was typed.
+    expect(wrong).not.toThrow(/myspace/);
   });
 
   it('turns on a sign-in provider only with both of its keys', () => {

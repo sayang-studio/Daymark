@@ -24,6 +24,14 @@ describe('a Worker that can’t start', () => {
     expect(body).not.toContain('too-short');
   });
 
+  it('names the variable of a service account that isn’t one', () => {
+    for (const value of ['null', '[]', '"text"', 'not json']) {
+      expect(() =>
+        loadConfig({ DAYMARK_PLAY_PACKAGE: 'app.example', DAYMARK_PLAY_SERVICE_ACCOUNT: value }),
+      ).toThrow(/^DAYMARK_PLAY_SERVICE_ACCOUNT/);
+    }
+  });
+
   it('keeps any other reason to the log', async () => {
     const body = await startProblem(new Error('no such table: users')).text();
     expect(body).not.toContain('users');
