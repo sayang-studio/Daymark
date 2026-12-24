@@ -7,6 +7,10 @@ Studio-wide rules, the portfolio and a map of every repo live in the hub,
 [sayang-studio/studio](https://github.com/sayang-studio/studio) (`~/Documents/GitHub/Sayang.Studio`):
 start there for work that spans several projects or for a new one.
 
+**Google Play:** an agent uploads a signed bundle to the internal test with the hub's
+`scripts/play-upload.mts`, on the owner's yes for that version ([how](https://github.com/sayang-studio/studio/blob/main/playbooks/store-release.md#uploading-to-the-internal-test)).
+Production is the owner's, in Play Console.
+
 ## What this is
 
 Daymark is a self-hosted platform for beautiful countdowns. Owners gather the things they look
