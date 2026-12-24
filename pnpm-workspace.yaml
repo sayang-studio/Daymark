@@ -30,9 +30,13 @@ overrides:
   # GHSA-67mh-4wv8-2f99: drizzle-kit's @esbuild-kit loader pins esbuild ^0.18 (development only).
   'esbuild@<0.25.0': 0.25.12
   # The parents below have no release on a fixed version yet; drop a line once its parent does.
-  # GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff, GHSA-4x64-245j-54h4: css-select 5
-  # (react-native-svg) asks for css-what 6.
+  # GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff, GHSA-4x64-245j-54h4: css-select 7 still accepts
+  # css-what 8.0.
   css-select>css-what: 8.1.0
+  # GHSA-67qx-9g9r-35qr and five more, domutils before 4.1.0: react-native-svg asks for css-select 5,
+  # which breaks with domutils 4, so it moves to 7, which still accepts 4.0.
+  react-native-svg>css-select: 7.0.0
+  css-select>domutils: 4.1.2
   # GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4: @expo/fingerprint 0.23 asks for ^10.2.6.
   '@expo/fingerprint>minimatch': 11.0.10
   # GHSA-rwwr-mcmf-whxp: xcode's simple-plist (Expo's iOS config plugins) asks for plist 3. plist 5 is
