@@ -40,7 +40,7 @@
     "@fontsource/montserrat": "^5.3.1",
     "@fontsource/nunito": "^5.3.1",
     "@fontsource/playfair-display": "^5.3.1",
-    "@hono/node-server": "^2.1.11",
+    "@hono/node-server": "^2.1.13",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^24.19.5",
     "@types/nodemailer": "^8.0.2",
@@ -48,11 +48,11 @@
     "cf": "^1.1.0",
     "drizzle-orm": "^0.45.4",
     "esbuild": "^0.28.2",
-    "hono": "^5.0.2",
-    "nodemailer": "^10.6.6",
+    "hono": "^5.0.3",
+    "nodemailer": "^10.6.7",
     "typescript": "~6.0.3",
     "vitest": "^5.1.1",
-    "wrangler": "4.173.1",
+    "wrangler": "4.175.0",
     "zod": "^4.6.7"
   }
 }
