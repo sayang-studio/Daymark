@@ -231,9 +231,17 @@ test('a passkey signs in without the password', async ({ page, fresh, browserNam
   await suggested;
   await expect(page.getByLabel('Email')).toHaveAttribute('autocomplete', 'username webauthn');
 
-  // The button takes over from the suggestions.
+  // The button takes over from the suggestions. The virtual key only answers what is asked after its
+  // touch is on, so that happens while the button's challenge is held back.
+  await page.route(
+    '**/passkey/generate-authenticate-options',
+    async (route) => {
+      await touch(true);
+      await route.continue();
+    },
+    { times: 1 },
+  );
   await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
-  await touch(true);
   await expect(page.getByRole('heading', { name: 'Your decks' })).toBeVisible();
 
   // Picked among the email field's suggestions, the passkey signs in without the button.
