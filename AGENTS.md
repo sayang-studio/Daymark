@@ -16,8 +16,7 @@ Production is the owner's, in Play Console.
 Daymark is a self-hosted platform for beautiful countdowns. Owners gather the things they look
 forward to (trips, birthdays, weddings, reunions) into **decks**; each **event** in a deck is a
 full-screen moment with its own photographs, words and a live countdown, presented as a vertical,
-cinematic slideshow and shared by link or QR code. It replaces the static page in `legacy/`,
-which is a visual reference only.
+cinematic slideshow and shared by link or QR code.
 
 Read before making choices:
 
@@ -79,7 +78,7 @@ repository, dropping tables) and lets the rest through. Its tests: `node --test 
 - **Secrets stay out of the repo.** `.env*` (except `.env.example`) is ignored; deck passwords are
   stored hashed, never in plain text and never in logs.
 - **Sample data is fictional.** Tests, seeds, fixtures and screenshots use made-up names, dates and
-  photos; `legacy/` is the only exception and is never copied from.
+  photos, with no exception.
 - **Never break stored data.** Every schema change is a Drizzle migration; export files carry a
   version and older versions keep importing.
 - **English everywhere:** UI copy, docs, commits and pull requests.
@@ -99,7 +98,6 @@ packages/storage       image storage (a folder, S3-compatible or R2), resizing (
 packages/presentation  the deck renderer, framework-free TypeScript → its AGENTS.md
 docker/                Dockerfile, compose.yml with RustFS, .env.example, the image smoke test
 e2e/                   Playwright end-to-end tests against the built server → its AGENTS.md
-legacy/                the old static page, a visual reference only → legacy/AGENTS.md
 scripts/               repository helpers (Node, type stripping): the roadmap table, open checks
                        and Later items, the migration check
 docs/                  spec, brief, architecture, design, self-hosting, roadmap (generated), proposals,
@@ -127,7 +125,6 @@ Node 24 (`.nvmrc`) and pnpm via Corepack (`corepack enable`). Run from the root:
 | Checks     | `pnpm checks` (`--agent`, `--you`)             |
 | Later      | `pnpm later` (`--agent`, `--you`)              |
 | Smoke      | `node scripts/smoke.mts <base url>`            |
-| Legacy     | open `legacy/index.html` in a browser          |
 
 Before opening a pull request run `pnpm format:check`, `pnpm roadmap --check`, `pnpm lint`,
 `pnpm check`, `pnpm db:check`, `pnpm test`, `pnpm build` and `pnpm e2e`, and say in the pull request that they passed. CI runs

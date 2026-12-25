@@ -3,7 +3,6 @@ dist/
 coverage/
 .wrangler/
 .cloudflare/
-legacy/
 # The native project, made by `expo prebuild`
 apps/mobile/android/
 apps/mobile/modules/*/android/build/

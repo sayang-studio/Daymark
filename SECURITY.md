@@ -23,7 +23,7 @@ image built from `docker/Dockerfile`, and the Cloudflare Workers target. That in
 
 Out of scope: a self-hosted instance's own setup (its proxy, TLS, operating system, backups and
 how `DAYMARK_SECRET` is kept), denial of service by sheer volume, findings that need an admin
-account or physical access to the server, and the static page in `legacy/`, which nothing serves.
+account or physical access to the server.
 
 ## Supported versions
 
