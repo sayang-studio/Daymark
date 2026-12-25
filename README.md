@@ -52,3 +52,6 @@ scripts/        repository helpers
 ## License
 
 [MIT](LICENSE): use, change, share, host and sell Daymark as you like; keep the copyright notice.
+
+The pictures on the landing page (`apps/server/landing/*.webp`) were drawn with AI for Daymark and come
+under the same license. The fonts are open source, from [Fontsource](https://fontsource.org).
