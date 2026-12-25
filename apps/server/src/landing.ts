@@ -448,6 +448,7 @@ ${features(offered)}
 <li>Uploads, a curated image library or external URLs: you choose which</li>
 <li>Export any deck, with its settings, and import it elsewhere</li>
 <li>Runs offline in Docker, or on Cloudflare Workers if you prefer</li>
+<li><span>Next moment, days left and a calendar in <a href="https://github.com/sayang-studio/daymark-home-assistant">Home Assistant</a></span></li>
 </ul>
 </div>
 <div class="terminal"><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
