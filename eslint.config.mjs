@@ -11,7 +11,6 @@ export default defineConfig([
     '**/coverage/',
     '**/.wrangler/',
     '**/.cloudflare/',
-    'legacy/',
     '.claude/worktrees/',
     // The native project, made by `expo prebuild`.
     'apps/mobile/android/',
