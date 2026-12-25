@@ -55,3 +55,8 @@ scripts/        repository helpers
 
 The pictures on the landing page (`apps/server/landing/*.webp`) were drawn with AI for Daymark and come
 under the same license. The fonts are open source, from [Fontsource](https://fontsource.org).
+
+**Not covered by the MIT license:** the name Daymark, its logo (the sunrise photograph on a card, in
+`apps/server/icons/` and `apps/mobile/assets/`) and Mochi, Sayang Studio's mascot
+(`apps/server/landing/sayang*.svg`). You may run and share Daymark with them in place. If you publish
+a version of your own, give it another name and logo and leave Mochi out.
