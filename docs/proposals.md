@@ -6,10 +6,6 @@ the same pull request; when the owner says no, it moves to Turned down, so it is
 Follow-ups to a milestone (work left out, a known limit, a waiting check) don't belong here: they
 go into that milestone's `## Later`.
 
-The format is Sayang Studio's, shared by every app so the
-[studio hub](https://github.com/sayang-studio/studio) reads them the same way: see “Ideas and
-follow-ups” in its
-[`playbooks/repo-conventions.md`](https://github.com/sayang-studio/studio/blob/main/playbooks/repo-conventions.md).
 Each idea is a `### Title` with a dated `From:` line, an optional `Size: S|M|L` guess and, under
 Turned down, a `Turned down:` line with the day and the reason; then a few sentences on what it
 would do and why.

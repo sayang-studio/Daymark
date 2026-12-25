@@ -12,6 +12,10 @@ the table by hand. `pnpm checks` lists every open check (`--agent` for the ones 
 `--you` for the ones that need the owner), and `pnpm later` every open Later item, newest
 milestone first, with the same tags.
 
+Milestones that belong to the Android app (M49, M52, M53) or to opening the source (M55) are kept with
+the app, so their numbers are missing here. Pull request numbers in milestones up to M54 are from
+before this repository was public and don't match the ones here.
+
 ## Milestones
 
 <!-- milestones:start -->
@@ -68,12 +72,8 @@ milestone first, with the same tags.
 | [M46 1.0 polish](milestones/m46.md) | Done | 1 | The bugs, gaps and security findings an owner or visitor would notice, gathered from every milestone's Later before the first release |
 | [M47 After 1.0](milestones/m47.md) | Planned |  | Ideas and scale work for after the first release, gathered from every milestone's Later |
 | [M48 Sayang touches](milestones/m48.md) | Done | 1 | Mochi on the missing-deck page and in the site footer, and a softer, rounder app icon |
-| [M49 Daymark for Android](milestones/m49.md) | In progress | 9 | An Android app for Google Play to see, make and edit decks, with home screen widgets, for any Daymark server |
 | [M50 Home Assistant integration](milestones/m50.md) | Done | 1 | A Home Assistant integration with each deck's next moment, days left, calendar and picture in Home Assistant |
 | [M51 Open sign-up](milestones/m51.md) | Done | 3 | Anyone may make an account on daymark.fobr.dk, with 30 MB for photographs and a way to delete it themselves |
-| [M52 A one-time unlock](milestones/m52.md) | Done | 2 | A one-time purchase in the Android app unlocks 1 GB and inviting others to edit a deck |
-| [M53 The Android app without an account](milestones/m53.md) | Done | 4 | Make decks and moments that live on the phone alone, with photographs and widgets, and bring them along when you sign in later |
 | [M54 Backups on Cloudflare](milestones/m54.md) | Done | 1 | A daily copy of the live Worker's database and photographs in a second bucket, and going back to an earlier time |
-| [M55 Open source](milestones/m55.md) | In progress | 3 | The server and the web in a public repository with a clean history, the Android app and our own setup in a private one |
 
 <!-- milestones:end -->

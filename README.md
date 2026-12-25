@@ -38,7 +38,6 @@ commands are listed in [`AGENTS.md`](AGENTS.md#commands).
 apps/server     the server: Hono on Node (or Cloudflare Workers), the JSON API and /mcp, sign-in, public
                 decks, the landing page
 apps/admin      the management app: first deck, dashboard and deck editor (React, Vite)
-apps/mobile     the Android app and its home screen widgets (Expo, React Native)
 packages/core   domain types, schemas and countdown math
 packages/db     database schema, migrations and queries (SQLite)
 packages/storage  image storage (a folder, S3-compatible or R2) and resizing
@@ -57,6 +56,6 @@ The pictures on the landing page (`apps/server/landing/*.webp`) were drawn with 
 under the same license. The fonts are open source, from [Fontsource](https://fontsource.org).
 
 **Not covered by the MIT license:** the name Daymark, its logo (the sunrise photograph on a card, in
-`apps/server/icons/` and `apps/mobile/assets/`) and Mochi, Sayang Studio's mascot
+`apps/server/icons/`) and Mochi, Sayang Studio's mascot
 (`apps/server/landing/sayang*.svg`). You may run and share Daymark with them in place. If you publish
 a version of your own, give it another name and logo and leave Mochi out.

@@ -91,8 +91,8 @@ The landing page's screenshots (M40) are not drawn: they are taken from a local 
 fictional decks by `e2e/tests/screens.spec.ts` (`DAYMARK_SCREENS=1`), never from a live one, and
 saved as WebP in `apps/server/landing/screens/`. Take them again when a screen they show changes.
 
-The landing page's 30-second tour is drawn in code with the `video` skill from those screenshots and
-the library's pictures; it plays only when a visitor presses play. Render it again when they change.
+The landing page's 30-second tour is drawn in code from those screenshots and the library's
+pictures, outside this repository; it plays only when a visitor presses play.
 
 ## Tokens
 
@@ -153,11 +153,6 @@ A moment without photos shows a gradient in its theme's three glow colours. The 
 Radii: 10–12 px for fields and buttons, 18 px for cards and panels, pill for public-facing
 buttons. Hit targets are at least 44 px.
 
-**The Android app** (M49) uses the Management tokens by day and the presentation's on a deck. By
-night its tokens are the same hues on the deck's ink (`apps/mobile/src/ui/tokens.ts`), all text at
-4.5:1 or better (tested there). Its touch targets are 48 dp, and every theme's words are set in
-Cormorant Garamond and Jost. Its screens are not on the canvas yet.
-
 ## Studio touches
 
-Mochi, Sayang Studio's mascot, is drawn in the studio's own colours (`apps/server/landing/sayang*.svg`), not Daymark's tokens: she is the studio's, a guest on Daymark's pages. She appears only on the missing-deck page (holding Daymark's mark, 112 px wide) and in the public site's footer (her head, 36 px, beside “Made with love by Sayang Studio”), always as decoration with an empty `alt` beside text that says the same. The logo is a sunrise photograph on a white card, on dusk purple `#5d3f80`: `apps/server/icons/mark.mjs` draws it, and `draw.mjs` there and in `apps/mobile/assets` make every icon from it.
+Mochi, Sayang Studio's mascot, is drawn in the studio's own colours (`apps/server/landing/sayang*.svg`), not Daymark's tokens: she is the studio's, a guest on Daymark's pages. She appears only on the missing-deck page (holding Daymark's mark, 112 px wide) and in the public site's footer (her head, 36 px, beside “Made with love by Sayang Studio”), always as decoration with an empty `alt` beside text that says the same. The logo is a sunrise photograph on a white card, on dusk purple `#5d3f80`: `apps/server/icons/mark.mjs` draws it, and `draw.mjs` there makes every icon from it.

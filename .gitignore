@@ -22,9 +22,6 @@ coverage/
 *.db-wal
 *.db-shm
 
-# The original static page and its photos hold real plans: never in the repo again (M55)
-legacy/
-
 # Claude Code local settings and agent worktrees
 .claude/settings.local.json
 .claude/worktrees/
@@ -36,7 +33,3 @@ legacy/
 # Playwright output
 test-results/
 playwright-report/
-
-# Rendered library images (.claude/skills/library-images)
-.claude/skills/library-images/out/
-.claude/skills/video/out/

@@ -1,5 +1,5 @@
 // Daymark's mark: a photograph of a sunrise on a white card, on dusk purple. The one drawing every
-// icon is made from: draw.mjs here for the web, apps/mobile/assets/draw.mjs for the Android app.
+// icon is made from: draw.mjs here for the web, and the Android app's own.
 export const DUSK = '#5d3f80';
 
 const HILLS = [

@@ -1,0 +1,33 @@
+name: Something is wrong
+description: A page, the management app, the API or an install doesn't do what it should.
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Leave out names, addresses, deck links, tokens and private photographs.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and where it runs
+      description: From Settings → Updates; Docker, Cloudflare or daymark.fobr.dk.
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device, if it is about a page
+  - type: textarea
+    id: log
+    attributes:
+      label: Server log, if there is one
+      description: Read it through first and remove anything private.
+      render: text

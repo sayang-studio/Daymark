@@ -3,14 +3,6 @@
 Applies to every agent and contributor working in this repository. Nested `AGENTS.md` files add
 rules for their own folder.
 
-Studio-wide rules, the portfolio and a map of every repo live in the hub,
-[sayang-studio/studio](https://github.com/sayang-studio/studio) (`~/Documents/GitHub/Sayang.Studio`):
-start there for work that spans several projects or for a new one.
-
-**Google Play:** an agent uploads a signed bundle to the internal test with the hub's
-`scripts/play-upload.mts`, on the owner's yes for that version ([how](https://github.com/sayang-studio/studio/blob/main/playbooks/store-release.md#uploading-to-the-internal-test)).
-Production is the owner's, in Play Console.
-
 ## What this is
 
 Daymark is a self-hosted platform for beautiful countdowns. Owners gather the things they look
@@ -37,7 +29,7 @@ edit the table by hand. `pnpm checks` lists every open check and `pnpm later` ev
 milestone's status. Follow-ups (work left out, a known
 limit, a decision for the owner) go into the milestone's `## Later`, tagged the same way, in a
 pull request before the session ends: never only in chat. Ideas that change what Daymark does and
-need the owner's yes go into [`docs/proposals.md`](docs/proposals.md), in the studio's shared format;
+need the owner's yes go into [`docs/proposals.md`](docs/proposals.md);
 a yes turns one into a planned milestone.
 
 ## Skills
@@ -48,10 +40,6 @@ Project skills in [`.claude/skills/`](.claude/skills/):
 - `roadmap-status`: where the project stands and what to do next.
 - `record-decision`: putting a decision into `docs/brief.md` and fixing what it contradicts.
 - `docs-audit`: finding docs that drifted from the code or from each other.
-- `library-images`: suggesting, drawing and uploading pictures for the image library.
-- `video`: videos of Daymark drawn in code, with composed music, rendered to MP4.
-- `deploy`: build, deploy to the live Worker, verify with `scripts/smoke.mts`, roll back on
-  failure.
 
 Project agents in [`.claude/agents/`](.claude/agents/): `reviewer` reviews a branch's diff
 before its pull request (on a smaller model; it changes nothing).
@@ -88,7 +76,6 @@ repository, dropping tables) and lets the rest through. Its tests: `node --test 
 ```
 apps/server            Hono: configuration, the JSON API and /mcp, auth, public decks, the landing page;
                        main.ts runs it on Node, worker.ts on Cloudflare Workers
-apps/mobile            Android app, Expo and React Native, with the home screen widgets (Kotlin)
 apps/admin             management app, React and Vite, served at /app → its AGENTS.md
 packages/core          domain types, zod schemas (also the API's input), countdown math, export
 packages/db            Drizzle schema, migrations (drizzle/) and member-scoped queries on SQLite
@@ -155,8 +142,9 @@ Don't swap these without recording the decision in `docs/brief.md` in the same p
   `sharp` for resizing on Node, the Images binding on Workers; video backgrounds with `ffmpeg` on
   Node (in the Docker image) and the Media Transformations binding on Workers.
 - **Management app:** React and Vite.
-- **Android app:** Expo and React Native (`apps/mobile`), Google Play only, over the JSON API with
-  its own sign-in; the native project is made by `expo prebuild` and never committed.
+- **Android app:** lives in a repository of its own and talks to the server over the JSON API with
+  its own sign-in (`apps/server/src/app-sign-in.ts`). It installs `packages/core` and
+  `packages/presentation` from here, so a change to what they export can break it.
 - **Presentation:** framework-free TypeScript in `packages/presentation`, rendered on the server
   and enhanced in the browser.
 - **Monorepo:** pnpm workspaces, TypeScript strict, Vitest, ESLint, Prettier.
