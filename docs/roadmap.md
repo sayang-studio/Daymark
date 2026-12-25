@@ -74,6 +74,6 @@ milestone first, with the same tags.
 | [M52 A one-time unlock](milestones/m52.md) | Done | 2 | A one-time purchase in the Android app unlocks 1 GB and inviting others to edit a deck |
 | [M53 The Android app without an account](milestones/m53.md) | Done | 4 | Make decks and moments that live on the phone alone, with photographs and widgets, and bring them along when you sign in later |
 | [M54 Backups on Cloudflare](milestones/m54.md) | Done | 1 | A daily copy of the live Worker's database and photographs in a second bucket, and going back to an earlier time |
-| [M55 Open source](milestones/m55.md) | In progress | 2 | What must be right before anyone can read the code, and a public repository with a clean history |
+| [M55 Open source](milestones/m55.md) | In progress | 3 | The server and the web in a public repository with a clean history, the Android app and our own setup in a private one |
 
 <!-- milestones:end -->
