@@ -292,5 +292,10 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
       close();
       process.exit(0);
     });
+    // Browsers open connections ahead of use, and `close` waits for those too. What still runs after
+    // five seconds is cut, before Docker kills the container at ten.
+    setTimeout(() => {
+      if ('closeAllConnections' in server) server.closeAllConnections();
+    }, 5_000).unref();
   });
 }
