@@ -1,33 +1,26 @@
 // Draws Daymark's icons and social card into this folder; build.mjs copies them to the site root.
 // Run after `pnpm build` (the card uses the built fonts): `node icons/draw.mjs` in apps/server.
-// The icons come from icon.svg with sharp; the card from card.html with a local headless Chrome
+// The icons come from the mark in mark.mjs with sharp; the card from card.html with a local headless Chrome
 // (CHROME may name its binary), so its type is the design's own.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import sharp from 'sharp';
 
+import { card, icon, rounded, square } from './mark.mjs';
+
 const here = dirname(fileURLToPath(import.meta.url));
-const svg = readFileSync(join(here, 'icon.svg'));
-const PAPER = '#f7f1ec';
+const svg = icon(card, { scale: 1.12, ground: rounded });
+writeFileSync(join(here, 'icon.svg'), svg);
 
-const png = (size) =>
-  sharp(svg, { density: 72 * (size / 32) })
-    .resize(size, size)
-    .png()
-    .toBuffer();
+const png = (size, drawing = svg) =>
+  sharp(Buffer.from(drawing), { density: 144 }).resize(size, size).png().toBuffer();
 
-/** The mark on a square of paper, for home screens that crop or round the corners themselves. */
-async function tile(size, scale) {
-  const mark = await png(Math.round(size * scale));
-  return sharp({ create: { width: size, height: size, channels: 4, background: PAPER } })
-    .composite([{ input: mark, gravity: 'center' }])
-    .png()
-    .toBuffer();
-}
+/** The mark on a full square, for home screens that crop or round the corners themselves. */
+const tile = (size) => png(size, icon(card, { ground: square }));
 
 /** An ICO file holding PNG images, which every current browser reads. */
 function ico(images) {
@@ -53,9 +46,9 @@ writeFileSync(
   join(here, 'favicon.ico'),
   ico(await Promise.all(sizes.map(async (size) => ({ size, data: await png(size) })))),
 );
-writeFileSync(join(here, 'apple-touch-icon.png'), await tile(180, 0.72));
-writeFileSync(join(here, 'icon-192.png'), await tile(192, 0.72));
-writeFileSync(join(here, 'icon-512.png'), await tile(512, 0.72));
+writeFileSync(join(here, 'apple-touch-icon.png'), await tile(180));
+writeFileSync(join(here, 'icon-192.png'), await tile(192));
+writeFileSync(join(here, 'icon-512.png'), await tile(512));
 
 const chrome = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const out = mkdtempSync(join(tmpdir(), 'daymark-card-'));
@@ -82,5 +75,5 @@ try {
   rmSync(out, { recursive: true, force: true });
 }
 console.log(
-  'Drew favicon.ico, apple-touch-icon.png, icon-192.png, icon-512.png and social-card.png',
+  'Drew icon.svg, favicon.ico, apple-touch-icon.png, icon-192.png, icon-512.png and social-card.png',
 );

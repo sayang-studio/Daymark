@@ -129,7 +129,7 @@ footer .studio img{width:36px;height:34px}
 .links{all:revert;position:absolute;inset:72px 20px auto auto;margin:0;min-width:210px;padding:8px 20px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 40px #2e1f2429}.links a{display:flex;min-height:48px;font-size:17px}}
 @media (max-width:560px){.wrap{padding-left:20px;padding-right:20px}h2{font-size:40px}}`;
 
-const MARK = `<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="13" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M14 5v18M5 14h18" style="stroke:var(--brass)" stroke-width="1.2"/><circle cx="14" cy="14" r="3" style="fill:var(--rose)"/></svg>`;
+const MARK = `<img src="/icon.svg" width="32" height="32" alt="">`;
 
 export type SitePage = {
   /** The page's path from the base URL, such as `/countdown/birthday`. */

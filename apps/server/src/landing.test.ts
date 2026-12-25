@@ -83,7 +83,7 @@ describe('what a deck can do', () => {
     // The footer's mascot is decoration, not a screenshot.
     const imgs = [...page(ALL_FEATURES).matchAll(/<img [^>]*>/g)]
       .map(([img]) => img)
-      .filter((img) => !img.includes('sayang'));
+      .filter((img) => !img.includes('sayang') && !img.includes('/icon.svg'));
     expect(imgs).toHaveLength(6);
     for (const img of imgs) {
       expect(img).toMatch(/width="\d+" height="\d+" alt="[^"]+" loading="lazy" decoding="async"/);

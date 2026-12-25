@@ -130,7 +130,7 @@ bottom right that names the provider (“Photo · Unsplash”); a kiosk shows th
 | `muted`     | `#5c4a51` | secondary text                    |
 | `rose`      | `#9e4f68` | primary actions, focus, selection |
 | `rose-wash` | `#f7e9ed` | a chosen reminder chip            |
-| `brass`     | `#c48a35` | decorative numerals and the mark  |
+| `brass`     | `#c48a35` | decorative numerals               |
 
 **Themes.** The presentation's tokens above are the **Classic** theme. A deck or a moment may
 pick another (`packages/core/src/themes.ts`); each sets the ink (the ground and the scrim's tint),
@@ -160,4 +160,4 @@ Cormorant Garamond and Jost. Its screens are not on the canvas yet.
 
 ## Studio touches
 
-Mochi, Sayang Studio's mascot, is drawn in the studio's own colours (`apps/server/landing/sayang*.svg`), not Daymark's tokens: she is the studio's, a guest on Daymark's pages. She appears only on the missing-deck page (holding Daymark's mark, 112 px wide) and in the public site's footer (her head, 36 px, beside “Made with love by Sayang Studio”), always as decoration with an empty `alt` beside text that says the same. The app icon is the soft ring, rounded cross and glinting dot in `apps/server/icons/icon.svg`.
+Mochi, Sayang Studio's mascot, is drawn in the studio's own colours (`apps/server/landing/sayang*.svg`), not Daymark's tokens: she is the studio's, a guest on Daymark's pages. She appears only on the missing-deck page (holding Daymark's mark, 112 px wide) and in the public site's footer (her head, 36 px, beside “Made with love by Sayang Studio”), always as decoration with an empty `alt` beside text that says the same. The logo is a sunrise photograph on a white card, on dusk purple `#5d3f80`: `apps/server/icons/mark.mjs` draws it, and `draw.mjs` there and in `apps/mobile/assets` make every icon from it.
