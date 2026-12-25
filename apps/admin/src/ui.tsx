@@ -121,18 +121,12 @@ export function Grip() {
   );
 }
 
-/** Daymark's mark: a dial with a brass cross and a rose centre. */
-export function Mark({ size = 24 }: { size?: number }) {
-  return (
-    <svg className="mark" width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">
-      <circle className="ring" cx="14" cy="14" r="13" fill="none" strokeWidth="1.2" />
-      <path className="cross" d="M14 5v18M5 14h18" strokeWidth="1.2" />
-      <circle className="dot" cx="14" cy="14" r="3" />
-    </svg>
-  );
+/** Daymark's mark: a sunrise photograph on a card, the browser tab's own icon. */
+export function Mark({ size = 28 }: { size?: number }) {
+  return <img src="/icon.svg" width={size} height={size} alt="" />;
 }
 
-export function Brand({ size = 24 }: { size?: number }) {
+export function Brand({ size = 28 }: { size?: number }) {
   return (
     <Link to="/" className="brand">
       <Mark size={size} />

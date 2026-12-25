@@ -419,15 +419,6 @@ textarea.field {
   font-weight: 500;
   font-size: 24px;
 }
-.mark .ring {
-  stroke: var(--ink);
-}
-.mark .cross {
-  stroke: var(--brass);
-}
-.mark .dot {
-  fill: var(--rose);
-}
 
 /* Top bar */
 .topbar {
