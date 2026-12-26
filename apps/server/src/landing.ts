@@ -24,7 +24,7 @@ const CSS = `
 h1{font-size:clamp(48px,6vw,84px)}
 /* A laptop's low window: the pictures clear its foot. */
 @media (min-width:1100px) and (max-height:800px){.hero{padding-top:24px}}
-.closing .wrap{padding-top:120px;padding-bottom:120px}.closing h2{font-size:clamp(40px,5vw,64px)}
+.closing .wrap{padding-top:120px;padding-bottom:120px}.closing .actions{justify-content:center}.closing h2{font-size:clamp(40px,5vw,64px)}
 .faq{display:flex;flex-direction:column;gap:48px;padding-top:96px;padding-bottom:96px}
 .lead{max-width:520px}
 .show{position:relative;min-height:560px}
@@ -383,6 +383,10 @@ export function landingPage({
   const cta = canJoin
     ? `<a class="btn btn-primary" href="/app">Create your first deck</a>`
     : `<a class="btn btn-primary" href="/app">Sign in</a>`;
+  const getApp = (look: string) =>
+    offered.androidApp
+      ? `<a class="btn ${look}" href="${esc(offered.androidApp)}">Get it on Google Play</a>`
+      : '';
   const units = christmasUnits(now)
     .map(([n, label]) => `<div class="unit"><b>${esc(n)}</b><span>${esc(label)}</span></div>`)
     .join('');
@@ -405,7 +409,7 @@ ${siteHeader(canJoin, { how: '#how', selfHost: '#self-host' })}
 <div class="hero-text">
 <h1><span class="eyebrow">Self-hosted photo countdowns</span> For the things worth <em>looking forward to</em>.</h1>
 <p class="lead">Gather the trips, birthdays and reunions you are waiting for into a deck. Each one gets its own full-screen photograph, its own words and a live countdown, ready to share with a link or a QR code.</p>
-<div class="actions">${cta}<a class="btn btn-quiet" href="#how">How it works</a></div>
+<div class="actions">${cta}${getApp('btn-quiet')}<a class="btn btn-quiet" href="#how">How it works</a></div>
 </div>
 <div class="show" aria-hidden="true">
 <div class="screen screen-wide"><div class="scene pic" style="${pic('christmas-cabin')}"></div><div class="scrim"></div>
@@ -466,7 +470,7 @@ docker compose up -d
 </div></section>
 <section class="closing"><div class="scene scene-aurora pic" style="${pic('aurora-lake')}" aria-hidden="true"></div><div class="wrap">
 <h2>Less a countdown app, more a collection of things to look forward to.</h2>
-<a class="btn btn-light" href="/app">${canJoin ? 'Create your first deck' : 'Sign in'}</a>
+<div class="actions"><a class="btn btn-light" href="/app">${canJoin ? 'Create your first deck' : 'Sign in'}</a>${getApp('btn-light')}</div>
 </div></section>
 </main>
 ${siteFooter()}

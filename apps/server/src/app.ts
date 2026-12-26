@@ -575,6 +575,7 @@ export function createApp({
       library: settings.imageSources.library && !!store,
       urls: settings.imageSources.urls,
     },
+    androidApp: play?.listing ?? null,
   });
 
   // The front door: the landing page, or the management app when an admin switched it off.

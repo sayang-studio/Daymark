@@ -19,6 +19,8 @@ export type PlayCheck =
 
 export type PlayStore = {
   product: string;
+  /** The app's page on Google Play, for the landing page's button. */
+  listing: string;
   /** Whether a purchase token is a paid purchase of the product; acknowledges it if so. */
   verify: (token: string) => Promise<PlayCheck>;
   /** Order ids refunded or charged back since `since` (milliseconds). */
@@ -119,6 +121,7 @@ export function playStore(
 
   return {
     product: config.product,
+    listing: `https://play.google.com/store/apps/details?id=${encodeURIComponent(config.packageName)}`,
     async verify(token) {
       const at = `/purchases/products/${encodeURIComponent(config.product)}/tokens/${encodeURIComponent(token)}`;
       const res = await call(at);

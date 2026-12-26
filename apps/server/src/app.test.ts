@@ -272,6 +272,7 @@ describe('the one-time unlock (M52)', () => {
   /** A fake Google Play: tokens named `paid-…` are paid orders, `wait` is pending. */
   const play: PlayStore = {
     product: 'unlock',
+    listing: 'https://play.google.com/store/apps/details?id=com.example.daymark',
     verify: (token) =>
       Promise.resolve(
         token.startsWith('paid-')
@@ -288,6 +289,13 @@ describe('the one-time unlock (M52)', () => {
       unlock: { on: true, storageMb: 1024 },
       quotas: { storageMb: 30, decks: null, photos: null, videos: null },
     });
+
+  it('leads to the Android app from the landing page only where the app sells the unlock', async () => {
+    const link = 'href="https://play.google.com/store/apps/details?id=com.example.daymark"';
+    expect(await (await app.request('/')).text()).not.toContain('Google Play');
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', play });
+    expect(await (await app.request('/')).text()).toContain(link);
+  });
 
   it('changes nothing until an admin turns it on, and keeps inviting free for those who did', async () => {
     app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', play });
