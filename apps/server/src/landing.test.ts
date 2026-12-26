@@ -15,6 +15,7 @@ const NONE: SiteFeatures = {
   providers: [],
   video: false,
   images: { uploads: false, library: false, urls: false },
+  androidApp: null,
 };
 
 const page = (features: Partial<SiteFeatures>) =>
@@ -36,6 +37,8 @@ describe('what a deck can do', () => {
     expect(html).toContain('photographs from the guests themselves');
     expect(html).toContain('sign in with Google');
     expect(html).toContain('MCP endpoint');
+    // The Android app, beside both invitations to begin.
+    expect(html.match(/Get it on Google Play/g)).toHaveLength(2);
     expect(html).toContain(
       'Upload photographs, pick from the image library or link to a photograph online',
     );
@@ -53,6 +56,7 @@ describe('what a deck can do', () => {
       'Upload photographs',
       'ick from the image library',
       'pload your own',
+      'Google Play',
     ]) {
       expect(html).not.toContain(missing);
     }

@@ -45,6 +45,8 @@ export type SiteFeatures = {
   video: boolean;
   /** The image sources an admin left on (and uploads only with storage). */
   images: { uploads: boolean; library: boolean; urls: boolean };
+  /** The Android app's page on Google Play, where this instance sells its unlock (M52). */
+  androidApp: string | null;
 };
 
 /** Everything on: for tests and for pages that don't depend on the instance. */
@@ -57,6 +59,7 @@ export const ALL_FEATURES: SiteFeatures = {
   providers: ['google'],
   video: true,
   images: { uploads: true, library: true, urls: true },
+  androidApp: 'https://play.google.com/store/apps/details?id=com.example.daymark',
 };
 
 // Fallbacks shaped like the web fonts: Georgia and Arial scaled to Cormorant's and Jost's widths
