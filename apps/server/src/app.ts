@@ -3,6 +3,7 @@
 import { randomBytes } from 'node:crypto';
 
 import {
+  APP_VERIFIED_PATH,
   DeckCreateSchema,
   DeckPatchSchema,
   SHARING_FIELDS,
@@ -559,6 +560,13 @@ export function createApp({
     if (!appLinks) return c.notFound();
     c.header('Cache-Control', 'no-cache');
     return c.json(assetLinks(appLinks));
+  });
+  // The verified way back from signing in to the app, when a browser kept it: the management app
+  // has the page. The code sits behind `#`, which never comes here and follows the redirect.
+  app.get(APP_VERIFIED_PATH, (c) => {
+    if (!appLinks) return c.notFound();
+    c.header('Cache-Control', 'no-store');
+    return c.redirect(`/app${APP_VERIFIED_PATH}`);
   });
   const sitemap = remembered((t) => {
     const settings = getSettings(db);
@@ -1386,6 +1394,8 @@ export function createApp({
       mcp: getSettings(db).mcp,
       // Whether the Android app can sign in here (M49); a Daymark without this is too old for it.
       appSignIn: true,
+      // Whether that sign-in may end on this address: only when it vouches for the app.
+      appLinks: !!appLinks,
       // Whether owners may open a guest book on their decks (M32).
       guestBooks: getSettings(db).guestBooks,
       // Whether owners may take photos from guests on their decks (M33).

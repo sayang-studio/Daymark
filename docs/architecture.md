@@ -276,8 +276,13 @@ The Android app (`apps/server/src/app-sign-in.ts`, M49) signs in through the web
 `/app/connect?challenge=…&state=…` in a Custom Tab, the signed-in person allows it, and
 `POST /api/app/authorize` (a browser session only) answers a code for the app's S256 PKCE
 challenge. The page sends the phone to `daymark://auth` (which another app could also register: the
-verifier and the page's question are the guard), a constant and never an address from the
-request, and `POST /api/app/token` swaps the code and verifier, once and within 5 minutes, for a
+verifier and the page's question are the guard), or to this server's own `/connected` when the app
+asked with `&back=link` and `assetlinks.json` names it (`/api/instance` says `appLinks`): Android gives
+that address to no other app. Both are constants, never an address from the request. On `/connected`
+the code sits behind `#`, so a browser that keeps the address (Android hasn't verified it, or the app
+isn't there) never sends it to the server or its logs; the page then takes it out of the address bar
+and offers **Open the app** on `daymark://auth`. Versions that don't ask, and servers that vouch for no app,
+stay on `daymark://`. Then `POST /api/app/token` swaps the code and verifier, once and within 5 minutes, for a
 token. Codes (`app_codes`) and tokens (`api_tokens`, kind `app`) are stored hashed; a token acts
 as a read-and-write access token, ends after 90 days without use, with a password reset, with a password change or sign-out that
 ends other sessions, or by

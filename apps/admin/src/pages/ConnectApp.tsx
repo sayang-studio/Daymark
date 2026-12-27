@@ -3,17 +3,20 @@
 import { useState } from 'react';
 
 import { api, type Me } from '../api';
-import { connectUrl, forgetConnect, type ConnectRequest } from '../connect';
+import { connectUrl, forgetConnect, verifiedConnectUrl, type ConnectRequest } from '../connect';
 import { SignInShell } from './SignIn';
 
 export function ConnectApp({
   me,
   request,
+  verifiedOrigin,
   onSignOut,
   onCancel,
 }: {
   me: Me;
   request: ConnectRequest;
+  /** This server's address when it vouches for the app; null where only the app's scheme works. */
+  verifiedOrigin: string | null;
   onSignOut: () => void;
   onCancel: () => void;
 }) {
@@ -26,7 +29,11 @@ export function ConnectApp({
     setError(null);
     try {
       const { code } = await api.appCode(request.challenge);
-      const url = connectUrl(code, request.state);
+      const answer = { code, state: request.state };
+      const url =
+        request.link && verifiedOrigin
+          ? verifiedConnectUrl(verifiedOrigin, answer)
+          : connectUrl(answer);
       forgetConnect();
       setLink(url);
       location.assign(url);

@@ -744,6 +744,7 @@ describe('accounts', () => {
       guestBooks: false,
       guestPhotos: false,
       appSignIn: true,
+      appLinks: false,
     });
     close();
     start('multi-user');
@@ -906,6 +907,7 @@ describe('single-owner mode', () => {
       guestBooks: false,
       guestPhotos: false,
       appSignIn: true,
+      appLinks: false,
     });
     const res = await post('/api/auth/sign-in/email', {
       email: owner.email,
@@ -1438,6 +1440,18 @@ describe('the Android app’s links (M49)', () => {
         },
       },
     ]);
+  });
+
+  it('has a page for a sign-in the browser kept, only where it vouches for the app', async () => {
+    expect((await app.request('/connected')).status).toBe(404);
+    const appLinks = { packageName: 'com.example.daymark', certificates: ['AB'] };
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', appLinks });
+    expect(await (await app.request('/api/instance')).json()).toMatchObject({ appLinks: true });
+    // Always the same address: nothing from the request goes along.
+    const res = await app.request('/connected?code=abc&next=https://example.com');
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('/app/connected');
+    expect(res.headers.get('cache-control')).toBe('no-store');
   });
 });
 

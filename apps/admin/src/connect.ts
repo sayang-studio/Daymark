@@ -1,14 +1,23 @@
 // Signing in to the Android app (M49) through this browser: what the app asked for, remembered
 // while someone signs in by a provider or a mailed link, and the address that leads back to it.
-import { APP_REDIRECT } from '@daymark/core';
+import { APP_REDIRECT, APP_VERIFIED_PATH } from '@daymark/core';
 
-export type ConnectRequest = { challenge: string; state: string };
+export type ConnectRequest = {
+  challenge: string;
+  state: string;
+  /** The app also takes the way back on this server's own address (`back=link`). */
+  link: boolean;
+};
+
+/** What the page sends the app: the code, and the app's own `state` so it knows it asked. */
+export type ConnectAnswer = { code: string; state: string };
 
 const KEY = 'daymark.connect';
 /** As long as a mailed sign-in link works; after that the app has to ask again. */
 const KEEP_MS = 15 * 60_000;
 const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 const STATE = /^[A-Za-z0-9_-]{16,128}$/;
+const CODE = /^[A-Za-z0-9_-]{1,200}$/;
 /** Where a sign-in lands when it left the page: the dashboard, or the first deck's guide. */
 const RETURNS = new Set(['/', '/start', '/sign-in']);
 
@@ -17,12 +26,32 @@ export function readConnect(search: string): ConnectRequest | null {
   const params = new URLSearchParams(search);
   const challenge = params.get('challenge') ?? '';
   const state = params.get('state') ?? '';
-  return CHALLENGE.test(challenge) && STATE.test(state) ? { challenge, state } : null;
+  const link = params.get('back') === 'link';
+  return CHALLENGE.test(challenge) && STATE.test(state) ? { challenge, state, link } : null;
 }
 
-/** The app's address with the code; `state` lets it check that it asked. */
-export const connectUrl = (code: string, state: string): string =>
-  `${APP_REDIRECT}?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
+const answerQuery = ({ code, state }: ConnectAnswer) =>
+  `code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`;
+
+/** The app's address with the answer, on its own scheme: every version and every server. */
+export const connectUrl = (answer: ConnectAnswer): string =>
+  `${APP_REDIRECT}?${answerQuery(answer)}`;
+
+/**
+ * The same on this server's own address, which Android gives no other app once it has verified it.
+ * The answer sits behind `#`: a browser that keeps the address asks the server for the page, and
+ * never sends that part, so the code stays out of every log.
+ */
+export const verifiedConnectUrl = (origin: string, answer: ConnectAnswer): string =>
+  `${origin}${APP_VERIFIED_PATH}#${answerQuery(answer)}`;
+
+/** The answer behind the `#` of a verified address the browser kept, or null when there is none. */
+export function readAnswer(hash: string): ConnectAnswer | null {
+  const params = new URLSearchParams(hash.replace(/^#/, ''));
+  const code = params.get('code') ?? '';
+  const state = params.get('state') ?? '';
+  return CODE.test(code) && STATE.test(state) ? { code, state } : null;
+}
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -65,7 +94,7 @@ export function pendingConnect(
       store?.removeItem(KEY);
       return null;
     }
-    return { challenge: kept.challenge, state: kept.state };
+    return { challenge: kept.challenge, state: kept.state, link: kept.link === true };
   } catch {
     return null;
   }
