@@ -11,6 +11,7 @@ import { build } from 'esbuild';
 
 // Plain TypeScript with no imports, which Node reads by stripping its types.
 import { BASE_FONTS, FONTS, OTHER_SUBSETS } from '../../packages/core/src/fonts.ts';
+import { headersFile } from './src/static-files.ts';
 
 rmSync('dist', { recursive: true, force: true });
 await build({
@@ -63,10 +64,13 @@ const client = await build({
   logLevel: 'warning',
 });
 const deckScript = Object.keys(client.metafile.outputs).find((f) => f.endsWith('.js'));
+const scriptPath = `/assets/${basename(deckScript)}`;
 writeFileSync(
   'dist/public/assets/manifest.json',
-  `${JSON.stringify({ deckScript: `/assets/${basename(deckScript)}` }, null, 2)}\n`,
+  `${JSON.stringify({ deckScript: scriptPath }, null, 2)}\n`,
 );
+// What Cloudflare's assets binding sends with the files; Node sets the same in main.ts.
+writeFileSync('dist/public/_headers', headersFile(scriptPath));
 
 // The offline worker for decks (M19), at the site root under a fixed name: browsers find it
 // there and check it for changes themselves. Scoped to /d/ when a deck page registers it.

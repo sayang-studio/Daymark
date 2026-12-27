@@ -32,6 +32,7 @@ import { DEFAULT_ASSETS } from './pages';
 import { smtpMailer } from './smtp';
 import { updateChecker } from './update';
 import { sendDueReminders } from './reminders';
+import { staticCaching } from './static-files';
 import { sweepUploads } from './media';
 import { sendReportSummaries } from './moderation';
 import { loadVapidKeys } from './vapid-node';
@@ -191,13 +192,7 @@ const app = createApp({
   staticFiles: serveStatic({
     root: publicDir,
     onFound: (path, c) => {
-      // Hashed scripts and the management app's Vite assets never change; fonts rarely do.
-      const immutable =
-        /-[A-Z0-9]{8}\.js$/.test(path) || /\/app\/assets\//.test(path) || path.endsWith('.woff2');
-      c.header(
-        'Cache-Control',
-        immutable ? 'public, max-age=31536000, immutable' : 'public, max-age=300',
-      );
+      c.header('Cache-Control', staticCaching(path));
     },
   }),
 });
