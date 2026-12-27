@@ -71,12 +71,15 @@ export function isAllDay(local: LocalDateTime): boolean {
  * no single count fits it. “Ana turns {years}” becomes “Ana turns”.
  */
 export function withoutYears(text: string): string {
-  return text
-    .split(YEARS_TOKEN)
-    .join('')
-    .replace(/\s+([,.!?;:])/g, '$1')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
+  return (
+    text
+      .split(YEARS_TOKEN)
+      .join('')
+      // Gaps shrink first, so the next step looks at one space at a time however long the text is.
+      .replace(/\s{2,}/g, ' ')
+      .replace(/\s([,.!?;:])/g, '$1')
+      .trim()
+  );
 }
 
 /**
@@ -171,11 +174,26 @@ function transitions(timeZone: string, from: number, to: number): number[] {
   return found;
 }
 
+/** The zones written lately, the one used longest ago first: a feed is asked for again and again. */
+const written = new Map<string, readonly string[]>();
+const MAX_WRITTEN = 50;
+/** Some 200 years of daylight saving; anything longer is worked out each time, to bound memory. */
+const MAX_WRITTEN_LINES = 2000;
+
 /**
  * A `VTIMEZONE` for a zone over whole years, written out change by change. Calendars that know
  * the IANA name use their own rules; the rest read these.
  */
 export function vtimezone(timeZone: string, fromYear: number, toYear: number): string[] {
+  const key = `${timeZone} ${String(fromYear)} ${String(toYear)}`;
+  const lines = written.get(key) ?? writeTimezone(timeZone, fromYear, toYear);
+  written.delete(key);
+  if (lines.length <= MAX_WRITTEN_LINES) written.set(key, lines);
+  if (written.size > MAX_WRITTEN) written.delete(written.keys().next().value as string);
+  return [...lines];
+}
+
+function writeTimezone(timeZone: string, fromYear: number, toYear: number): string[] {
   const start = zonedToInstant(`${pad(fromYear, 4)}-01-01T00:00`, timeZone);
   const end = zonedToInstant(`${pad(toYear + 1, 4)}-01-01T00:00`, timeZone);
   // Daylight saving is the offset above the year's lower one, in either hemisphere.

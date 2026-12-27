@@ -324,6 +324,13 @@ export function measureText(face: Face, text: string, { size, tracking = 0 }: Te
   return width + Math.max(0, n - 1) * tracking * size;
 }
 
+/** Text without the spaces and punctuation it ends with; a loop, as `[…]+$` is slow on long runs. */
+function withoutTail(text: string): string {
+  let end = text.length;
+  while (end > 0 && /[\s,.;:·-]/.test(text.charAt(end - 1))) end--;
+  return text.slice(0, end);
+}
+
 /** Cuts a line to fit `width`, ending it with an ellipsis: after a whole word, else inside one. */
 export function fitText(face: Face, text: string, style: TextStyle, width: number): string {
   // Only what is drawn counts: an emoji leaves neither a space nor a word behind.
@@ -334,7 +341,7 @@ export function fitText(face: Face, text: string, style: TextStyle, width: numbe
   const words = drawn.split(' ');
   while (words.length > 1) {
     words.pop();
-    const cut = `${words.join(' ').replace(/[\s,.;:·-]+$/, '')}…`;
+    const cut = `${withoutTail(words.join(' '))}…`;
     if (cut.length > 1 && measureText(face, cut, style) <= width) return cut;
   }
   const chars = [...drawn];
