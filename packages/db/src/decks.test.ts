@@ -160,16 +160,35 @@ describe('decks', () => {
     expect(findDeckByRef(db, '00000000-0000-4000-8000-000000000000')).toBeNull();
   });
 
-  it('keeps only its own moments among those that take guests’ photos, in a copy too (M33)', () => {
+  it('keeps only its own moments among those that take guests’ photos (M33)', () => {
     const deck = createDeck(db, ana.id, { name: 'Trip', events: [newYear, newYear] });
     const [a, b] = deck.events.map((e) => e.id);
     const chosen = (moments: string[] | null) =>
       updateDeck(db, ana.id, deck.id, { guestPhotos: { on: true, moments } })?.guestPhotos;
     expect(chosen([b ?? '', 'gone', b ?? ''])).toEqual({ on: true, moments: [b] });
     expect(chosen(null)).toEqual({ on: true, moments: null });
-    chosen([a ?? '']);
-    const copy = duplicateDeck(db, ana.id, deck.id);
-    expect(copy?.guestPhotos).toEqual({ on: true, moments: [copy?.events[0]?.id] });
+    expect(chosen([a ?? ''])).toEqual({ on: true, moments: [a] });
+  });
+
+  it('starts a copy with its guest book and guests’ photos off, whoever copies it', () => {
+    const deck = createDeck(db, ana.id, { name: 'Trip', events: [newYear, newYear] });
+    const guestBook = { on: true, autoApprove: true };
+    const guestPhotos = { on: true, moments: [deck.events[0]?.id ?? ''] };
+    updateDeck(db, ana.id, deck.id, { guestBook, guestPhotos });
+    addMemberByEmail(db, deck.id, 'ben@example.com', 'editor');
+    for (const who of [ana, ben]) {
+      const copy = duplicateDeck(db, who.id, deck.id);
+      expect(copy).not.toBeNull();
+      expect(copy?.guestBook).toBeUndefined();
+      expect(copy?.guestPhotos).toBeUndefined();
+      // The copy's owner may open both again, for the copy's own moments.
+      const again = { on: true, moments: [copy?.events[1]?.id ?? ''] };
+      expect(
+        updateDeck(db, who.id, copy?.id ?? '', { guestBook, guestPhotos: again }),
+      ).toMatchObject({ guestBook, guestPhotos: again });
+    }
+    // The original keeps both as they were.
+    expect(getDeck(db, ana.id, deck.id)).toMatchObject({ guestBook, guestPhotos });
   });
 
   it('duplicates with new ids, last, without the short link', () => {

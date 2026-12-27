@@ -236,7 +236,7 @@ const ROUTES: Route[] = [
     path: '/api/decks/{deck}/duplicate',
     tag: 'Decks',
     access: 'write',
-    summary: 'Copy a deck, without its short link.',
+    summary: 'Copy a deck, without its short link; its guest book and guests’ photos start off.',
     ok: json('Deck', 'Made'),
   },
   {

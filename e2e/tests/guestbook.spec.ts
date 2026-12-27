@@ -126,6 +126,58 @@ test('a visitor greets a moment and the owner approves it', async ({
   await stranger.close();
 });
 
+test('a copy of a deck starts with its guest book and guests’ photos off', async ({
+  page,
+  ada,
+}) => {
+  const deck = await ada.createDeck({
+    name: 'Mira turns 7',
+    access: 'link',
+    moments: [{ headline: 'Garden party', localDateTime: '2031-06-12T15:00' }],
+  });
+  await page.goto('/app/settings/guests');
+  const guests = page.getByRole('region', { name: 'Guests' });
+  for (const name of ['Allow guest books', 'Allow photos from guests']) {
+    await guests.getByRole('button', { name }).click();
+    await expect(guests.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+  }
+
+  const settings = page.getByRole('dialog', { name: 'Deck settings' });
+  const book = settings.getByRole('button', { name: 'Guest book', exact: true });
+  const photos = settings.getByRole('button', { name: 'Guests may add photos' });
+  const open = async (name: string) => {
+    await page.getByRole('button', { name: `More actions for ${name}`, exact: true }).click();
+    await page.getByRole('button', { name: 'Deck settings', exact: true }).click();
+  };
+  const saveBothOn = async () => {
+    await book.click();
+    await photos.click();
+    await settings.getByRole('button', { name: 'Save' }).click();
+    await expect(settings).toBeHidden();
+  };
+  await page.goto('/app');
+  await open(deck.name);
+  await saveBothOn();
+
+  await page.getByRole('button', { name: `More actions for ${deck.name}`, exact: true }).click();
+  await page.getByRole('button', { name: 'Duplicate', exact: true }).click();
+  const copy = `${deck.name} (copy)`;
+  await open(copy);
+  await expect(book).toHaveAttribute('aria-pressed', 'false');
+  await expect(photos).toHaveAttribute('aria-pressed', 'false');
+
+  // Its owner may switch both on again; the original kept them on all along.
+  await saveBothOn();
+  await page.reload();
+  for (const name of [copy, deck.name]) {
+    await open(name);
+    await expect(book).toHaveAttribute('aria-pressed', 'true');
+    await expect(photos).toHaveAttribute('aria-pressed', 'true');
+    await settings.getByRole('button', { name: 'Cancel' }).click();
+    await expect(settings).toBeHidden();
+  }
+});
+
 test('signing in by a provider from the guest book comes back to the moment', async ({
   browser,
   fresh,

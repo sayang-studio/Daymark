@@ -424,7 +424,7 @@ export function deleteDeck(db: Db, userId: string, deckId: string): boolean {
 
 /**
  * A copy with new ids for an editor or owner of the deck, made by them alone and placed last on
- * their dashboard, named “… (copy)”, without the short link.
+ * their dashboard, named “… (copy)”, without the short link, its guest book and guests' photos off.
  */
 export function duplicateDeck(db: Db, userId: string, deckId: string): MemberDeck | null {
   return db.transaction((tx) => {
@@ -447,6 +447,9 @@ export function duplicateDeck(db: Db, userId: string, deckId: string): MemberDec
         slug: null,
         // A copy is found by search engines only once its owner chooses so again.
         discoverable: false,
+        // Its owner decides anew whether guests may write or add photographs (M32, M33).
+        guestBook: null,
+        guestPhotos: null,
         ...(owner ? {} : { access: 'private' as const, passwordHash: null }),
         archivedAt: null,
         archiveLink: true,
@@ -456,18 +459,7 @@ export function duplicateDeck(db: Db, userId: string, deckId: string): MemberDec
       .run();
     insertMember(tx, copyId, userId, 'owner');
     insertDeckImages(tx, copyId, deck.images ?? []);
-    const copied = new Map(
-      deck.events.map((event, position) => [event.id, insertEvent(tx, copyId, position, event)]),
-    );
-    // The moments that take guests' photographs (M33) are the copy's own.
-    const chosen = source.guestPhotos?.moments;
-    if (source.guestPhotos && chosen) {
-      const moments = chosen.flatMap((id) => copied.get(id) ?? []);
-      tx.update(decks)
-        .set({ guestPhotos: { ...source.guestPhotos, moments } })
-        .where(eq(decks.id, copyId))
-        .run();
-    }
+    deck.events.forEach((event, position) => insertEvent(tx, copyId, position, event));
     return memberDeck(tx, userId, reachDeck(tx, userId, copyId, 'owner'));
   });
 }
