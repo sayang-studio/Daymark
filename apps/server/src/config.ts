@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 
 import { z } from 'zod';
 
+import { parseCertificates, type AppLinks } from './app-links';
 import { parseServiceAccount, type PlayConfig } from './play';
 
 import { olderSecrets } from './secrets';
@@ -103,6 +104,11 @@ const EnvSchema = z.object({
     .regex(/^[a-z0-9][a-z0-9._]{0,138}$/)
     .default('unlock'),
   DAYMARK_PLAY_SERVICE_ACCOUNT: z.string().min(2).max(10_000).optional(),
+  /**
+   * Lets the app named by DAYMARK_PLAY_PACKAGE open this address's links (M49): the SHA-256
+   * fingerprint of the certificate it is signed with. Without it, no app may.
+   */
+  DAYMARK_PLAY_CERTIFICATE: z.string().max(1000).optional(),
   /** Optional photo search in the editor (M29): an Unsplash access key and a Pexels API key. */
   DAYMARK_UNSPLASH_KEY: z.string().min(1).max(200).optional(),
   DAYMARK_PEXELS_KEY: z.string().min(1).max(200).optional(),
@@ -184,6 +190,8 @@ export type Config = {
   mailFrom: string | undefined;
   /** Checking Google Play purchases of the unlock (M52), or `undefined`. */
   play: PlayConfig | undefined;
+  /** The Android app that may open this address's links (M49), or `undefined` for none. */
+  appLinks: AppLinks | undefined;
   /** Nightly backups, or `undefined` when no backup bucket is configured. */
   backup: BackupConfig | undefined;
   /** The running release, `undefined` for a build from source. */
@@ -307,6 +315,18 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
       ...parseServiceAccount(e.DAYMARK_PLAY_SERVICE_ACCOUNT),
     };
   }
+  let appLinks: AppLinks | undefined;
+  if (e.DAYMARK_PLAY_CERTIFICATE) {
+    if (!e.DAYMARK_PLAY_PACKAGE) {
+      throw new Error(
+        'Daymark can’t start: DAYMARK_PLAY_CERTIFICATE also needs DAYMARK_PLAY_PACKAGE.',
+      );
+    }
+    appLinks = {
+      packageName: e.DAYMARK_PLAY_PACKAGE,
+      certificates: parseCertificates(e.DAYMARK_PLAY_CERTIFICATE),
+    };
+  }
   const providers: ProviderKeys = {};
   const pairs = {
     google: ['DAYMARK_GOOGLE_CLIENT_ID', 'DAYMARK_GOOGLE_CLIENT_SECRET'],
@@ -343,6 +363,7 @@ export function loadConfig(env: Record<string, string | undefined>): Config {
     mailFrom: e.DAYMARK_MAIL_FROM ?? e.DAYMARK_SMTP_FROM,
     backup,
     play,
+    appLinks,
     release: e.DAYMARK_RELEASE,
     contactEmail: e.DAYMARK_CONTACT_EMAIL,
     photos: { unsplash: e.DAYMARK_UNSPLASH_KEY, pexels: e.DAYMARK_PEXELS_KEY },

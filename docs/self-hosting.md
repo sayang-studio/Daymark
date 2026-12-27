@@ -110,6 +110,7 @@ variables are set by `compose.yml` itself.
 | `DAYMARK_PLAY_PACKAGE`             | none                    | Selling the one-time unlock in the Android app (M52): the app's package name. The landing page then links to it on Google Play. Needs the service account below.                                                |
 | `DAYMARK_PLAY_PRODUCT`             | `unlock`                | The one-time product's id in Play Console.                                                                                                                                                                      |
 | `DAYMARK_PLAY_SERVICE_ACCOUNT`     | none                    | A Google Cloud service account's JSON key with access to the app's orders; the server asks Google whether a purchase was paid. A secret.                                                                        |
+| `DAYMARK_PLAY_CERTIFICATE`         | none                    | Only for an Android app you build yourself: its signing certificate's SHA-256, so `DAYMARK_PLAY_PACKAGE` may open your links (`/.well-known/assetlinks.json`). Daymark from Google Play needs none.             |
 | `DAYMARK_BACKUP_BUCKET`            | none                    | Optional nightly backups to this S3-compatible bucket; needs the three variables below. Unset, none are made.                                                                                                   |
 | `DAYMARK_BACKUP_ENDPOINT`          | none                    | The backup bucket's S3 service. Use another place than the images' own storage.                                                                                                                                 |
 | `DAYMARK_BACKUP_ACCESS_KEY_ID`     | none                    | Its access key; the key needs to list, write and delete in the bucket.                                                                                                                                          |
@@ -571,7 +572,7 @@ Open that address and create the first account. `DAYMARK_MODE` and the first own
 (`DAYMARK_OWNER_EMAIL`, with `DAYMARK_OWNER_PASSWORD` as a secret) work as in Docker. Settings
 that aren't secrets (`DAYMARK_MODE`, `DAYMARK_OWNER_EMAIL`, `DAYMARK_OWNER_NAME`,
 `DAYMARK_MAIL_FROM`, `DAYMARK_CONTACT_EMAIL`, `DAYMARK_PROVIDERS_OFF`, `DAYMARK_PUSH_CONTACT`,
-`DAYMARK_PLAY_PACKAGE`, `DAYMARK_PLAY_PRODUCT`, `DAYMARK_RELEASE`) are read from the environment when you deploy, like
+`DAYMARK_PLAY_PACKAGE`, `DAYMARK_PLAY_PRODUCT`, `DAYMARK_PLAY_CERTIFICATE`, `DAYMARK_RELEASE`) are read from the environment when you deploy, like
 `DAYMARK_BASE_URL`: give them on every deploy, as `cf` replaces the Worker's variables with these
 and keeps none set in the dashboard. Secrets set with `wrangler secret put … --name daymark` stay
 across deploys. The
