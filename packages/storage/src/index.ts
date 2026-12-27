@@ -19,6 +19,7 @@ export {
   type PreparedImage,
   type Width,
 } from './images';
+export { rangeWithin, type ByteRange, type StoredPart } from './range';
 export { r2Store, type R2BucketLike } from './r2';
 export {
   MAX_VIDEO_BYTES,

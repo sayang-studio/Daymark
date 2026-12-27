@@ -7,7 +7,8 @@ import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
 import { ImageError, looksLikeHeic, pickWidth, variantKey } from './images';
-import { r2Store } from './r2';
+import { r2Store, type R2BucketLike } from './r2';
+import type { ByteRange, StoredPart } from './range';
 import { prepareImage } from './sharp';
 import { StorageRefused, folderStore, s3Store } from './store';
 
@@ -57,6 +58,109 @@ describe('folderStore', () => {
     for (const key of ['../x', '/etc/passwd', 'a/../../x']) {
       await expect(store.get(key)).rejects.toThrow();
     }
+  });
+});
+
+describe('getPart', () => {
+  // The same answers from every store, for a file of ten bytes.
+  const file = '0123456789';
+  const key = 'uploads/u1/clip/960.mp4';
+  const text = (part: StoredPart | null) =>
+    part && { ...part, body: part.body && new TextDecoder().decode(part.body) };
+
+  /** A bucket's HTTP answers for the one file, `Range` included; `ignore` sends all of it. */
+  const s3 = (seen: Request[] = [], ignore = false) =>
+    s3Store(
+      {
+        endpoint: 'http://storage:9000',
+        bucket: 'daymark',
+        region: 'us-east-1',
+        accessKeyId: 'k',
+        secretAccessKey: 's',
+      },
+      (input) => {
+        const req = input as Request;
+        seen.push(req);
+        if (!req.url.endsWith(key)) return Promise.resolve(new Response(null, { status: 404 }));
+        if (req.method === 'HEAD') {
+          return Promise.resolve(new Response(null, { headers: { 'content-length': '10' } }));
+        }
+        const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') ?? '');
+        if (!m || ignore || (m[1] && m[2] && Number(m[2]) < Number(m[1]))) {
+          return Promise.resolve(new Response(file));
+        }
+        const start = m[1] ? Number(m[1]) : Math.max(0, 10 - Number(m[2]));
+        const end = m[1] && m[2] ? Math.min(9, Number(m[2])) : 9;
+        if (start > 9) return Promise.resolve(new Response(null, { status: 416 }));
+        return Promise.resolve(
+          new Response(file.slice(start, end + 1), {
+            status: 206,
+            headers: { 'content-range': `bytes ${String(start)}-${String(end)}/10` },
+          }),
+        );
+      },
+    );
+
+  /** R2's: it throws for a range outside the object, `strict` also for one that runs past its end. */
+  const r2 = (strict = false) => {
+    const bucket: Partial<R2BucketLike> = {
+      get: (k, options) => {
+        if (k !== key) return Promise.resolve(null);
+        const r = options?.range ?? { offset: 0 };
+        const start = 'suffix' in r ? Math.max(0, 10 - r.suffix) : r.offset;
+        const length = 'suffix' in r ? 10 - start : (r.length ?? 10 - start);
+        if (start > 9 || length < 1 || (strict && start + length > 10)) {
+          return Promise.reject(new Error('The requested range is not satisfiable (10039)'));
+        }
+        const body = bytes(file.slice(start, start + length));
+        return Promise.resolve({
+          size: 10,
+          arrayBuffer: () => Promise.resolve(body.slice().buffer),
+        });
+      },
+      head: (k) => Promise.resolve(k === key ? { size: 10 } : null),
+    };
+    return r2Store(bucket as R2BucketLike);
+  };
+
+  const onDisk = async () => {
+    const store = folderStore(mkdtempSync(join(tmpdir(), 'daymark-part-')));
+    await store.put(key, bytes(file), 'video/mp4');
+    return store;
+  };
+
+  it.each([
+    ['a folder', onDisk],
+    ['S3', () => Promise.resolve(s3())],
+    ['S3 ignoring the range', () => Promise.resolve(s3([], true))],
+    ['R2', () => Promise.resolve(r2())],
+    ['a strict R2', () => Promise.resolve(r2(true))],
+  ])('reads a part from %s', async (_, make) => {
+    const store = await make();
+    const part = async (range: ByteRange) => text(await store.getPart(key, range));
+    expect(await part({ start: 0, end: 1 })).toEqual({ body: '01', start: 0, size: 10 });
+    expect(await part({ start: 7 })).toEqual({ body: '789', start: 7, size: 10 });
+    expect(await part({ start: 8, end: 99 })).toEqual({ body: '89', start: 8, size: 10 });
+    expect(await part({ suffix: 3 })).toEqual({ body: '789', start: 7, size: 10 });
+    expect(await part({ suffix: 99 })).toEqual({ body: file, start: 0, size: 10 });
+    for (const range of [{ start: 10 }, { suffix: 0 }, { start: 5, end: 2 }]) {
+      expect(await part(range)).toEqual({ body: null, start: 0, size: 10 });
+    }
+    expect(await store.getPart('uploads/u1/none/960.mp4', { start: 0 })).toBeNull();
+  });
+
+  it('asks S3 for no more than the part', async () => {
+    const seen: Request[] = [];
+    await s3(seen).getPart(key, { start: 2, end: 5 });
+    expect(seen.map((r) => r.headers.get('range'))).toEqual(['bytes=2-5']);
+  });
+
+  it('passes on what goes wrong in R2', async () => {
+    const down = r2Store({
+      get: () => Promise.reject(new Error('We encountered an internal error (10001)')),
+      head: () => Promise.resolve({ size: 10 }),
+    } as unknown as R2BucketLike);
+    await expect(down.getPart(key, { start: 0, end: 1 })).rejects.toThrow(/10001/);
   });
 });
 
@@ -221,12 +325,14 @@ describe('r2Store', () => {
         return Promise.resolve(
           o
             ? {
+                size: o.body.length,
                 arrayBuffer: () => Promise.resolve(o.body.slice().buffer),
                 httpMetadata: { contentType: o.type },
               }
             : null,
         );
       },
+      head: () => Promise.resolve(null),
       delete: (keys) => {
         const list = Array.isArray(keys) ? keys : [keys];
         calls.push(list.length);
