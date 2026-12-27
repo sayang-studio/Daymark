@@ -103,6 +103,8 @@ export type Instance = {
   guestBooks: boolean;
   /** Whether owners may take photos from guests on their decks (M33). */
   guestPhotos: boolean;
+  /** Whether this server vouches for the Android app, so signing in may end on its address (M49). */
+  appLinks: boolean;
 };
 /** One person on the admins' users list. Dates arrive as ISO strings. */
 export type Person = Me & {

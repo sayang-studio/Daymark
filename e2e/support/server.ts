@@ -59,10 +59,13 @@ export async function startDaymark({
   owner = true,
   hostname = '127.0.0.1',
   smtpPort,
+  appLinks = false,
 }: {
   owner?: boolean;
   /** Mail through a local sink on this port (`support/smtp.ts`, M35); none without it. */
   smtpPort?: number;
+  /** Vouches for an Android app, as `/.well-known/assetlinks.json` does (M49). */
+  appLinks?: boolean;
   /** `localhost` for passkeys (M31), which a bare IP address can't hold. */
   hostname?: '127.0.0.1' | 'localhost';
 } = {}): Promise<Daymark> {
@@ -92,6 +95,12 @@ export async function startDaymark({
             DAYMARK_SMTP_PORT: String(smtpPort),
             DAYMARK_SMTP_SECURE: 'false',
             DAYMARK_SMTP_FROM: 'Daymark <daymark@example.test>',
+          }
+        : {}),
+      ...(appLinks
+        ? {
+            DAYMARK_PLAY_PACKAGE: 'com.example.daymark',
+            DAYMARK_PLAY_CERTIFICATE: Array(32).fill('AB').join(':'),
           }
         : {}),
     },

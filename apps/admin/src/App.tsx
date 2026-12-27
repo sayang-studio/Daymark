@@ -20,6 +20,7 @@ const Account = lazy(() => import('./pages/Account').then((m) => ({ default: m.A
 const ConnectApp = lazy(() =>
   import('./pages/ConnectApp').then((m) => ({ default: m.ConnectApp })),
 );
+const Connected = lazy(() => import('./pages/Connected').then((m) => ({ default: m.Connected })));
 const Editor = lazy(() => import('./pages/Editor').then((m) => ({ default: m.Editor })));
 const FirstDeck = lazy(() => import('./pages/FirstDeck').then((m) => ({ default: m.FirstDeck })));
 const Library = lazy(() => import('./pages/Library').then((m) => ({ default: m.Library })));
@@ -80,6 +81,14 @@ export function App() {
     void load();
   }, [load]);
 
+  // The way back to the Android app that a browser kept (M49): whoever is signed in, or no one.
+  if (path === '/connected') {
+    return (
+      <Suspense fallback={loading}>
+        <Connected />
+      </Suspense>
+    );
+  }
   if (state.kind === 'loading') return <p className="loading">Loading…</p>;
   if (state.kind === 'error') {
     return (
@@ -180,6 +189,7 @@ export function App() {
         <ConnectApp
           me={state.me}
           request={connect}
+          verifiedOrigin={state.instance.appLinks ? state.instance.baseUrl : null}
           onSignOut={() => {
             void api
               .signOut()

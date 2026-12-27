@@ -286,6 +286,12 @@ export type ApiToken = {
 /** Where the sign-in page sends a finished sign-in: the app's own scheme, never a request's. */
 export const APP_REDIRECT = 'daymark://auth';
 
+/**
+ * The same way back on a server's own address, for an app that asks for it (`back=link`) and a
+ * server that names that app in `/.well-known/assetlinks.json`. No other app can take it.
+ */
+export const APP_VERIFIED_PATH = '/connected';
+
 /** A PKCE challenge: the SHA-256 of the verifier, base64url without padding. */
 export const AppChallengeSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Not a valid challenge');
 
