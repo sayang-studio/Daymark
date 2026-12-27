@@ -2,7 +2,7 @@
 // while the instance allows it; then it is in the sitemap and its page may be indexed. Nothing
 // else ever is, a covered moment (M25) never shows, and the owner never loses access.
 import type { Deck } from '@daymark/core';
-import { addLibraryImage, createCollection, type Db, type User } from '@daymark/db';
+import { addLibraryImage, createCollection, updateDeck, type Db, type User } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import type { CardRenderer } from '@daymark/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -259,6 +259,22 @@ describe('with discoverable decks allowed', () => {
       expect((await text('/d/harbour')).headers.get('x-robots-tag')).toBe('noindex, nofollow');
       const own = await call(`/api/decks/${deck.id}`, { cookie: ana.cookie });
       expect(own.body).toMatchObject({ discoverable: false });
+    });
+
+    it('is loaded for crawlers once in five minutes, and again after any change', async () => {
+      const read = async () => [
+        (await text('/robots.txt')).body,
+        (await text('/sitemap.xml')).body,
+      ];
+      const before = await read();
+      // Written past the app, so only the time tells.
+      updateDeck(db, ana.id, deck.id, { slug: 'pier' });
+      clock = NOW + 4 * 60_000;
+      expect(await read()).toEqual(before);
+      clock = NOW + 5 * 60_000;
+      for (const body of await read()) expect(body).toContain('/d/pier');
+      await patchDeck(ana, deck.id, { slug: 'quay' });
+      for (const body of await read()) expect(body).toContain('/d/quay');
     });
 
     it('leaves other decks out of robots.txt and the sitemap', async () => {

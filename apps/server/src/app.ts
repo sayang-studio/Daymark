@@ -454,6 +454,13 @@ export function createApp({
       headers.set('Content-Security-Policy', DATA_CSP);
     }
   });
+  // Anything but a read may change what search engines find.
+  app.use('*', async (c, next) => {
+    await next();
+    if (c.req.method === 'GET' || c.req.method === 'HEAD') return;
+    robots.forget();
+    sitemap.forget();
+  });
   // JSON bodies stay small; only image uploads may be large.
   const smallBody = bodyLimit({ maxSize: 1024 * 1024 });
   const uploadBody = bodyLimit({ maxSize: MAX_UPLOAD_BYTES + 64 * 1024 });
@@ -522,18 +529,29 @@ export function createApp({
     for (const path of SITE_FILES) app.use(path, staticFiles);
   }
 
-  // What search engines may read follows the instance setting, read on every request.
-  app.get('/robots.txt', (c) => {
-    c.header('Cache-Control', 'no-cache');
+  // What search engines may read follows the instance setting. Both files load every discoverable
+  // deck, so they are remembered for five minutes, and forgotten at once when anything is saved:
+  // a deck its owner takes back is out of them in the same moment.
+  const remembered = <T>(make: (t: number) => T) => {
+    let last: { at: number; value: T } | null = null;
+    return {
+      get: () => {
+        const t = now();
+        if (!last || t < last.at || t - last.at >= 5 * 60_000) last = { at: t, value: make(t) };
+        return last.value;
+      },
+      forget: () => (last = null),
+    };
+  };
+  const robots = remembered(() => {
     const settings = getSettings(db);
     const decks = settings.discoverableDecks
       ? discoverableDecks(db).map((deck) => deckPath(deck.slug ?? deck.id))
       : [];
-    return c.text(robotsTxt(baseUrl, settings, decks));
+    return robotsTxt(baseUrl, settings, decks);
   });
-  app.get('/sitemap.xml', (c) => {
+  const sitemap = remembered((t) => {
     const settings = getSettings(db);
-    const t = now();
     const decks = settings.discoverableDecks
       ? discoverable(t).map(({ ref, entry }) => ({
           path: deckPath(ref),
@@ -545,7 +563,14 @@ export function createApp({
               : null,
         }))
       : [];
-    const xml = sitemapXml(baseUrl, settings, decks);
+    return sitemapXml(baseUrl, settings, decks);
+  });
+  app.get('/robots.txt', (c) => {
+    c.header('Cache-Control', 'no-cache');
+    return c.text(robots.get());
+  });
+  app.get('/sitemap.xml', (c) => {
+    const xml = sitemap.get();
     if (!xml) return c.notFound();
     c.header('Cache-Control', 'no-cache');
     return c.body(xml, 200, { 'Content-Type': 'application/xml; charset=utf-8' });
