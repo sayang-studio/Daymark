@@ -1,5 +1,5 @@
 // Tests for the iCalendar files.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   calendarEvent,
@@ -190,6 +190,59 @@ describe('text', () => {
     expect(withoutYears('Ana turns {years}')).toBe('Ana turns');
     expect(withoutYears('{years} years of us!')).toBe('years of us!');
     expect(withoutYears('Ana turns {years}!')).toBe('Ana turns!');
+    expect(withoutYears(' Ana \t turns {years} , at last {years} !')).toBe('Ana turns, at last!');
+  });
+
+  it('tidies very long text in no time', () => {
+    const start = performance.now();
+    expect(withoutYears(`Ana${' '.repeat(50_000)}turns`)).toBe('Ana turns');
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+});
+
+describe('a feed asked for again', () => {
+  const lookups = (work: () => unknown) => {
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+    try {
+      work();
+      return spy.mock.calls.length;
+    } finally {
+      spy.mockRestore();
+    }
+  };
+  const feed = (timeZone: string, localDateTime = '1950-06-14T15:00') =>
+    calendarIcs({
+      events: [event({ timeZone, localDateTime, repeat: { every: 'year' } })],
+      now: NOW,
+    });
+
+  it('works out a zone’s changes once, and answers the same', () => {
+    let first = '';
+    let second = '';
+    expect(lookups(() => (first = feed('Europe/Lisbon')))).toBeGreaterThan(4000);
+    expect(lookups(() => (second = feed('Europe/Lisbon')))).toBe(0);
+    expect(second).toBe(first);
+  });
+
+  it('keeps zones and spans of years apart', () => {
+    const lisbon = feed('Europe/Lisbon');
+    expect(feed('Asia/Tokyo')).toContain('TZID:Asia/Tokyo');
+    expect(feed('Europe/Lisbon', '2020-06-14T15:00')).not.toBe(lisbon);
+    expect(feed('Europe/Lisbon', '2020-06-14T15:00')).not.toContain('DTSTART:1950');
+    expect(feed('Europe/Lisbon')).toBe(lisbon);
+  });
+
+  it('forgets the zone asked for longest ago', () => {
+    // Moments that happen once span one year each: little work, many entries.
+    const once = (timeZone: string, year: number) =>
+      calendarIcs({
+        events: [event({ timeZone, localDateTime: `${String(year)}-06-14T15:00` })],
+        now: NOW,
+      });
+    once('Europe/Madrid', 2020);
+    expect(lookups(() => once('Europe/Madrid', 2020))).toBe(0);
+    for (let year = 1960; year < 2010; year++) once('Asia/Tokyo', year);
+    expect(lookups(() => once('Europe/Madrid', 2020))).toBeGreaterThan(0);
   });
 });
 
