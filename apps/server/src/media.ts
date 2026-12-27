@@ -52,6 +52,7 @@ import {
   videoKey,
   videoKeys,
   type ImagePreparer,
+  type ByteRange,
   type ObjectStore,
   type PreparedImage,
   type VideoFormat,
@@ -522,51 +523,51 @@ export function mediaRoute(store: ObjectStore | null, db: Db) {
 async function serveVideo(c: Context, store: ObjectStore, key: string, format: VideoFormat) {
   const wanted = Number(c.req.query('w')) || VIDEO_SIZES[0];
   const first = pickVideoSize(wanted, VIDEO_SIZES) ?? VIDEO_SIZES[0];
-  let object = await store.get(videoKey(key, first, format));
-  for (const size of VIDEO_SIZES) {
-    if (object) break;
-    if (size !== first) object = await store.get(videoKey(key, size as VideoSize, format));
-  }
-  if (!object) return c.notFound();
-  c.header('Content-Type', VIDEO_TYPES[format]);
-  c.header('Cache-Control', 'public, max-age=31536000, immutable');
-  c.header('X-Content-Type-Options', 'nosniff');
-  c.header('Accept-Ranges', 'bytes');
-  const range = byteRange(c.req.header('range'), object.body.length);
-  if (range === 'unsatisfiable') {
-    c.header('Content-Range', `bytes */${String(object.body.length)}`);
-    c.header('Cache-Control', 'no-store');
-    return c.body(null, 416);
-  }
-  if (!range) return c.body(object.body);
-  // Safari plays a video only from a server that answers for parts of it.
-  c.header(
-    'Content-Range',
-    `bytes ${String(range.start)}-${String(range.end)}/${String(object.body.length)}`,
+  const files = [first, ...VIDEO_SIZES.filter((size) => size !== first)].map((size) =>
+    videoKey(key, size as VideoSize, format),
   );
-  return c.body(object.body.slice(range.start, range.end + 1), 206);
+  const headers = () => {
+    c.header('Content-Type', VIDEO_TYPES[format]);
+    c.header('Cache-Control', 'public, max-age=31536000, immutable');
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('Accept-Ranges', 'bytes');
+  };
+  const range = byteRange(c.req.header('range'));
+  if (!range) {
+    for (const file of files) {
+      const object = await store.get(file);
+      if (!object) continue;
+      headers();
+      return c.body(object.body);
+    }
+    return c.notFound();
+  }
+  // Safari plays a video only from a server that answers for parts of it.
+  for (const file of files) {
+    const part = await store.getPart(file, range);
+    if (!part) continue;
+    headers();
+    if (!part.body) {
+      c.header('Content-Range', `bytes */${String(part.size)}`);
+      c.header('Cache-Control', 'no-store');
+      return c.body(null, 416);
+    }
+    const end = part.start + part.body.length - 1;
+    c.header('Content-Range', `bytes ${String(part.start)}-${String(end)}/${String(part.size)}`);
+    return c.body(part.body, 206);
+  }
+  return c.notFound();
 }
 
-/** One `Range: bytes=…` part of a file `length` long: null for the whole file. */
-export function byteRange(
-  header: string | undefined,
-  length: number,
-): { start: number; end: number } | 'unsatisfiable' | null {
+/** One `Range: bytes=…` part as a browser asks for it: null for the whole file. */
+export function byteRange(header: string | undefined): ByteRange | null {
   const match = header ? /^bytes=(\d*)-(\d*)$/.exec(header.trim()) : null;
   if (!match) return null;
   const [, from = '', to = ''] = match;
-  if (from === '' && to === '') return null;
-  let start: number;
-  let end: number;
-  if (from === '') {
-    start = Math.max(0, length - Number(to));
-    end = length - 1;
-  } else {
-    start = Number(from);
-    end = to === '' ? length - 1 : Math.min(Number(to), length - 1);
-  }
-  if (start >= length || start > end || length === 0) return 'unsatisfiable';
-  return { start, end };
+  // Storage is asked with these numbers: keep an absurd one a plain integer.
+  const int = (digits: string) => Math.min(Number(digits), Number.MAX_SAFE_INTEGER);
+  if (from !== '') return { start: int(from), ...(to === '' ? {} : { end: int(to) }) };
+  return to === '' ? null : { suffix: int(to) };
 }
 
 /** Deletes the stored sizes of guests' photographs; a failure is logged, the rows are gone. */
