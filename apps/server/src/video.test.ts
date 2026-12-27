@@ -17,7 +17,7 @@ import {
 } from '@daymark/storage';
 import { prepareImage } from '@daymark/storage/sharp';
 import sharp from 'sharp';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createApp } from './app';
 import { createAuth, type Auth } from './auth';
@@ -271,14 +271,34 @@ describe('serving a video', () => {
     expect((await app.request(`/media/${key}?f=avi`)).status).toBe(404);
   });
 
+  it('reads only the part asked for from storage', async () => {
+    const whole = vi.spyOn(store, 'get');
+    const part = vi.spyOn(store, 'getPart');
+    const tail = await app.request(`/media/${key}?f=mp4&w=960`, { headers: { range: 'bytes=-4' } });
+    expect(tail.status).toBe(206);
+    expect((await tail.arrayBuffer()).byteLength).toBe(4);
+    expect(part).toHaveBeenCalledTimes(1);
+    expect(whole).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  it('answers for parts of the size there is', async () => {
+    await store.delete([videoKey(key, 1920, 'mp4')]);
+    const res = await app.request(`/media/${key}?f=mp4&w=1920`, { headers: { range: 'bytes=4-' } });
+    expect(res.status).toBe(206);
+    expect(res.headers.get('content-range')).toMatch(/^bytes 4-/);
+    const none = await app.request(`/media/${key}?f=webm`, { headers: { range: 'bytes=0-1' } });
+    expect(none.status).toBe(404);
+  });
+
   it('reads byte ranges as browsers send them', () => {
-    expect(byteRange(undefined, 100)).toBeNull();
-    expect(byteRange('bytes=0-', 100)).toEqual({ start: 0, end: 99 });
-    expect(byteRange('bytes=0-1', 100)).toEqual({ start: 0, end: 1 });
-    expect(byteRange('bytes=-10', 100)).toEqual({ start: 90, end: 99 });
-    expect(byteRange('bytes=50-500', 100)).toEqual({ start: 50, end: 99 });
-    expect(byteRange('bytes=100-', 100)).toBe('unsatisfiable');
-    expect(byteRange('bytes=0-1,5-6', 100)).toBeNull();
+    expect(byteRange(undefined)).toBeNull();
+    expect(byteRange('bytes=0-')).toEqual({ start: 0 });
+    expect(byteRange('bytes=0-1')).toEqual({ start: 0, end: 1 });
+    expect(byteRange('bytes=-10')).toEqual({ suffix: 10 });
+    expect(byteRange('bytes=-')).toBeNull();
+    expect(byteRange('bytes=0-1,5-6')).toBeNull();
+    expect(byteRange(`bytes=${'9'.repeat(400)}-`)).toEqual({ start: Number.MAX_SAFE_INTEGER });
   });
 });
 

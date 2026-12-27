@@ -155,6 +155,19 @@ describe('fonts', () => {
     expect(fitText(face, 'Party 🎉 and much more', at, 160)).toBe('Party…');
   });
 
+  it('cuts a line full of punctuation in no time', async () => {
+    const bytes = await read('jost-latin-400-normal.woff');
+    if (!bytes) throw new Error('Jost is missing');
+    const face = [await readWoff(bytes)];
+    const at = { size: 40 };
+    expect(fitText(face, 'Lisbon, · and much more', at, 160)).toBe('Lisbon…');
+    const long = `Party${','.repeat(50_000)}on`;
+    const width = measureText(face, `${long}…`, at);
+    const start = performance.now();
+    expect(fitText(face, `${long} ${'W'.repeat(20)}`, at, width)).toBe(`${long}…`);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
   it('leaves out what no font here can draw, instead of an empty box', async () => {
     const face = await faces({ font: 'jost', weight: 400, style: 'normal' });
     const at = { size: 40 };

@@ -284,6 +284,10 @@ ends other sessions, or by
 `DELETE /api/app/session`, and shows under Access tokens. `/api/instance` says `appSignIn`, so the
 app can tell a server too old for it.
 
+`/.well-known/assetlinks.json` (`app-links.ts`) lets the app open this address's links instead of the
+browser. It answers 404 unless both `DAYMARK_PLAY_PACKAGE` and `DAYMARK_PLAY_CERTIFICATE` are set, so
+nobody's server vouches for an app without its owner saying so.
+
 Without an account the app keeps decks of its own on the phone. For their library pictures
 `GET /api/library` and `/api/library/collections` answer without an account, only while Joining is
 **Open** with no list of domains; else they ask for a sign-in, as the rest of the API does. Moving a

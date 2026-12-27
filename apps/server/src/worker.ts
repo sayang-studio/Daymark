@@ -233,6 +233,7 @@ async function start(ctx: DurableObjectState, env: Env, undoable: Undoable) {
     photoKeys: config.photos,
     providers: config.providers,
     contactEmail: config.contactEmail,
+    appLinks: config.appLinks,
     renderIcon: imagesIconRenderer(env.IMAGES),
     cutPhoto: imagesPhotoCutter(env.IMAGES),
     secret,

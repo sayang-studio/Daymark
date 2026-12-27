@@ -1,9 +1,11 @@
 // The object store interface, and its folder and S3-compatible stores.
-import { mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import { StorageKeySchema } from '@daymark/core';
 import { AwsClient } from 'aws4fetch';
+
+import { outside, partOf, rangeWithin, type ByteRange, type StoredPart } from './range';
 
 /** Storage answered in a way waiting won't change, such as keys it refuses. */
 export class StorageRefused extends Error {}
@@ -21,6 +23,8 @@ export type ObjectStore = {
   put(key: string, body: Uint8Array, contentType: string): Promise<void>;
   /** The object, or `null` when there is none. */
   get(key: string): Promise<StoredObject | null>;
+  /** A part of the object, reading no more than that where the store can; `null` when there is none. */
+  getPart(key: string, range: ByteRange): Promise<StoredPart | null>;
   delete(keys: readonly string[]): Promise<void>;
   /** Every key under a folder such as `uploads/<owner id>`, in no particular order. */
   list(folder: string): Promise<string[]>;
@@ -46,6 +50,10 @@ function checked(key: string): string {
   return StorageKeySchema.parse(key);
 }
 
+/** ENOTDIR: a key that runs on past a stored file (`…/640.webp/1280.webp`) is missing too. */
+const isMissing = (err: unknown) =>
+  ['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? '');
+
 /** Files in a folder on disk: the default, so a fresh install needs no other service. */
 export function folderStore(root: string): ObjectStore {
   const base = resolve(root);
@@ -64,10 +72,36 @@ export function folderStore(root: string): ObjectStore {
       try {
         return { body: new Uint8Array(await readFile(path(key))), contentType: typeOf(key) };
       } catch (err) {
-        // ENOTDIR: a key that runs on past a stored file (`…/640.webp/1280.webp`) is missing too.
-        const code = (err as NodeJS.ErrnoException).code;
-        if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+        if (isMissing(err)) return null;
         throw err;
+      }
+    },
+    async getPart(key, range) {
+      const file = await open(path(key)).catch((err: unknown) => {
+        if (isMissing(err)) return null;
+        throw err;
+      });
+      if (!file) return null;
+      try {
+        const { size } = await file.stat();
+        const at = rangeWithin(range, size);
+        if (!at) return outside(size);
+        const body = new Uint8Array(at.end - at.start + 1);
+        // One read may give less than was asked for.
+        let filled = 0;
+        while (filled < body.length) {
+          const { bytesRead } = await file.read(
+            body,
+            filled,
+            body.length - filled,
+            at.start + filled,
+          );
+          if (bytesRead === 0) throw new Error('A stored file ended before its size');
+          filled += bytesRead;
+        }
+        return { body, start: at.start, size };
+      } finally {
+        await file.close();
       }
     },
     async delete(keys) {
@@ -121,6 +155,11 @@ export type S3Options = {
   virtualHosted?: boolean;
 };
 
+const rangeHeader = (range: ByteRange) =>
+  'suffix' in range
+    ? `bytes=-${String(range.suffix)}`
+    : `bytes=${String(range.start)}-${range.end === undefined ? '' : String(range.end)}`;
+
 /** An S3-compatible bucket (RustFS, MinIO, R2, S3), spoken to with signed `fetch` requests. */
 export function s3Store(options: S3Options, fetcher: typeof fetch = fetch): ObjectStore {
   const client = new AwsClient({
@@ -163,6 +202,25 @@ export function s3Store(options: S3Options, fetcher: typeof fetch = fetch): Obje
         body: new Uint8Array(await res.arrayBuffer()),
         contentType: res.headers.get('content-type') ?? typeOf(key),
       };
+    },
+    async getPart(key, range) {
+      const res = await send(key, { method: 'GET', headers: { range: rangeHeader(range) } });
+      if (res.status === 404) return null;
+      if (res.status === 416) {
+        // Only some services say how long the file is here.
+        await res.body?.cancel();
+        const head = await send(key, { method: 'HEAD' });
+        if (head.status === 404) return null;
+        if (!head.ok) throw new Error(`Storage answered ${String(head.status)}`);
+        return outside(Number(head.headers.get('content-length') ?? 0));
+      }
+      if (!res.ok) throw new Error(`Storage answered ${String(res.status)}`);
+      const body = new Uint8Array(await res.arrayBuffer());
+      // A service may ignore the range and send the whole file.
+      if (res.status !== 206) return partOf(body, range);
+      const said = /^bytes (\d+)-\d+\/(\d+)$/.exec(res.headers.get('content-range') ?? '');
+      if (!said) throw new Error('Storage didn’t say which part it sent');
+      return { body, start: Number(said[1]), size: Number(said[2]) };
     },
     async delete(keys) {
       for (const key of keys) {

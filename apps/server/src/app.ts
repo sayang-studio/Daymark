@@ -187,6 +187,7 @@ import { llmsTxt, privacyPage, selfHostingPage, useCasePage } from './content-pa
 import { USE_CASES } from './content';
 import { demoDeck } from './demos';
 import { MAX_IMPORT_BYTES, transferApi } from './transfer';
+import { assetLinks, type AppLinks } from './app-links';
 import { printApi } from './print';
 import { SITE_FILES, indexable, robotsTxt, sitemapXml } from './seo';
 import {
@@ -246,6 +247,8 @@ export type AppOptions = {
   mailer?: Mailer | null;
   /** The sign-in providers whose keys are set (M35); only these show and answer. */
   providers?: ProviderKeys;
+  /** The Android app that may open this address's links (M49); without one, none may. */
+  appLinks?: AppLinks | undefined;
   /** Where people write about their data, shown on `/privacy`. */
   contactEmail?: string | undefined;
   /**
@@ -397,6 +400,7 @@ export function createApp({
   vapid = null,
   providers = {},
   contactEmail,
+  appLinks,
   secret = randomBytes(32).toString('base64url'),
   oldSecrets = [],
   secretBox: box = makeSecretBox(secret, oldSecrets),
@@ -549,6 +553,12 @@ export function createApp({
       ? discoverableDecks(db).map((deck) => deckPath(deck.slug ?? deck.id))
       : [];
     return robotsTxt(baseUrl, settings, decks);
+  });
+  // Android asks for it when the app is installed or updated, and takes no redirect.
+  app.get('/.well-known/assetlinks.json', (c) => {
+    if (!appLinks) return c.notFound();
+    c.header('Cache-Control', 'no-cache');
+    return c.json(assetLinks(appLinks));
   });
   const sitemap = remembered((t) => {
     const settings = getSettings(db);
