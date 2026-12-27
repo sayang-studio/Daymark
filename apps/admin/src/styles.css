@@ -1127,18 +1127,51 @@ textarea.field {
 }
 .img .remove {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 32px;
-  height: 32px;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
   border: 0;
-  border-radius: 50%;
-  background: rgb(46 31 36 / 0.6);
+  background: none;
   color: var(--white);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+}
+.img .remove::before {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: rgb(46 31 36 / 0.7);
+}
+.img .remove svg {
+  position: relative;
+}
+.removed-photo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-left: 14px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--cream);
+}
+.removed-photo button {
+  min-width: 72px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--gold-soft);
+  font: 500 16px var(--sans);
+  cursor: pointer;
+}
+.removed-photo button:focus-visible {
+  outline-color: var(--gold-soft);
+  outline-offset: -3px;
 }
 .img[data-over='true'] {
   outline: 2px solid var(--rose);

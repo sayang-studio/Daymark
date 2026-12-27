@@ -16,6 +16,7 @@ import { api } from './api';
 import { LibraryPicker } from './LibraryPicker';
 import { filesThatFit, mediaUrl, photoKeys } from './media';
 import { PhotoDialog } from './PhotoDialog';
+import { useRemovedPhoto } from './RemovedPhoto';
 import { useReorder } from './reorder';
 import { Icon, Photo, announce } from './ui';
 
@@ -108,6 +109,13 @@ export function MemoryPanel({
     save({ ...memoryInput(event), images: order.flatMap((k) => images[keys.indexOf(k)] ?? []) });
   });
 
+  const { remove, notice } = useRemovedPhoto({
+    images,
+    max: MAX_ALBUM,
+    noun: 'Photo',
+    onChange: (next) => save({ ...memoryInput(event), images: next }),
+  });
+
   if (!memory) {
     return (
       <div className="panel form-panel memory-panel">
@@ -183,9 +191,7 @@ export function MemoryPanel({
                 <button
                   className="remove"
                   aria-label={`Remove photo ${String(i + 1)} from the day`}
-                  onClick={() =>
-                    save({ ...memoryInput(event), images: images.filter((_, n) => n !== i) })
-                  }
+                  onClick={() => remove(i)}
                   onKeyDown={(e) => {
                     if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
                       e.preventDefault();
@@ -203,6 +209,7 @@ export function MemoryPanel({
             No photos from the day yet: the moment keeps its own.
           </p>
         )}
+        {notice}
         <div className="image-sources">
           {settings.imageSources.uploads && (
             <>

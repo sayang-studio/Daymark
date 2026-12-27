@@ -75,5 +75,6 @@ before this repository was public and don't match the ones here.
 | [M50 Home Assistant integration](milestones/m50.md) | Done | 1 | A Home Assistant integration with each deck's next moment, days left, calendar and picture in Home Assistant |
 | [M51 Open sign-up](milestones/m51.md) | Done | 3 | Anyone may make an account on daymark.fobr.dk, with 30 MB for photographs and a way to delete it themselves |
 | [M54 Backups on Cloudflare](milestones/m54.md) | Done | 1 | A daily copy of the live Worker's database and photographs in a second bucket, and going back to an earlier time |
+| [M57 A calmer editor](milestones/m57.md) | In progress |  | A removed photograph can be put back, and on a phone the editor folds what is seldom used into rows |
 
 <!-- milestones:end -->
