@@ -76,6 +76,7 @@ test('the memory panel fits a phone', async ({ page, owner }) => {
   });
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(`/app/decks/${deck.id}`);
+  await page.getByRole('button', { name: 'After the day Shown as a memory' }).click();
   const memory = page.getByRole('region', { name: 'After the day' });
   await expect(memory.getByLabel('Note')).toHaveValue('Boxes everywhere');
   const box = await memory.boundingBox();

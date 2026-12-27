@@ -8,6 +8,7 @@ import {
   isPast,
   occurrence,
   resolveTheme,
+  themePreset,
   isLocalDateTime,
   longDate,
   type Deck,
@@ -43,6 +44,7 @@ import {
   PrintDialog,
   ShareDialog,
 } from '../lazy';
+import { FormFold } from '../FormFold';
 import { MemoryPanel } from '../MemoryPanel';
 import { ProgrammePanel } from '../ProgrammePanel';
 import { mediaUrl } from '../media';
@@ -62,6 +64,10 @@ type Errors = Partial<Record<string, string>>;
 /** What the editor calls a countdown layout. */
 const layoutName = (id: CountdownLayout): string =>
   COUNTDOWN_LAYOUTS.find((l) => l.id === id)?.name ?? id;
+
+/** `12 June 2027 at 18:00`, for a time as a moment keeps it. */
+const revealWords = (local: string): string =>
+  `${new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', dateStyle: 'long' }).format(Date.parse(`${local.slice(0, 10)}T00:00:00Z`))} at ${local.slice(11, 16)}`;
 
 /** Applies a patch to an event the way the server will: `null` clears a field. */
 function applyPatch(event: DeckEvent, patch: EventPatch): DeckEvent {
@@ -420,11 +426,233 @@ function MomentForm({
   const invalid = (key: string) =>
     errors[key] ? { 'aria-invalid': true, 'aria-describedby': `${key}-error` } : {};
   const kenBurns = event.theme?.kenBurns ?? true;
+  const phone = useMedia(PHONE);
+  const items = event.programme?.items.length ?? 0;
+
+  const folded = {
+    theme: (
+      <FormFold
+        key="theme"
+        icon="palette"
+        title="Theme"
+        value={
+          event.theme?.preset
+            ? themePreset(event.theme.preset).name
+            : `The deck’s, ${themePreset(inheritedTheme).name}`
+        }
+      >
+        <div className="panel form-panel">
+          <ThemePicker
+            name={`theme-${event.id}`}
+            legend="Theme"
+            hint="Colours and type for this moment; the rest of the deck keeps its own."
+            value={event.theme?.preset ?? 'inherit'}
+            inherited={inheritedTheme}
+            inheritLabel="Deck’s theme"
+            onChange={(choice) => change({ theme: withTheme(event.theme ?? {}, choice) })}
+          />
+        </div>
+      </FormFold>
+    ),
+    countdown: (
+      <FormFold
+        key="countdown"
+        icon="clock"
+        title="Countdown"
+        value={
+          event.theme?.countdown
+            ? layoutName(event.theme.countdown)
+            : `The deck’s, ${layoutName(inherited).toLowerCase()}`
+        }
+      >
+        <div className="panel form-panel">
+          <fieldset className="radios">
+            <legend>
+              <h2 style={{ margin: 0 }}>Countdown</h2>
+              <span className="hint">How the time left shows on the photograph.</span>
+            </legend>
+            {[
+              {
+                id: 'inherit',
+                name: `The deck’s choice: ${layoutName(inherited)}`,
+                hint: 'Follows the deck if its choice changes.',
+              },
+              ...COUNTDOWN_LAYOUTS,
+            ].map((layout) => (
+              <label className="radio" key={layout.id}>
+                <input
+                  type="radio"
+                  name={`countdown-${event.id}`}
+                  value={layout.id}
+                  checked={(event.theme?.countdown ?? 'inherit') === layout.id}
+                  onChange={() => {
+                    const { countdown, ...rest } = event.theme ?? {};
+                    void countdown;
+                    change({
+                      theme:
+                        layout.id === 'inherit'
+                          ? rest
+                          : { ...rest, countdown: layout.id as CountdownLayout },
+                    });
+                  }}
+                />
+                <span>
+                  {layout.name}
+                  <small>{layout.hint}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        </div>
+      </FormFold>
+    ),
+    route: (
+      <FormFold
+        key="route"
+        icon="route"
+        title="Travel route"
+        value={
+          !route.on
+            ? 'None'
+            : errors.route || !event.route
+              ? 'Needs a start and an end'
+              : `${event.route.from} to ${event.route.to}`
+        }
+      >
+        <div className="panel form-panel">
+          <div className="panel-head">
+            <div>
+              <h2>Travel route</h2>
+              <span className="hint">Shows an animated flight arc under the countdown.</span>
+            </div>
+            <Switch
+              on={route.on}
+              label="Travel route"
+              onChange={(on) => setRouteField({ ...route, on })}
+            />
+          </div>
+          {route.on && (
+            <>
+              <div className="cols">
+                {(['from', 'via', 'to'] as const).map((key) => (
+                  <div className="field-group" key={key}>
+                    <label className="lbl" htmlFor={`route-${key}`}>
+                      {key === 'from' ? 'From' : key === 'via' ? 'Via (optional)' : 'To'}
+                    </label>
+                    <input
+                      className="field"
+                      id={`route-${key}`}
+                      maxLength={24}
+                      placeholder={key === 'from' ? 'AAL' : key === 'via' ? 'AMS' : 'LIS'}
+                      value={route[key]}
+                      onChange={(e) => setRouteField({ ...route, [key]: e.target.value })}
+                      {...invalid('route')}
+                    />
+                  </div>
+                ))}
+              </div>
+              {err('route')}
+            </>
+          )}
+        </div>
+      </FormFold>
+    ),
+    day: (
+      <FormFold
+        key="day"
+        icon="list"
+        title="The day itself"
+        value={items === 0 ? 'No programme' : items === 1 ? 'One item' : `${String(items)} items`}
+      >
+        <ProgrammePanel event={event} onChange={change} />
+      </FormFold>
+    ),
+    surprise: (
+      <FormFold
+        key="surprise"
+        icon="gift"
+        title="Keep it a surprise"
+        value={
+          !reveal.on
+            ? 'Off'
+            : errors.reveal || !event.reveal
+              ? 'Needs a date and a time'
+              : `Until ${revealWords(event.reveal.localDateTime)}`
+        }
+      >
+        <div className="panel form-panel">
+          <div className="panel-head">
+            <div>
+              <h2>Keep it a surprise</h2>
+              <span className="hint">
+                Visitors see a cover and a countdown to the reveal, not its photographs or words.
+              </span>
+            </div>
+            <Switch
+              on={reveal.on}
+              label="Keep it a surprise"
+              onChange={(on) => setRevealField({ ...reveal, on })}
+            />
+          </div>
+          {reveal.on && (
+            <>
+              <div className="cols">
+                <div className="field-group">
+                  <label className="lbl" htmlFor="reveal-date">
+                    Reveal on
+                  </label>
+                  <input
+                    className="field"
+                    id="reveal-date"
+                    type="date"
+                    value={reveal.date}
+                    onChange={(e) => setRevealField({ ...reveal, date: e.target.value })}
+                    {...invalid('reveal')}
+                  />
+                </div>
+                <div className="field-group">
+                  <label className="lbl" htmlFor="reveal-time">
+                    At
+                  </label>
+                  <input
+                    className="field"
+                    id="reveal-time"
+                    type="time"
+                    value={reveal.time}
+                    onChange={(e) => setRevealField({ ...reveal, time: e.target.value })}
+                    {...invalid('reveal')}
+                  />
+                </div>
+              </div>
+              {err('reveal')}
+              <p className="hint" style={{ margin: 0 }}>
+                In {event.reveal?.timeZone ?? event.timeZone}. Owners and editors see everything
+                here and in the preview; the public page stays covered for everyone until then,
+                viewers included.
+              </p>
+            </>
+          )}
+        </div>
+      </FormFold>
+    ),
+  };
+  // A phone lists what is changed most often first; a wide screen keeps the order it has.
+  const order = phone
+    ? (['theme', 'countdown', 'route', 'day', 'surprise'] as const)
+    : (['route', 'surprise', 'day', 'theme', 'countdown'] as const);
 
   return (
     <section aria-label="Edit moment" className="form-col">
       {isPast(event, now) && (
-        <MemoryPanel event={event} settings={settings} now={now} onChange={change} />
+        <FormFold
+          icon="repeat"
+          title="After the day"
+          value={event.memory ? 'Shown as a memory' : 'Not a memory yet'}
+          // Still an offer, not a setting: it is seen at once.
+          startOpen={!event.memory}
+        >
+          <MemoryPanel event={event} settings={settings} now={now} onChange={change} />
+        </FormFold>
       )}
       <div className="panel form-panel">
         {stale}
@@ -618,150 +846,7 @@ function MomentForm({
         />
       </div>
 
-      <div className="panel form-panel">
-        <div className="panel-head">
-          <div>
-            <h2>Travel route</h2>
-            <span className="hint">Shows an animated flight arc under the countdown.</span>
-          </div>
-          <Switch
-            on={route.on}
-            label="Travel route"
-            onChange={(on) => setRouteField({ ...route, on })}
-          />
-        </div>
-        {route.on && (
-          <>
-            <div className="cols">
-              {(['from', 'via', 'to'] as const).map((key) => (
-                <div className="field-group" key={key}>
-                  <label className="lbl" htmlFor={`route-${key}`}>
-                    {key === 'from' ? 'From' : key === 'via' ? 'Via (optional)' : 'To'}
-                  </label>
-                  <input
-                    className="field"
-                    id={`route-${key}`}
-                    maxLength={24}
-                    placeholder={key === 'from' ? 'AAL' : key === 'via' ? 'AMS' : 'LIS'}
-                    value={route[key]}
-                    onChange={(e) => setRouteField({ ...route, [key]: e.target.value })}
-                    {...invalid('route')}
-                  />
-                </div>
-              ))}
-            </div>
-            {err('route')}
-          </>
-        )}
-      </div>
-
-      <div className="panel form-panel">
-        <div className="panel-head">
-          <div>
-            <h2>Keep it a surprise</h2>
-            <span className="hint">
-              Visitors see a cover and a countdown to the reveal, not its photographs or words.
-            </span>
-          </div>
-          <Switch
-            on={reveal.on}
-            label="Keep it a surprise"
-            onChange={(on) => setRevealField({ ...reveal, on })}
-          />
-        </div>
-        {reveal.on && (
-          <>
-            <div className="cols">
-              <div className="field-group">
-                <label className="lbl" htmlFor="reveal-date">
-                  Reveal on
-                </label>
-                <input
-                  className="field"
-                  id="reveal-date"
-                  type="date"
-                  value={reveal.date}
-                  onChange={(e) => setRevealField({ ...reveal, date: e.target.value })}
-                  {...invalid('reveal')}
-                />
-              </div>
-              <div className="field-group">
-                <label className="lbl" htmlFor="reveal-time">
-                  At
-                </label>
-                <input
-                  className="field"
-                  id="reveal-time"
-                  type="time"
-                  value={reveal.time}
-                  onChange={(e) => setRevealField({ ...reveal, time: e.target.value })}
-                  {...invalid('reveal')}
-                />
-              </div>
-            </div>
-            {err('reveal')}
-            <p className="hint" style={{ margin: 0 }}>
-              In {event.reveal?.timeZone ?? event.timeZone}. Owners and editors see everything here
-              and in the preview; the public page stays covered for everyone until then, viewers
-              included.
-            </p>
-          </>
-        )}
-      </div>
-
-      <ProgrammePanel event={event} onChange={change} />
-
-      <div className="panel form-panel">
-        <ThemePicker
-          name={`theme-${event.id}`}
-          legend="Theme"
-          hint="Colours and type for this moment; the rest of the deck keeps its own."
-          value={event.theme?.preset ?? 'inherit'}
-          inherited={inheritedTheme}
-          inheritLabel="Deck’s theme"
-          onChange={(choice) => change({ theme: withTheme(event.theme ?? {}, choice) })}
-        />
-      </div>
-
-      <div className="panel form-panel">
-        <fieldset className="radios">
-          <legend>
-            <h2 style={{ margin: 0 }}>Countdown</h2>
-            <span className="hint">How the time left shows on the photograph.</span>
-          </legend>
-          {[
-            {
-              id: 'inherit',
-              name: `The deck’s choice: ${layoutName(inherited)}`,
-              hint: 'Follows the deck if its choice changes.',
-            },
-            ...COUNTDOWN_LAYOUTS,
-          ].map((layout) => (
-            <label className="radio" key={layout.id}>
-              <input
-                type="radio"
-                name={`countdown-${event.id}`}
-                value={layout.id}
-                checked={(event.theme?.countdown ?? 'inherit') === layout.id}
-                onChange={() => {
-                  const { countdown, ...rest } = event.theme ?? {};
-                  void countdown;
-                  change({
-                    theme:
-                      layout.id === 'inherit'
-                        ? rest
-                        : { ...rest, countdown: layout.id as CountdownLayout },
-                  });
-                }}
-              />
-              <span>
-                {layout.name}
-                <small>{layout.hint}</small>
-              </span>
-            </label>
-          ))}
-        </fieldset>
-      </div>
+      {order.map((part) => folded[part])}
 
       <div className="panel form-panel" style={{ padding: '20px 24px' }}>
         <div className="toggle-row">

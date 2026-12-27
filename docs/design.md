@@ -2,7 +2,7 @@
 
 The approved look lives on a design canvas:
 [Daymark — UI/UX design](https://claude.ai/artifact/7fYNWbre6xi6MPxJe7n5QN) (approved 2026-12-04).
-It has two pages:
+It has three pages:
 
 - **Presentation**: the deck on desktop (interactive), on a phone, its arrival state, the
   password gate and, from M19, the hint that shows iOS visitors how to add a deck to the Home
@@ -64,6 +64,9 @@ It has two pages:
   the paper, the days left and the first page's preview), and the printed poster, place cards and
   advent doors; and, from M44, deck settings' Photographs section and the deck's photographs as
   one background behind the moments (a moment's own covering them, a covered moment sealed).
+- **Android app**, from 2026-12-27: the app's first countdown, editing pages, widget steps and lists
+  (the app has its own repository). The phone editor with its rarer parts folded and a photograph's
+  “Undo” (M57) are at the bottom of Management.
 
 The sign-in screens are drawn for a tall window. In one at least 900 px wide and 600 to 900 px high
 the same parts are set tighter, with the other ways to sign in two to a row, so nothing scrolls;
