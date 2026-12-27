@@ -8,7 +8,7 @@ import { SignInShell } from './SignIn';
 
 export function Connected() {
   const [answer] = useState(() => readAnswer(location.hash));
-  // The code leaves the address bar and the history; this page keeps it only while it is open.
+  // The code leaves the address bar and what Back returns to; the page keeps it while it is open.
   useEffect(() => {
     if (location.hash) history.replaceState(null, '', location.pathname);
   }, []);
