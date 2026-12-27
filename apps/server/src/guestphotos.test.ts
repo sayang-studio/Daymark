@@ -429,6 +429,15 @@ describe('approval', () => {
       cookie: ana.cookie,
     });
     expect(copy.status).toBe(201);
+    // The copy takes no photos from guests until its owner asks for them again.
+    expect(copy.body.guestPhotos).toBeUndefined();
+    expect(
+      (
+        await call(`/api/guest-photos/${copy.body.id}/${copy.body.events[0]?.id ?? ''}`, {
+          cookie: ben.cookie,
+        })
+      ).status,
+    ).toBe(404);
     await call(`/api/decks/${deckId}/guestbook/${made.id}`, {
       method: 'DELETE',
       cookie: ana.cookie,

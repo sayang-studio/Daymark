@@ -9,6 +9,7 @@ import {
   createDeck,
   deleteDeck,
   deleteEvent,
+  duplicateDeck,
   getDeck,
   removeGuestImage,
   updateDeck,
@@ -69,6 +70,35 @@ const greet = (userId: string, text: string, status: 'pending' | 'approved' = 'p
     status,
     at: new Date((tick += 1)),
   });
+
+it('leaves greetings, reactions and photos in the queue out of a copy of the deck', () => {
+  greet(ben.id, 'Waiting');
+  greet(cy.id, 'Bring the canoe', 'approved');
+  setReaction(db, { deckId, eventId: lake, userId: cy.id, reaction: 'love', at: new Date(1) });
+  addGuestPost(db, {
+    kind: 'photo',
+    deckId,
+    eventId: lake,
+    userId: ben.id,
+    text: '',
+    photo: { key: 'uploads/ana/waiting.webp', width: 1200, height: 800 },
+    status: 'pending',
+    at: new Date(2),
+  });
+  const copy = duplicateDeck(db, ana.id, deckId);
+  const copied = copy?.events.map((e) => e.id) ?? [];
+  expect(copied).toHaveLength(2);
+  expect(deckGuestBook(db, copy?.id ?? '').posts).toEqual([]);
+  expect(guestPhotoKeys(db, { deckId: copy?.id ?? '' })).toEqual([]);
+  for (const book of Object.values(publicGuestBook(db, copy?.id ?? '', copied, cy.id))) {
+    expect(book.greetings).toEqual([]);
+    expect(book.mine).toBeNull();
+    expect(Object.values(book.reactions).every((n) => n === 0)).toBe(true);
+  }
+  expect(copy?.events.flatMap((e) => e.images)).toEqual([]);
+  // The original's stay.
+  expect(deckGuestBook(db, deckId).posts).toHaveLength(3);
+});
 
 describe('greetings', () => {
   it('shows approved greetings to everyone and pending ones to their writer only', () => {

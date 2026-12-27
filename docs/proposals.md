@@ -38,9 +38,6 @@ wait for the canvas. Say which to draw:
 4. A moment opened alone (`?alone`) gets a quiet “See the whole deck” link.
 5. A deck shown without a connection says “Offline”, and how old it is.
 
-And one choice without a look: a copied deck keeps the original's guest book and guest photos
-switched on. Should a copy start with both off?
-
 ### Connections
 
 From: the owner, in M30, 2026-12-05
