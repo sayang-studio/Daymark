@@ -184,6 +184,7 @@ const app = createApp({
   mailer,
   providers: config.providers,
   contactEmail: config.contactEmail,
+  appLinks: config.appLinks,
   updateStatus: updateChecker({ current: config.release }),
   backups: nodeBackups,
   ...(adminIndex ? { adminIndex } : {}),

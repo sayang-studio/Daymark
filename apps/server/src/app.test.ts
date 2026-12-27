@@ -1414,6 +1414,33 @@ describe('the management app', () => {
   });
 });
 
+describe('the Android app’s links (M49)', () => {
+  const path = '/.well-known/assetlinks.json';
+
+  it('vouches for no app unless told to', async () => {
+    expect((await app.request(path)).status).toBe(404);
+  });
+
+  it('names the app and its certificate, as JSON and without a redirect', async () => {
+    const certificates = [Array(32).fill('AB').join(':')];
+    const appLinks = { packageName: 'com.example.daymark', certificates };
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', appLinks });
+    const res = await app.request(path);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/json');
+    expect(await res.json()).toEqual([
+      {
+        relation: ['delegate_permission/common.handle_all_urls'],
+        target: {
+          namespace: 'android_app',
+          package_name: 'com.example.daymark',
+          sha256_cert_fingerprints: certificates,
+        },
+      },
+    ]);
+  });
+});
+
 describe('search engines', () => {
   const text = async (path: string) => {
     const res = await app.request(path);

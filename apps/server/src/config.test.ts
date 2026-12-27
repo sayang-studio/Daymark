@@ -66,6 +66,25 @@ describe('loadConfig', () => {
     ).toBe(true);
   });
 
+  it('names no app for its links until both the package and its certificate are set', () => {
+    const DAYMARK_PLAY_PACKAGE = 'com.example.daymark';
+    const [one, two] = [Array(32).fill('AB').join(':'), Array(32).fill('0F').join(':')];
+    expect(loadConfig({}).appLinks).toBeUndefined();
+    // Selling the unlock names the package too; that alone hands over no links.
+    expect(loadConfig({ DAYMARK_PLAY_PACKAGE }).appLinks).toBeUndefined();
+    expect(() => loadConfig({ DAYMARK_PLAY_CERTIFICATE: one })).toThrow(/DAYMARK_PLAY_PACKAGE/);
+    const read = (DAYMARK_PLAY_CERTIFICATE: string) =>
+      loadConfig({ DAYMARK_PLAY_PACKAGE, DAYMARK_PLAY_CERTIFICATE }).appLinks;
+    expect(read(`${one.toLowerCase()}, ${two}`)).toEqual({
+      packageName: DAYMARK_PLAY_PACKAGE,
+      certificates: [one, two],
+    });
+    // A SHA-1 fingerprint, a cut one, and one bad among good ones.
+    for (const bad of [Array(20).fill('AB').join(':'), one.slice(0, -1), `${one},nope`, ',']) {
+      expect(() => read(bad), bad).toThrow(/DAYMARK_PLAY_CERTIFICATE/);
+    }
+  });
+
   it('keeps images in the data folder unless told to use a bucket', () => {
     expect(loadConfig({ DAYMARK_DATA_DIR: '/srv/d' }).storage).toEqual({
       kind: 'folder',
