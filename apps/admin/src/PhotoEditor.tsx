@@ -16,6 +16,7 @@ import { LibraryPicker } from './LibraryPicker';
 import { PhotoSearch } from './lazy';
 import { filesThatFit, mediaUrl, photoKeys, videoPick } from './media';
 import { PhotoDialog } from './PhotoDialog';
+import { useRemovedPhoto } from './RemovedPhoto';
 import { useReorder } from './reorder';
 import { Icon, Photo, announce } from './ui';
 
@@ -84,6 +85,12 @@ export function PhotoEditor({
     onAdd([{ source: { kind: 'url', url: parsed.data } }]);
   };
   const inputs = toInputs(images);
+  const { remove, notice } = useRemovedPhoto({
+    images: inputs,
+    max: room.max,
+    noun: 'Photograph',
+    onChange,
+  });
   const [editingImage, setEditingImage] = useState<number | null>(null);
   const [picking, setPicking] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -187,7 +194,7 @@ export function PhotoEditor({
                 type="button"
                 className="remove"
                 aria-label={`Remove ${imageLabel(image).toLowerCase()} ${String(i + 1)}`}
-                onClick={() => onChange(inputs.filter((_, n) => n !== i))}
+                onClick={() => remove(i)}
                 onKeyDown={(e) => {
                   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
                     e.preventDefault();
@@ -205,6 +212,7 @@ export function PhotoEditor({
           {empty}
         </p>
       )}
+      {notice}
       {(uploadsOn || libraryOn || searchOn) && (
         <div className="image-sources">
           {uploadsOn && (
