@@ -3744,3 +3744,52 @@ textarea.field {
     max-height: none;
   }
 }
+
+/* The parts of the moment form few use, folded on a phone (M57). */
+.fold {
+  overflow: hidden;
+}
+.fold-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 16px/1.3 var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+.fold-row > span {
+  flex: 1;
+  min-width: 0;
+}
+.fold-row small {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+}
+.fold-row svg {
+  flex-shrink: 0;
+}
+.fold-row:focus-visible {
+  outline-offset: -3px;
+}
+.fold-body > .panel {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+/* The row above already says it; a screen reader still finds the heading. */
+.fold-body h2,
+.fold-body h3 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
