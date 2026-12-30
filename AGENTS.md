@@ -115,7 +115,7 @@ Node 24 (`.nvmrc`) and pnpm via Corepack (`corepack enable`). Run from the root:
 
 Before opening a pull request run `pnpm format:check`, `pnpm roadmap --check`, `pnpm lint`,
 `pnpm check`, `pnpm db:check`, `pnpm test`, `pnpm build` and `pnpm e2e`, and say in the pull request that they passed. CI runs
-the same, but nothing for docs alone. Verify locally, push a branch once it's ready, and gather
+the same, and skips those jobs when only docs changed. Verify locally, push a branch once it's ready, and gather
 small changes into one pull request rather than many.
 
 **Supply chain.** `pnpm-workspace.yaml` only lets in package versions published at least 7 days
