@@ -57,7 +57,7 @@ before this repository was public and don't match the ones here.
 | [M31 Passkeys and two-step sign-in](milestones/m31.md) | Done | 1 | Sign in with a passkey or a one-time code from an authenticator app, and let admins require a second step |
 | [M32 Guest book and reactions](milestones/m32.md) | Done |  | Signed-in people may leave a reaction or a short greeting on a moment, when the instance and the deck allow it; owners approve before anything shows |
 | [M33 Photos from guests](milestones/m33.md) | Done | 1 | Signed-in people may add photographs to a moment through an upload page, when the instance and the deck allow it; owners approve before they show |
-| [M34 The day itself](milestones/m34.md) | Done | 1 | On the day, a moment can turn from a countdown into its programme: what happens when, with “now” and “next” |
+| [M34 The day itself](milestones/m34.md) | Done |  | On the day, a moment can turn from a countdown into its programme: what happens when, with “now” and “next” |
 | [M35 Social sign-in and verified sign-up](milestones/m35.md) | Done | 2 | Optional Google, Facebook and GitHub sign-in, magic links, required email verification for self sign-up, and safer open sign-up |
 | [M36 TV and kiosk mode](milestones/m36.md) | Done | 2 | A full-screen mode for a TV or a tablet on the wall that moves through a deck's moments by itself and stays readable for weeks |
 | [M37 Print kit](milestones/m37.md) | Done | 2 | Printable posters, place cards and advent sheets as PDF with a QR code, drawn by the server itself |
