@@ -367,10 +367,13 @@ export const deckMembers = sqliteTable(
   ],
 );
 
-/** One row, key `instance`: the settings admins change at runtime. */
+/**
+ * Key `instance`: the settings admins change at runtime. Key `sweptAt`: when a Node server last
+ * swept unused uploads (a Worker keeps that in its Durable Object's storage).
+ */
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
-  value: text('value', { mode: 'json' }).$type<InstanceSettings>().notNull(),
+  value: text('value', { mode: 'json' }).$type<InstanceSettings | number>().notNull(),
 });
 
 /**

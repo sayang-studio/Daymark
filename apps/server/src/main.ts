@@ -33,7 +33,7 @@ import { smtpMailer } from './smtp';
 import { updateChecker } from './update';
 import { sendDueReminders } from './reminders';
 import { staticCaching } from './static-files';
-import { sweepUploads } from './media';
+import { sweepWhenDue } from './media';
 import { sendReportSummaries } from './moderation';
 import { loadVapidKeys } from './vapid-node';
 import { pinnedFetcher } from './webhook-node';
@@ -263,7 +263,8 @@ const webhookTimer = setInterval(() => {
     .finally(() => (sending = false));
 }, 30_000);
 
-// Uploads nothing shows any more go once a day, an hour after start (M46).
+// Uploads nothing shows any more go once a day (M46). Asked every hour and soon after start, since
+// `sweepWhenDue` remembers the last one: a server restarted often sweeps too.
 const sweep = () => {
   // So do sign-ups nobody confirmed for a week (M35).
   try {
@@ -271,12 +272,12 @@ const sweep = () => {
   } catch (error) {
     logError('Sign-up sweep', error);
   }
-  void sweepUploads(db, store, Date.now()).catch((error: unknown) =>
+  void sweepWhenDue(db, store, Date.now()).catch((error: unknown) =>
     logError('Upload sweep', error),
   );
 };
-const firstSweep = setTimeout(sweep, 3600_000);
-const sweepTimer = setInterval(sweep, 24 * 3600_000);
+const firstSweep = setTimeout(sweep, 5 * 60_000);
+const sweepTimer = setInterval(sweep, 3600_000);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
