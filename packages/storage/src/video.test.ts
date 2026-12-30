@@ -195,6 +195,30 @@ describe.skipIf(!hasFfmpeg)('ffmpegPreparer', () => {
     }
   }, 60_000);
 
+  it('turns an iPhone’s HDR clip into ordinary colours where ffmpeg can', async (ctx) => {
+    const found = await findFfmpeg();
+    if (!found?.toneMap) return ctx.skip();
+    const clip = makeClip([
+      ...['-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=10:duration=1', '-vf'],
+      'zscale=tin=bt709:pin=bt709:min=bt709:t=arib-std-b67:p=bt2020:m=bt2020nc,format=yuv420p10le',
+      ...['-c:v', 'libx264', '-color_trc', 'arib-std-b67', '-color_primaries', 'bt2020'],
+      ...['-colorspace', 'bt2020nc'],
+    ]);
+    const prepared = await ffmpegPreparer(found)(clip, 'loop');
+    const dir = mkdtempSync(join(tmpdir(), 'daymark-hdr-'));
+    try {
+      const out = join(dir, 'out.mp4');
+      writeFileSync(out, prepared.renditions[0]?.body ?? new Uint8Array());
+      const probed = spawnSync('ffprobe', [
+        ...['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=color_transfer'],
+        ...['-of', 'csv=p=0', out],
+      ]);
+      expect(probed.stdout.toString().trim()).toBe('bt709');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it('refuses a file that isn’t a video, and one that is too long', async () => {
     const found = await findFfmpeg();
     if (!found) return;
