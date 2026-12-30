@@ -7,12 +7,6 @@ import { test as base, expect, type Page } from '@playwright/test';
 import { expectNoSeriousA11yIssues } from '../support/axe';
 import { OWNER, startDaymark, type Daymark } from '../support/server';
 
-// Firefox's page crashes inside axe on the account screen (M29's Later has the follow-up), and on
-// these screens too; the other two browsers check them.
-const axe = async (page: Page) => {
-  if (test.info().project.name !== 'firefox') await expectNoSeriousA11yIssues(page);
-};
-
 const test = base.extend<{ fresh: Daymark }>({
   fresh: async ({}, use) => {
     // `localhost`, not an IP address: browsers only keep passkeys for a name.
@@ -71,7 +65,7 @@ async function setUpApp(page: Page, password: string) {
   await expect(list).toBeVisible();
   const codes = await list.getByRole('listitem').allTextContents();
   expect(codes).toHaveLength(10);
-  await axe(page);
+  await expectNoSeriousA11yIssues(page);
   // They show only once, so Escape doesn't take them away.
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
@@ -109,7 +103,7 @@ test('a code from an authenticator app, and a recovery code when the phone is lo
   await signOut(page);
   await signIn(page, fresh.url, OWNER.email, OWNER.password);
   await expect(page.getByRole('heading', { name: 'One more step' })).toBeVisible();
-  await axe(page);
+  await expectNoSeriousA11yIssues(page);
   await page.getByLabel('Code').fill('000000');
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('alert')).toContainText('That code isn’t right');
@@ -163,7 +157,7 @@ test('an admin requires a second step: asked at the next sign-in, and a link cle
   expect(accepted.ok()).toBe(true);
   await rosa.goto(`${fresh.url}/app`);
   await expect(rosa.getByRole('heading', { name: 'Add a second step' })).toBeVisible();
-  await axe(rosa);
+  await expectNoSeriousA11yIssues(rosa);
   // Nothing else opens meanwhile.
   expect((await rosa.request.get(`${fresh.url}/api/decks`)).status()).toBe(403);
   await rosa.getByRole('button', { name: 'Set up an app' }).click();
@@ -179,7 +173,7 @@ test('an admin requires a second step: asked at the next sign-in, and a link cle
   await page.getByRole('button', { name: 'Copy a new password link' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('turns off their authenticator app');
-  await axe(page);
+  await expectNoSeriousA11yIssues(page);
   await dialog.getByRole('button', { name: 'Make the link' }).click();
   await expect(dialog.getByLabel('Password link')).toHaveValue(/\/app\/reset-password\?token=/);
   await dialog.getByRole('button', { name: 'Done' }).click();
@@ -211,7 +205,7 @@ test('a passkey signs in without the password', async ({ page, fresh, browserNam
   await expect(dialog.getByRole('status')).toContainText('Added');
   const passkeys = dialog.getByRole('list', { name: 'Your passkeys' });
   await expect(passkeys.getByText('Chrome on', { exact: false })).toBeVisible();
-  await axe(page);
+  await expectNoSeriousA11yIssues(page);
 
   // Rename it, and the overview names it too.
   await passkeys.getByRole('button', { name: /^Edit/ }).click();
@@ -262,7 +256,7 @@ test('a new password replaces the old one, from the account overview', async ({ 
   const panel = page.getByRole('region', { name: 'Signing in' });
   await panel.getByRole('button', { name: 'Change password' }).click();
   const dialog = page.getByRole('dialog', { name: 'Change password' });
-  await axe(page);
+  await expectNoSeriousA11yIssues(page);
   await dialog.getByLabel('Current password').fill('not the right one');
   await dialog.getByLabel('New password').fill('another long fictional one');
   await dialog.getByRole('button', { name: 'Change password' }).click();

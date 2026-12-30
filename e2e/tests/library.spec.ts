@@ -54,7 +54,7 @@ test('admins rename, reorder, move and empty library collections', async ({
   await addPicture(page.request, origin, harbours.id, 'A harbour at dusk');
 
   await page.goto('/app/library');
-  const snowSection = page.getByRole('group', { name: snow.name });
+  const snowSection = page.getByRole('region', { name: snow.name });
   await expect(snowSection.getByText('3 images')).toBeVisible();
   await expectNoSeriousA11yIssues(page);
 
@@ -63,7 +63,7 @@ test('admins rename, reorder, move and empty library collections', async ({
   await snowSection.getByRole('button', { name: 'Rename' }).click();
   await page.getByLabel('Name', { exact: true }).fill(renamed);
   await page.getByRole('button', { name: 'Save' }).click();
-  const section = page.getByRole('group', { name: renamed });
+  const section = page.getByRole('region', { name: renamed });
   await expect(section.getByRole('heading', { name: renamed })).toBeVisible();
   await expect
     .poll(async () =>
@@ -106,7 +106,7 @@ test('admins rename, reorder, move and empty library collections', async ({
   await expect(bar).toBeHidden();
 
   // A cover from the image's menu.
-  const harbourSection = page.getByRole('group', { name: harbours.name });
+  const harbourSection = page.getByRole('region', { name: harbours.name });
   await harbourSection.getByRole('button', { name: 'More for A tree by the window' }).click();
   await harbourSection.getByRole('button', { name: 'Use as the cover' }).click();
   await expect(harbourSection.getByText('Cover', { exact: true })).toBeVisible();
@@ -123,7 +123,7 @@ test('admins rename, reorder, move and empty library collections', async ({
   await target.press('Enter');
   await expectNoSeriousA11yIssues(page);
   await dialog.getByRole('button', { name: 'Move 1 image and delete' }).click();
-  await expect(page.getByRole('group', { name: renamed })).toBeHidden();
+  await expect(page.getByRole('region', { name: renamed })).toBeHidden();
   await expect.poll(() => pictures(page.request, harbours.id)).toHaveLength(4);
 
   // Put the shared server's library back as it was.

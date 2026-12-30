@@ -4,24 +4,16 @@
 import { createHmac } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders } from 'node:http';
 
-import type { Page } from '@playwright/test';
 import sharp from 'sharp';
 
 import { expectNoSeriousA11yIssues } from '../support/axe';
 import { expect, test, unique } from '../support/fixtures';
-
-// Firefox's page crashes inside axe on the account screen and in deck settings opened from the
-// editor (the account screen's older panels too); milestone M29's Later has the follow-up.
-const axeUnlessFirefox = async (page: Page, browserName: string) => {
-  if (browserName !== 'firefox') await expectNoSeriousA11yIssues(page);
-};
 
 test('a token made in the account screen reads decks from a script, then stops when revoked', async ({
   page,
   owner,
   playwright,
   daymark,
-  browserName,
 }) => {
   const name = unique('Kitchen frame');
   const deck = await owner.createDeck({
@@ -41,7 +33,7 @@ test('a token made in the account screen reads decks from a script, then stops w
   const secret = made.getByLabel(name);
   await expect(secret).toHaveValue(/^dmk_/);
   const token = await secret.inputValue();
-  await axeUnlessFirefox(page, browserName);
+  await expectNoSeriousA11yIssues(page);
   // Shown once, so a click beside the dialog doesn't throw it away.
   await page.mouse.click(5, 5);
   await expect(secret).toBeVisible();
@@ -50,7 +42,7 @@ test('a token made in the account screen reads decks from a script, then stops w
   const row = panel.getByRole('listitem').filter({ hasText: name });
   await expect(row).toContainText('Read only');
   await expect(row).toContainText('Never used');
-  await axeUnlessFirefox(page, browserName);
+  await expectNoSeriousA11yIssues(page);
 
   // A script: no cookie, only the token.
   const script = await playwright.request.newContext({
@@ -107,7 +99,6 @@ test('the API is described at /api/docs and as OpenAPI', async ({ page, request 
 test('a deck’s webhook is set in deck settings and sends a signed test call', async ({
   page,
   owner,
-  browserName,
 }) => {
   const received: { headers: IncomingHttpHeaders; body: string }[] = [];
   const receiver = createServer((req, res) => {
@@ -134,7 +125,7 @@ test('a deck’s webhook is set in deck settings and sends a signed test call', 
     await expect(secret).toHaveValue(/^whsec_/);
     await dialog.getByRole('button', { name: 'Send a test' }).click();
     await expect(dialog.getByText(/answered 204/)).toBeVisible();
-    await axeUnlessFirefox(page, browserName);
+    await expectNoSeriousA11yIssues(page);
 
     expect(received).toHaveLength(1);
     const call = received[0];

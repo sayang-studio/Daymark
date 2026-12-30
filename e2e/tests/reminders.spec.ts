@@ -14,7 +14,6 @@ async function visitor(browser: Browser, baseURL: string): Promise<Page> {
 test('a member chooses their reminders for the deck and for one moment', async ({
   page,
   owner,
-  browserName,
 }) => {
   const deck = await owner.createDeck({
     name: unique('Winter'),
@@ -40,8 +39,7 @@ test('a member chooses their reminders for the deck and for one moment', async (
   ).toBeVisible();
   // No mail on this server and no device yet: nothing would arrive, and it says so (M46).
   await expect(section.getByRole('status')).toHaveText(/These reminders can’t reach you yet/);
-  // Firefox crashes inside axe in deck settings now and then (m29.md, Later).
-  if (browserName !== 'firefox') await expectNoSeriousA11yIssues(page);
+  await expectNoSeriousA11yIssues(page);
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 
   // Saved as it changed, apart from the form around it.

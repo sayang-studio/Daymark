@@ -41,7 +41,6 @@ async function makeAccount(ada: Api, fresh: Daymark, person: typeof MIA): Promis
 test('a visitor adds photos to a moment and the owner approves one', async ({
   page,
   browser,
-  browserName,
   fresh,
   ada,
 }) => {
@@ -98,8 +97,7 @@ test('a visitor adds photos to a moment and the owner approves one', async ({
   const hint = await mia.getByText(/2 of 30 used on this deck/).boundingBox();
   const list = await mine.boundingBox();
   expect((list?.y ?? 0) - ((hint?.y ?? 0) + (hint?.height ?? 0))).toBeLessThan(100);
-  // Axe crashes Firefox's page here, as on Settings (M38's Later); the other two browsers run it.
-  if (browserName !== 'firefox') await expectNoSeriousA11yIssues(mia);
+  await expectNoSeriousA11yIssues(mia);
 
   // She takes one back.
   await mine.getByRole('button', { name: 'Delete “The kite finally flew!”' }).first().click();

@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { expectNoSeriousA11yIssues } from '../support/axe';
 import { expect, test, unique } from '../support/fixtures';
 
-test('the owner previews and downloads each print', async ({ page, owner, browserName }, info) => {
+test('the owner previews and downloads each print', async ({ page, owner }, info) => {
   const name = unique('Advent at the cabin');
   const deck = await owner.createDeck({
     name,
@@ -37,7 +37,7 @@ test('the owner previews and downloads each print', async ({ page, owner, browse
   await expect
     .poll(() => preview.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
     .toBeGreaterThan(0);
-  if (browserName !== 'firefox') await expectNoSeriousA11yIssues(page);
+  await expectNoSeriousA11yIssues(page);
 
   const download = async (file: RegExp) => {
     const downloading = page.waitForEvent('download');
