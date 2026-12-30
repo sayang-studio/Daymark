@@ -11,7 +11,7 @@ const MOMENTS = [
   { headline: 'The midnight sun', localDateTime: '2031-06-21T23:00' },
 ];
 
-test('the owner finds the kiosk link and sets its pace', async ({ page, owner, browserName }) => {
+test('the owner finds the kiosk link and sets its pace', async ({ page, owner }) => {
   const deck = await owner.createDeck({
     name: unique('Northern lights'),
     access: 'link',
@@ -26,8 +26,7 @@ test('the owner finds the kiosk link and sets its pace', async ({ page, owner, b
   await expect(pace).toHaveValue('60');
   await pace.selectOption({ label: '15 seconds' });
   await expect.poll(async () => (await owner.deck(deck.id)).kioskSeconds).toBe(15);
-  // Firefox's axe crashes in the share dialog now and then, on main too (m29.md, Later).
-  if (browserName !== 'firefox') await expectNoSeriousA11yIssues(page);
+  await expectNoSeriousA11yIssues(page);
 
   // One moment shared on its own has no kiosk: the TV shows the whole deck.
   await dialog.getByLabel('What to share').selectOption({ label: MOMENTS[0]?.headline ?? '' });

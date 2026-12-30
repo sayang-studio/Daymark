@@ -134,7 +134,8 @@ html,body{margin:0;height:100%;background:transparent}
 .dm-embed-drift .dm-embed-photo img{animation:dm-embed-drift 20s ease-in-out infinite alternate;transform-origin:var(--fx,50%) var(--fy,50%)}
 @keyframes dm-embed-drift{from{transform:scale(1)}to{transform:scale(1.07)}}
 .dm-embed-fallback{background:radial-gradient(120% 90% at 20% 10%,var(--dm-glow1,#5a3442),transparent 60%),radial-gradient(100% 80% at 90% 90%,var(--dm-glow2,#7a4a52),transparent 60%),rgb(var(--dm-ink))}
-.dm-embed-cover{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--dm-accent) 9%,transparent) 0 1px,transparent 1px 14px),linear-gradient(90deg,transparent calc(50% - .5px),color-mix(in srgb,var(--dm-accent) 60%,transparent) calc(50% - .5px) calc(50% + .5px),transparent calc(50% + .5px)),rgb(var(--dm-ink))}
+/* The doors' seam fades out before the words, as on the deck. */
+.dm-embed-cover{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--dm-accent) 9%,transparent) 0 1px,transparent 1px 14px),linear-gradient(180deg,color-mix(in srgb,var(--dm-accent) 60%,transparent) 0 26%,transparent 44%) 50% 0/1px 100% no-repeat,rgb(var(--dm-ink))}
 .dm-embed-scrim{position:absolute;inset:0;background:linear-gradient(180deg,rgb(var(--dm-ink) / .35) 0%,rgb(var(--dm-ink) / .05) 30%,rgb(var(--dm-ink) / .4) 58%,rgb(var(--dm-ink) / var(--dm-scrim)) 100%)}
 .dm-embed-body{position:absolute;inset:0;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;gap:.55em;padding:1.2em 1.3em 1em}
 .dm-embed-text{display:flex;flex-direction:column;gap:.3em;min-width:0}

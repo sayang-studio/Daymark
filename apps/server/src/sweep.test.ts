@@ -3,12 +3,13 @@ import { mkdtempSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { KEYS_PER_QUERY, createDeck, createUser, type Db } from '@daymark/db';
+import { DEFAULT_SETTINGS } from '@daymark/core';
+import { KEYS_PER_QUERY, createDeck, createUser, getSettings, type Db } from '@daymark/db';
 import { openDatabase } from '@daymark/db/sqlite';
 import { folderStore, type ObjectStore } from '@daymark/storage';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { UPLOAD_GRACE_MS, sweepUploads } from './media';
+import { SWEEP_EVERY, UPLOAD_GRACE_MS, sweepUploads, sweepWhenDue } from './media';
 
 const NOW = Date.parse('2027-01-10T12:00:00Z');
 const DAY = 24 * 3600_000;
@@ -86,6 +87,21 @@ describe('the upload sweep', () => {
     });
     expect(await sweepUploads(db, store, NOW)).toBe(count);
     expect(await store.list('uploads')).toHaveLength(2);
+  });
+
+  it('runs once a day however often a server restarts, and again after one that failed', async () => {
+    const broken: ObjectStore = { ...store, sizes: () => Promise.reject(new Error('no storage')) };
+    await expect(sweepWhenDue(db, broken, NOW)).rejects.toThrow('no storage');
+    await upload('dropped', 30);
+    expect(await sweepWhenDue(db, store, NOW)).toBe(true);
+    expect(await store.list('uploads')).toHaveLength(0);
+    // Each start asks again; the database knows it ran.
+    expect(await sweepWhenDue(db, store, NOW + 3600_000)).toBe(false);
+    expect(await sweepWhenDue(db, store, NOW + SWEEP_EVERY)).toBe(true);
+    // A clock set back again doesn't hold it off until that later time.
+    expect(await sweepWhenDue(db, store, NOW)).toBe(true);
+    // The instance's settings beside it are untouched.
+    expect(getSettings(db)).toEqual(DEFAULT_SETTINGS);
   });
 
   it('keeps an upload whose store gives no time', async () => {

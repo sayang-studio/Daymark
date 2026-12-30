@@ -31,7 +31,7 @@ test('the app signs in through the web page and gets a key that works once asked
 
   await expect(page.getByRole('heading', { name: 'Sign in to the app' })).toBeVisible();
   await expect(page.getByText(OWNER.email)).toBeVisible();
-  if (test.info().project.name !== 'firefox') await expectNoSeriousA11yIssues(page);
+  await expectNoSeriousA11yIssues(page);
   await page.getByRole('button', { name: 'Continue in the app' }).click();
 
   // No app here to open: the page offers the same link by hand.
@@ -79,7 +79,7 @@ linked(
     // Nothing here takes the address from the browser, so its page offers the app's own scheme.
     await page.waitForURL(`${fresh.url}/app/connected`);
     await expect(page.getByRole('heading', { name: 'Back to the app' })).toBeVisible();
-    if (test.info().project.name !== 'firefox') await expectNoSeriousA11yIssues(page);
+    await expectNoSeriousA11yIssues(page);
     const link = await page.getByRole('link', { name: 'Open the app' }).getAttribute('href');
     const back = new URL(link ?? '');
     const code = back.searchParams.get('code') ?? '';

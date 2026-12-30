@@ -49,6 +49,8 @@ export {
   emailTaken,
   findUserIdByEmail,
   getSettings,
+  getSweptAt,
+  setSweptAt,
   getUserSummary,
   listUsers,
   markSignedIn,

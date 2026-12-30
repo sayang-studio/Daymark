@@ -18,8 +18,11 @@ import {
   type VideoPreparer,
 } from './video';
 
-/** What a found `ffmpeg` can make: H.264 always; WebM (VP9) when it was built with libvpx. */
-export type Ffmpeg = { ffmpeg: string; ffprobe: string; webm: boolean };
+/**
+ * What a found `ffmpeg` can make: H.264 always; WebM (VP9) when it was built with libvpx, and HDR
+ * clips in ordinary colours when it has zimg (`zscale`), as the Docker image's does.
+ */
+export type Ffmpeg = { ffmpeg: string; ffprobe: string; webm: boolean; toneMap: boolean };
 
 const run = (file: string, args: string[], timeout: number) =>
   new Promise<string>((resolve, reject) => {
@@ -39,7 +42,13 @@ export async function findFfmpeg(ffmpeg = 'ffmpeg'): Promise<Ffmpeg | null> {
     const encoders = await run(ffmpeg, ['-hide_banner', '-encoders'], 10_000);
     await run(probe, ['-version'], 10_000);
     if (!/\blibx264\b/.test(encoders)) return null;
-    return { ffmpeg, ffprobe: probe, webm: /\blibvpx-vp9\b/.test(encoders) };
+    const filters = await run(ffmpeg, ['-hide_banner', '-filters'], 10_000);
+    return {
+      ffmpeg,
+      ffprobe: probe,
+      webm: /\blibvpx-vp9\b/.test(encoders),
+      toneMap: /\bzscale\b/.test(filters) && /\btonemap\b/.test(filters),
+    };
   } catch {
     return null;
   }
@@ -51,6 +60,9 @@ type Probe = {
     height?: number;
     avg_frame_rate?: string;
     r_frame_rate?: string;
+    color_transfer?: string;
+    color_primaries?: string;
+    color_space?: string;
     tags?: { rotate?: string };
     side_data_list?: { rotation?: number }[];
   }[];
@@ -66,6 +78,23 @@ export function frameRate(value: string | undefined): number | null {
   const rate = den === undefined ? num : (num ?? NaN) / den;
   return rate !== undefined && Number.isFinite(rate) && rate > 0 ? rate : null;
 }
+
+/** How HDR clips say so: HLG (an iPhone's) and PQ. */
+const HDR = new Set(['arib-std-b67', 'smpte2084']);
+
+/**
+ * HDR to the ordinary colours the stored H.264 is shown in; left as it is, it looks washed out.
+ * Measured on grey bars: 203 nits, HDR's reference white, comes out near white, and faces and
+ * shadows keep their brightness.
+ */
+const TONE_MAP = [
+  'zscale=t=linear:npl=203',
+  'format=gbrpf32le',
+  'zscale=p=bt709',
+  'tonemap=tonemap=mobius:param=0.5:desat=0',
+  'zscale=t=bt709:m=bt709:r=tv',
+  'format=yuv420p',
+].join(',');
 
 const ENCODE: Record<VideoFormat, string[]> = {
   mp4: [
@@ -103,7 +132,7 @@ export function ffmpegPreparer(found: Ffmpeg): VideoPreparer {
           ...['-v', 'error', '-select_streams', 'v:0'],
           ...[
             '-show_entries',
-            'stream=width,height,avg_frame_rate,r_frame_rate:stream_tags=rotate:stream_side_data=rotation',
+            'stream=width,height,avg_frame_rate,r_frame_rate,color_transfer,color_primaries,color_space:stream_tags=rotate:stream_side_data=rotation',
           ],
           ...['-show_entries', 'format=duration', '-of', 'json', ...demuxer, source],
         ],
@@ -130,6 +159,13 @@ export function ffmpegPreparer(found: Ffmpeg): VideoPreparer {
       const rate = frameRate(stream.avg_frame_rate) ?? frameRate(stream.r_frame_rate);
       const fps = rate !== null && rate > MAX_VIDEO_FPS ? `,fps=${String(MAX_VIDEO_FPS)}` : '';
 
+      // Only a clip that names all its colours, as phones' do: the filter stops at one that doesn't.
+      const hdr =
+        found.toneMap &&
+        HDR.has(stream.color_transfer ?? '') &&
+        stream.color_primaries === 'bt2020' &&
+        stream.color_space === 'bt2020nc';
+
       const formats: VideoFormat[] = found.webm ? ['mp4', 'webm'] : ['mp4'];
       const renditions: PreparedVideo['renditions'] = [];
       for (const size of videoSizes(Math.max(width, height))) {
@@ -153,7 +189,10 @@ export function ffmpegPreparer(found: Ffmpeg): VideoPreparer {
                 '-dn',
               ],
               ...['-map_metadata', '-1', '-t', String(Math.min(seconds, 21))],
-              ...['-vf', `scale=${String(scaled.width)}:${String(scaled.height)}${fps}`],
+              ...[
+                '-vf',
+                `scale=${String(scaled.width)}:${String(scaled.height)}${fps}${hdr ? `,${TONE_MAP}` : ''}`,
+              ],
               ...ENCODE[format],
               out,
             ],
@@ -170,7 +209,7 @@ export function ffmpegPreparer(found: Ffmpeg): VideoPreparer {
         found.ffmpeg,
         [
           ...['-y', '-v', 'error', '-ss', at.toFixed(2), ...demuxer, '-i', source],
-          ...['-map', '0:v:0'],
+          ...['-map', '0:v:0', ...(hdr ? ['-vf', TONE_MAP] : [])],
           ...['-frames:v', '1', '-map_metadata', '-1', '-q:v', '2', poster],
         ],
         60_000,

@@ -72,7 +72,8 @@ const KEY = 'instance';
 /** The instance's settings; fields a stored row lacks (from an older version) take defaults. */
 export function getSettings(db: Db): InstanceSettings {
   const row = db.select().from(settings).where(eq(settings.key, KEY)).get();
-  const merged = { ...DEFAULT_SETTINGS, ...(row?.value ?? {}) };
+  const stored = typeof row?.value === 'object' ? row.value : {};
+  const merged = { ...DEFAULT_SETTINGS, ...stored };
   const parsed = InstanceSettingsSchema.safeParse(merged);
   return parsed.success ? parsed.data : DEFAULT_SETTINGS;
 }
@@ -84,6 +85,21 @@ export function updateSettings(db: Db, patch: SettingsPatch): InstanceSettings {
     .onConflictDoUpdate({ target: settings.key, set: { value: next } })
     .run();
   return next;
+}
+
+const SWEPT = 'sweptAt';
+
+/** When uploads nothing shows were last swept (M46), in milliseconds; 0 when they never were. */
+export function getSweptAt(db: Db): number {
+  const row = db.select().from(settings).where(eq(settings.key, SWEPT)).get();
+  return typeof row?.value === 'number' ? row.value : 0;
+}
+
+export function setSweptAt(db: Db, at: number): void {
+  db.insert(settings)
+    .values({ key: SWEPT, value: at })
+    .onConflictDoUpdate({ target: settings.key, set: { value: at } })
+    .run();
 }
 
 /** One person on the admin's users list (M21). */

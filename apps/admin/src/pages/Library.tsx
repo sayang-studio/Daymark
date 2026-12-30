@@ -345,8 +345,7 @@ function CollectionSection({
   });
 
   return (
-    // A group, not a region: Firefox's page crashes under axe on labelled regions (m24.md).
-    <div className="panel library-collection" role="group" aria-labelledby={headingId}>
+    <section className="panel library-collection" aria-labelledby={headingId}>
       <div className="collection-head">
         <span className="collection-cover" aria-hidden="true">
           {collection.cover ? (
@@ -472,7 +471,7 @@ function CollectionSection({
           })}
         </ul>
       )}
-    </div>
+    </section>
   );
 }
 

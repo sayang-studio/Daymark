@@ -29,7 +29,7 @@ import { withRange } from './ranges';
 import { sealStoredSecrets, secretBox } from './secrets';
 import { checkedConfig, startProblem } from './start-problem';
 import { makeVapidKeys, validVapidKeys } from './push';
-import { sweepUploads } from './media';
+import { SWEEP_EVERY, sweepUploads } from './media';
 import { nextSummaryAt, sendReportSummaries } from './moderation';
 import { nextReminderAt, sendDueReminders } from './reminders';
 import { nextWebhookAt, sendDueWebhooks } from './webhooks';
@@ -257,9 +257,6 @@ async function start(ctx: DurableObjectState, env: Env, undoable: Undoable) {
     play,
   };
 }
-
-/** The uploads nothing shows are swept once a day (M46). */
-const SWEEP_EVERY = 24 * 3600_000;
 
 /** Backups run once a day (M54), like the sweep. */
 const BACKUP_EVERY = 24 * 3600_000;

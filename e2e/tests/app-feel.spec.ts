@@ -1,9 +1,10 @@
 // A deck on the Home Screen and offline, and the editor on a phone.
-import { devices, type Page } from '@playwright/test';
+import { devices } from '@playwright/test';
 
 import { expectNoSeriousA11yIssues } from '../support/axe';
 import { landscapePng } from '../support/images';
 import { expect, test, unique } from '../support/fixtures';
+import { keptOffline } from '../support/offline';
 
 // M19: a deck on the Home Screen and offline, and the editor on a phone.
 
@@ -11,21 +12,6 @@ const moments = [
   { headline: 'Snow on the mountain', localDateTime: '2031-02-01T09:00' },
   { headline: 'First swim of the summer', localDateTime: '2031-06-21T12:00' },
 ];
-
-/** Waits until the offline worker controls the page and has kept it. */
-async function keptOffline(page: Page) {
-  await expect
-    .poll(() =>
-      page.evaluate(async () => {
-        const registration = await navigator.serviceWorker.getRegistration('/d/');
-        if (!registration?.active || !navigator.serviceWorker.controller) return false;
-        const url = new URL(location.href);
-        url.hash = '';
-        return !!(await caches.match(url.href));
-      }),
-    )
-    .toBe(true);
-}
 
 test.describe('a deck on the Home Screen', () => {
   test('has its own manifest and an icon cut from its first photograph', async ({

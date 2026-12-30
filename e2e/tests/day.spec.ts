@@ -2,6 +2,7 @@
 // in the countdown's place, with “now” and “next” moving on as the day goes.
 import { expectNoSeriousA11yIssues } from '../support/axe';
 import { expect, test, unique } from '../support/fixtures';
+import { keptOffline } from '../support/offline';
 
 /**
  * A zone where it is about noon right now, so the test's day never crosses midnight: `Etc/GMT-N`
@@ -101,5 +102,61 @@ test('on the day the deck shows the programme, now and next', async ({
   await expect(items.nth(2)).toHaveClass(/is-now/);
   await expect(items.nth(1)).toHaveClass(/is-past/);
   await expect(items.nth(2)).toContainText('Now');
+  await context.close();
+});
+
+test('offline, a kept deck still moves its programme on', async ({
+  owner,
+  browser,
+  browserName,
+  daymark,
+}) => {
+  test.skip(
+    browserName !== 'chromium',
+    'Playwright takes only Chromium offline with a service worker',
+  );
+  const { zone, date, hour } = noonZone();
+  const deck = await owner.createDeck({
+    name: unique('Linden summer'),
+    access: 'link',
+    moments: [
+      {
+        headline: 'Mira and Jonas say yes',
+        localDateTime: `${date}T${hh(hour - 2)}`,
+        timeZone: zone,
+      },
+    ],
+  });
+  await owner.updateEvent(deck.id, deck.events[0]?.id ?? '', {
+    programme: {
+      items: [
+        { id: 'p1', time: hh(hour - 1), title: 'Ceremony' },
+        { id: 'p2', time: hh(hour + 2), title: 'Dinner under the lindens' },
+        { id: 'p3', time: hh(hour + 4), title: 'Dancing' },
+      ],
+    },
+  });
+
+  const context = await browser.newContext({
+    baseURL: daymark.url,
+    viewport: { width: 390, height: 844 },
+  });
+  const guest = await context.newPage();
+  await guest.clock.install();
+  await guest.goto(`/d/${deck.id}`);
+  await keptOffline(guest);
+  await context.setOffline(true);
+  await guest.reload();
+
+  const items = guest.getByRole('list', { name: /What happens today/ }).getByRole('listitem');
+  await expect(items).toHaveCount(3);
+  await expect(items.nth(0)).toHaveClass(/is-now/);
+  await expect(items.nth(1)).toHaveClass(/is-next/);
+
+  await guest.clock.fastForward('02:00:00');
+  await expect(items.nth(0)).toHaveClass(/is-past/);
+  await expect(items.nth(1)).toHaveClass(/is-now/);
+  await expect(items.nth(2)).toHaveClass(/is-next/);
+  await expect(items.nth(2)).toBeVisible();
   await context.close();
 });

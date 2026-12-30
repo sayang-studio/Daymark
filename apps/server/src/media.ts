@@ -25,6 +25,7 @@ import {
   deleteLibraryImages,
   ensureCollection,
   getSettings,
+  getSweptAt,
   getUser,
   libraryHasKey,
   listCollections,
@@ -33,6 +34,7 @@ import {
   moveLibraryImages,
   reorderCollections,
   reorderLibraryImages,
+  setSweptAt,
   updateCollection,
   updateLibraryImage,
   type Db,
@@ -581,6 +583,23 @@ export async function removeFiles(db: Db, store: ObjectStore | null, keys: reado
       `Couldn’t delete photos from guests: ${error instanceof Error ? error.message : 'error'}`,
     );
   });
+}
+
+/** Uploads nothing shows are looked for once a day. */
+export const SWEEP_EVERY = 24 * 3600_000;
+
+/**
+ * The sweep on Node, asked for often and run once a day: the last one is remembered in the
+ * database, so a server restarted every few hours still sweeps. Only a sweep that worked is
+ * remembered, so a failed one is tried again at the next ask. Returns whether it ran.
+ */
+export async function sweepWhenDue(db: Db, store: ObjectStore, now: number): Promise<boolean> {
+  const last = getSweptAt(db);
+  // A time to come was written while the clock was wrong: it must not hold the sweep back.
+  if (last <= now && last + SWEEP_EVERY > now) return false;
+  await sweepUploads(db, store, now);
+  setSweptAt(db, now);
+  return true;
 }
 
 /** How long an upload nothing shows is kept: an undo, a copy or a moment being made may still. */
