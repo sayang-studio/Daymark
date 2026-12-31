@@ -1688,6 +1688,12 @@ describe('content pages', () => {
 });
 
 describe('privacy policy', () => {
+  it('says what Android’s own list of widgets shows, and what signing out takes away', async () => {
+    const html = await (await app.request('/privacy')).text();
+    expect(html).toContain('On Android 15 and later, Android’s own list of widgets');
+    expect(html).toContain('Signing out takes your account’s moments out of that list');
+  });
+
   it('says what is kept and how to delete it, and stays up with the landing page off', async () => {
     let html = await (await app.request('/privacy')).text();
     expect(html).toContain('<h2>What it keeps, and why.</h2>');
