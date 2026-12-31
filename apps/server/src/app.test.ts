@@ -346,6 +346,15 @@ describe('the one-time unlock (M52)', () => {
     ).toBe(201);
   });
 
+  it('says on the privacy page what Google’s payment library sends, only where the unlock is sold', async () => {
+    const privacy = async () => (await app.request('/privacy')).text();
+    app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', play });
+    expect(await privacy()).toContain('what you make goes only to the Daymark you chose');
+    expect(await privacy()).not.toContain('Google figures');
+    await sell();
+    expect(await privacy()).toContain('also sends Google figures about how it runs');
+  });
+
   it('unlocks with a purchase Google Play confirms, once, and locks again on a refund', async () => {
     app = createApp({ db, auth, baseUrl: BASE, mode: 'multi-user', play });
     await sell();
